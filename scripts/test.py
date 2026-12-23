@@ -15,7 +15,7 @@ How to write a test: put a program into tests/<package>/, it is found by its nam
                       gives a graphics chip without a window. On Linux that is lavapipe, a driver that calculates in software.
                       A file <name>_test.c beside it is compiled with it, for C functions that only the test needs.
   <name>_test.py      a Python program. tests/app/check_test.py shows how one plays the whole game in a real window.
-Tests that failed the last time run first. Passed means: exit code 0 within two minutes, and no complaint of the Vulkan checker (lines with "vulkan"). The current
+Tests that failed the last time run first. Passed means: exit code 0 within two minutes (app/check: LONGER), and no complaint of the Vulkan checker (lines with "vulkan"). The current
 folder of a test is empty and its own, so it may write files there; Agon's own folder (`host::storage_write`) is another.
 """
 import concurrent.futures
@@ -38,6 +38,7 @@ import steps
 ROOT = steps.ROOT
 OUT = steps.BUILD / 'test'
 LIMIT = 120
+LONGER = {'app/check': 270}      # seconds; it measures for one minute when it is alone, and up to twice as long beside another test on a slow computer
 
 
 def find(wanted):
@@ -93,12 +94,12 @@ def one(test, tools):
     if not (box / 'assets').exists():
         (box / 'assets').symlink_to(steps.BUILD / 'assets')
     try:
-        run = subprocess.run(command, capture_output=True, text=True, errors='replace', timeout=LIMIT, cwd=box / 'run', env=environment(box / 'files'))
+        run = subprocess.run(command, capture_output=True, text=True, errors='replace', timeout=LONGER.get(name, LIMIT), cwd=box / 'run', env=environment(box / 'files'))
         output = run.stdout + run.stderr
         return name, run.returncode == 0 and not re.search(r'vulkan check|ERROR: vulkan', output), time.time() - start, output
     except subprocess.TimeoutExpired as late:
         text = late.stdout or b''
-        return name, False, time.time() - start, (text.decode(errors='replace') if isinstance(text, bytes) else text) + f'\nstopped after {LIMIT} s'
+        return name, False, time.time() - start, (text.decode(errors='replace') if isinstance(text, bytes) else text) + f'\nstopped after {LONGER.get(name, LIMIT)} s'
 
 
 def prepare():

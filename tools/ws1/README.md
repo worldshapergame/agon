@@ -9,6 +9,7 @@ They find the project folder by themselves. First `mkdir -p /tmp/ws1`: pictures 
 | `firststart.py` | a first start in an empty folder: which files are there after some seconds |
 | `phonecheck11.py file.apk`, `update11.py file.apk` | the real APK on the virtual Android 11 (`python3 tools/phone.py on android-11` first): new, or as an update |
 | `early.py` | on the running virtual phone: a first start, left by Back in the first seconds, while shaders are made; how Android notes the end |
+| `phonesound.py` | on the running virtual phone: when Android has the loudspeaker open for Agon: after a tap, behind another app, after a quiet minute |
 | `pages16b.py file.apk seconds picture` | the start page on the running virtual phone |
 | `pkg3.py linux\|windows` | unpacks a PC package and plays its check to the end |
 | `zoom.py`, `pair.py`, `worst.py`, `diff.py` | enlarge a part of a picture; the same part of two; where two differ most; what differs |
