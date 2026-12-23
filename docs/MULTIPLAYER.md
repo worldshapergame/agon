@@ -62,23 +62,27 @@ finely moving matter is calculated, not how much there may be (`ARCHITECTURE.md`
 
 ## 4. Commands
 
-A command is a small record of whole numbers. Rough sizes after packing:
+A command is a small record of whole numbers. Sizes after packing. Those marked with * are measured (`tests/session/pack`), the others are
+calculated. In a list one byte per player is added:
 
 | Command | Bytes |
 | --- | --- |
-| Stroke: start / point / end (from a scratch to a mountain range: only the level differs) | 18 / 4 / 1 |
-| Shape add, change, remove | 25 |
+| Stroke: start / point / end (from a scratch to a mountain range: only the level differs) | 29* / 4* / 2 |
+| Shape add, change, remove | 33* |
 | Matter brush (pour, take, heat, charge, push) | 4 to 6 per point |
 | Select; move, copy or delete a selection | 8 to 60; 20 |
-| Place, move, pin, let loose or remove a piece; carry one | 26; 4; 12 |
-| Place or remove a part; wire; knob; use | 8 to 20; 6; 6; 4 |
+| Place, move, pin, let loose or remove a piece; carry one: first, then 30 per second | 26; 4; 28*, 3* |
+| Place or remove a part; wire; knob; use | 8 to 20; 6; 6*; 4 |
 | Material value; new material; rule | 8; 20; 8 |
 | Undo, redo; other values for an earlier stroke | 4; 14 |
 | Pause, resume, one step | 1 |
-| Player pose (30 per second) | 7 |
+| Player pose (30 per second): standing / walking and looking / the first one | 1* / 3 to 6* / 22* |
 | Mod message, note, line of text, sound, ping | 12 to 160 |
 | *Host only:* join, leave, new host, right, mod set, player moved, pin held at a voltage | 4 to 40 |
 
+- What comes 30 times a second (pose, stroke point, carrying) says only how it differs from the last one, or from going on like the last one,
+  whichever is shorter. So a steady walk costs less than a wild one. Places are rounded to 1/256 cell (0.2 mm) and looks to 1/4,096 turn (0.09
+  degrees) for that; finer ones work, too, and take more bytes.
 - Values are rounded **before** sending, and the preview uses the rounded values.
 - Order inside a tick: results of tick − 4; joins, leaves, rights; commands by (player slot, number);
   commands of world code; circuits; matter (`ARCHITECTURE.md` §12.2).
@@ -154,12 +158,20 @@ player (`ARCHITECTURE.md` §4.7). Regions nobody is near lie in the world file o
   says "from tick T on, it is you" (`NewHost`). Players see "Ana is hosting now". Without a suitable guest
   the world pauses for up to 60 seconds.
 - **The host vanishes:** after 5 seconds the next host takes over from its own last tick. World code goes
-  back at most 10 seconds; the world itself loses nothing that had reached a guest.
+  back at most 10 seconds; the world itself loses nothing that had reached a guest. At least two devices must
+  have lost the host: one alone may only have lost its own line. If only one guest was there, it waits for a
+  minute and then goes on alone.
+- **Somebody comes back:** a device is known by its key, so it gets its old place and its old role. If it has
+  missed no more than 30 seconds, it goes on in its own world and only gets what is missing.
+- **Whoever the host sends away** does not go on, not even alone, and does not learn where the others are.
+- **Without the meeting server** (§15) the guests must be able to reach each other: in the same network they
+  can, over the internet only if their routers let them.
 - **Whose world is it?** The owner's. When the owner comes back, **Take it back** returns the newest state
   to the owner's save. Copies on other devices are removed at the end unless the owner allowed them.
 
 The owner chooses once per world: *Others may continue without me* and *Others may keep a copy*. Both start
-at no.
+at no. The first one is the rule `goes_on` (0 or 1). While it is 0, no guest learns the address of another, and
+the world ends for everybody when the host goes.
 
 ## 10. Staying exactly equal
 
@@ -348,6 +360,11 @@ Calculated with the sizes above, to be verified with real devices:
 | Extra for joining | only spare bandwidth |
 | CPU for session and network | ≤ 0.7 ms per frame |
 | GPU for matter | the one matter budget (`PLAN.md` §5.1), shared by all places where something moves |
+
+Measured so far (2026-12-23, `tools/nettest.py`, 8 processes on one PC, everybody walks, looks around, draws and builds; with the heads of UDP and IP): a
+guest gets 4.7 to 9.6 KB/s (with the world that it joined) and sends 2.4 to 2.8 KB/s. On a fast line in the same network that is up to 3.7, because it sends 60 packets per second
+there instead of 30, and each costs about 65 bytes before anything is in it. The host sends about 50 KB/s to seven guests; 0.16 to 0.24 ms per frame for
+the network on the host (debug build, 8 programs on 2 cores). Not yet with real devices.
 
 For comparison, a published account of a destruction game with multiplayer (Teardown, 2026) uses about
 1 Mbit/s per guest for object states, and found that sending the voxel data itself "completely choked the

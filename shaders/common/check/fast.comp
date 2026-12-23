@@ -1,0 +1,279 @@
+#version 450
+// build: PASS=0,1,2,3,4,5
+// shaders/common/check/fast.comp (WS1): the reference scene of solver.comp, arranged for the chips of phones: the same law from
+// solver.glsl, the same bits, a fraction of the work. Why it looks like this: docs/plans/ws1-speed.md.
+// PASS 0 enters all particles once at the start. Then three passes for each step:
+// 1 cells: one group adds up all particles of a block of 4 x 4 x 4 cells, 2 nodes: joins the blocks and divides, 3 particles.
+// 4 and 5 do the same as 1 in other ways, and which one is fastest depends on the chip: 1 takes nine nodes in each walk over the
+// particles of a cell, 4 three (fewer registers), and both sort the walks by their length; 5 takes nine and does not sort.
+#if PASS == 4
+#define NODES 3
+#else
+#define NODES 9
+#endif
+#if PASS != 5
+#define SORTED
+#endif
+#if PASS > 3
+#undef PASS
+#define PASS 1
+#endif
+layout(local_size_x = 64) in;
+#extension GL_GOOGLE_include_directive : require
+#include "../bindings.glsl"
+const int BLOCKS = 8;                          // per side of the grid
+const int WINDOW = 216;                        // what one block adds to: its own 4 x 4 x 4 nodes and one more on every side
+const int PART = WINDOW + WINDOW / 2;          // of one block in `window`: momentum and mass, then fill and heat, two nodes in each
+
+struct Entry { ivec4 at, v, a, b; };           // 64 bytes: one line of the cache. The bits of decimals; the third row of the gradient is in the last column
+// What a pass only reads says so: then a chip may take it from its nearest cache.
+#if PASS == 1
+#define IN_CELLS readonly
+#else
+#define IN_CELLS
+#endif
+#if PASS == 2
+#define IN_NODES readonly
+#else
+#define IN_NODES
+#endif
+#if PASS == 3
+#define IN_PARTICLES readonly
+#else
+#define IN_PARTICLES
+#endif
+layout(std430, binding = AT_CHECK + 0) buffer States { ivec4 state[]; };                // 7 per particle: 25 whole numbers
+// 16 places for each cell: particles and their mirror images. Behind them what finds no place there: 8 per particle, itself and at most 7 images.
+layout(std430, binding = AT_CHECK + 1) IN_CELLS buffer Entries { Entry entry[]; };
+layout(std430, binding = AT_CHECK + 2) IN_CELLS buffer Chains { int chain[]; };         // for more than 16 in one cell: per cell the last one, then per spilled one the one before
+layout(std430, binding = AT_CHECK + 8) readonly buffer Orders { int order[]; };         // which particle comes when: sort.comp
+layout(std430, binding = AT_CHECK + 3) buffer Counts { int count[]; };                  // entries of each cell; the 64 cells of a block side by side
+// Three numbers per block: something is in its window; something is in its cells; its nodes: 1: matter reaches them now, 2: they are not zero.
+layout(std430, binding = AT_CHECK + 4) buffer Lives { int live[]; };
+layout(std430, binding = AT_CHECK + 5) IN_NODES buffer Windows { ivec4 window[]; };
+layout(std430, binding = AT_CHECK + 6) IN_PARTICLES buffer Nodes { vec4 node[]; };      // motion, fill
+layout(std430, binding = AT_CHECK + 7) IN_PARTICLES buffer Heats { float warm[]; };
+layout(push_constant) uniform Pc { int n; float gravity; };  // layout: gfx.CheckPush
+#include "common.glsl"
+#define NODE_V(i) node[i].xyz
+#define NODE_FILL(i) node[i].w
+#define NODE_HEAT(i) warm[i]
+#define WALLS 0                                // `advance` leaves the walls to this file: near_walls below
+#include "solver.glsl"
+const int ALL = BLOCKS * BLOCKS * BLOCKS, IN_IT = ALL, REACHED = 2 * ALL, SPILL = ALL * 64 * 16;        // places in live[] and entry[]
+// Behind a wall lie only mirror images, and two layers of nodes that no particle ever reads. So a cell there needs only one or two of its
+// three planes of nodes. `turned`: it goes over planes along y and not x, for the ground; its entries have x and y exchanged.
+int planes(int p) { return min(min(p, N - 1 - p), 3); }
+
+#if PASS == 1
+shared ivec4 momentum[WINDOW];                                    // and mass
+shared ivec2 rest[WINDOW];                                        // fill, heat
+shared int unit[576], units, bucket[10], place_of[10];
+
+// One entry on one node, on three nodes in a row, on nine nodes of a plane. Every product is rounded as in solver.comp; its factors 2^20,
+// 2^17 and 2^8 stand in the first numbers here (weight, mass, heat), because a power of two never changes how a product is rounded.
+#define NODE(M, R, wz_, pz_) { vec3 u = v + (pxy + pz_); float w = wxy * wz_, q = w * mass; \
+    M += ivec4(int(q * u.x), int(q * u.y), int(q * u.z), int(q)); R += ivec2(int(w), int(q * heat)); }
+#define ROW(wy_, oy_, M0, M1, M2, R0, R1, R2) { vec3 pxy = px + dy * (oy_ - f.y); float wxy = wx * wy_; \
+    NODE(M0, R0, wz.x, pz0) NODE(M1, R1, wz.y, pz1) NODE(M2, R2, wz.z, pz2) }
+#define PLANE(wx_, ox_, P) { float wx = wx_ * 131072.0; vec3 px = dx * (ox_ - f.x); \
+    ROW(wy.x, -0.5, P##0, P##1, P##2, P##a, P##b, P##c) ROW(wy.y, 0.5, P##3, P##4, P##5, P##d, P##e, P##f) ROW(wy.z, 1.5, P##6, P##7, P##8, P##g, P##h, P##i) }
+#define SUMS(P) ivec4 P##0 = ivec4(0), P##1 = P##0, P##2 = P##0, P##3 = P##0, P##4 = P##0, P##5 = P##0, P##6 = P##0, P##7 = P##0, P##8 = P##0; \
+    ivec2 P##a = ivec2(0), P##b = P##a, P##c = P##a, P##d = P##a, P##e = P##a, P##f = P##a, P##g = P##a, P##h = P##a, P##i = P##a;
+#define ADD(at, row, P) add(at, P##0, P##a); add(at + 1, P##1, P##b); add(at + 2, P##2, P##c); at += row; add(at, P##3, P##d); add(at + 1, P##4, P##e); \
+    add(at + 2, P##5, P##f); at += row; add(at, P##6, P##g); add(at + 1, P##7, P##h); add(at + 2, P##8, P##i);
+void add(int i, ivec4 m, ivec2 r) {
+    atomicAdd(momentum[i].x, m.x); atomicAdd(momentum[i].y, m.y); atomicAdd(momentum[i].z, m.z); atomicAdd(momentum[i].w, m.w);
+    atomicAdd(rest[i].x, r.x); atomicAdd(rest[i].y, r.y);
+}
+const int ROWS = 9 / NODES;                                        // how many threads share a plane: few walks need many registers
+void main() {
+    int block = int(gl_WorkGroupID.x), t = int(gl_LocalInvocationIndex);
+    if (live[IN_IT + block] == 0) { if (t == 0) live[block] = 0; return; }
+    int mine = count[block * 64 + t];
+    momentum[t] = ivec4(0); momentum[t + 64] = ivec4(0); momentum[t + 128] = ivec4(0);
+    rest[t] = ivec2(0); rest[t + 64] = ivec2(0); rest[t + 128] = ivec2(0);
+    if (t < WINDOW - 192) { momentum[t + 192] = ivec4(0); rest[t + 192] = ivec2(0); }
+    if (t < 10) bucket[t] = 0;
+    if (t == 0) units = 0;
+    barrier();
+    // A unit is one plane of nodes for at most eight entries of one cell: part << 23 | the end << 9 | the cell << 3 | turned << 2 | the plane.
+    ivec2 at = ivec2(block >> 6, block >> 3 & 7) * 4 + ivec2(t >> 4, t >> 2 & 3);
+    int px_ = planes(at.x), py_ = planes(at.y), many = min(px_, py_), here = t << 3 | (py_ < px_ ? 4 : 0) | ((py_ < px_ ? at.y : at.x) < 3 ? 3 - many : 0);
+#ifdef SORTED
+    // The longest first: then all threads of one round have about the same to do, and nobody waits for the one full cell. What is beyond 16
+    // stays together, for it is a chain, and comes before all others.
+    for (int p = 0; p < 3 && p * 8 < mine; p++) atomicAdd(bucket[p == 2 ? 9 : min(mine - p * 8, 8)], many);
+    barrier();
+    if (t < 10) {
+        int before = 0;
+        for (int b = 9; b > t; b--) before += bucket[b];
+        place_of[t] = before;
+        if (t == 0) units = before;
+    }
+    barrier();
+    for (int p = 0; p < 3 && p * 8 < mine; p++) {
+        int end = p == 2 ? mine : min(mine, p * 8 + 8), u = atomicAdd(place_of[p == 2 ? 9 : end - p * 8], many);
+        for (int q = 0; q < many; q++) unit[u + q] = p << 23 | end << 9 | here + q;
+    }
+#else
+    if (mine > 0) { int u = atomicAdd(units, many); for (int q = 0; q < many; q++) unit[u + q] = mine << 9 | here + q; }
+#endif
+    barrier();
+    for (int i = t; i < units * ROWS; i += 64) {
+#if NODES == 9
+        int what = unit[i];
+        SUMS(A)
+#else
+        int which = (i * 10923) >> 15, b = i - which * 3, what = unit[which];
+        ivec4 A0 = ivec4(0), A1 = A0, A2 = A0;
+        ivec2 Aa = ivec2(0), Ab = Aa, Ac = Aa;
+#endif
+        int a = what & 3, c = what >> 3 & 63, all = what >> 9 & 16383, cell = block * 64 + c, j = -1;
+        for (int e = (what >> 23) * 8; e < all; e++) {
+            int from = cell * 16 + e;
+            if (e >= 16) { j = chain[e == 16 ? cell : ALL * 64 + j]; from = SPILL + j; }
+            Entry e_ = entry[from];
+            vec3 f = intBitsToFloat(e_.at.xyz), v = intBitsToFloat(e_.v.xyz), wy = weights(f.y), wz = weights(f.z);
+            vec3 dx = intBitsToFloat(ivec3(e_.a.x, e_.b.x, e_.v.w)), dy = intBitsToFloat(ivec3(e_.a.y, e_.b.y, e_.a.w)), dz = intBitsToFloat(ivec3(e_.a.z, e_.b.z, e_.b.w));
+            float mass = float(uint(e_.at.w) >> 23 << 8) * (P16 * 8.0), heat = float(e_.at.w & 8388607) * P20;
+            vec3 pz0 = dz * (-0.5 - f.z), pz1 = dz * (0.5 - f.z), pz2 = dz * (1.5 - f.z);
+#if NODES == 9
+            PLANE(pick(weights(f.x), a), (float(a) - 0.5), A)
+#else
+            float wx = pick(weights(f.x), a) * 131072.0;
+            vec3 px = dx * (float(a) - 0.5 - f.x);
+            ROW(pick(wy, b), (float(b) - 0.5), A0, A1, A2, Aa, Ab, Ac)
+#endif
+        }
+        int along = (what & 4) == 0 ? 36 : 6, row = 42 - along, to = ((c >> 4) * 6 + (c >> 2 & 3)) * 6 + (c & 3) + a * along;
+#if NODES == 9
+        ADD(to, row, A)
+#else
+        to += b * row;
+        add(to, A0, Aa); add(to + 1, A1, Ab); add(to + 2, A2, Ac);
+#endif
+    }
+    barrier();
+    int to = block * PART;
+    for (int i = t; i < WINDOW; i += 64) window[to + i] = momentum[i];
+    for (int i = t; i < WINDOW / 2; i += 64) window[to + WINDOW + i] = ivec4(rest[i * 2], rest[i * 2 + 1]);
+    if (mine > 0) count[block * 64 + t] = 0;                       // the lists of this step are done
+    if (t == 0) { live[block] = 1; live[IN_IT + block] = 0; }
+    if (t < 27) {                                                  // the window reaches over into all blocks around
+        ivec3 n = ivec3(block >> 6, block >> 3 & 7, block & 7) + ivec3(t / 9, t / 3 % 3, t % 3) - 1;
+        if (all(greaterThanEqual(n, ivec3(0))) && all(lessThan(n, ivec3(BLOCKS)))) atomicOr(live[REACHED + (n.x * BLOCKS + n.y) * BLOCKS + n.z], 1);
+    }
+}
+
+#elif PASS == 2
+// A node takes from its own block, and at the edge of the block from up to seven others whose windows reach over to it. That are 216 numbers
+// for 64 nodes, from one to eight each. So the threads share them out evenly instead of each caring for its own node.
+shared ivec4 momentum[64];
+shared ivec2 rest[64];
+void main() {
+    int own = int(gl_WorkGroupID.x), t = int(gl_LocalInvocationIndex), reached = live[REACHED + own];
+    if (reached == 0) return;                                      // no matter here and none before: its nodes are zero
+    momentum[t] = ivec4(0); rest[t] = ivec2(0);
+    barrier();
+    if (t == 0) live[REACHED + own] = (reached & 1) * 2;
+    ivec3 g = ivec3(own >> 6, own >> 3 & 7, own & 7);
+    for (int i = t; i < WINDOW; i += 64) {
+        int x = (i * 57) >> 11, yz = i - x * 36, y = (yz * 43) >> 8;
+        ivec3 u = ivec3(x, y, yz - y * 6), step = (u + 3 >> 2) - 1, b = g + step, l = u - step * 5, p = u - 1 - step;     // step: -1 0 0 0 0 1
+        if (((b.x | b.y | b.z) & ~7) != 0) continue;               // there is no block
+        int block = (b.x << 3 | b.y) << 3 | b.z, j = (l.x * 6 + l.y) * 6 + l.z, to = (p.x << 2 | p.y) << 2 | p.z;
+        if (live[block] == 0) continue;
+        ivec4 m = window[block * PART + j], two = window[block * PART + WINDOW + (j >> 1)];
+        ivec2 r = (j & 1) == 0 ? two.xy : two.zw;
+        atomicAdd(momentum[to].x, m.x); atomicAdd(momentum[to].y, m.y); atomicAdd(momentum[to].z, m.z); atomicAdd(momentum[to].w, m.w);
+        atomicAdd(rest[to].x, r.x); atomicAdd(rest[to].y, r.y);
+    }
+    barrier();
+    ivec3 at = g * 4 + ivec3(t >> 4, t >> 2 & 3, t & 3);
+    int i = (at.x * N + at.y) * N + at.z;
+    ivec4 m = momentum[t];
+    if (m.w <= 0) { node[i] = vec4(0.0); warm[i] = 0.0; return; }
+    float r = exact_rcp(float(m.w));
+    warm[i] = float(rest[t].y) * 4096.0 * r;
+    node[i] = vec4(float(m.x) * r, float(m.y) * r, float(m.z) * r, float(rest[t].x) * P20);
+}
+
+#else
+State load(int i) {
+    ivec4 a = state[i * 7], b = state[i * 7 + 1], c = state[i * 7 + 2], d = state[i * 7 + 3], e = state[i * 7 + 4], f = state[i * 7 + 5], g = state[i * 7 + 6];
+    return State(a.xyz, b.xyz, c.xyz, d.xyz, e.xyz, f.xyz, ivec3(c.w, d.w, e.w), a.w, b.w, g.x, g.y);
+}
+void store(int i, State s) {                                       // mass and kind never change here
+    state[i * 7] = ivec4(s.pos, s.volume); state[i * 7 + 1] = ivec4(s.move, s.heat); state[i * 7 + 2] = ivec4(s.grad_a, s.stretch_o.x);
+    state[i * 7 + 3] = ivec4(s.grad_b, s.stretch_o.y); state[i * 7 + 4] = ivec4(s.grad_c, s.stretch_o.z); state[i * 7 + 5] = ivec4(s.stretch_d, 0);
+}
+void enter(int j, Seen o, int both) {                              // both: mass (in steps of 1/256) and heat of the particle, the same for its images
+    ivec3 c = o.pos >> 20, b = c >> 2, l = c & 3;
+    int block = (b.x * BLOCKS + b.y) * BLOCKS + b.z, cell = block * 64 + (l.x * 4 + l.y) * 4 + l.z, k = atomicAdd(count[cell], 1);
+    if (k == 0) atomicOr(live[IN_IT + block], 1);
+    vec3 f = part(o.pos);
+    if (planes(c.y) < planes(c.x)) { f = f.yxz; o.D.a = o.D.a.yxz; o.D.b = o.D.b.yxz; o.D.c = o.D.c.yxz; }                       // see `turned`
+    int to = cell * 16 + k;
+    if (k >= 16) { to = SPILL + j; chain[ALL * 64 + j] = atomicExchange(chain[cell], j); }
+    entry[to] = Entry(ivec4(floatBitsToInt(f), both), floatBitsToInt(vec4(o.v, o.D.c.x)), floatBitsToInt(vec4(o.D.a, o.D.c.y)), floatBitsToInt(vec4(o.D.b, o.D.c.z)));
+}
+// The images behind the walls: exactly those of IMAGES in solver.glsl, with less work. At a wall along an axis one coordinate is taken
+// from the other side and signs turn, nothing is rounded; only the slope needs the whole formula. Of each axis one wall can be near.
+Seen turned(Seen o, ivec3 there, int m) {
+    bvec3 b = notEqual(ivec3(m) & ivec3(1, 2, 4), ivec3(0));
+    vec3 s = mix(vec3(1.0), vec3(-1.0), b);
+    o.pos = mix(o.pos, there, b); o.v = o.v * s;
+    o.D.a = o.D.a * (s * s.x); o.D.b = o.D.b * (s * s.y); o.D.c = o.D.c * (s * s.z);
+    return o;
+}
+// Which walls are near, one bit for each: low x y z, high x y z, slope. Most particles have none.
+int near_walls(vec3 at) {
+    bvec3 low = lessThan(at - 3.0, vec3(1.5)), high = lessThan(29.0 - at, vec3(1.5));
+    Wall slope = wall(6);
+    return int(low.x) | int(low.y) << 1 | int(low.z) << 2 | int(high.x) << 3 | int(high.y) << 4 | int(high.z) << 5 | int(dot3(slope.n, at) - slope.at < 1.5) << 6;
+}
+void images(int j, Seen o, int both) {
+    vec3 at = place(o.pos), low = at - 3.0, high = 29.0 - at;
+    bvec3 is_low = lessThan(low, vec3(1.5)), is_high = lessThan(high, vec3(1.5));
+    ivec3 there = o.pos + mix(ivec3(high * 2097152.0), -ivec3(low * 2097152.0), is_low);
+    ivec3 is_near = ivec3(is_low) | ivec3(is_high);
+    int near = is_near.x | is_near.y << 1 | is_near.z << 2;
+    for (int m = near; m > 0; m = (m - 1) & near) enter(++j, turned(o, there, m), both);             // every choice of near walls
+    Wall slope = wall(6);
+    float d = dot3(slope.n, at) - slope.at;
+    if (d < 1.5 && near != 7) {
+        o = mirror(o, slope, d);
+        enter(++j, o, both);
+        if ((near & 4) != 0) enter(++j, turned(o, there, 4), both);                                 // only this wall stands square to the slope
+    }
+}
+void main() {
+    int id = int(gl_GlobalInvocationID.x);
+    if (id >= n) return;
+#if PASS == 0
+    State s = load(id);
+#else
+    id = order[id];
+    Around g = gather(state[id * 7].xyz);
+    State s = load(id);
+    vec3 at = place(s.pos);
+    int walls = near_walls(at);
+    if (walls != 0) {                                              // in the order of solver.glsl; most waves have nothing to do here
+        float slip = law(s.kind).slip;
+        while (walls != 0) {
+            int i = findLSB(walls);
+            Wall w = wall(i);
+            g.v = stop(g.v, w, dot3(w.n, at) - w.at, slip);
+            walls &= walls - 1;
+        }
+    }
+    s = advance(s, g, gravity);
+    store(id, s);
+#endif
+    int both = int(uint(s.mass >> 8) << 23 | uint(s.heat));
+    Seen o = seen(s);
+    enter(id * 8, o, both);
+    if (near_walls(place(o.pos)) != 0) images(id * 8, o, both);
+}
+#endif

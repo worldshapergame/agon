@@ -112,4 +112,3 @@ Updated: 2026-12-23
 - `ARCHITECTURE.md` §7.1 has no pass for caustics; §7.2 names neither Specter's caustics files nor `appearance`
 - `ARCHITECTURE.md` §10.8: `table<T>` cannot name items that have different fields
 - `docs/STATUS.md` and `README.md` say that nothing is built yet
-- `scripts/check_docs.py` and `tools/layout_check.py` are named but do not exist
