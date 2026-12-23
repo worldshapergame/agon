@@ -1,24 +1,44 @@
 # WS1 — Foundation, GPU Core, Shell & Ship ("Shipwright") — status
 
-## Handover (kept short; updated while the work goes on)
+## Handover (read this first)
 
-Last update: 2026-12-23 18:13 UTC. Shared base: `freebuff-base`.
+Last update: 2026-12-23 18:18 UTC. Stopped on request between piece 2 and piece 3. Everything is committed, nothing runs.
 
-- **Piece 1, done (0.0.10, 0.0.11):** *Check this phone* has the two rows for WS4's solver, *Same matter* (three scenes, 40 ticks each, the
-  known numbers) and *Water, fire, solids* (milliseconds of a tick, by the clock of the chip). The thin noisy strip between water and sand
-  is gone: it was a dark edge that the picture drew around everything in front of something else. Coarse pictures no longer lie half a pixel
-  aside. New test `gfx/coarse`: a coarse picture shows the same as a fine one
-- **Piece 2, done (0.0.12):** the solver scene costs a phone a third less work, with the same numbers (`docs/plans/ws1-speed.md` §3): nothing is
-  calculated that nobody reads, and the particles are sorted once in a tick. The report of the page now also says what the chip itself can
-  do, so that the next report from the phone explains its own numbers. WS8's session is joined: the shell opens and saves real worlds
-- **Checked:** `gfx/check` (all sums, all ways), the whole page in a window at phone size, first start, shell and desktop with real world files
-- **The path tracer of WS6 stays off** as long as there is no land (`LAND` in `src/main/game.goose`): it drew an empty sky behind every page,
-  slowly. **WS3: set it to true with your land**
-- **GitHub:** WS4, WS6 and WS8 are joined (18:05). Before you land, fetch again: `git fetch --no-tags
-  https://github.com/worldshapergame/agon '+refs/heads/*:refs/ws1/gh/*'`, then merge `refs/ws1/gh/freebuff-base`. `freebuff git push
-  freebuff-base` still says "This chat has no connected GitHub repository"
-- **Now, piece 3:** new APK, looked at on the virtual phones (`tests/app/phone.py`, Android 11 with the real APK), pictures, PC packages
-- **To go on:** `cd /workspace/chats/a5ef43ab8d5a74a400a2e6cd && git status --short && git log --oneline -3 && python3 scripts/test.py`
+- **Where:** branch `freebuff/a5ef43ab8d5a74a400a2e6cd`. Here it has every commit. On GitHub it has the same sources, one commit for each piece.
+  Not on GitHub, because one call carries only 48 KB: the APK, 19 pictures, and `docs/ARCHITECTURE.md`, whose changes lie beside it as
+  `docs/status/ws1-architecture.patch` (`git apply` on that branch). The shared base on GitHub does not have WS1's work since 0.0.3
+- **Done and in the shared base here** (`/workspace/repo.git`, 0.0.11, all 33 tests passed): *Check this phone* with the rows *Same matter* and
+  *Water, fire, solids*; no noisy strip between water and sand (test `gfx/coarse`); no path tracer behind the pages as long as there is no
+  land (`LAND` in `src/main/game.goose`; **WS3: set it to true with your land**)
+- **Done, committed, NOT in the shared base:** a third less work for a phone in the solver scene, same numbers (`docs/plans/ws1-speed.md` §3; it is
+  called 0.0.12 there); the report says what the chip can do; WS8's session joined, so that the shell opens and saves real worlds
+- **Its landing was stopped in the middle of the tests:** 21 of 46 had passed, **`app/desktop` had failed**, 24 had not run. The root still has the APK 0.0.11,
+  without this work
+
+**Next, in this order**
+
+1. `app/desktop`: most likely a race in the test. It copies `World 1.agon` as soon as the file is there, and for some frames that is only a
+   head of 16 bytes (`keep` in `src/main/game.goose` saves after the first tick). Alone the test passed, under load it failed. Let it wait
+   until the file is longer than 16 bytes, then `python3 scripts/test.py app/desktop` (5 s). Not confirmed yet
+2. Land: `git fetch --no-tags https://github.com/worldshapergame/agon '+refs/heads/*:refs/ws1/gh/*'`, merge `refs/ws1/gh/freebuff-base` if it is new,
+   then `python3 scripts/land.py -m "WS1: a third less work for a phone"` (all tests, about 6 minutes): makes 0.0.12 and its APK, removes the old one
+3. Look at exactly this APK: whole test on the virtual Android 16 (`python3 tests/app/phone.py`), the real APK on Android 11
+   (`tools/ws1/phonecheck11.py`), PC packages (`python3 scripts/build_pc.py all`, `tools/ws1/pkg3.py`), pictures into `images/`. No speed of the new
+   arrangement was measured on a virtual phone yet
+4. GitHub: `freebuff git push freebuff-base` still says "This chat has no connected GitHub repository". Only with that connection the APK, the
+   pictures and the shared base get there. Until then `python3 tools/ws1/publish.py "message"` after each piece
+5. A new report from the real phone (*Check this phone*, *Share*). Its line *What the chip can do in a second* says whether arithmetic, exactness or
+   memory is the slow part. Only then more cuts: shorter lists where a block has few particles (5 % of the cells), spilled particles as units
+   of their own (7 % of the innermost loop)
+6. Sound step 2 (`docs/plans/ws1-sound.md`)
+
+**To go on:** `cd /workspace/chats/a5ef43ab8d5a74a400a2e6cd && git status --short && git log --oneline -3 && python3 scripts/test.py gfx/check app/desktop`
+
+**Tools built for this work:** `tools/ws1/README.md` (GitHub, landing beside the work, the page in a window, cost of a shader on the Adreno 810)
+
+**Numbers now.** Real phone: only the early APK, 78.87 ms a tick and 100.7 ms a picture; nothing newer was measured there. Window at phone
+size, software graphics, before and after piece 2: a tick 57 to 80 ms, now 51 to 56; a picture of the start page 19.8 ms, now 17.0; water, fire and
+solids 18.9 ms, then 15.8. Counted for the chip of the phone: 2.4 to 2.9 million instructions for a step, now 1.5 to 1.9
 
 Updated: 2026-12-23 (milestone M0 reached: phone, Windows and Linux start; the shell is there)
 
