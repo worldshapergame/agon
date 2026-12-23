@@ -5,10 +5,10 @@ Updated: 2026-12-23 (milestone M0: the program starts on Android, Windows and Li
 | Item | State |
 | --- | --- |
 | Stage | Milestone M0 is reached by WS1: phone and PC start, all documents are in the APK. The game itself does not exist yet. |
-| Version | `0.0.11` |
-| Latest APK in the root | `Agon-v0.0.11.apk` |
+| Version | `0.0.12` |
+| Latest APK in the root | `Agon-v0.0.12.apk` |
 | What it shows | Start screen, list of worlds with trash, new world, settings, About with all documents to read, and the page **Check this phone**, which tests the phone in about a minute. **In place of a world** runs a test scene of the matter solver: 25,536 particles of water, rubber and sand. Worlds can be made, named and deleted, but there is nothing in them yet. |
-| PC builds | `python3 scripts/build_pc.py all` makes `Agon-v0.0.11-windows-x64.zip` and `Agon-v0.0.11-linux-x64.tar.gz`. They are not in Git. |
+| PC builds | `python3 scripts/build_pc.py all` makes `Agon-v0.0.12-windows-x64.zip` and `Agon-v0.0.12-linux-x64.tar.gz`. They are not in Git. |
 | Screenshots | `images/INDEX.md`, newest first. |
 | Docs | All agree with `ARCHITECTURE.md`, contracts version 4. |
 | Common base | Branch `freebuff-base`. Every new chat starts from it, `scripts/land.py` brings work into it. |
