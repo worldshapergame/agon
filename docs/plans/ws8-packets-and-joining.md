@@ -98,6 +98,28 @@ lists that are older than its state.
 Parcels, first byte: 1 who I am (guest: key, proof, name), 2 wait, the host is asked, 3 come in (slot), 4 for the session, 5 no (why), 6 the tick of the
 first list and `age`. For the session, second byte: 1 a part of a snapshot (64 KB), 2 a check value, 3 I can follow now, 4 I have another check value.
 
+## 6b. The same mods, or not at all
+
+`net` moves lists and files and does not know what they are; `mods` (WS2) knows it and does not know the network.
+
+| Step | Host | Guest |
+| --- | --- | --- |
+| 1 | `set_manifest`: the list of its mods as bytes, on every device whenever the own set changes | the same call: so `net` knows the own list, too |
+| 2 | after the guest has proved who it is: parcel 7, the list | equal to the own list, byte for byte: goes on at once. Else state `AskMods`, `manifest()` gives the host's list |
+| 3 | `wanted()` tells `mods` which files guests ask for, `offer()` gives them; 64 KB per parcel, as fast as the line allows | `fetch(hash)` for each missing one; `arrived(hash, out)` when it is whole and its hash is right |
+| 4 | | asks the player, switches to the host's set, then `ready(world_hash)`; or `refuse()` |
+| 5 | parcel 9 has the hash of the list and the world hash. Only if both are the host's own: slot, snapshot. Else "no" with a reason | |
+
+- So a device with other mods never gets into a world: not when `mods` does nothing (it stays at the question), not when it calculated another hash, and not
+  when the host changed its set in the meantime (it gets the new list instead).
+- A file with a wrong hash is thrown away and asked for once more; the second time the guest leaves with a reason.
+- **The last net:** a guest that needs the state again five times within two minutes calculates differently for a reason nobody has found. It leaves and says so,
+  instead of playing on in a world that is not the others'.
+- While playing: a new list goes to everybody, `manifest()` gives it, each says `ready`; `everyone_has(world_hash)` tells the host when `UseMods` can be ordered.
+
+Parcels: 7 the list, 8 a part of a file (hash 32, size, place, bytes), 9 ready (hash of the list 32, world hash 8), 10 I miss this file (hash 32).
+Limits: list 1 MB, one file 64 MB, 64 files on their way.
+
 ## 7. Interfaces
 
 The functions of the contract; between `session` and `net` those of §10.10 (`parcel`, `posted`, `take_parcel`, `take_packed`, `packed`, `receive`, `waiting`,

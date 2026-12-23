@@ -13,6 +13,7 @@ import os;
 import .wire;
 import .flow;
 import .peer;
+import .blobs;
 namespace net;
 
 let PORT = 41720;                       // where a host listens, if nobody else has it
@@ -50,6 +51,11 @@ root struct Net {
     leaving: u32 = 0,                   // host: bits of the slots that were sent away; the session hears of it with the next poll
     heap_limit: i64 = 4194304,
 
+    // the same mods: blobs.goose
+    own_list: u8[>..] = [], their_list: u8[>..] = [], has_list: bool = false, answered: bool = false, owes_ready: bool = false, set: u64 = 0, wants_out: bool = false,
+    blobs: u8[>..] = [], kept: Blob[>..<] = [], asks: Ask[>..<] = [],
+    differed: i64 = 0, repairs: f64[5] = [0.0; 5],                          // guest: when the last five differences were found
+
     // Nearby
     call: i32 = -1, called: f64 = -10000.0, found: Nearby[>..<] = [],
     since: f64 = 0.0, in_before: i64 = 0, out_before: i64 = 0, down: f32 = 0.0, up: f32 = 0.0, worst_ms: f64 = 0.0,
@@ -70,6 +76,8 @@ fn clean(n: Net&) {
     if !n.by_hand { n.post.clear();  n.posts.clear(); }                      // a test still has to carry the last words
     n.heap.clear();  n.lists.clear();  n.places.clear();  n.lists_start = 0;  n.listed = 0;  n.first_place = 0;
     n.given = 0;  n.trail = session::Trail { .. };  n.has_late = false;  n.uneven = 0.0;  n.step = 0;  n.has_wanted = false;
+    n.their_list.clear();  n.has_list = false;  n.answered = false;  n.owes_ready = false;  n.wants_out = false;  n.blobs.clear();  n.kept.clear();  n.asks.clear();
+    n.differed = 0;  for &x in n.repairs { x = 0.0; }
     n.next_list = 0;  n.jumps = false;  n.age = 0;  n.leaving = 0;  n.heap_limit = 4194304;  n.addresses.clear();  n.question = 0;
     if n.socket >= 0 { c_close(n.socket);  n.socket = -1; }
     if n.call >= 0 { c_close(n.call);  n.call = -1; }
@@ -241,6 +249,7 @@ fn flush_peer(n: Net&, s: session::Session&, i: i64) {
             put_entry(n.heap, p.parcels, one, what.id);
         }
     }
+    flush_blobs(n, i);
     if n.hosting && !p.follows && p.stage == Stage.Loading {
         let first = session::first_list(s, p.who);
         if first >= n.first_place && first <= n.listed + 1 {
@@ -335,6 +344,9 @@ fn poll(n: Net&, s: session::Session&, now_ms: f64) {
     for i in 0..PEERS { if n.peers[i].stage != Stage.Free { read_peer(n, s, i); } }
     for slot in 0..16 { if (n.leaving >> slot as! u32) & 1 != 0 { session::gone(s, core::PlayerId { slot: slot as! u8 }); } }
     n.leaving = 0;
+    if n.asks.len > 0 { n.asks.retain() { peer_of(n, it.connection) >= 0 }; }
+    if n.state == State.In { count_repairs(n, s); }
+    if n.wants_out && !n.hosting { leave(n, s); }
     if !n.by_hand { n.worst_ms = max(n.worst_ms, host::now_ms() - start); }
 }
 fn packet_in(n: Net&, s: session::Session&, from: const Address&, bytes: const u8[:]) {
@@ -349,8 +361,9 @@ fn packet_in(n: Net&, s: session::Session&, from: const Address&, bytes: const u
         None => {},
     }
 }
+fn peer_of(n: const Net&, connection: u64) -> i64 { return n.peers.find_index() { it.stage != Stage.Free && it.connection == connection && connection != 0 }; }
 fn data_in(n: Net&, s: session::Session&, from: const Address&, connection: u64, low: u32, bytes: const u8[:], closes: bool) {
-    let i = n.peers.find_index() { it.stage != Stage.Free && it.connection == connection && connection != 0 };
+    let i = peer_of(n, connection);
     if i < 0 { return; }
     let p .= n.peers[i];
     let q = whole_number(p, low);
@@ -438,16 +451,20 @@ fn punctual(n: Net&, s: session::Session&, t: i64) {
 }
 
 // ── Parcels of net itself ───────────────────────────────────────────────────────────────
-// First byte: 1 who I am, 2 wait, the host is asked, 3 come in: slot, 4 for the session, 5 no: why, 6 where the lists begin.
+// First byte: 1 who I am, 2 wait, the host is asked, 3 come in: slot, 4 for the session, 5 no: why, 6 where the lists begin; 7 to 10: blobs.goose.
 
 fn parcel_in(n: Net&, s: session::Session&, i: i64, bytes: const u8[:]) -> bool {
     let p .= n.peers[i];
     match bytes[0] {
         1 => { return n.hosting && (p.stage != Stage.Greeting || who_is_it(n, s, i, bytes)); },
         2 => { return !n.hosting; },
+        7 => { return !n.hosting && list_in(n, bytes); },
+        8 => { return !n.hosting && file_in(n, s, bytes); },
+        9 => { return n.hosting && ready_in(n, s, i, bytes); },
+        10 => { return n.hosting && asked_in(n, i, bytes); },
         3 => {
             if n.hosting || bytes.len < 2 || bytes[1] > 15 { return false; }
-            if p.stage != Stage.Greeting { return true; }
+            if p.stage == Stage.Loading || p.stage == Stage.In { return true; }
             p.stage = Stage.Loading;
             n.state = State.Loading;
             p.who = core::PlayerId { slot: bytes[1] };                        // whom this device speaks for
@@ -473,21 +490,24 @@ fn who_is_it(n: Net&, s: session::Session&, i: i64, bytes: const u8[:]) -> bool 
     p.own_key = key;
     p.name = session::fitted_name(bytes[r.pos + 16..]);
     p.temporary = core::Hash { .. };
-    let who, room = session::expect(s, if p.name.len > 0 { p.name[..] } else { "Guest" }, n.right);
-    if !room { let no: u8[2] = [5, 3];  put_entry(n.heap, p.parcels, no, 0);  return true; }
-    p.who = who;
-    p.stage = Stage.Loading;
-    let yes: u8[2] = [3, who.slot];
-    put_entry(n.heap, p.parcels, yes, 0);
+    if n.ask {
+        p.stage = Stage.Asking;                                              // the sheet calls `answer`
+        let wait: u8[1] = [2];
+        put_entry(n.heap, p.parcels, wait, 0);
+        return true;
+    }
+    p.stage = Stage.Choosing;
+    p.owes_list = true;
     return true;
 }
-fn refused(n: Net&, s: session::Session&, bytes: const u8[:]) -> bool { say(n, reason(if bytes.len > 1 { bytes[1] } else { 0 }));  n.peers[0] = Peer { .. };  n.state = State.Lost;  return true; }
+fn refused(n: Net&, s: session::Session&, bytes: const u8[:]) -> bool { close_peer(n, 0, 1);  say(n, reason(if bytes.len > 1 { bytes[1] } else { 0 }));  n.state = State.Lost;  return true; }
 fn reason(why: u8) -> const u8[:] {
     return match why {
         1 => "The host has another version of Agon. Update both to play together.",
         2 => "The two versions of Agon calculate differently. Update both to play together.",
         3 => "This world is full.",
         4 => "The host said not now.",
+        5 => "The mods are the same, but together they calculate something else here. Update Agon on both devices.",
         _ => "The host does not let you in.",
     };
 }
@@ -730,14 +750,6 @@ fn count(n: Net&) {                                                         // b
     n.since = n.now;
 }
 
-// ── The sheets, and blobs for mods: piece D ─────────────────────────────────────────────
+// ── The sheets: with the toolkit of WS7 ─────────────────────────────────────────────────
 
 fn frame(n: Net&, s: session::Session&, u: ui::Ui&) { }                     // Play together and Join sheets
-fn set_manifest(n: Net&, bytes: const u8[:]) { }                            // host: what everyone must have
-fn manifest(n: const Net&, out: u8[>..]&) -> bool { return false; }         // guest: what the host uses
-fn wanted(n: Net&, out: core::Hash[>..]&) { }                               // host: guests ask for these
-fn offer(n: Net&, hash: core::Hash, bytes: const u8[:]) { }
-fn fetch(n: Net&, hash: core::Hash) { }                                     // guest
-fn arrived(n: Net&, hash: core::Hash, out: u8[>..]&) -> bool { return false; }
-fn ready(n: Net&, world_hash: u64) { }                                      // guest: same set, go on
-fn refuse(n: Net&) { }                                                      // guest: does not want these mods

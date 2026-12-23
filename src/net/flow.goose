@@ -6,7 +6,7 @@ import binary;
 import session;
 namespace net;
 
-let MOST_PARTS = 48;
+let MOST_PARTS = 160;
 
 struct Row { at: i64 = 0, len: i64 = 0, room: i64 = 0 }
 struct Part { from: i64 = 0, to: i64 = 0 }                                  // places in a flow
@@ -23,7 +23,7 @@ fn widen(heap: u8[>..]&, r: Row&, need: i64) {
 fn forget_front(r: Row&, n: i64) { r.at += n;  r.len -= n;  r.room -= n; }
 
 // Sorted parts that do not touch. False: no room for one more; then nothing was changed.
-fn add_part(parts: Part[48]&, count: i32&, new: Part) -> bool {
+fn add_part(parts: Part[160]&, count: i32&, new: Part) -> bool {
     var i = 0;
     while i < count && parts[i].to < new.from { i += 1; }                    // these lie before it
     var p = new;
@@ -41,13 +41,13 @@ fn add_part(parts: Part[48]&, count: i32&, new: Part) -> bool {
     if less > 0 { for k in i + 1..count - less { parts[k] = parts[k + less]; }  count -= less as! i32; }
     return true;
 }
-fn drop_first(parts: Part[48]&, count: i32&) { for k in 1..count { parts[k - 1] = parts[k]; }  count -= 1; }
+fn drop_first(parts: Part[160]&, count: i32&) { for k in 1..count { parts[k - 1] = parts[k]; }  count -= 1; }
 
 // ── Coming in ───────────────────────────────────────────────────────────────────────────
 
 struct Inflow {
     row: Row = Row { .. },              // the bytes from `start` on; row.len: how many are whole
-    start: i64 = 0, parts: Part[48] = [Part { .. }; 48], count: i32 = 0,    // what lies beyond a gap
+    start: i64 = 0, parts: Part[160] = [Part { .. }; 160], count: i32 = 0,    // what lies beyond a gap
     most: i64 = 33554432,               // bytes that may wait here
 }
 // False: it cannot be kept, so its packet must not be confirmed.
@@ -90,8 +90,8 @@ struct Posted { end: i64 = 0, id: u32 = 0 }                                 // a
 struct Outflow {
     row: Row = Row { .. },              // what is not confirmed, from `start` on
     start: i64 = 0, next: i64 = 0,      // everything before has arrived; everything before was sent at least once
-    done: Part[48] = [Part { .. }; 48], done_count: i32 = 0,                // arrived beyond a gap
-    again: Part[48] = [Part { .. }; 48], again_count: i32 = 0,              // lost
+    done: Part[160] = [Part { .. }; 160], done_count: i32 = 0,                // arrived beyond a gap
+    again: Part[160] = [Part { .. }; 160], again_count: i32 = 0,              // lost
     parcels: Posted[24] = [Posted { .. }; 24], parcel_count: i32 = 0,
 }
 fn out_end(o: const Outflow&) -> i64 { return o.start + o.row.len; }

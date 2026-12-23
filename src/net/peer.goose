@@ -8,7 +8,7 @@ namespace net;
 
 let SENT = 1024;
 let LARGEST = 1171;                     // bytes of frames in a packet: MOST_PACKET - HEAD - TAG
-enum Stage { Free, Greeting, Asking, Loading, In }       // said hello; the host is asked; gets the world; plays
+enum Stage { Free, Greeting, Asking, Choosing, Loading, In }       // said hello; the host is asked; compares the mods; gets the world; plays
 struct Sent { number: i64 = 0, ms: f64 = 0.0, size: i64 = 0, a: Part = Part { .. }, b: Part = Part { .. }, open: bool = false, came: bool = false }     // open: on its way; came: the other side has it
 struct Peer {
     stage: Stage = Stage.Free, connection: u64 = 0, address: Address = Address { .. }, who: core::PlayerId = core::PlayerId { slot: 255 },
@@ -21,6 +21,7 @@ struct Peer {
     sent: Sent[1024] = [Sent { .. }; 1024], oldest: i64 = 1, answered: i64 = 0,
     // flows
     orders_in: Inflow = Inflow { .. }, parcels_in: Inflow = Inflow { .. }, orders: Orders = Orders { .. }, parcels: Outflow = Outflow { .. },
+    owes_list: bool = false, list: core::Hash = core::Hash { .. }, set: u64 = 0,         // host: must still tell its list of mods; which list this guest has prepared, and its world hash
     follows: bool = false, trail: session::Trail = session::Trail { .. },         // host: gets the lists now
     // the line
     rtt: f64 = 100.0, least: f64 = 10000.0, least_before: f64 = 10000.0, least_since: f64 = 0.0,        // the shortest round trip of the last 10 to 20 seconds
@@ -78,7 +79,6 @@ fn get_answer(heap: u8[>..]&, p: Peer&, r: binary::Reader&, now: f64) -> bool {
         if !ok { return false; }
         for k in 0..8 { if (bits >> k as! u8) & 1 != 0 { has_arrived(p, q - 1 - i * 8 - k); } }
     }
-    for k in p.oldest..q - 2 { is_lost(p, k); }                             // three later ones have arrived
     return true;
 }
 fn has_arrived(p: Peer&, q: i64) {
@@ -106,8 +106,14 @@ fn is_lost(p: Peer&, q: i64) {
     if q == p.oldest { p.oldest += 1; }
 }
 fn look_for_lost(p: Peer&, now: f64) {
+    // Too old; or three later ones have arrived, and it is not just that they overtook it.
     let late = late_after(p);
-    while p.oldest <= p.number { let x .= p.sent[p.oldest % SENT];  if x.open && now - x.ms < late { break; }  is_lost(p, p.oldest); }
+    while p.oldest <= p.number {
+        let x .= p.sent[p.oldest % SENT];
+        let age = now - x.ms;
+        if x.open && age < late && (p.oldest > p.answered - 3 || age < p.rtt + 8.0) { break; }
+        is_lost(p, p.oldest);
+    }
 }
 fn measure(p: Peer&, took: f64, now: f64) {
     let ms = max(took, 0.0);
