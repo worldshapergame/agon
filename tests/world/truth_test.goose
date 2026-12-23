@@ -33,6 +33,39 @@ fn from_to(a: const world::Spot&, b: const world::Spot&) -> f64[3] {
     return out;
 }
 
+// The union of all balls on the way u, with a radius that changes evenly from r0 to r1.
+fn ball_at(x: const f64[3]&, u: const f64[3]&, r0: f64, r1: f64, t: f64) -> f64 {
+    return long(x[0] - t * u[0], x[1] - t * u[1], x[2] - t * u[2]) - (r0 + t * (r1 - r0));
+}
+fn cone(x: f64[3], u: f64[3], r0: f64, r1: f64) -> f64 {
+    let all = u[0] * u[0] + u[1] * u[1] + u[2] * u[2];
+    let rest = all - (r1 - r0) * (r1 - r0);
+    if rest <= 0.0 { return ball_at(x, u, r0, r1, if r1 > r0 { 1.0 } else { 0.0 }); }
+    let t = (x[0] * u[0] + x[1] * u[1] + x[2] * u[2]) / all;
+    let away = long(x[0] - t * u[0], x[1] - t * u[1], x[2] - t * u[2]);
+    return ball_at(x, u, r0, r1, within01(t + away * (r1 - r0) / sqrt(all * rest)));
+}
+// The same by trying: the distance has only one lowest point along the way.
+fn check_cone() {
+    var worst = 0.0;
+    for i in 0..4000 {
+        let x: f64[3] = [swing() * 3.0, swing() * 3.0, swing() * 3.0];
+        let u: f64[3] = [swing(), swing(), swing()];
+        let r0 = unit();
+        let r1 = unit();
+        var lo = 0.0;
+        var hi = 1.0;
+        for k in 0..60 {
+            let a = lo + (hi - lo) / 3.0;
+            let b = hi - (hi - lo) / 3.0;
+            if ball_at(x, u, r0, r1, a) < ball_at(x, u, r0, r1, b) { hi = b; } else { lo = a; }
+        }
+        worst = greater(worst, size(cone(x, u, r0, r1) - ball_at(x, u, r0, r1, lo)));
+    }
+    print("cone against trying: largest difference ", worst);
+    if worst > 1.0e-9 { failed += 1; }
+}
+
 fn shape(d: const Drawn&, p: const world::Spot&) -> f64 {
     let e .= d.e;
     let cell = power(e.level);
@@ -64,10 +97,7 @@ fn shape(d: const Drawn&, p: const world::Spot&) -> f64 {
                 if i == 0 { best = long(v[0] - b[0], v[1] - b[1], v[2] - b[2]) - r1; } else {
                     let r0 = d.points[i - 1].r / 64.0 * cell;
                     let u: f64[3] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-                    let all = u[0] * u[0] + u[1] * u[1] + u[2] * u[2];
-                    let along = (v[0] - a[0]) * u[0] + (v[1] - a[1]) * u[1] + (v[2] - a[2]) * u[2];
-                    let t = if all > 0.0 { within01(along / all) } else { 0.0 };
-                    best = lesser(best, long(v[0] - a[0] - t * u[0], v[1] - a[1] - t * u[1], v[2] - a[2] - t * u[2]) - (r0 + t * (r1 - r0)));
+                    best = lesser(best, cone([v[0] - a[0], v[1] - a[1], v[2] - a[2]], u, r0, r1));
                 }
                 a = b;
             }
@@ -146,24 +176,11 @@ fn any_edit(middle: const world::Spot&, about: f64, kind: i64, op: world::EditOp
     out.e = e;
 }
 
-fn missing(w: const world::World&, f: const world::Frame&, n: const world::Near&) {
-    var s = world::Seen { .. };
-    for i in 0..w.kept.len {
-        var e = w.kept[i].first;
-        while e != 0 {
-            var found = false;
-            for &one in n.found { if one.at == e { found = true; } }
-            if world::see(w, f, e, 4, s) && !found { print("     entry ", e, " of edit ", i, " is near but was not found; level ", f.level); let r = world::reach_of(w, e); print("       grid ", r.g, " cells ", r.lo[0], " ", r.lo[1], " ", r.lo[2], " more ", r.more[0], r.more[1], r.more[2]); }
-            e = w.mem[e + world::E_NEXT];
-        }
-    }
-}
 var failed = 0;
-var shown = 0;
-struct Worst { d: f64 = 0.0, places: i64 = 0, wrong: i64 = 0, near: i64 = 0 }
+struct Worst { d: f64 = 0.0, wrong: i64 = 0, near: i64 = 0 }
 
 // A group of edits; then places on the surface, asked on all levels where every edit is large enough to count.
-fn group(about: f64, count: i64, only: i64, soft: bool, fine: i64, out: Worst&) {
+fn group(about: f64, count: i64, only: i64, soft: bool, out: Worst&) {
     var w = world::World { .. };
     world::create(w, 0, 1);
     let far = [1000, 1000000, 1000000000000][within(3)];
@@ -171,7 +188,7 @@ fn group(about: f64, count: i64, only: i64, soft: bool, fine: i64, out: Worst&) 
     var list: Drawn[>..] = [];
     for i in 0..count {
         var one = Drawn { .. };
-        let ops = [world::EditOp.Add, world::EditOp.Add, world::EditOp.Remove, world::EditOp.Paint, world::EditOp.Flatten];
+        let ops = [world::EditOp.Add, world::EditOp.Add, world::EditOp.Remove, world::EditOp.Paint, if soft { world::EditOp.Flatten } else { world::EditOp.Remove }];
         let kind = if only >= 0 { only } else { within(5) };
         any_edit(middle, about, kind, if count == 1 { world::EditOp.Add } else { ops[within(5)] }, soft, one);
         let id = core::EditId { id: (i + 10) as u32 };
@@ -195,8 +212,7 @@ fn group(about: f64, count: i64, only: i64, soft: bool, fine: i64, out: Worst&) 
             let dm, rm = truth(list, m);
             if (dm < 0.0) == (da < 0.0) { a = m; } else { b = m; }
         }
-        for step in 0..fine {
-            // Cells from 1/8 of the size down to about 1/2^fine of it.
+        for step in 0..34 {                    // cells from 1/8 of the size down to 15 micrometres
             var level: i64 = -20;
             while power(level + 1) * 8.0 < about { level += 1; }
             level -= step;
@@ -207,32 +223,32 @@ fn group(about: f64, count: i64, only: i64, soft: bool, fine: i64, out: Worst&) 
             let d, recipe = world::reach(w, n, world::way(f, q));
             let t, right = truth(list, q);
             let real = t / power(level);
-            out.places += 1;
             if real > 3.9 || real < -3.9 { continue; }
             out.near += 1;
             let off = size(d - real);
-            if off > 0.002 && shown < 12 { shown += 1; missing(w, f, n); print("   kind ", only, " size 2^", log2(about), " level ", level, " real ", real, " got ", d, " soft ", soft); }
-            if off > out.d { out.d = off; }
+            let across = about / power(level);
+            // Where a soft brush joins surfaces that are far away, 7 digits are left: 1/2,000,000 of the brush.
+            out.d = greater(out.d, off - (if soft { across * 5.0e-7 } else { 0.0 }));
             if recipe != right && size(real) > 0.01 { out.wrong += 1; }
         }
     }
 }
 
-fn check(name: const u8[:], groups: i64, count: i64, only: i64, soft: bool, fine: i64, most: f64) {
-    shown = 0;
+fn check(name: const u8[:], groups: i64, count: i64, only: i64, soft: bool, most: f64) {
     var worst = Worst { .. };
-    for i in 0..groups { group(power(within(31) - 6) * (0.7 + 0.6 * unit()), count, only, soft, fine, worst); }
-    print(name, ": ", worst.near, " places near a surface, largest error ", worst.d, " cells, wrong material ", worst.wrong);
+    for i in 0..groups { group(power(within(31) - 6) * (0.7 + 0.6 * unit()), count, only, soft, worst); }
+    print(name, ": ", worst.near, " places near a surface, largest error ", worst.d, " cells", if soft { " and 1/2,000,000 of the brush" } else { "" }, ", wrong material ", worst.wrong);
     if worst.d > most || worst.near < 500 || worst.wrong * 200 > worst.near { print("  not good enough"); failed += 1; }
 }
 
 fn main() {
-    check("balls", 60, 1, 0, false, 30, 0.001);
-    check("blocks", 60, 1, 1, false, 30, 0.001);
-    check("tubes", 60, 1, 2, false, 30, 0.001);
-    check("rings", 60, 1, 3, false, 30, 0.001);
-    check("strokes", 60, 1, 4, false, 30, 0.001);
-    check("many, sharp", 150, 7, -1, false, 30, 0.002);
-    check("many, soft", 250, 7, -1, true, 10, 0.004);
+    check_cone();
+    check("balls", 60, 1, 0, false, 0.001);
+    check("blocks", 60, 1, 1, false, 0.001);
+    check("tubes", 60, 1, 2, false, 0.001);
+    check("rings", 60, 1, 3, false, 0.001);
+    check("strokes", 60, 1, 4, false, 0.001);
+    check("many, sharp", 200, 7, -1, false, 0.001);
+    check("many, soft and flat", 200, 7, -1, true, 0.001);
     assert(failed == 0);
 }

@@ -200,6 +200,7 @@ fn write_chunk(w: World&, at: i64, e: const Edit&, from: const i64[3]&, points: 
 
 struct Item {
     shape: i32 = 0, op: i32 = 0, last: bool = false,           // last: here the operation happens
+    sides: i32 = 0,                                            // block: 2 bits for each axis: 1 this side, 2 the other one, 0 neither
     recipe: u32 = 0, blend: f32 = 0.0, strength: f32 = 0.0,    // blend in cells of the frame's level
     g: f32[17] = [0.0; 17],
 }
@@ -302,14 +303,27 @@ fn item_of(w: const World&, e: i64, s: const Seen&, out: Item&) {
         y[i] = (sum >> 28) as! i32;
         c[i] = ((out.g[i * 3] * s.rest[0] + out.g[i * 3 + 1] * s.rest[1]) + out.g[i * 3 + 2] * s.rest[2]) + (sum & 268435455) * 0.0000000037252902984619140625 * k;
     }
+    // Behind a round edge the distance is a square root of large squares minus the radius. Their difference is taken here, in
+    // whole numbers. Sides that the frame does not reach (`beyond`) are left out.
+    let beyond = -2 * s.across;
     if out.shape == BLOCK {
         let r = word_i(w, e + E_SIZE + 3) >> s.down;
+        var all = -square(r);
+        var small: f32 = 0.0;
+        out.sides = 0;
         for i in 0..3 {
             let h = at_least(at_least(word_i(w, e + E_SIZE + i) >> s.down, s.thin) - r, 0);
             out.g[9 + i] = (y[i] - h) * k + c[i];
             out.g[12 + i] = (-y[i] - h) * k - c[i];
+            let there = y[i] >= 0;
+            let far = (if there { y[i] } else { -y[i] }) - h;
+            if far < beyond { continue; }
+            all += square(far);
+            small = small + (2.0 * (far * k) * (if there { c[i] } else { -c[i] }) + c[i] * c[i]);
+            out.sides = out.sides | ((if there { 1 } else { 2 }) << (2 * i));
         }
         out.g[15] = r * k;
+        out.g[16] = wide(all) * kk + small;
         return;
     }
     let x = y[0] * k;
@@ -321,10 +335,21 @@ fn item_of(w: const World&, e: i64, s: const Seen&, out: Item&) {
     if out.shape == TUBE {
         let r = at_least(at_least(word_i(w, e + E_SIZE) >> s.down, s.thin), 1);
         let h = at_least((word_i(w, e + E_SIZE + 1) >> s.down) - r, 0);
-        out.g[9] = wide(round - square(r)) * kk + over;
         out.g[12] = (y[1] - h) * k + c[1];
         out.g[13] = (-y[1] - h) * k - c[1];
         out.g[14] = r * k;
+        let there = y[1] >= 0;
+        let far = (if there { y[1] } else { -y[1] }) - h;
+        if far < beyond {                      // between the two ends
+            out.g[9] = wide(round - square(r)) * kk + over;
+            out.g[15] = 0.0;
+            out.g[16] = 0.0;
+            return;
+        }
+        let part = if there { c[1] } else { -c[1] };
+        out.g[9] = wide(round + square(far) - square(r)) * kk + (over + (2.0 * (far * k) * part + part * part));
+        out.g[15] = if there { 1.0 } else { -1.0 };
+        out.g[16] = far * k + part;
         return;
     }
     // A ring: first how far the place is from the circle in its middle, to the side (a whole number `side` for the corner and a
@@ -358,7 +383,11 @@ fn pen_at(w: const World&, e: i64, i: i64, before: const Pen&) -> Pen {
     out.p[2] = before.p[2] + (((b << 16) as! i32 >> 16) << by);
     return out;
 }
-// A link: two balls of a stroke and everything between them. False: too far away.
+let PER30: f32 = 0.000000000931322574615478515625;     // 1/2^30
+// A link: two balls of a stroke and everything between them, a cone that touches both. False: too far away.
+//
+// It is the union of all balls between them, with a radius that changes evenly. The nearest one lies not straight across but
+// `lean` times the distance from the line further on, towards the thicker end.
 fn link_of(w: const World&, e: i64, s: const Seen&, a: const Pen&, b: const Pen&, out: Item&) -> bool {
     head(w, e, s, out);
     out.shape = LINK;
@@ -376,35 +405,42 @@ fn link_of(w: const World&, e: i64, s: const Seen&, a: const Pen&, b: const Pen&
         from[i] = s.whole[i] - pa;
         u[i] = pb - pa;
         if from[i] > more + at_least(u[i], 0) || from[i] < -(more + s.across + at_least(-u[i], 0)) { return false; }
+        out.g[5 + i] = u[i] * k;
     }
-    // The point of the line that is nearest to the corner of the frame, in 1/65536 of the link.
     let long = square(u[0]) + square(u[1]) + square(u[2]);
-    let along = from[0] as i64 * u[0] + from[1] as i64 * u[1] + from[2] as i64 * u[2];
-    let inverse = if long > 0 { core::exact_rcp(wide(long)) } else { 0.0 };
-    let t = (clamp01(wide(along) * inverse) * 65536.0) as! i32;
+    let rest_long = long - square(rb - ra);    // not above 0: one ball lies inside of the other one
+    out.g[8] = 0.0;
+    out.g[14] = 0.0;
+    var t: i32 = if rest_long <= 0 && rb > ra { 1073741824 } else { 0 };               // the ball nearest to the corner of the frame, in 1/2^30 of the link
+    if rest_long > 0 {
+        out.g[8] = core::exact_rcp(wide(long) * kk);
+        out.g[14] = ((rb - ra) * k) * (core::exact_rsq(wide(long) * kk) * core::exact_rsq(wide(rest_long) * kk));
+        let straight = wide(from[0] as i64 * u[0] + from[1] as i64 * u[1] + from[2] as i64 * u[2]) * kk * out.g[8];
+        var away: f32 = 0.0;
+        for i in 0..3 { let m = from[i] * k - straight * out.g[5 + i]; away = away + m * m; }
+        t = (clamp01(straight + root(away) * out.g[14]) * 1073741824.0) as! i32;
+    }
     var c: i32[3] = [0; 3];
     var rest: f32[3] = [0.0; 3];
     var v: f32[3] = [0.0; 3];
     for i in 0..3 {
         let part = u[i] as i64 * t;
-        c[i] = from[i] - (part >> 16) as i32;
-        rest[i] = s.rest[i] - (part & 65535) * 0.0000152587890625 * k;
+        c[i] = from[i] - (part >> 30) as i32;
+        rest[i] = s.rest[i] - ((part & 1073741823) as f32) * PER30 * k;
         v[i] = c[i] * k;
+        out.g[1 + i] = v[i] + rest[i];
     }
     let grow = (rb - ra) as i64 * t;
-    let r = ra + (grow >> 16) as i32;
-    let r_rest = (grow & 65535) * 0.0000152587890625 * k;
+    let r = ra + (grow >> 30) as i32;
+    let r_rest = ((grow & 1073741823) as f32) * PER30 * k;
     let r_whole = r * k;
     out.g[0] = (wide(square(c[0]) + square(c[1]) + square(c[2]) - square(r)) * kk
         + (2.0 * ((v[0] * rest[0] + v[1] * rest[1]) + v[2] * rest[2]) + ((rest[0] * rest[0] + rest[1] * rest[1]) + rest[2] * rest[2]))) - r_rest * (2.0 * r_whole + r_rest);
-    for i in 0..3 { out.g[1 + i] = v[i] + rest[i]; out.g[5 + i] = u[i] * k; }
     out.g[4] = r_whole + r_rest;
-    out.g[8] = if long > 0 { core::exact_rcp(wide(long) * kk) } else { 0.0 };
-    out.g[9] = -(t * 0.0000152587890625);
-    out.g[10] = 1.0 - t * 0.0000152587890625;
+    out.g[9] = if rest_long > 0 { -((t as f32) * PER30) } else { 0.0 };                // from here to both ends
+    out.g[10] = if rest_long > 0 { ((1073741824 - t) as f32) * PER30 } else { 0.0 };
     out.g[11] = (rb - ra) * k;
     out.g[12] = wide(long) * kk;
-    // Along the link from that point: nearly 0, so it is summed in whole numbers. The radius depends on it.
     out.g[13] = wide(c[0] as i64 * u[0] + c[1] as i64 * u[1] + c[2] as i64 * u[2]) * kk + ((rest[0] * out.g[5] + rest[1] * out.g[6]) + rest[2] * out.g[7]);
     return true;
 }
@@ -443,6 +479,10 @@ fn shape_distance(i: const Item&, p: const f32[3]&) -> f32 {           // p: fro
         let z = i.g[3] + p[2];
         let s = i.g[13] + ((p[0] * i.g[5] + p[1] * i.g[6]) + p[2] * i.g[7]);
         var t = s * i.g[8];
+        let ax = x - t * i.g[5];
+        let ay = y - t * i.g[6];
+        let az = z - t * i.g[7];
+        t = t + root((ax * ax + ay * ay) + az * az) * i.g[14];
         if t < i.g[9] { t = i.g[9]; }
         if t > i.g[10] { t = i.g[10]; }
         let mx = x - t * i.g[5];
@@ -461,17 +501,29 @@ fn shape_distance(i: const Item&, p: const f32[3]&) -> f32 {           // p: fro
         let c = largest_of(i.g[11] + z, i.g[14] - z);
         let m = largest_of(largest_of(a, b), c);
         if m <= 0.0 { return m - i.g[15]; }
-        let u = largest_of(a, 0.0);
-        let v = largest_of(b, 0.0);
-        let q = largest_of(c, 0.0);
-        return root((u * u + v * v) + q * q) - i.g[15];
+        let u: f32[3] = [largest_of(a, 0.0), largest_of(b, 0.0), largest_of(c, 0.0)];
+        let all = (u[0] * u[0] + u[1] * u[1]) + u[2] * u[2];
+        if i.g[15] <= 0.0 { return root(all); }
+        let way: f32[3] = [x, y, z];
+        var n = i.g[16];
+        for k in 0..3 {
+            let side = (i.sides >> (2 * k)) & 3;
+            if side == 0 { continue; }
+            let from = if side == 1 { i.g[9 + k] } else { i.g[12 + k] };
+            let step = if side == 1 { way[k] } else { -way[k] };
+            let there = from + step;
+            n = n + ((2.0 * from * step + step * step) + (u[k] - there) * (u[k] + there));
+        }
+        return n * core::exact_rcp(root(all) + i.g[15]);
     }
     let n = i.g[9] + (2.0 * (i.g[10] * x + i.g[11] * z) + (x * x + z * z));
     if i.shape == TUBE {
         let u = i.g[10] + x;
         let v = i.g[11] + z;
         let c = largest_of(largest_of(i.g[12] + y, i.g[13] - y), 0.0);
-        return (n + c * c) * core::exact_rcp(root((u * u + v * v) + c * c) + i.g[14]);
+        let step = i.g[15] * y;
+        let there = i.g[16] + step;
+        return (n + ((2.0 * i.g[16] * step + step * step) + (c - there) * (c + there))) * core::exact_rcp(root((u * u + v * v) + c * c) + i.g[14]);
     }
     let e = n * core::exact_rcp(largest_of(i.g[12] + root(largest_of(i.g[12] * i.g[12] + n, 0.0)), 0.000001));  // a ring
     let u = i.g[13] + e;
