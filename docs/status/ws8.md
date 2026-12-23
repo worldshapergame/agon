@@ -1,9 +1,11 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-23, 23:02 UTC)
+## Handover (read this first; refreshed 2026-12-23, 23:35 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
+- **Rules of the owner since 23:30:** commit and push every 20 minutes; after 80 minutes stop and write the report; **do not merge into `freebuff-base`** (0.0.16 was landed before that)
+- **Nothing is unsaved:** at 23:33 the working folder was clean and GitHub had the newest commit, `644ec67`
 - **Done and tested** (plans: `docs/plans/ws8-session-core-and-replay.md`, `docs/plans/ws8-saves.md`)
   1. Session core: all 35 commands, ticks, rights, undo and redo, rules as data, packed orders, check values, the clock of guests
   2. World files: saving, autosave, save points, going back, tidying up, damaged files, regions that lie only in the file
