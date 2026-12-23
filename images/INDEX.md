@@ -23,6 +23,10 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744891-20261223-2228-together-door.png`](4744891-20261223-2228-together-door.png): The host is asked at the top of its screen whether somebody may come in; both screens show the same number; in a trial copy of the game (docs/status/ws8-for-ws1.patch), two windows on one computer, drawn with WS1's stand-in for ui
+- [`4744891-20261223-2228-together-guest-wide.png`](4744891-20261223-2228-together-guest-wide.png): The same world as the guest sees it, in a wide window: who is here, and Leave; in a trial copy of the game (docs/status/ws8-for-ws1.patch), two windows on one computer, drawn with WS1's stand-in for ui
+- [`4744891-20261223-2228-together-host.png`](4744891-20261223-2228-together-host.png): Playing together, as the host sees it: address, switches, everybody with role and delay; in a trial copy of the game (docs/status/ws8-for-ws1.patch), two windows on one computer, drawn with WS1's stand-in for ui
+- [`4744891-20261223-2228-together-join-nearby.png`](4744891-20261223-2228-together-join-nearby.png): Join: the world of the other window stands under Nearby with its name, its host and how many play; in a trial copy of the game (docs/status/ws8-for-ws1.patch), two windows on one computer, drawn with WS1's stand-in for ui
 - [`4744984-20261223-2055-android11-landed-apk-0012-check-done.png`](4744984-20261223-2055-android11-landed-apk-0012-check-done.png): Android 11, the landed APK 0.0.12, Check this phone after its minute: the world and the matter are the same as everywhere. The virtual phone draws in software, so its times say nothing about a real phone.
 - [`4744984-20261223-2055-android11-landed-apk-0012-start.png`](4744984-20261223-2055-android11-landed-apk-0012-start.png): Android 11, the landed APK 0.0.12 (sha256 ef7cfc4d…), first start: title, version, four buttons, the scene behind them. Right.
 - [`4744984-20261223-2055-small-records-solver-check-done.png`](4744984-20261223-2055-small-records-solver-check-done.png): The solver that moves a quarter less memory (0.0.13), in a window of 1080 x 2400: same world, same matter, clean edges between water, rubber and sand.

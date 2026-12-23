@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-23, 21:32 UTC)
+## Handover (read this first; refreshed 2026-12-23, 22:30 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
@@ -61,7 +61,10 @@
      being let in; a world with two addresses stood twice in the list; on a slow device the tap that opened the page also pressed the switch below it
      (*Ask me before someone joins* went off without anybody wanting it); a picture that took longer than half a second closed the page of a person
   5. Not as planned: `goes_on` does not follow the setting `keep_open`, it is a switch on the page and starts at no (plan §2a)
-- **The list of mods over the net, with WS2:** my half is in. See *For WS2 (Modsmith)* below
+- **The list of mods over the net, with WS2:** my half is in. See *For WS2 (Modsmith)* below. Tried in a joined copy (all branches of 22:10 UTC, their patches, mine) with WS2's own test of two
+  whole games: **11 checks passed**, "no tick was another one on the two devices" among them. One full run. The three runs before it stopped at waiting times: twice Ana's shaders
+  needed longer than the 6 s that the test gives them (12 to 22 s here), once Ben needed longer than 15 s to make Ana's land. In a run with time stamps that took 6.6 s, in one single
+  picture, on a graphics card that is only calculated. How long it takes on a real one, nobody has measured
 - **Next, in this order** (each at most an hour, then test, note, push)
   1. When WS4 is in the base: `session` hands gravity, `heat_speed` and the sea to the matter (`matter::set_rules`, marked "[session]" there) and calls it again after `Command.Rule`
   2. The `State` of world code every 10 seconds, for the next host. WS2's world code is not in the base yet
@@ -72,8 +75,8 @@
   git fetch origin freebuff/fef96017860ac1528c913175 && git merge --ff-only FETCH_HEAD    # in a new chat: the work so far
   python3 scripts/fetch_toolchain.py                    # once per machine, about 2 minutes. The first build after it takes 8 minutes on 2 cores
   python3 scripts/contracts.py check                    # 3 s: every package matches its contract
-  python3 scripts/test.py net                           # the four network tests, about two minutes: first this
-  python3 scripts/test.py session net player            # my 23 tests, 5 to 10 minutes on 4 cores
+  python3 scripts/test.py net                           # the five network tests, about four minutes: first this
+  python3 scripts/test.py session net player            # my 20 tests, 5 to 11 minutes on 4 cores
   python3 tools/nettest.py --short                      # a host and three guests as real processes, 25 s (without --short: seven guests, 45 s)
   python3 tools/nettest.py --spoil                      # the control: a guest with a changed world must be noticed
   python3 tools/nettest.py --pieces                     # everybody places a saved piece that only it has; 45 s
@@ -119,6 +122,8 @@ packages of WS3 and WS5 are not in the base yet. No phone was measured.
 | `tests/net/wire`: 100,000 invented, repeated, changed or shortened packets | none was taken |
 | The host is killed (`nettest.py --away`, `kill -9`; guests on Wi-Fi, mobile and bad) | the next host leads after 5.2 to 5.3 s; 4 runs, one of them `--wild`: every tick equal, nobody needed a new state |
 | The same in one program (`tests/net/heir`), 0 to 20 % lost, 5 to 80 ms each way | vanished: plays on after 5.3 to 6.4 s. Left on purpose: 0.2 to 1.0 s. The owner takes it back: 0.5 to 1.5 s. About 10,700 ticks compared per run, all equal |
+| Two real windows on one computer (trial copy with `ws8-for-ws1.patch`), upright and wide | the open world stands under *Nearby* within a second; in the world 1.0 to 1.3 s after *Let in*; every page used and looked at; both end with exit code 0 |
+| The data of a guest comes 2 s after the change of the mods (`tests/net/mods`) | it stands still meanwhile, then 6 ticks behind the host; no tick with other data. Two changes at once: the world comes again after 20 s |
 | The body (`tests/player`) | walks 4.0, runs 8.0, sneaks 1.5 m/s; jumps 1.2 m at 30, 60, 90, 144 and 240 Hz; 60,000 frames at random between 200 bodies: at most 10 mm inside of one; 2^50 cells away exactly the same walk |
 | 300 times nonsense with the right key, from guests and from the host | no crash; the one who writes it is sent away |
 
