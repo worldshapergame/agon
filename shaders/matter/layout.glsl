@@ -84,7 +84,10 @@ const int W_TABLE = W_FREES + BRICKS;                 // two tables: key + 1, br
 const int W_REST = W_TABLE + 2 * TABLE * 3;           // mass that joining left over, per recipe and level
 const int RESTS = 1024;
 const int W_AIR = W_REST + RESTS * LEVELS;               // mass that became air: burned, boiled away, cooled smoke; per recipe and level
-const int W_WORDS = W_AIR + RESTS * LEVELS;
+const int W_SEA = W_AIR + RESTS * LEVELS;             // the account of the sea, per level: given (low, high word), taken (low, high word)
+const int W_WINDOW = W_SEA + LEVELS * 4;              // per cell of a window: which eighths hold something (8 bits), how much (24 bits, 1/4096 particle)
+const int WINDOW_CELLS = 65536;
+const int W_WORDS = W_WINDOW + WINDOW_CELLS;
 const int BORN = 32768;       // half of link[]: from here on it holds what was born; before that what the processor sends
 
 const uint FAULT_BRICKS = 1u, FAULT_TABLE = 2u, FAULT_USED = 4u, FAULT_POOL = 8u, FAULT_REGION = 16u, FAULT_FULL = 32u,
@@ -101,11 +104,12 @@ const int F_DOWN = F_NEED + REGIONS;                  // per region: 8 bits, the
 const int F_WORDS = F_DOWN + REGIONS;
 
 // ---- rule[] ----------------------------------------------------------------------------------------------------------
-const int R_HEAD = 0;         // tick (2), seed (2) | gravity in m/s2, unit of the sums | 1/unit, budget number, sources, sea
+const int R_HEAD = 0;         // tick (2), seed (2) | gravity in m/s2, unit of the sums | 1/unit, budget number | recipes, eyes, actions | shapes, first, air, windows
 const int R_SOURCES = 16;     // 64 sources of the wanted size, 2 values each
 const int R_LEVELS = 160;     // LEVELS x 4
 const int R_REGIONS = 256;    // REGIONS x 12
-const int R_RECIPES = R_REGIONS + REGIONS * 12;       // LEVELS x recipes x LAW
+const int R_SEA = R_REGIONS + REGIONS * 12;           // windows of the sea, 8 x 8: sea.glsl
+const int R_RECIPES = R_SEA + 64;                     // LEVELS x recipes x LAW
 const int LAW = 8;
 float real(uint bits) { return uintBitsToFloat(bits); }
 vec4 real(uvec4 bits) { return uintBitsToFloat(bits); }
@@ -180,6 +184,9 @@ int cell_in(int h, ivec3 cell) {
     ivec3 l = cell & 7;
     return int(work[table_at(side(), h) + 1]) * 512 + l.x * 64 + l.y * 8 + l.z;
 }
+
+// flag_: 1 the ground changed, 4 the hash is wanted, 8 there are windows of the sea; from 256 on: number of the window that a pass is for
+const int HAS_SEA = 8;
 
 // ---- particles ----------------------------------------------------------------------------------------------------------
 int recipe_of(int kind) { return kind & 0xffff; }
