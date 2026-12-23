@@ -156,14 +156,19 @@ fn json() {
     data::from_json(out, "x.json", z);
     assert(z.inner == Inner { .. } && out == "{\n  \"inner\": {\n    \"a\": 1.0\n  }\n}\n");
     out.clear();
-    data::schema<Row>("rows", out);
+    var map = data::Map { .. };
+    data::learn<Row>(map);
+    data::ask<Row>(map);
+    out.append("{ \"like\": {}");
+    data::put_schema_fields(map, out);
+    out.append(" }");
     var nodes: data::Node[>..] = [];
     var pool: u8[>..] = [];
     let root, line, wrong = data::parse(out, nodes, pool);
     if root == 0 { print(line, wrong); assert(false); }
     let d = data::Doc { nodes: nodes, pool: pool };
-    let props = data::member(d, data::member(d, data::member(d, root, "definitions"), "item"), "properties");
-    assert(d.nodes[props].count == 14 && data::member(d, props, "look") > 0 && contains(out, '['));
+    print(d.nodes[root].count, " fields and cases");
+    assert(data::member(d, root, "look") > 0 && data::member(d, root, "tint") > 0 && contains(out, '['));
 }
 
 root struct State { hits: i64[>..] = [], next: f64 = 5.0, rows: Inner[>..] = [], last: Inner = Inner { .. }, word: u8[>..] = [], look: Look = Look.None }

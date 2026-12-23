@@ -416,6 +416,31 @@ fn second() {
     print("ok      a file from others is only looked at until the player says yes; a damaged one is told");
 }
 
+fn templates() {                                                  // those of mods/sdk/templates/, as the game has them in its assets
+    while !is_there("Make a mod") { press("Back"); }
+    press("Make a mod");
+    for name in ["change things", "landscape", "new material", "screen code", "small game", "translation", "world code", "world rules"] { shows(str("Start with: ", name)); }
+    enter("Name of the new mod", "Dark syrup");
+    enter("Your name", "Ana");
+    press("Start with: new material");
+    titled("Dark syrup");
+    shows("A material of my own.");
+    assert(is_flipped("On") && there("mods/ana.dark-syrup/matter/mine.json"));
+    let file = read("mods/ana.dark-syrup/matter/mine.json");
+    assert(find(file, "// what players read") > 0);               // the remarks are still there: they are the lesson
+    var rows: data::Row<matter::MaterialRecipe>[>..] = [];
+    data::table(d, "matter", rows);
+    var syrup = false;
+    for &x in rows { if x.name == "ana.dark-syrup:syrup" { syrup = x.value.name == "Syrup" && x.value.viscosity == 2.5 && round(x.value.melt_end as f64 * 100.0) == 24315.0; } }
+    assert(syrup);
+    for &p in data::problems(d) { if data::source(d, p.source).id == "ana.dark-syrup" { print(p.file, " ", p.line, " ", p.text); assert(false); } }
+    use_it("On");
+    press("Back");
+    press("Mods");
+    titled("Mods");
+    print("ok      a new mod from a template: it is on, and its material is in the game");
+}
+
 fn ::main() {
     start();
     if args()[1] == "first" {
@@ -425,6 +450,6 @@ fn ::main() {
     runs("ana.jars ana.lava-lamp ana.jam");
     assert(boils() == 75.0);
     print("world ", data::world_hash(d), " ", data::screen_hash(d));
-    if args()[1] == "first" { after_a_crash(); languages(); many(); }
+    if args()[1] == "first" { templates(); after_a_crash(); languages(); many(); }
     print("done");
 }

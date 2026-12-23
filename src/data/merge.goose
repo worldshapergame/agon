@@ -31,20 +31,6 @@ fn stem_of(f: const File&) -> const u8[:] {                       // "matter/wat
     let dot = rfind(f.name, ".");
     return f.name[from..if dot > from { dot } else { f.name.len }];
 }
-fn matches(name: const u8[:], only: const u8[:]) -> bool {        // "on_*", "-on_* -theme"
-    if only.len == 0 { return true; }
-    var found = false;
-    var takes = false;
-    var refused = false;
-    each_word(only) { w =>
-        let less = w[0] == '-';
-        let p = if less { w[1..] } else { w };
-        if !less { takes = true; }
-        let hit = if p.len > 0 && p[p.len - 1] == '*' { starts_with(name, p[..p.len - 1]) } else { name == p };
-        if hit { if less { refused = true; } else { found = true; } }
-    };
-    return !refused && (found || !takes);
-}
 fn doc_of(d: const Store&) -> Doc { return Doc { nodes: d.nodes, pool: d.pool }; }
 fn desk(d: const Store&, map: const Map&, file: i32, late: bool) -> Desk {
     let f .= d.files[file];
@@ -63,22 +49,13 @@ fn is_choice(d: const Store&, item: i32) -> bool {
     return false;
 }
 
-fn forget(kind: i32) {                                            // what table() noted about this kind the last time
-    var keep: Problem[>..] = [];
-    var by: i32[>..] = [];
-    for i in noted.len { if noted_kind[i] != kind { keep.push(noted[i]); by.push(noted_kind[i]); } }
-    if keep.len == noted.len { return; }
-    noted.clear();
-    noted_kind.clear();
-    noted.append(keep);
-    noted_kind.append(by);
-}
-
 // Reads all files again. choices: the active pack as JSON ("mods" with their "settings", "choices"); "" if there is none.
 // A file with a mistake keeps the version that worked last.
 fn open(d: Store&, sources: const Source[:], choices: const u8[:]) -> bool {
     noted.clear();
-    noted_kind.clear();
+    notes.clear();
+    readers.clear();
+    known.clear();
     noting = 0;
     d.old_raw.clear();
     d.old_raw.append(d.raw);
@@ -151,7 +128,7 @@ fn complain(d: const Store&, f: const File&, line: i32, text: const u8[:]) {
     var p = Problem { source: f.source, file: f.name, line: line };
     clear(p.text, text);
     noted.push(p);
-    noted_kind.push(0);
+    notes.push(Noted { .. });
 }
 
 fn read_file(d: Store&, new: File, before: const Source[:]) {

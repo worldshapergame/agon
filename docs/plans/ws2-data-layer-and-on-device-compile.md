@@ -63,6 +63,8 @@ appendix C); `from_bytes` checks them before they become a typed value again, so
 - **Formulas** are calculated when the turn of their mod is over, top to bottom. They see the settings of their mod and the other
   fields of the item. In a text field the owner calculates later (parts); there only the settings are filled in.
 - **Limits.** `describe` gives them; a value outside is moved to the edge and reported.
+- **Several readers.** Each struct that asks for a kind is remembered (`readers`). An unknown field is only a problem when no reader of this
+  item knows it, two readers do not wipe out each other's problems, and the same mistake is told once.
 - **Never fatal.** A wrong file, field, unit or name is a `Problem` with source, file, line and one sentence; everything else counts.
 
 ### 2.2 Additions to the contract
@@ -76,7 +78,7 @@ Nothing in the block of §10.8 changes. These functions come in addition:
 | `source(d, i)`, `owner(d, name)` | Name and version of a mod for "changed by" |
 | `setting(d, source, name) -> f64, bool` | A setting of a mod |
 | `from_json<T>`, `to_json<T>` | One struct from and to JSON: `mod.json`, packs |
-| `schema<T>(kind, out)` | The JSON schema of a kind |
+| `put_schema_fields(map, out)` | The fields of a kind for its JSON schema; `scripts/check_moddable.py` makes the file |
 | `refers(row, field) -> kind` | Written by the owner of a kind next to `describe`: the kind whose items a text names |
 
 The number that `field_of` gives is the place of the value in memory. It is the same on every device with the same version of the game, and

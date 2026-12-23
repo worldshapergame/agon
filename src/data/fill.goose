@@ -30,17 +30,80 @@ let no_items: Item[] = [];
 let no_settings: Setting[] = [];
 let no_kinds: Kind[] = [];
 var noted: Problem[>..] = [];                                     // what is wrong, for problems(); one list, because table() may not write to the Store
-var noted_kind: i32[>..] = [];                                    // the kind whose table() found it; 0: found by open()
-var noting: i32 = 0;
+var notes: Noted[>..] = [];                                       // the same places: who found it, and which field was meant
+var noting: i32 = 0;                                              // the reader that is at work; 0: open() or one struct alone
+var noting_item: u8[..48] = "";
+struct Noted { reader: i32 = 0, path: u64 = 0, item: u8[..48] = "" }                  // path: only of a field that does not exist
 
-fn note<P, Q, R, S, T>(k: const Desk&, line: i32, a: P, b: Q, c: R, d: S, e: T) {
+// Who reads what. Several packages read one kind, each with the struct it needs: `light` has `sky` and `quality`. A field is only wrong
+// when nobody who reads this item knows it. The checker (scripts/check_moddable.py) asks for this list too.
+struct Reader { kind: u8[..24] = "", only: u8[..48] = "", form: u64 = 0 }
+struct Known { reader: i32 = 0, path: u64 = 0 }
+var readers: Reader[>..] = [];                                    // number 1 is the first
+var known: Known[>..] = [];                                       // every field, and every case that can stand for its field
+
+fn word_hash(a: const u8[:], b: const u8[:]) -> u64 {             // of "layers.size"; b: the last word
+    var h: u64 = 14695981039346656037;
+    for c in a { h = (h ^ c) * 1099511628211; }
+    if a.len > 0 { h = (h ^ '.') * 1099511628211; }
+    for c in b { h = (h ^ c) * 1099511628211; }
+    return max(h, 1);
+}
+// The number of this reader. A new one takes back what others did not know and it does.
+fn reader_of(kind: const u8[:], only: const u8[:], map: const Map&) -> i32 {
+    let form = word_hash("", map.names);
+    for &r, i in readers { if r.form == form && r.kind == kind && r.only == only { return i as! i32 + 1; } }
+    var new = Reader { form: form };
+    say(new.kind, kind);
+    say(new.only, only);
+    readers.push(new);
+    let me = readers.len as! i32;
+    // scripts/check_moddable.py puts a line here in its own copy, to look at every struct
+    for i in 2..map.forms.len {
+        let f = i as! i32;
+        let path = path_of_form(map, map.forms[f].parent);
+        if is_field(map, f) { known.push(Known { reader: me, path: word_hash(path, name_of(map, f)) }); }
+        if map.forms[f].tag == CASE { let own = path_of_form(map, map.forms[map.forms[f].parent].parent); known.push(Known { reader: me, path: word_hash(own, snake(name_of(map, f))) }); }
+        if is_field(map, f) && takes_entries(map, f) { known.push(Known { reader: me, path: word_hash(path, "*") }); }        // every name may stand here
+    }
+    drop_notes() { n => n.path != 0 && n.reader > 0 && same_kind(readers[n.reader - 1].kind, kind) && matches(n.item, only) && knows(me, n.path) };
+    return me;
+}
+fn same_kind(a: const u8[:], b: const u8[:]) -> bool { let x, _, _ = split_once(a, '/'); let y, _, _ = split_once(b, '/'); return x == y; }
+fn knows(reader: i32, path: u64) -> bool { for &k in known { if k.reader == reader && k.path == path { return true; } } return false; }
+fn anybody_knows(path: u64, any: u64) -> bool {                   // about the item that is read now
+    if noting == 0 { return false; }
+    for &r, i in readers {
+        let n = i as! i32 + 1;
+        if n != noting && same_kind(r.kind, readers[noting - 1].kind) && matches(noting_item, r.only) && (knows(n, path) || knows(n, any)) { return true; }
+    }
+    return false;
+}
+fn drop_notes<F>() {                                              // F(note) says which ones go
+    var keep: Problem[>..] = [];
+    var by: Noted[>..] = [];
+    for i in noted.len { if !F(notes[i]) { keep.push(noted[i]); by.push(notes[i]); } }
+    if keep.len == noted.len { return; }
+    noted.clear();
+    notes.clear();
+    noted.append(keep);
+    notes.append(by);
+}
+
+fn note<P, Q, R, S, T>(k: const Desk&, line: i32, a: P, b: Q, c: R, d: S, e: T) { note_field(k, line, 0, a, b, c, d, e); }
+fn note_field<P, Q, R, S, T>(k: const Desk&, line: i32, path: u64, a: P, b: Q, c: R, d: S, e: T) {
     var p = Problem { source: k.source, line: line };
     say(p.file, k.file);
     var t: u8[..160] = [];
     say(t, a, b, c, d, e);
     clear(p.text, t);
+    for &old, i in noted {                                        // two readers, one mistake
+        if old.line != p.line || old.source != p.source || old.file != p.file { continue; }
+        if old.text == p.text { return; }
+        if path != 0 && notes[i].path == path { if p.text.len > old.text.len { old = p; } return; }              // the one that knows a similar word
+    }
     noted.push(p);
-    noted_kind.push(noting);
+    notes.push(Noted { reader: noting, path: path, item: noting_item });
 }
 
 // What a package may say about its fields besides describe(): the kind whose items a text names, "" for none.
@@ -160,10 +223,13 @@ fn fill_field(m: u8[:], row: i64, f: i32, at: i64, c: i32, k: const Desk&) {
     }
     if lists == 1 { fill_entry(m, row, list, at + k.map.forms[list].at, c, k); return; }      // its only list with names: "on_pour": { "water": "splash" }
     if k.late { return; }
+    let path = path_of_form(k.map, f);
+    let meant = word_hash(path, key);
+    if anybody_knows(meant, word_hash(path, "*")) { return; }
     var g = Guess { .. };
     i = k.map.forms[f].first;
     while i != 0 { consider(g, key, name_of(k.map, i)); i = k.map.forms[i].next; }
-    note(k, k.doc.nodes[c].line, "there is no field '", key, "' here", hint(g), "");
+    note_field(k, k.doc.nodes[c].line, meant, "there is no field '", key, "' here", hint(g), "");
 }
 
 fn fill_number(m: u8[:], row: i64, f: i32, at: i64, n: i32, k: const Desk&) {

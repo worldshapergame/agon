@@ -104,7 +104,7 @@ DOUBLES = {
         'kept': 'for &k in sections { if k.name == section { out.append(kept_bytes[k.at..k.at + k.len]); return true; } } return false;',
     }),
     'matter': ('', {
-        'find': 'let ids: u32[] = [0, 3, 50, 40, 21]; let names = ["air", "water", "test.all:own", "ember", "honey"]; for i in names.len { if names[i] == name { return ids[i], true; } } return 0, false;',
+        'find': 'let ids: u32[] = [0, 3, 50, 40, 21, 4, 5]; let names = ["air", "water", "test.all:own", "ember", "honey", "sand", "iron"]; for i in names.len { if names[i] == name { return ids[i], true; } } return 0, false;',
         'probe': 'print("probe ", at); return Sample { recipe: 3, solid: true, temperature: 295.4, potential: 1.5, fill: 0.5, pressure: 101325.0, speed: float3 { 0.1, 0.2, 0.3 } };',
     }),
     'world': ('', {

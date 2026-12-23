@@ -1,0 +1,6 @@
+{
+  "name": "Translation",
+  "about": "The texts of the game in another language.",
+  "api": 1,
+  "tags": ["language"],
+}

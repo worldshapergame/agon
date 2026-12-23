@@ -19,8 +19,8 @@ fn build(d: const Store&, kind: const u8[:], only: const u8[:], map: const Map&,
     let folder, stem, one_file = split_once(kind, '/');
     let number = find_kind(d, folder);
     if number == 0 { return false; }
-    noting = number;
-    forget(number);
+    noting = reader_of(kind, only, map);
+    drop_notes() { n => n.reader == noting };                     // what it noted the last time
     var m: u8[>..] = [];                                          // also those that are taken out later, because others may be `like` them
     var slot: i32[>..] = [];
     var from: i32[>..] = [];
@@ -52,7 +52,8 @@ fn build(d: const Store&, kind: const u8[:], only: const u8[:], map: const Map&,
     return true;
 }
 fn row_at(w: const Work&, i: i32) -> i64 { return w.slot[i] as i64 * w.map.forms[TOP].size; }
-fn fill_row(w: const Work&, i: i32, node: i32, k: const Desk&, m: u8[:]) { let at = row_at(w, i); fill(m, at, TOP, at, node, k); }
+fn fill_row(w: const Work&, i: i32, node: i32, k: const Desk&, m: u8[:]) { begin_item(w.d, i); let at = row_at(w, i); fill(m, at, TOP, at, node, k); }
+fn begin_item(d: const Store&, i: i32) { noting_item.clear(); say(noting_item, short_name(d.items[i])); }        // for the notes
 
 // The "add" of one source: an item that is `like` another one waits until that one is there.
 fn add_all(w: const Work&, source: i64, m: u8[:]) {
@@ -128,6 +129,7 @@ fn change_row(w: const Work&, i: i32, c: i32, k: const Desk&, m: u8[:]) {
     w.from[w.slot[i]] = k.source;
     if k.doc.nodes[c].is != Is.Object || k.source == 0 || !is_choice(d, i) { fill_row(w, i, c, k, m); return; }
     // The player decided a conflict: fields that another mod sets are left out.
+    begin_item(d, i);
     let at = row_at(w, i);
     each(k.doc, c) { f =>
         let wins = choice(d, i, key_of(k.doc, f));

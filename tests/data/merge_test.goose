@@ -233,6 +233,28 @@ fn mistakes() {
     quiet(d);
 }
 
+// Several packages read one kind, each with the struct it needs (light: sky, eye, quality). Nobody complains about what another one
+// knows, nobody wipes out what another one found, and one mistake is told once.
+fn several_readers() {
+    var d = data::Store { .. };
+    let m = mod("ana.dim", "light/a.json", "{ \"change\": {\n \"sky\": { \"haze\": \"5 parsec\" },\n \"quality\": { \"rais\": 2 },\n \"eye\": { \"exposure\": 1 }\n} }");
+    data::open(d, [kinds::base(), m], "");
+    var sky: data::Row<kinds::Sky>[>..] = [];
+    var eye: data::Row<kinds::Eye>[>..] = [];
+    var quality: data::Row<kinds::Quality>[>..] = [];
+    for _ in 2 { data::table(d, "light", sky); data::table(d, "light", eye); data::table(d, "light", quality); }
+    assert(data::problems(d).len == 2 && find(eye, "eye").exposure == 1.0 && find(sky, "sky").haze == 1.0);
+    says(d, "light/a.json", 2, "\"5 parsec\" has a unit that is not known");
+    says(d, "light/a.json", 3, "there is no field \"rais\" here. Did you mean \"rays\"?");
+    // Who asks for one item by name is exact: `scale` belongs to `quality`, so it is wrong in `sky`.
+    let n = mod("ana.dim", "light/a.json", "{ \"change\": { \"sky\": { \"scale\": 1 }, \"eye\": { \"exposure\": 1 } } }");
+    data::open(d, [kinds::base(), n], "");
+    var one = kinds::Sky { .. };
+    var two = kinds::Quality { .. };
+    assert(data::item(d, "light", "sky", one) && data::item(d, "light", "quality", two));
+    assert(data::problems(d).len == 1 && data::problems(d)[0].text == "there is no field \"scale\" here");
+}
+
 fn own_settings() {
     var d = data::Store { .. };
     let all: data::Source[] = [kinds::base(), kinds::example("philipi.moon"), data::Source { id: "me", version: "", dir: "me" }];
@@ -315,6 +337,7 @@ fn ::main() {
     order_and_conflicts();
     settings_and_formulas();
     mistakes();
+    several_readers();
     own_settings();
     files_as_items();
     time_it();

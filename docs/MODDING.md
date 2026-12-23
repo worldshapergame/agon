@@ -31,8 +31,10 @@ Three levels. Use the lowest one that does the job:
 
 ## 1. Your first mod: one folder, one file
 
-**On the phone:** status pill → **Mods** → **Make** → **New mod** → pick a template → type a name.
-The mod opens in the built-in editor and is already running. Even easier: change a material in the
+**On the phone:** status pill → **Mods** → **Make a mod** → type a name → tap **Start with: …**. The new
+mod is already running. Its files are full of remarks that explain each line. The templates: *new material*,
+*change things*, *world rules*, *landscape*, *world code*, *screen code*, *small game*, *translation*
+(`mods/sdk/templates/`). The built-in editor comes later. Even easier: change a material in the
 Inspector and tap **Save as mod** on the history chip; the game writes the folder for you.
 
 **On a PC:** tap **Open mods folder** and create the folder yourself.
@@ -462,7 +464,11 @@ separate engine build (§24).
 - **Live edit from a PC:** turn on **Edit from computer** in Make, type the shown code into
   `python3 tools/mod.py link CODE`, and files saved on the PC appear in the game on the phone.
 - **Editor help:** `mods/sdk/` contains the API as one readable file and a JSON schema per data
-  folder, so editors complete and check names. Goose's own language server works on mod code.
+  folder (`schemas/rules.json` for `rules/`, `schemas/mod.json` for `mod.json`). An editor that knows JSON
+  schemas completes names, shows what a field means, and marks mistakes. In VS Code: setting `json.schemas`,
+  `{ "fileMatch": ["**/rules/*.json"], "url": "<path to sdk>/schemas/rules.json" }`, and *JSON with
+  Comments* as the language. A folder gets its schema when the part of the game that owns it exists; today
+  these are `light`, `profile`, `rules` and `terrain`. Goose's own language server works on mod code.
 
 `tools/mod.py` on a PC: `new`, `check` (all checks the game does, without the game), `pack`, `link`.
 
@@ -501,8 +507,11 @@ Every area of the game has a data way, a code way and a deep way:
 
 **Rule for all eight workstreams:** a number, colour, text or limit that a player could want to
 change goes into a data table of `mods/agon.base/`, not into engine code. `scripts/check_moddable.py`
-(WS2) lists what each package reads from data and fails the build if a package reads nothing it
-should (§21).
+(WS2) runs `reload` of every package on the real files and lists what each one reads. The tests fail
+when a file of the base game, an example or a template has a mistake, or when the 52 functions differ
+between the places where they stand. A folder that nobody reads yet, a field that no file of the base game
+writes, and a number without unit or help are listed as *missing*; with `--strict` they count as wrong too.
+**After changing a struct of a data folder:** `python3 scripts/check_moddable.py --write` makes its schema again.
 
 ## 10. `mod.json`
 
@@ -837,6 +846,10 @@ scan folders and packs -> check mod.json -> order (needs, after, player's order)
   and send it. A `describe` function next to the struct gives unit, range, scale and help text; from
   it come the Inspector rows, the JSON schema and the reference page. Adding a field to the struct
   makes it moddable everywhere. `scripts/check_moddable.py` compares the structs with `agon.base`.
+- **Several readers of one folder.** `light/` has items of different sorts, and each package takes only
+  what it needs, with a struct of its own. A field is wrong only when nobody who reads this item knows it.
+  `data::item(d, "light", "sky", sky)` is the exact way: then `scale` in `sky` is a mistake, although
+  `quality` has such a field. With `data::table` for the whole folder that mistake stays unseen.
 - **Goose version trap:** in v2026.6 `const for` over fields has two bindings, `<N, A>`, not three as in
   newer docs, and may make at most 100,000 nodes in the whole program.
 - Every step is cached by the hash of its input, so starting with an unchanged pack does no work.

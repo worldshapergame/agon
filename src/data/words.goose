@@ -62,3 +62,17 @@ fn snake(name: const u8[:]) -> u8[..64] {                         // InOut → i
     return t;
 }
 fn last_slash(path: const u8[:]) -> i64 { var n = path.len; while n > 0 && path[n - 1] != '/' { n -= 1; } return n; }        // the length of its folder, with the /
+fn matches(name: const u8[:], only: const u8[:]) -> bool {        // "on_*", "-on_* -theme"
+    if only.len == 0 { return true; }
+    var found = false;
+    var takes = false;
+    var refused = false;
+    each_word(only) { w =>
+        let less = w[0] == '-';
+        let p = if less { w[1..] } else { w };
+        if !less { takes = true; }
+        let hit = if p.len > 0 && p[p.len - 1] == '*' { starts_with(name, p[..p.len - 1]) } else { name == p };
+        if hit { if less { refused = true; } else { found = true; } }
+    };
+    return !refused && (found || !takes);
+}

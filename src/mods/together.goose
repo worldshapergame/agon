@@ -512,8 +512,11 @@ fn world_sync(all: Reach&) {
     }
     if world_asks || (has && world_for == changes) { return; }
     world_for = changes;
-    write_pack(active, world_text);
-    session::keep(all.s, "mods:pack", world_text);
+    var now: u8[>..] = [];                                         // a list of its own: the session may not hold on to a global one
+    write_pack(active, now);
+    session::keep(all.s, "mods:pack", now);
+    world_text.clear();
+    world_text.append(now);
 }
 fn off_here(text: const u8[:]) -> u8[>..] {                       // names of mods in this pack that are not on now
     var p = Pack { .. };

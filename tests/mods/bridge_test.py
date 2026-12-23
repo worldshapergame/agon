@@ -365,6 +365,45 @@ def examples():
     return 'the six example mods and somebody\'s fish for 1850 ticks: eruptions 1800 ticks apart as its page says, and other times as soon as the player sets them'
 
 
+def templates():
+    """The code of every template in mods/sdk/templates/, as somebody gets it who taps "Start with: …"."""
+    folder = ROOT / 'mods/sdk/templates'
+    files = {f'me.{t.name.replace("_", "-")}': {f.relative_to(t).as_posix(): f.read_bytes() for f in sorted(t.rglob('*')) if f.is_file()} for t in sorted(folder.iterdir()) if any(t.glob('*.goose'))}
+    assert sorted(files) == ['me.screen-code', 'me.small-game', 'me.world-code'], sorted(files)
+    script = ''.join(f'on {i}\n' for i in files) + """wait
+        set me.small-game seconds 10
+        say round 1
+        press Begin here
+        frame 1
+        press
+        set me.world-code what "sand"
+        frame 599
+        say late
+        frame 60
+        set me.small-game degrees 20
+        say round 2
+        press Begin here
+        frame 1
+        press
+        frame 100
+        log
+        """
+    lines, _ = play('templates', script, files)
+    first, late, second = (lines[lines.index(a):lines.index(b) if b else None] for a, b in (('round 1', 'late'), ('late', 'round 2'), ('round 2', None)))
+    told = lambda part: [line.rsplit('"', 2)[1] for line in part if 'Talk.Tell' in line]
+    # Two players, one of them on this device: each text goes out once, to all.
+    assert told(first) == ['Heat the iron ball!'] and told(late) == ['Too late.'] and told(second) == ['Heat the iron ball!', 'Hot enough: one point!'], (told(first), told(late), told(second))
+    ball = [line for line in lines if line.startswith('order') and 'AddShape' in line]
+    assert len(ball) == 2 and all(f'EditOp.Add, Ball {{ {cells(0.5, level(0.5))} }}, {level(0.5)}, ' in line and '{ 160, 32, 320 }' in line and ', 65536, 5, core::PlayerId' in line for line in ball), ball
+    assert sum(line.startswith('order') and 'RemoveShape' in line for line in lines) == 2 and 'label Seconds left: 5' in first and 'label Points: 1' in second and 'label Points: 1' not in late
+    # Rain over both players at once, then every 5 seconds: water (3), and sand (4) after the change. The pointer shows what is under it.
+    rain = [line for line in lines if 'BrushKind.Pour' in line]
+    assert len(rain) == 6 and all(', 65536, 3, ' in line for line in rain[:2]) and all(', 65536, 4, ' in line for line in rain[2:]), rain
+    assert 'label Temperature: 22 °C' in lines and 'label Solid' in lines and any(line.startswith('ring ') for line in lines)
+    assert not any(line.startswith('log line') for line in lines), [line for line in lines if line.startswith('log line')]
+    return 'the three code templates of the SDK run as they are: rain, what is under the pointer, and two rounds of the small game, one lost and one won'
+
+
 def cost():
     """20 mods: the six examples and 14 more. Against the same frames without any mod."""
     folder = ROOT / 'mods/examples'
@@ -387,7 +426,7 @@ def cost():
     return '\n'.join(out)
 
 
-ALL = [everything, players, happenings, remembers, goes_on, names, examples]
+ALL = [everything, players, happenings, remembers, goes_on, names, examples, templates]
 
 if __name__ == '__main__':
     try:

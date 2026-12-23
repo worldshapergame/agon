@@ -1,0 +1,24 @@
+// A landscape. Choose it when you make a new world. It goes on without an end.
+{
+  "add": {
+    "islands": {
+      "name": "Green islands",
+      "layers": [                     // added up from the first to the last. size: from one hill to the next. height: how high
+        { "noise": "smooth", "size": "900 m", "height": "70 m" },
+        { "noise": "ridge", "size": "300 m", "height": "25 m" },
+        { "noise": "smooth", "size": "40 m", "height": "3 m" },
+        // stones, only in patches of 60 m that cover a third of the land
+        { "noise": "stones", "size": "4 m", "height": "1 m", "width": 0.6, "patch": "60 m", "share": 0.3, "material": "granite" },
+      ],
+      "covers": [                     // the first line that fits says what the ground is made of
+        { "material": "sand", "depth": "3 m", "below": "4 m" },
+        { "material": "grass", "depth": "20 cm", "flatter": 0.8 },       // slope: 1 is 45 degrees
+        { "material": "soil", "depth": "1 m", "flatter": 0.9 },
+      ],
+      "caves": [{ "size": "90 m", "radius": "3 m", "patch": "400 m", "share": 0.3 }],
+      "material": "granite",          // everything below
+      "water_level": "0 m",           // the sea
+      "water": "water",
+    },
+  },
+}

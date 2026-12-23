@@ -183,6 +183,11 @@ fn settings_and_choices() {
     let power4, _ = data::setting(d, "ana.hot:power");
     assert(power4 == 4.0);
     mods::set_value("ana.hot", "power", "7.5");
+    mods::set_value("ana.hot", "word", "two");                    // forgotten quotes: a text, and the pack stays readable
+    boils(d);
+    let power5, _ = data::setting(d, "ana.hot:power");
+    let word5, _ = data::setting(d, "ana.hot:word");
+    assert(power5 == 7.5 && word5 == 1.0);
     mods::set_value("ana.hot", "loud", "");
     mods::turn_off("ana.hot");
     mods::turn_on(at("ana.hot"));                                 // its settings are still there

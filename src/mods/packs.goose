@@ -242,11 +242,17 @@ fn set_value(id: const u8[:], name: const u8[:], value: const u8[:]) {      // v
         var c = Chosen { .. };
         data::say(c.id, id);
         data::say(c.name, name);
-        data::say(c.value, value);
+        data::say(c.value, as_json(value));
         active.chosen.insert_at(i, c);
     }
     pack_changed();
     end_own(away);
+}
+fn as_json(value: const u8[:]) -> u8[>..] {                       // a value that is no JSON would make the whole pack unreadable: then it is a text
+    var nodes: data::Node[>..] = [];
+    var pool: u8[>..] = [];
+    let root, line, wrong = data::parse(value, nodes, pool);
+    return if root > 0 { str(value) } else { quote(value) };
 }
 fn choose_winner(field: const u8[:], id: const u8[:], original: bool = false) {               // id "" and original: nobody changes this value; id "": the later one again
     var i = 0;

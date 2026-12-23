@@ -1,14 +1,15 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-23, 19:28 UTC.
+Updated: 2026-12-23, 20:15 UTC.
 
 ## Start here
 
 **Done and checked:** the data layer, compiling mods on the device, the library, packs and load order, search, mods that arrive and
-change while the game runs, the bridge between running mods and the game, the pages (manager, packs, settings, sharing), and playing together (a guest gets the mods
-of the host). Commands and numbers are in the table below.
+change while the game runs, the bridge between running mods and the game, the pages (manager, packs, settings, sharing), playing together (a guest gets the mods
+of the host), and the checker with JSON schemas and eight templates. Commands and numbers are in the table below.
 
-**Next, in this order:** `scripts/check_moddable.py` with JSON schemas and templates (`mods/sdk/templates/`), then the whole game with real mods.
+**Next:** the whole game with real mods. The other workstreams have pushed real packages (world, matter, render, session, net, app). Joined with this branch
+they compile. How to make such a copy: "The joined copy" below.
 
 **To go on in another chat:** check out `freebuff/6d31ffee3ac72679abf98ae5`. Then:
 
@@ -32,9 +33,10 @@ of the host). Commands and numbers are in the table below.
 | Packs and load order, `src/mods/packs.goose`, `order.goose`: turning on with needs, circles, clashes, moving, sorting, settings and conflict choices that reach the data, two versions of one mod, update with undo, a pack as one file, labels | `python3 scripts/test.py mods/packs` | passed. A pack taken to a second device gives the same order and the same world hash. 200 mods (fast compile without optimising): load order 5 ms, the whole start 31 to 45 ms |
 | Finding mods, `src/mods/search.goose`: every filter with its opposite, sorting, chips | `python3 scripts/test.py mods/search` | passed. A search among 519 mods: 2.3 ms |
 | Mods arrive, change and break while the game runs, `src/mods/code.goose`, `live.goose`: compiling in the background with a cache, a saved file takes effect, a mistake is told and the last good version keeps running, a mod with a fault is left out, a start without mods after a crash | `python3 scripts/test.py mods/live` | passed, 27.8 s. A data mod is on after 1.1 ms, a saved data file after 301 ms; new code after 256 ms, a saved code file after 552 ms, a mistake told after 566 ms; the next start takes the C text from the cache: 2.2 ms |
-| The bridge, `src/mods/turns.goose`, `bridge.goose`, `memory.goose`: all 52 functions, 24 kinds of actions, events, `State` in the world, faults, wrong names, the six examples, settings | `python3 tests/mods/bridge_test.py` | 7 of 7, 3.6 s. In the test it runs with doubles for the packages that do not exist yet |
-| The pages, `src/mods/pages.goose`: mods, settings, questions before a change, conflicts, load order, packs, bin, sharing, files from others, the start after a crash | `python3 tests/mods/pages_test.py` (`--show` prints every page) | 14 checks passed, 53 s (almost all of it compiling). Two devices: a pack shared by the first gives the second the same world hash. With 516 mods an open page costs under 0.01 ms per frame; making it again 0.37 ms on average, 5.2 ms at most |
+| The bridge, `src/mods/turns.goose`, `bridge.goose`, `memory.goose`: all 52 functions, 24 kinds of actions, events, `State` in the world, faults, wrong names, the six examples, settings | `python3 tests/mods/bridge_test.py` | 8 of 8, 5.6 s: the three code templates run too. In the test it runs with doubles for the packages that do not exist yet |
+| The pages, `src/mods/pages.goose`: mods, settings, questions before a change, conflicts, load order, packs, bin, sharing, files from others, the start after a crash | `python3 tests/mods/pages_test.py` (`--show` prints every page) | 15 checks passed, 51 s (almost all of it compiling). Two devices: a pack shared by the first gives the second the same world hash. With 516 mods an open page costs under 0.01 ms per frame; making it again 0.37 ms on average, 5.2 ms at most |
 | Playing together, `src/mods/together.goose`: the list of the host, the question to the guest, files by hash, changes in one tick, `Shared` for guests, a guest takes over, a world remembers its pack | `python3 tests/mods/together_test.py` (`--show` prints both sides) | 4 checks passed, five runs in a row; 11 s, 59 s with compiling. Two programs with a real socket; `session` and `net` are doubles. The host changed its mods four times, and every tick ran with the same data on both sides. 10 harmful lists refused. `Shared` took 2.3 to 2.6 KB a second; the budget is 2 KB, new code on a guest asks for everything again |
+| The checker, `scripts/check_moddable.py`, the schemas in `mods/sdk/schemas/`, the templates in `mods/sdk/templates/` | `python3 tests/mods/moddable_test.py` | passed, 3.4 s; in the joined copy with the real packages too, 24 s. The 52 functions and 26 structs are the same in all places. 12 files of the base game, 8 templates and 12 examples have no mistake with the real structs. 11 kinds of mistakes, made in a copy, are all found |
 | What mods cost in the running game | `python3 tests/mods/bridge_test.py --time` | 20 mods: 0.015 to 0.023 ms per frame on average, 0.063 to 0.096 ms in a tick with 29 orders. Without mods 0.0003 ms |
 | The whole game still starts, now with the real `mods::boot` and `mods::poll` | `python3 scripts/test.py app` (alone: see below) | passed, 46 s |
 | Contracts | `python3 scripts/contracts.py check` | passed: 8 packages, 10 stand-ins |
@@ -57,7 +59,25 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 - World code that calls `note`, `tell` or `sound` too often is not slowed down yet (`MULTIPLAYER.md` §12).
 - "Always trust mods from this host" is not built: a name is easy to copy, `net` has to say for certain who the host is.
 - The pages were only seen as text, through a double for `ui`. Nobody has seen them drawn: `ui` does not exist yet.
-- The pages offer templates from `assets/sdk/templates/`. There are none yet.
+- `ui/`, `sounds/`, `matter/`, `parts/`, `tools/`, `controls/` and `text/` have no JSON schema: the packages that own them do not read them yet.
+- Templates for tools, panels and sounds are missing for the same reason.
+- The schemas were checked with a small checker of our own. No editor was tried.
+
+## The joined copy
+
+    git clone https://github.com/worldshapergame/agon build/others/all, there: git checkout -B whole origin/<this branch>
+    git merge origin/freebuff/<branch> for each other workstream (list: git branch -r), then: git apply docs/status/ws1-architecture.patch
+
+On 2026-12-23 there was no conflict. One line had to be changed by hand, see request 14.
+
+## What the checker says is missing (joined copy, 2026-12-23)
+
+- `matter/` is read by nobody: the recipes of the base game and of mods do not reach the matter (WS4).
+- `light/quality`: the shell writes `size`, `rays`, `rate`, `show_speed`; the renderer reads `scale`, `short_side` and others. So the slider "Picture size"
+  changes nothing (WS1, WS6). `size`, `rays` and `rate` have no unit, limits or help.
+- No value in the base game: `ui/layout` (5 fields), `sounds/volume` (2), `profile/player` (5), `rules/world` `sea_waves`, `sea_wave_length`, `sea_wave_direction`,
+  `sea_temperature`, `terrain` `water_level` and `water`.
+- `sounds/` is not read by `audio`, `profile/` not by `net`.
 
 ## Not built
 
@@ -103,3 +123,8 @@ A real phone, a real Android system, a real Windows PC.
     - `net::wanted` names each hash once. Files are checked by `mods` after they arrived; their hash is that of the files inside, not of the bytes.
     - After a guest left, `kept` must not answer with sections of the host's world any more.
     - Please add to `net::Status` a key of the host that nobody can copy. Then "always trust this host" can be built.
+14. **WS1 with WS4:** `src/main/check.goose` sets `stuff.gravity`, which `matter::Matter` does not have any more. It is `stuff.rules = matter::Rules { .. };` now.
+15. **Everyone who owns a data folder:** ask for one item by its name with `data::item(d, "light", "sky", sky)`. With `data::table` and a comparison of names a field
+    in the wrong item stays unseen. After changing a struct: `python3 scripts/check_moddable.py --write`.
+16. **WS1, texts:** names in `text/` have room for 48 bytes. Whole sentences as keys (`ui::tr(u, "For now they last until Agon ends: …")`) are cut there. Short keys,
+    like `mods.<key>`, are safe.

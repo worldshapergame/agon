@@ -71,7 +71,7 @@ fn damage() {
         }
         var p = kinds::Part { .. };
         if data::from_json(t, "x.json", p) { read += 1; }
-        if round % 100 == 0 { data::forget(0); }
+        if round % 100 == 0 { data::drop_notes() { n => true }; }
     }
     print("20000 damaged files: ", read, " still readable");
     assert(read > 100 && read < 19900);

@@ -171,32 +171,26 @@ recursive fn put_json(map: const Map&, f: i32, m: const u8[:], at: i64, plain: c
 
 // ── JSON schema, for editors ────────────────────────────────────────────────────────────
 
-// mods/sdk/schemas/<kind>.json: completes and checks names in every editor that knows JSON schemas.
-fn schema<T>(kind: const u8[:], out: u8[>..]&) {
-    var map = Map { .. };
-    learn<T>(map);
-    ask<T>(map);
-    put_schema(kind, map, out);
-}
-fn put_schema(kind: const u8[:], map: const Map&, out: u8[>..]&) {
-    js(out, "{\n  '$schema': 'http:/");
-    js(out, "/json-schema.org/draft-07/schema#',\n  'title': ");
-    var title: u8[>..] = [];
-    format(title, "Agon data folder ", kind, "/");
-    json::format_string(out, title);
-    js(out, ",\n  'type': 'object',\n  'additionalProperties': false,\n  'properties': {\n    '$schema': { 'type': 'string' },\n");
-    js(out, "    'add': { 'description': 'New items', 'type': 'object', 'additionalProperties': { '$ref': '#/definitions/item' } },\n");
-    js(out, "    'change': { 'description': 'Items that exist, or tag:metal for all with this tag', 'type': 'object', 'additionalProperties': { '$ref': '#/definitions/item' } },\n");
-    js(out, "    'remove': { 'description': 'Items to take out', 'type': 'array', 'items': { 'type': 'string' } }\n  },\n  'definitions': {\n");
-    js(out, "    'number': { 'anyOf': [{ 'type': 'number' }, { 'type': 'string' }, { 'type': 'object', 'additionalProperties': false, 'properties': {\n");
-    js(out, "      'times': { 'type': ['number', 'string'] }, 'plus': { 'type': ['number', 'string'] }, 'at_least': { 'type': ['number', 'string'] }, 'at_most': { 'type': ['number', 'string'] } } }] },\n");
-    js(out, "    'item': { 'type': ['object', 'string', 'number'], 'additionalProperties': false, 'properties': {\n      'like': { 'type': 'string', 'description': 'Copy this item first' }");
+// The fields of one item, as scripts/check_moddable.py puts them into mods/sdk/schemas/<kind>.json: completes and checks names in every
+// editor that knows JSON schemas. "#/definitions/number" is a number, a text with a unit, a formula or a change.
+fn put_schema_fields(map: const Map&, out: u8[>..]&) {            // each one after a comma
     var c = map.forms[TOP].first;
     while c != 0 {
         if name_of(map, c) != "like" { js(out, ",\n      "); json::format_string(out, name_of(map, c)); js(out, ": "); schema_of(map, c, out); }
         c = map.forms[c].next;
     }
-    js(out, "\n    } }\n  }\n}\n");
+    c = map.forms[TOP].first;                                     // { "tube": { … } } without the name of its field
+    while c != 0 {
+        var i = if map.forms[c].tag == ENUM { map.forms[c].first } else { 0 };
+        while i != 0 { if child(map, TOP, snake(name_of(map, i))) == 0 { js(out, ",\n      "); json::format_string(out, snake(name_of(map, i))); js(out, ": {}"); } i = map.forms[i].next; }
+        c = map.forms[c].next;
+    }
+}
+fn free_names(map: const Map&) -> bool {                          // one list with names: its entries may stand among the fields
+    var lists = 0;
+    var c = map.forms[TOP].first;
+    while c != 0 { if takes_entries(map, c) { lists += 1; } c = map.forms[c].next; }
+    return lists == 1;
 }
 recursive fn schema_of(map: const Map&, f: i32, out: u8[>..]&) {
     let g .= map.forms[f];

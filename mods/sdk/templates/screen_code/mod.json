@@ -1,0 +1,9 @@
+{
+  "name": "Screen code",
+  "about": "Tells what is under the finger or the mouse.",
+  "api": 1,
+  "tags": ["code", "panel"],
+  "settings": {
+    "ring": { "name": "Show a ring", "switch": true, "for": "me" },
+  },
+}
