@@ -263,10 +263,10 @@ fn tell_edits(w: World&, first: i32, eye: const Spot&) {
         let level = i as i32 + P_TO_WORLD;
         let g = level + 6;
         let low = pages.windows[i].lowest;
-        var boxes: Area[..8] = [];
+        var boxes: Area[..9] = [];
         for &t in w.touched {
-            if t.coarsest < level && !all { continue; }
-            var one = Area { size: [32, 32, 32, 1], .. };
+            let small = t.coarsest < level && !all;            // too small for this level: rays that leap here still have to know of it
+            var one = Area { size: [32, 32, 32, if small { 2 } else { 1 }], .. };
             var out = false;
             for k in 0..3 {
                 one.lo[k] = in_window(t.lo, k, g, low[k]);
@@ -274,8 +274,11 @@ fn tell_edits(w: World&, first: i32, eye: const Spot&) {
                 if one.hi[k] < -5.0 || one.lo[k] > 37.0 { out = true; }
             }
             if out { continue; }
-            if boxes.len < 8 { boxes.push(one); continue; }
-            let last .= boxes[7];              // many at once: one box around the rest
+            var same = -1;                     // many at once: one box around the rest
+            for j in 0..boxes.len { if boxes[j].size[3] == one.size[3] { same = j; } }
+            if boxes.len < 8 || same < 0 && boxes.len < 9 { boxes.push(one); continue; }
+            let last .= boxes[if same < 0 { 8 } else { same }];
+            if last.size[3] == 2 { last.size[3] = one.size[3]; }
             for k in 0..3 { if one.lo[k] < last.lo[k] { last.lo[k] = one.lo[k]; } if one.hi[k] > last.hi[k] { last.hi[k] = one.hi[k]; } }
         }
         if all { boxes.clear(); boxes.push(Area { size: [32, 32, 32, 0], lo: [-9.0; 4], hi: [41.0; 4], .. }); }
@@ -292,7 +295,7 @@ fn tell_edits(w: World&, first: i32, eye: const Spot&) {
                 b.hi[k] = b.hi[k] - from as f32;
             }
             b.lowest[3] = i as i32;
-            b.size[3] = if count <= 200.0 { 1 } else { 0 };            // larger ones wait until a ray meets them; the old shape is shown until then
+            if b.size[3] == 1 && count > 200.0 { b.size[3] = 0; }       // larger ones wait until a ray meets them; the old shape is shown until then
             if b.size[0] > 0 && b.size[1] > 0 && b.size[2] > 0 { run_area(pages.touch, b); }
         }
     }

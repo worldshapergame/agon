@@ -40,14 +40,19 @@ def write(path, rows):
     open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', len(rows[0]), len(rows), 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
 
 
-files = [a for a in sys.argv[2:] if a.endswith('.png')]
-numbers = [int(a) for a in sys.argv[2:] if not a.endswith('.png')]
-out = []
-for f in files:
-    rows = read(f)
-    x, y, w, h = numbers[:4] if len(numbers) >= 4 else (0, 0, len(rows[0]), len(rows))
-    times = numbers[4] if len(numbers) > 4 else 4
-    for row in rows[y:y + h]:
-        out += [[p for p in row[x:x + w] for _ in range(times)]] * times
-    out += [[(255, 0, 255)] * (w * times)] * 4
-write(sys.argv[1], out)
+def main():
+    files = [a for a in sys.argv[2:] if a.endswith('.png')]
+    numbers = [int(a) for a in sys.argv[2:] if not a.endswith('.png')]
+    out = []
+    for f in files:
+        rows = read(f)
+        x, y, w, h = numbers[:4] if len(numbers) >= 4 else (0, 0, len(rows[0]), len(rows))
+        times = numbers[4] if len(numbers) > 4 else 4
+        for row in rows[y:y + h]:
+            out += [[p for p in row[x:x + w] for _ in range(times)]] * times
+        out += [[(255, 0, 255)] * (w * times)] * 4
+    write(sys.argv[1], out)
+
+
+if __name__ == '__main__':
+    main()

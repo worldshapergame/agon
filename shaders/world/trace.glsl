@@ -9,8 +9,8 @@
 // may write (the buffer of the pages is not `readonly`). In a fragment shader, define TRACE_TURN: any number that differs between
 // neighbouring pixels.
 //
-// In open air a ray looks at levels that are up to TRACE_UP coarser than it needs and leaps; it goes finer only where a surface is near.
-// So air costs next to nothing, neither steps nor pages.
+// In open air a ray looks at coarser and coarser levels and leaps; it goes finer only where a surface is near. So air costs next to
+// nothing, neither steps nor pages. Where edits lie that a level is too coarse for, it takes levels up to TRACE_UP coarser than it needs.
 #ifndef AGON_WORLD_TRACE
 #define AGON_WORLD_TRACE
 #include "pages.glsl"
@@ -155,17 +155,19 @@ float t_margin;                                // on a coarse level: so much nea
 // Goes from coarse to fine until it is clear that nothing is nearer than `enough` metres, or as fine as `width`. Returns the kind; P_NOTHING:
 // no level knows this place.
 uint t_near(vec3 q, float width, float enough, uint inside, bool through, out float d, out uint what) {
-    int lowest = t_level_of(q, width), top = lowest + TRACE_UP;
-    bool known = false, up = false;
+    int lowest = t_level_of(q, width), top = min(lowest + TRACE_UP, P_LEVELS - 1);
+    bool known = false, up = false, first = true;
     TraceIn kept;
     float kept_d = 0.0;
     uint kept_what = 0u;
-    t_level = clamp(t_level, lowest, top);
+    t_level = t_level >= P_LEVELS ? top : max(t_level, lowest);
+    int highest = max(t_level, top);
     t_final = false;
     d = 0.0;
     what = 0u;
-    for (int i = 0; i < 2 * P_LEVELS; i++) {
-        uint kind = t_look(q, t_level, up ? T_FIRST : known || i == 0 ? T_ASK : T_NOT);        // in open air nobody needs the finer ones; where nothing is known there would be a hole
+    for (int i = 0; i < 3 * P_LEVELS; i++) {
+        uint kind = t_look(q, t_level, up ? T_FIRST : known || first ? T_ASK : T_NOT);         // in open air nobody needs the finer ones; where nothing is known there would be a hole
+        first = false;
         if (kind == P_NOTHING) {
             if (known) {                       // finer ones are still on the way: the last one that is there
                 t_in = kept;
@@ -176,9 +178,14 @@ uint t_near(vec3 q, float width, float enough, uint inside, bool through, out fl
                 return P_HERE;
             }
             if (!up && t_level > lowest) { t_level--; continue; }
-            t_level = up ? t_level + 1 : top + 1;              // then coarser ones than it began with
+            t_level = up ? t_level + 1 : highest + 1;          // then coarser ones than it began with
             up = true;
             if (t_level >= P_LEVELS) return P_NOTHING;
+            continue;
+        }
+        if (t_level > top && !up && (kind == P_FREE ? (t_in.word & P_DUST) != 0u : kind == P_HERE && (t_in.word & P_ERROR) == 0u)) {
+            t_level = highest = top;           // something can be here that this level is too coarse for
+            first = true;
             continue;
         }
         d = t_far(kind, inside, through, what);
@@ -194,6 +201,7 @@ uint t_near(vec3 q, float width, float enough, uint inside, bool through, out fl
     }
     return P_NOTHING;
 }
+void t_climb(int by) { t_level = min(t_level + by, P_LEVELS - 1); }
 
 // The distance at any place, in metres, as fine as `width`. Close to a surface it is that of the world; far from it, it is not more than that.
 float t_distance(vec3 q, float width, uint inside, bool through) {
@@ -236,7 +244,7 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
         uint what, kind = t_near(o + along * t, wide * t, 0.0, inside, false, d, what);
 #ifdef TRACE_COUNT
         t_ended = kind == P_NOTHING ? -t : t;
-        if (t_logged < TRACE_STEPS) t_log[t_logged++] = vec4(t, float(t_in.level) + (t_final ? 100.0 : 0.0), float(kind >> 28) + (t_in.page ? 10.0 : 0.0), d / t_in.cell);
+        if (t_logged < TRACE_STEPS) t_log[t_logged++] = vec4(t, float(t_in.level) + (t_final ? 100.0 : 0.0), float(kind >> 28) + (t_in.page ? 10.0 : 0.0) + (kind == P_HERE ? float((t_in.word >> 20) & 15u) * 0.01 : 0.0), d / t_in.cell);
 #endif
         if (kind == P_NOTHING) return false;
         if (kind != P_HERE) {
@@ -249,14 +257,14 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
             before = t;
             had = t_in.cell * 0.01;
             t += t_leap(t_in.at, along, per) + t_in.cell * 0.001 + round_ + t * 2.4e-7;
-            t_level += t_in.page ? 1 : 2;
+            t_climb(t_in.page ? 1 : 2);
             continue;
         }
         if (!t_final) {                        // near enough to go on from here, too far to look closer
             before = t;
             had = d - t_margin;
             t += d - t_margin;
-            if (d > 3.0 * t_in.cell) t_level++;
+            if (d > 3.0 * t_in.cell) t_climb(1);
             continue;
         }
         // The level that counts: along the ray through this page, as far as it goes.
@@ -309,7 +317,7 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
             t = to;
         }
         if (t >= last) t = last + cell * 0.001 + round_ + t * 2.4e-7;
-        if (had > 2.5 * cell) t_level++;
+        if (had > 2.5 * cell) t_climb(1);
     }
     if (t >= end || (t_in.word & P_KIND) != P_HERE) return false;
     met.far = t;                               // out of steps beside a surface: it skims over it, so that is what one sees there. Never a hole
@@ -332,7 +340,7 @@ float trace_clear_way(vec3 from, vec3 along, float begin, float end, float wide)
             vec3 off = abs(t_in.at - 0.5);
             float border = (0.5 - max(off.x, max(off.y, off.z))) * t_in.size;
             d = max(border, (t_in.page ? p_page_sure(t_in.word) * t_in.cell : p_free_blocks(t_in.word) * t_in.size) - length(off) * t_in.size);
-            t_level += t_in.page ? 1 : 2;
+            t_climb(t_in.page ? 1 : 2);
         } else if (!t_final) d -= t_margin;
         float free = d - width;
         if (free < 0.05 * width + 0.02 * t_in.cell) {
@@ -398,7 +406,7 @@ float trace_open(vec3 from, vec3 along, float begin, float end, float disc, bool
         float wide = max(t * disc, 1.0e-6), d;
         uint what, kind = t_near(o + along * t, max(wide * 0.3, begin), wide, 0u, through, d, what);           // 4 cells have to be wider than the cone
 #ifdef TRACE_COUNT
-        if (t_logged < TRACE_STEPS) t_log[t_logged++] = vec4(-t, float(t_in.level) + (t_final ? 100.0 : 0.0), float(kind >> 28) + (t_in.page ? 10.0 : 0.0), d / t_in.cell);
+        if (t_logged < TRACE_STEPS) t_log[t_logged++] = vec4(-t, float(t_in.level) + (t_final ? 100.0 : 0.0), float(kind >> 28) + (t_in.page ? 10.0 : 0.0) + (kind == P_HERE ? float((t_in.word >> 20) & 15u) * 0.01 : 0.0), d / t_in.cell);
 #endif
         if (kind == P_NOTHING) break;
         float m = d / wide, s = t - t_before;
@@ -412,7 +420,7 @@ float trace_open(vec3 from, vec3 along, float begin, float end, float disc, bool
         d_before = kind == P_FREE ? -1.0 : d;
         t_before = t;
         float go = d;
-        if (kind == P_FREE) { go = t_leap(t_in.at, along, per) + t_in.cell * 0.001; t_level += t_in.page ? 1 : 2; }
+        if (kind == P_FREE) { go = t_leap(t_in.at, along, per) + t_in.cell * 0.001; t_climb(t_in.page ? 1 : 2); }
         else if (!t_final) go = d - t_margin;
         t += max(go, 0.3 * wide + 0.05 * t_in.cell);
     }

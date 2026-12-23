@@ -156,9 +156,6 @@ vec2 w_doubt;                                  // the answer of w_ground: cells 
 vec2 w_column_doubt, w_column_away;            // the same from the layers of a column, in cells of level 0; the reach as `warp` leaves it
 vec2 w_share_moves, w_share_bends;             // how much the share of a layer can change within the reach, and how far it can leave its slope
 
-#ifdef W_TELL
-float w_told[16];                              // for tests: the doubt after every layer
-#endif
 float w_length(float x, float y, float z) { return sqrt(x * x + y * y + z * z); }
 // A noise within the reach. along: how much it changes with its slope; bends: how far it can leave that slope.
 void w_swing(float per, float slope, vec2 away, out vec2 along, out vec2 bends) {      // per: lattice cells in one cell of level 0
@@ -379,9 +376,6 @@ WColumn w_walk(WorldFrame f, float x, float z, uint upto, bool even, bool keep) 
                 bends = mix(min(1.5 * bends / w + 3.0 * c * c / (w * w), 1.0 + along), vec2(0.0), lessThan(c, vec2(m - w)));
             }
             doubt += abs(full) * (share * bends + abs(had) * w_share_bends + w_share_moves * (along + bends));
-#ifdef W_TELL
-            w_told[i] = doubt.y;
-#endif
         }
 #endif
         v = w_times_split(v, s.v);
@@ -440,18 +434,32 @@ int w_fraction(WMark m, float way, out float t) {              // for shapes tha
     return i;
 }
 
+#ifdef WORLD_PICTURE
+uint w_skin;                                   // of the last place: what lies on the ground above it, however thin that is
+bool w_missed = false;                         // stones were left out because they are too small for the detail
+#endif
 uint w_cover(WColumn c, float d, float high) {
     float deep = d < 0.0 ? -d : 0.0;
+#ifdef WORLD_PICTURE
+    w_skin = 0u;
+#endif
     for (uint i = 0u; i < w_mem[W_COVERS]; i++) {
         uint v = w_mem[W_AT_COVERS] + i * C_WORDS;
         float wave = c.rag * w_f(v + C_RAGGED);
-        if (deep > w_f(v + C_DEPTH) * (1.0 + 0.6 * c.rag) || high < w_f(v + C_ABOVE) + wave || high >= w_f(v + C_BELOW) + wave) continue;
+#ifndef WORLD_PICTURE
+        if (deep > w_f(v + C_DEPTH) * (1.0 + 0.6 * c.rag)) continue;
+#endif
+        if (high < w_f(v + C_ABOVE) + wave || high >= w_f(v + C_BELOW) + wave) continue;
         if (c.slope > w_f(v + C_FLATTER) * (1.0 + 0.3 * c.rag) || c.slope < w_f(v + C_STEEPER) * (1.0 + 0.3 * c.rag)) continue;
         float bands = w_f(v + C_BANDS);
         if (bands > 0.0) {
             float t = (high + wave) * bands + w_f(v + C_PHASE);
             if (t - float(w_floor(t)) >= w_f(v + C_SHARE)) continue;
         }
+#ifdef WORLD_PICTURE
+        if (w_skin == 0u) w_skin = w_mem[v + C_RECIPE];
+        if (deep > w_f(v + C_DEPTH) * (1.0 + 0.6 * c.rag)) continue;
+#endif
         return w_mem[v + C_RECIPE];
     }
     return 0u;
@@ -484,6 +492,7 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
     bool stone = false;
     recipe = 0u;
 #ifdef WORLD_PICTURE
+    bool cut = false;                          // the nearest surface is that of a cave
     vec2 doubt = w_column_doubt, behind = vec2(0.0), along, bends;             // cells of level 0; behind: stones and caves that were not looked at
     w_column_away = w_away;                    // `warp` does not move what follows
 #endif
@@ -516,6 +525,9 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
             float da = w_value(a.v) * exact_rsq(a.x * a.x + a.y * a.y + a.z * a.z + least);
             float db = w_value(b.v) * exact_rsq(b.x * b.x + b.y * b.y + b.z * b.z + least);
             float hole = (w_root(da * da + db * db) - radius) * per * 0.7;
+#ifdef WORLD_PICTURE
+            cut = cut || -hole > d;
+#endif
             if (-hole > d) d = d - (hole + d) * (w_from_far && hole > 4.0 ? w_fade(hole, w_f(l + L_ACROSS) * per) : 1.0);
             continue;
         }
@@ -589,6 +601,9 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
             float reach = 0.5 * w_f(l + L_WIDTH) * size;       // radius in lattice cells
             h = exact_calm(h + 0x9e3779b9u);
             float r = reach * grow * across;
+#ifdef WORLD_PICTURE
+            if (r * w_power(f.level - f.detail) < 0.35) { w_missed = true; continue; }
+#endif
             float tall = high * size * grow * (0.7 + 0.3 * w_byte(h, 2));
             float q0 = ((tu - float(su)) - (reach + w_byte(h, 0) * (1.0 - 2.0 * reach))) * across;
             float q1 = (above + tall * 0.25) * (r * exact_rcp(tall));
@@ -613,11 +628,8 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
     }
     if (!stone) recipe = w_cover(c, solid * cell, up);
 #ifdef WORLD_PICTURE
+    if (stone || cut) w_skin = recipe;
     w_doubt = (doubt * lean + behind) * per;
-#ifdef W_TELL
-    w_told[14] = doubt.y;
-    w_told[15] = behind.y;
-#endif
 #endif
     return d;
 }

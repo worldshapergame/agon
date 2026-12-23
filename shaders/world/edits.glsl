@@ -567,7 +567,7 @@ float w_shape_distance(WItem i, vec3 p) {      // p: from the corner of the fram
 
 // What the world is at a place while its edits are gone through one after the other. The parts of one edit are joined first.
 #ifdef WORLD_PICTURE
-struct WMix { float d; uint recipe; float part, plane, free, steep; };                 // free: the answer says nothing about places farther away than this; steep: how quickly it changes, at least 1
+struct WMix { float d; uint recipe; float part, plane, free, steep; uint skin; };      // free: the answer says nothing about places farther away than this; steep: how quickly it changes, at least 1; skin: what one sees at the surface next to it
 #else
 struct WMix { float d; uint recipe; float part, plane; };
 #endif
@@ -610,11 +610,20 @@ void w_mix_in(inout WMix m, WItem i, vec3 p) {
     m.part = W_FAR;
     if (op == W_ADD) {
         if (b < 0.0 || b < m.d) m.recipe = i.recipe;           // the newer one wins where it is; in a fillet the nearer one
+#ifdef WORLD_PICTURE
+        if (b <= abs(m.d)) m.skin = i.recipe;                  // it lies over the surface that was next to this place
+#endif
         m.d = w_joined(m.d, b, i.blend);
     } else if (op == W_REMOVE) {
+#ifdef WORLD_PICTURE
+        if (-b > m.d) m.skin = m.recipe;
+#endif
         m.d = -w_joined(-m.d, b, i.blend);
     } else if (op == W_PAINT) {
         if (b < 0.0) m.recipe = i.recipe;
+#ifdef WORLD_PICTURE
+        if (b <= abs(m.d)) m.skin = i.recipe;
+#endif
     } else if (op == W_FLATTEN) {
 #ifdef WORLD_PICTURE
         w_watch(m, i, b);
@@ -625,6 +634,9 @@ void w_mix_in(inout WMix m, WItem i, vec3 p) {
         float k = i.strength * (t * t * (3.0 - 2.0 * t)) * near;
         float d = m.d * (1.0 - k) + m.plane * k;
         if (d < 0.0 && m.d >= 0.0 && i.recipe != 0u) m.recipe = i.recipe;
+#ifdef WORLD_PICTURE
+        if (abs(d - m.d) > 0.25) m.skin = d < m.d && i.recipe != 0u ? i.recipe : m.recipe;
+#endif
         m.d = d;
     }
 }
@@ -711,6 +723,7 @@ WMix world_start(vec3 at) {                    // the landscape
 #ifdef WORLD_PICTURE
     m.free = W_FAR;
     m.steep = 1.0;
+    m.skin = w_skin;
 #endif
     return m;
 }

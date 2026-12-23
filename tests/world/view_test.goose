@@ -38,6 +38,7 @@ fn main() {
     var ray: f64[>..] = [];
     var none: u8[..48] = "";
     if env("AGON_RAY", one) { words(one, ray, none); }
+    if env("AGON_PART", one) { var part: f64[>..] = []; words(one, part, none); c.finest = (-100.0 - part[0]) as! i32; }        // 2 to 5: only one part of the light, see view.comp
     let view = setting::view_of(at, c, 1600);
     for i in 0..(if v.len > 9 { v[9] as! i64 } else { 6 }) {
         let start = clock();
@@ -59,6 +60,9 @@ fn main() {
     }
     setting::census();
     assert(host::png_write("view.png", seen.rgba, c.width, c.height));
+    let shades: u8[3][7] = [[220, 60, 50], [230, 160, 40], [220, 220, 70], [70, 190, 80], [60, 190, 200], [70, 90, 220], [190, 80, 200]];             // which level every pixel took
+    for i in 0..seen.level.len { let l = seen.level[i]; for k in 0..3 { seen.rgba[i * 4 + k] = if l < 0 { 0 } else { shades[l % 7][k] }; } }
+    assert(host::png_write("levels.png", seen.rgba, c.width, c.height));
     let start = clock();
     let wrong = setting::check_pages(w, 1, 2000, true);
     print("checked in ", clock() - start, " s: ", wrong, " wrong");

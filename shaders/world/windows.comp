@@ -3,12 +3,13 @@
 // picture only
 // build: MODE=0,1
 // shaders/world/windows.comp (WS3): the windows follow the eye, and edits. MODE 0: these blocks came in: nobody knows them yet.
-// MODE 1: something changed in a box: its blocks and pages are stale, and free places around it are free less far.
+// MODE 1: something changed in a box: its blocks and pages are stale, and free places around it are free less far. For levels too coarse
+// to show it nothing is stale, but rays have to know that there is something: P_DUST, and the largest error for ready pages.
 #include "pages.glsl"
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 layout(push_constant) uniform Push {
     ivec4 lowest;                              // the first of these blocks, counted from the eye's; the level
-    ivec4 size;                                // how many; 1: do it in this frame
+    ivec4 size;                                // how many; 1: do it in this frame, 2: too small for this level
     vec4 lo, hi;                               // MODE 1: the box, in blocks from `lowest`
 };
 
@@ -26,7 +27,9 @@ void main() {
     bool in_it = all(lessThan(low, hi.xyz + ROUND)) && all(greaterThan(low + 1.0, lo.xyz - ROUND));
     if (kind == P_FREE) {
         float far = length(max(max(lo.xyz - mid, mid - hi.xyz), 0.0));
-        if (!in_it && far < p_free_blocks(word)) p_mem[at] = (word & ~255u) | uint(far * 16.0);
+        if (size.w == 2 && in_it) word |= P_DUST;
+        if (far < p_free_blocks(word) && (!in_it || size.w == 2)) word = (word & ~255u) | uint(far * 16.0);
+        p_mem[at] = word;
     } else if (kind == P_HERE) {
         uint list = word & P_NUMBER;
         ivec3 a = clamp(ivec3(floor((lo.xyz - low) * 8.0 - 5.0)), 0, 8), b = clamp(ivec3(ceil((hi.xyz - low) * 8.0 + 5.0)), 0, 8);
@@ -34,16 +37,21 @@ void main() {
             uint p = p_page_word(list, ivec3(x, y, z)), page = p_mem[p];
             if ((page & P_KIND) == P_NOTHING) continue;
             vec3 corner = low + vec3(x, y, z) * 0.125, middle = corner + 0.0625;
-            if (all(lessThan(corner, hi.xyz + ROUND)) && all(greaterThan(corner + 0.125, lo.xyz - ROUND))) p_mem[p] = page | P_STALE;
-            else if ((page & P_KIND) == P_FREE) {
+            if (all(lessThan(corner, hi.xyz + ROUND)) && all(greaterThan(corner + 0.125, lo.xyz - ROUND))) {
+                page |= size.w == 2 ? P_DUST : P_STALE;
+                if (size.w == 2 && (page & P_KIND) != P_FREE) page = (page & P_KIND) == P_HERE ? p_mem[p] & ~(15u << 20) : p_mem[p];
+                p_mem[p] = page;
+                if (size.w != 2) continue;
+            }
+            if ((page & P_KIND) == P_FREE) {
                 float far = length(max(max(lo.xyz - middle, middle - hi.xyz), 0.0)) * 64.0;
                 if (far < p_page_sure(page)) page = (page & ~(31u << 9)) | (uint(far) << 9);
-                if (far < p_page_far(page)) page = (page & ~511u) | uint(far * 8.0);
+                if (far < p_page_far(page)) page = (page & ~255u) | uint(far * 8.0);
                 p_mem[p] = page;
             }
         }
     }
-    if (!in_it) return;
+    if (!in_it || size.w == 2) return;
     p_mem[at] = word | P_STALE;
     // Only what somebody saw lately has to be new in this frame.
     if (size.w != 0 && (kind != P_HERE || p_mem[P_NOW] - p_mem[p_mem[P_AT_OWNERS] + (word & P_NUMBER) * 2u + 1u] < 16u)) p_ask_now(at, word | P_STALE, Q_BLOCKS_NOW);

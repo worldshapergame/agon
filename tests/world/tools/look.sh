@@ -14,4 +14,5 @@ AGON_LOOK="$2" AGON_QUIET=1 AGON_FILES=$box/files LD_LIBRARY_PATH=$here/build/li
  XDG_RUNTIME_DIR=$box/files MESA_SHADER_CACHE_DIR=$here/build/mesa-cache LP_NUM_THREADS=${THREADS:-3} SDL_VIDEODRIVER=offscreen \
  timeout ${3:-60} $here/build/test/world-$test/test 2>&1 | grep -v "graphics:"
 p=$(find $box -name $test.png -type f | head -1); [ -n "$p" ] && cp "$p" "$out"
+p=$(find $box -name levels.png -type f | head -1); [ -n "$p" ] && cp "$p" "${out%.png}-levels.png"   # view: which level every pixel took
 rm -rf "$box"

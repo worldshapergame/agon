@@ -12,6 +12,7 @@ const float HALF = 7.4;                        // from the middle of a page to i
 shared uint b_at, b_word, b_list, b_kind;
 shared int b_low, b_high;                      // the least and the most free page, 1/16 cell
 shared uint b_least, b_most;                   // recipes
+shared bool b_dust;                            // edits lie near that are too small for this level
 shared uint b_pages[512];                      // the distance, 1/1000 cell + 32768; and what of it is sure, 1/1000 cell, << 16
 const vec2 PAGE_AWAY = vec2(7.5, 20.0), LEAP_AWAY = vec2(110.0, 288.0);        // cells: so far around a place it is asked how much the ground can rise beside its slope (`w_doubt`)
 
@@ -85,6 +86,7 @@ void main() {
         // Free or solid as a whole: no surface nearer than 4 cells, so that rays that pass close to one find real distances.
         if (me == 0u) {
             int enough = int((HALF + 3.6) * 16.0);
+            b_dust = w_dust;
             b_kind = b_low >= enough ? P_FREE : b_high <= -enough && (b_least == b_most || !(p_is_clear(b_least) || p_is_clear(b_most))) ? P_SOLID : P_HERE;
             b_list = P_NONE;
             if (b_kind == P_HERE) b_list = (b_word & P_KIND) == P_HERE ? b_word & P_NUMBER : p_take(1u);
@@ -98,7 +100,7 @@ void main() {
         if (me != 0u) return;
         float all = min(min(abs(m[0].d) / m[0].steep, m[0].free), 4.0), away = max(min(all - doubt[0].x, LEAP_AWAY.x / 64.0), min(all - doubt[0].y, LEAP_AWAY.y / 64.0));
         away = min(away, w_boxes * w_power(-b.level - 6));
-        p_mem[b_at] = p_free_block(m[0].d > 0.0 ? away : 0.0);
+        p_mem[b_at] = p_free_block(m[0].d > 0.0 ? away : 0.0, b_dust);
         return;
     }
     if (b_kind == P_SOLID) { if (me == 0u) p_mem[b_at] = P_SOLID | (b_most & P_REST); return; }
@@ -109,7 +111,7 @@ void main() {
         uint i = g.x | (g.y << 3) | (g.z << 6), at = P_AT_LISTS + (b_list << 9) + i, old = had ? p_mem[at] : P_NOTHING;
         if ((old & P_KIND) != P_NOTHING && (old & P_STALE) == 0u) continue;            // the edit did not reach it
         float sure = sure_at(i);
-        uint says = p_free_page(distance_at(i), sure, away_at(g));
+        uint says = p_free_page(distance_at(i), sure, away_at(g), b_dust);
         if (sure >= HALF) { p_mem[at] = distance_at(i) > 0.0 ? says : P_SOLID | (m[y].recipe & P_REST); continue; }
         // It could have a surface. An old brick is shown until the new one is there. If there is none after all, bake.comp says what is known here.
         if ((old & P_KIND) != P_HERE) { old = P_NOTHING | (says & P_REST); p_mem[at] = old; }

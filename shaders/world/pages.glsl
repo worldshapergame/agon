@@ -50,10 +50,11 @@ const uint P_ASKED = 0x80000000u;              // it waits in a queue
 const uint P_STALE = 0x40000000u;              // an edit changed it: good to look at until the new one is there
 const uint P_KIND = 0x30000000u;
 const uint P_NOTHING = 0u;                     // nobody knows yet
-const uint P_FREE = 0x10000000u;               // a block: up to where from its middle nothing can be, in 1/16 block; a page: that in cells (5 bits), and for soft shadows how far it is, in 1/8 cell (9 bits), and which way it gets farther (2 x 7 bits)
+const uint P_FREE = 0x10000000u;               // a block: up to where from its middle nothing can be, in 1/16 block (8 bits); a page: that in cells (5 bits from bit 9 on), and for soft shadows how far it is, in 1/8 cell (8 bits), and which way it gets farther (2 x 7 bits)
+const uint P_DUST = 0x100u;                    // of a free block or page: edits lie there that are too small for this level. A ray that comes from finer ones may not leap here
 const uint P_SOLID = 0x20000000u;              // all matter: its recipe
 const uint P_HERE = 0x30000000u;               // a block: its list; a page: its brick (20 bits), how much finer levels would change it (4 bits), and how many more bricks for clear matter (2 bits)
-const uint P_REST = 0x0fffffffu, P_NUMBER = 0x00ffffffu, P_BRICK = 0x000fffffu;
+const uint P_REST = 0x0fffffffu, P_NUMBER = 0x00ffffffu, P_BRICK = 0x000fffffu, P_ERROR = 0x00f00000u;
 
 // A record, 64 words for every brick.
 const uint R_RECIPES = 0u, R_OWNER = 4u, R_SEEN = 5u, R_MORE = 6u, R_KINDS = 9u, R_WORDS = 64u;
@@ -104,9 +105,9 @@ vec3 p_unpack(uint v) {
     n.xy += mix(vec2(t), vec2(-t), greaterThanEqual(n.xy, vec2(0.0)));
     return normalize(n);
 }
-uint p_free_page(float far, float sure, vec3 away) { return P_FREE | min(uint(max(far, 0.0) * 8.0), 511u) | (min(uint(max(sure, 0.0)), 31u) << 9) | (p_pack(away) << 14); }
-uint p_free_block(float blocks) { return P_FREE | min(uint(max(blocks, 0.0) * 16.0), 255u); }
-float p_page_far(uint word) { return float(word & 511u) * 0.125; }     // cells to the next surface from the middle of a free page
+uint p_free_page(float far, float sure, vec3 away, bool dust) { return P_FREE | min(uint(max(far, 0.0) * 8.0), 255u) | (dust ? P_DUST : 0u) | (min(uint(max(sure, 0.0)), 31u) << 9) | (p_pack(away) << 14); }
+uint p_free_block(float blocks, bool dust) { return P_FREE | min(uint(max(blocks, 0.0) * 16.0), 255u) | (dust ? P_DUST : 0u); }
+float p_page_far(uint word) { return float(word & 255u) * 0.125; }     // cells to the next surface from the middle of a free page
 float p_page_sure(uint word) { return float((word >> 9) & 31u); }      // so far from its middle nothing can be, at least
 vec3 p_page_away(uint word) { return p_unpack(word >> 14); }
 // What a baked page leaves out: finer levels would move its surface by not more than this, in cells. A flat wall needs no finer page.

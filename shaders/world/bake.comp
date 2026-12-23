@@ -17,6 +17,7 @@ shared float k_middle[7];                      // distances in the middle of the
 shared uint k_stuff;                           // what the middle is made of
 shared uint k_bends;                           // how much the distance leaves a straight line from place to place near the surface, 1/4096 cell
 shared uint k_seen;                            // which of the four recipes are at the surface: one bit each
+shared uint k_missed;                          // 1: stones near the surface are too small for this level
 
 void main() {
     uint me = gl_LocalInvocationIndex;
@@ -33,6 +34,7 @@ void main() {
         for (int i = 0; i < 46; i++) k_kinds[i] = 0u;
         k_bends = 0u;
         k_seen = 0u;
+        k_missed = 0u;
     }
     memoryBarrierShared();
     barrier();
@@ -46,7 +48,7 @@ void main() {
         world_ready();
         for (int y = 0; y < 9; y++) {
             vec3 p = vec3(g.x, y, g.y);
-            if (first) m[y] = world_start(p);
+            if (first) { w_missed = false; m[y] = world_start(p); if (w_missed && abs(m[y].d) < 2.0) k_missed = 1u; }
             world_apply(m[y], p);
         }
         first = false;
@@ -58,8 +60,8 @@ void main() {
         atomicMax(k_high, int(v[y] * 4096.0));
         uint name = 8u;
         if (abs(v[y]) < 1.8) for (uint i = 0u; i < 8u; i++) {
-            uint there = atomicCompSwap(k_names[i], P_NONE, m[y].recipe);
-            if (there == P_NONE || there == m[y].recipe) { atomicAdd(k_votes[i], 1u); name = i; break; }
+            uint there = atomicCompSwap(k_names[i], P_NONE, m[y].skin);         // what a ray meets lies on the outside, and that can be thinner than a cell
+            if (there == P_NONE || there == m[y].skin) { atomicAdd(k_votes[i], 1u); name = i; break; }
         }
         k_places[g.x + uint(y) * 9u + g.y * 81u] = uint(int(v[y] * 4096.0) + 32768) | (name << 16);
         ivec3 off = ivec3(g.x, y, g.y) - 4;
@@ -86,7 +88,7 @@ void main() {
             }
         } else if (near) p_mem[k_at] = k_word & ~P_ASKED;      // none left: the next frame tries again
         else if (k_low >= 6144) {              // free: nothing is known beyond its border, so a ray leaps no farther than that
-            uint says = p_free_page(k_middle[0], 4.0, vec3(k_middle[2] - k_middle[1], k_middle[4] - k_middle[3], k_middle[6] - k_middle[5]));
+            uint says = p_free_page(k_middle[0], 4.0, vec3(k_middle[2] - k_middle[1], k_middle[4] - k_middle[3], k_middle[6] - k_middle[5]), w_dust);
             if ((k_word & P_KIND) == P_NOTHING && (k_word & P_REST) != 0u && k_middle[0] >= 3.9) says = P_FREE | (k_word & P_REST & ~(31u << 9)) | (4u << 9);
             p_mem[k_at] = says;
         }
@@ -99,19 +101,7 @@ void main() {
     ivec3 corner = ivec3(k_brick & mask, (k_brick >> wide) & mask, k_brick >> (2u * wide)) * 9;
     for (int y = 0; y < 9; y++) {
         imageStore(pool, corner + ivec3(g.x, y, g.y), vec4(v[y]));
-        // What a ray meets is what lies on the outside, and that can be thinner than a cell. So a place in matter takes the recipe of the
-        // place next to it that lies farthest out.
         uint i = g.x + uint(y) * 9u + g.y * 81u, name = (k_places[i] >> 16) & 15u;
-        if (v[y] < 0.0) {
-            uint best = k_places[i] & 65535u;
-            for (int n = 0; n < 6; n++) {
-                ivec3 to = ivec3(g.x, y, g.y);
-                to[n >> 1] += (n & 1) * 2 - 1;
-                if (any(lessThan(to, ivec3(0))) || any(greaterThan(to, ivec3(8)))) continue;
-                uint there = k_places[to.x + to.y * 9 + to.z * 81];
-                if ((there & 65535u) > best && (there >> 16) < 8u) { best = there & 65535u; name = there >> 16; }
-            }
-        }
         if (name < 8u) atomicOr(k_kinds[i >> 4], k_map[name] << ((i & 15u) * 2u));
         if (abs(v[y]) > 1.5) continue;
         // How much would finer levels change this? Between the places the distance is taken as straight; where it bends it is not.
@@ -134,7 +124,7 @@ void main() {
             uint l = w_mem[W_AT_LAYERS] + i * L_WORDS;
             if (b.level > w_i(l + L_COARSEST)) error += abs(w_f(l + L_RISE)) * w_power(-b.level);
         }
-        if (w_dust || bitCount(k_seen) > 1) error = 0.5;      // edits that are too small for it, or a border between two materials
+        if (w_dust || k_missed != 0u || bitCount(k_seen) > 1) error = 0.5;      // edits that are too small for it, or a border between two materials
         p_mem[k_at] = P_HERE | k_brick | (p_error_code(error) << 20);
     }
 }

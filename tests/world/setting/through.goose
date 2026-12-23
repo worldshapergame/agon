@@ -106,7 +106,7 @@ var found_at: gfx::Handle = gfx::Handle { .. };
 var checking = false;
 // Returns how many places are wrong: matter in what is called free, air in what is called solid, corners with another value.
 fn check_pages(w: world::World&, seed: u32, groups: u32, show_levels: bool) -> i64 {
-    if !checking { found_at = gfx::buffer(512 * 4 + 16 + 128 * 16 + 120 * 16); checking = true; }
+    if !checking { found_at = gfx::buffer(512 * 4 + 16 + 64 * 32); checking = true; }
     let zeroes: u8[516 * 4] = [0; 516 * 4];
     gfx::put(gfx::AT_WORLD + 14, found_at);
     gfx::frame_begin();
@@ -115,7 +115,7 @@ fn check_pages(w: world::World&, seed: u32, groups: u32, show_levels: bool) -> i
     let one = [seed];
     gfx::run(gfx::compute("world/check/pages.comp", 4), bytes_of(one), groups);
     gfx::barrier();
-    let ticket = gfx::read_later(found_at, 0, 512 * 4 + 16 + 128 * 16 + 120 * 16);
+    let ticket = gfx::read_later(found_at, 0, 512 * 4 + 16 + 64 * 32);
     gfx::frame_end();
     var got: u8[>..] = [];
     assert(gfx::read(ticket, got, true));
@@ -135,13 +135,6 @@ fn check_pages(w: world::World&, seed: u32, groups: u32, show_levels: bool) -> i
     }
     print("  baked ", sum[0], ": corners off ", sum[1], ", recipes off ", sum[4], ", between ", sum[2], " (most ", sum[3], "/1000); free pages ", sum[5], ": matter ", sum[6], " (", sum[7], "/1000), too much ", sum[15],
         "; solid pages ", sum[8], ": air ", sum[9], " (", sum[10], "/1000); free blocks ", sum[11], ": matter ", sum[12], "; solid blocks ", sum[13], ": air ", sum[14]);
-    for i in 0..24 {                           // pages far from everything that are still not sure: the doubt after every layer, in cells
-        if i >= binary::u32le(got, 2052) as i64 { break; }
-        let at = 2064 + 128 * 16 + i * 80;
-        var line: u8[..400] = "";
-        for k in 0..16 { line.format(" {}", (binary::f32_of_bits(binary::u32le(got, at + k * 4)) * 10.0) as! i64); }
-        if show_levels { print("      not sure: level ", binary::f32_of_bits(binary::u32le(got, at + 64)), " far ", binary::f32_of_bits(binary::u32le(got, at + 68)), " sure ", binary::f32_of_bits(binary::u32le(got, at + 72)), ": doubt x 10", line); }
-    }
     let wrong = sum[1] + sum[6] + sum[9] + sum[12] + sum[14];
     var shown: i64[16] = [0; 16];
     for i in 0..64 {

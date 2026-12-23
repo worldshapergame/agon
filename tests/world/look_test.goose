@@ -34,7 +34,8 @@ fn main() {
     assert(found);
     setting::for_pictures(w);
     let ground = setting::ground_at(w, (v[1] * 16.0) as! i64, (v[2] * 16.0) as! i64, -2) / 16.0;
-    let c = setting::eye(setting::place(v[1], ground + v[3], v[2]), v[4], v[5], v[6], v[7] as! i32, v[8] as! i32);
+    var c = setting::eye(setting::place(v[1], ground + v[3], v[2]), v[4], v[5], v[6], v[7] as! i32, v[8] as! i32);
+    if env("AGON_PART", wish) { var at = 0; c.finest = (-100.0 - setting::number(wish, at)) as! i32; }              // 2 to 5: only one part of the light, see shade.glsl
     var picture: u8[>..] = [];
     let start = clock();
     setting::draw(w, c, picture);

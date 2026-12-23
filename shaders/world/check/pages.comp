@@ -3,12 +3,11 @@
 // picture only
 // shaders/world/check/pages.comp (WS3): does what pages say agree with the exact world? Every group takes one page or block that is ready,
 // at random, and looks at 64 places in it, or in the ball that it calls free. tests/world/setting/through.goose reads the counts.
-#define W_TELL
 #include "../make.glsl"
 #include "../trace.glsl"
 layout(local_size_x = 64) in;
 layout(push_constant) uniform Push { uint seed; };
-layout(std430, binding = AT_WORLD + 14) buffer Found { uint found[512]; uint wrongs, spare[3]; vec4 wrong[]; };       // 16 counts per level
+layout(std430, binding = AT_WORLD + 14) buffer Found { uint found[512]; uint wrongs; vec4 wrong[]; };       // 16 counts per level
 
 const int BAKED = 0, FREE_PAGE = 5, SOLID_PAGE = 8, FREE_BLOCK = 11, SOLID_BLOCK = 13;
 shared int c_kind, c_index;                    // -1: nothing here
@@ -88,7 +87,6 @@ void main() {
     vec3 p = vec3(part(), part(), part()) * 8.0;
     bool corner = c_kind == BAKED && (me & 1u) == 0u;
     if (corner) p = floor(p + 0.5);
-    w_away = vec2(7.5, 20.0) * w_power(c_index + P_TO_WORLD);
     world_find(c_frame);
     WMix m;
     bool first = true;
@@ -112,7 +110,7 @@ void main() {
         atomicAdd(found[base], 1u);
         if (corner) {
             if (abs(is - v) > 0.004) note(1, is, v, off);
-            else if (v >= 0.0 && v < 1.5 && t_kind_at(n, p / 8.0) != m.recipe) note(4, float(t_kind_at(n, p / 8.0)), float(m.recipe), off);
+            else if (v >= 0.0 && v < 1.5 && t_kind_at(n, p / 8.0) != m.skin) note(4, float(t_kind_at(n, p / 8.0)), float(m.skin), off);
         } else if (abs(v) < 1.0) {
             atomicMax(found[base + 3u], uint(abs(is - v) * 1000.0));
             if (abs(is - v) > 0.3) note(2, is, v, off);
@@ -128,11 +126,6 @@ void main() {
     if (!inside && length(off) > c_radius) return;
     atomicAdd(found[base + uint(c_kind)], 1u);
     if (d < 0.0) { note(c_kind + 1, c_radius, d, off); if (c_kind == FREE_PAGE) atomicMax(found[base + 7u], uint(-d * 1000.0)); return; }
-    if (c_kind == FREE_PAGE && me == 0u && p_page_far(c_word) > 27.0 && p_page_sure(c_word) < 11.0) {            // far away, and still not sure: why?
-        uint i = atomicAdd(spare[0], 1u);
-        if (i < 24u) for (int k = 0; k < 4; k++) wrong[128u + i * 5u + uint(k)] = vec4(w_told[k * 4], w_told[k * 4 + 1], w_told[k * 4 + 2], w_told[k * 4 + 3]) * w_power(-c_index - P_TO_WORLD);
-        if (i < 24u) wrong[128u + i * 5u + 4u] = vec4(c_index, p_page_far(c_word), p_page_sure(c_word), 0.0);
-    }
     if (c_kind == FREE_PAGE && inside) {       // the distance that rays read there: not much more than what is true
         float says = p_page_far(c_word) + dot(p_page_away(c_word), off);
         if (says > d + 0.5 && d < 3.99) note(15, says, d, off);

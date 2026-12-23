@@ -33,3 +33,7 @@ uint shaded(vec3 dir, vec3 to_sun, float far, uint stuff, vec3 n, float lit, flo
     uvec3 c = uvec3(pow(light, vec3(1.0 / 2.2)) * 255.0 + 0.5);
     return c.x | (c.y << 8) | (c.z << 16) | 0xff000000u;
 }
+uint part_of(int part, float lit, float shade, float open, vec3 n) {           // one part of the light alone: 2: how much it faces the sun, 3: shadow, 4: open sky, 5: which way it looks
+    uvec3 b = uvec3((part == 2 ? vec3(lit) : part == 3 ? vec3(shade) : part == 4 ? vec3(open) : n * 0.5 + 0.5) * 255.0 + 0.5);
+    return b.x | (b.y << 8) | (b.z << 16) | 0xff000000u;
+}

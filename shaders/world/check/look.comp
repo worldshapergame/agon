@@ -19,7 +19,7 @@ float ask(Spot s, int level, out uint recipe) {
     world_find(f);
     return world_distance(w_way(f, s), recipe);
 }
-int level_at(float t) { return clamp(int(floor(log2(max(t * angle, 0.0001)))), finest, 31); }          // cells as large as a pixel, or up to half
+int level_at(float t) { return clamp(int(floor(log2(max(t * angle, 0.0001)))), finest < -100 ? -13 : finest, 31); }          // cells as large as a pixel, or up to half
 
 // Everything that is asked goes through one place, so the large function is in this shader only once: first the way to the matter,
 // then the slope there, the sky that is covered nearby, and the way to the sun.
@@ -76,5 +76,5 @@ void main() {
             stage = 3;
         }
     }
-    pixel[at.y * width + at.x] = shaded(dir, to_sun, hit_t, stuff, n, lit, shade, open);
+    pixel[at.y * width + at.x] = finest < -100 ? part_of(-100 - finest, lit, shade, open, n) : shaded(dir, to_sun, hit_t, stuff, n, lit, shade, open);
 }
