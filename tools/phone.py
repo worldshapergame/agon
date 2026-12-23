@@ -140,7 +140,7 @@ def switch_on(system):
     # Nothing that covers the game or slows it down. Bluetooth does not work in here, and Android would complain about it again and again.
     phone.shell('settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed; settings put system accelerometer_rotation 0; '
                 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; '
-                'cmd bluetooth_manager disable; cmd bluetooth_manager wait-for-state:STATE_OFF')
+                'cmd bluetooth_manager disable; cmd bluetooth_manager wait-for-state:STATE_OFF || true')         # a slow computer may take longer than Android waits
 
 
 def guard(command, port):

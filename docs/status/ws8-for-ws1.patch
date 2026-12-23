@@ -28,9 +28,9 @@
      mods::sync();                                             // the host's set for guests, consent page
      for o in session::talk(s) {                               // messages and notes for mods: the bridge; pings: build
          match o.command {
-@@ -93,6 +96,12 @@
-     matter::reload(m, d); logic::reload(c, d); world::reload(w, d); session::reload(s, d); player::reload(p, d);
-     ui::reload(u, d); build::reload(b, d); if LAND { render::reload(r, d); } audio::reload(a, d); app::reload(g, d);
+@@ -101,6 +104,12 @@
+     if ended { audio::touch(a, "chime"); audio::touch(a, "chime", 1.0, 1.26, 0.16); audio::touch(a, "chime", 1.0, 1.498, 0.32); }
+     if alone { audio::frame(a, view, [], [], dt); } else { audio::frame(a, view, session::events(s), lists.signals, dt); }
  }
 +fn together() {                                               // what the page Play together asks for
 +    if net::closed(n) { if net::status(n).state == net::State.In { g.pages.clear(); } else { app::back(g); } }      // arrived: the world, without any page

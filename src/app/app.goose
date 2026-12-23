@@ -35,6 +35,7 @@ root struct App {                                                // private
     device: Device = Device { .. }, chip: u8[>..] = [], kept: u64 = 0,
     note: u8[..120] = "", note_end: f64 = 0.0,
     finger: i32 = -1, pressed_on: i64 = 0, tapped: i32 = -1,     // a tap beside a page
+    clicked: bool = false,                                       // a button was used in this picture
     covered: core::Rect = core::Rect { .. },                     // the part of the screen that pages hide
     day: u8[..10] = "", yesterday: u8[..10] = "",
 }
@@ -137,6 +138,8 @@ fn frame(a: App&, u: ui::Ui&, d: data::Store&, picture: const render::Stats&, li
 fn world_file(a: const App&, out: u8[>..]&) { format(out, "worlds/", a.name, ".agon"); }         // the file to open for OpenWorld
 fn fresh(a: const App&) -> Fresh { return a.fresh; }             // for NewWorld
 fn in_world(a: const App&) -> bool { return a.inside; }          // a world is open, also behind the start screen
+fn clicked(a: App&) -> bool { let was = a.clicked; a.clicked = false; return was; }              // a button was used: the root program lets it be heard
+fn volume(a: const App&) -> f32, f32 { return a.volume.all, a.volume.effects; }
 fn room(a: const App&) -> core::Rect {                           // the part of the screen that no page hides
     let all = host::screen();
     if a.covered.w <= 0.0 { return all; }

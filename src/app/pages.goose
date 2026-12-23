@@ -48,7 +48,7 @@ fn sheet(a: App&, tall: f32) -> core::Rect {
     a.covered = r;
     return r;
 }
-fn tick(a: const App&) { if a.layout.haptics { host::haptic(0.3, 10.0); } }
+fn tick(a: App&) { a.clicked = true; if a.layout.haptics { host::haptic(0.3, 10.0); } }
 fn menu(a: App&, u: ui::Ui&, id: const u8[:], items: const Item[:]) -> Wish {        // a list of buttons, each opens a page or is a wish
     var chosen = -1;
     let first, last = ui::list(u, id, items.len as! i32, ROW);

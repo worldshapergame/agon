@@ -46,8 +46,8 @@
   4. A piece that waits is overtaken by later commands of the same player. If the host vanishes meanwhile, `finished` says `Gone` for it; whoever leads next keeps its own
   5. On a line that loses one packet in ten a file goes with only about 35 KB/s. A better way to find the right speed there is not begun
   6. Open: nothing limits how many pieces one builder may send. Each is at most 16 MB, all of them stay in memory and in the world file, and everybody who joins gets them all
-- **Landed:** the page Play together and the half of the mods are in `freebuff-base` as 0.0.15 (`ba31d66`), with `scripts/land.py`: 54 tests in one run, all passed, 686 s.
-  `tools/nettest.py --short --spoil --away --pieces` before that: every world equal; the host killed, Ana led after 5.2 s
+- **The page Play together and my half of the mods:** all tests passed on them (54 in one run, 686 s), `tools/nettest.py --short --spoil --away --pieces` too: every world equal; the host killed, Ana
+  led after 5.2 s. WS1 landed 0.0.15 during that run, so this was joined with it and tested again before landing; the version it landed as stands in `git log freebuff-base`
 - **Landed before:** the player's body and the pieces are in `freebuff-base` as 0.0.14 (`a280fa5`), with `scripts/land.py`: 53 tests in one run, all passed, 830 s.
   Three runs before that failed only because the build machine was slow: up to 65 % of its processor went to others (`steal` in `/proc/stat`), then tests hit their limits. Look there first
   when tests fail that have nothing to do with your change. With a quiet machine `matter/fire` takes 42 s, with a slow one more than 120

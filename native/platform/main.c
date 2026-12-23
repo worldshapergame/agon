@@ -43,6 +43,7 @@ int agon_main(int argc, char **argv) {
     phases.close();
     host_say_problem(started);                       // what is missing or went wrong, in words
     goose_exit();
+    audio_close();
     gfx_close();
     window_quit();
     return started ? 0 : 1;
