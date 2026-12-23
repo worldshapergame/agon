@@ -17,7 +17,9 @@ shared float k_middle[7];                      // distances in the middle of the
 shared uint k_stuff;                           // what the middle is made of
 shared uint k_bends;                           // how much the distance leaves a straight line from place to place near the surface, 1/4096 cell
 shared uint k_seen;                            // which of the four recipes are at the surface: one bit each
-shared uint k_missed;                          // 1: stones near the surface are too small for this level
+shared uint k_missed;                          // the largest stone near the surface that is too small for this level, 1/4096 cell
+shared int k_up[3];                            // the sum of all slopes near the surface: which way it looks on the whole
+shared int k_ends[2];                          // the plate: between which heights along that way the surface lies, 1/4096 cell from the middle
 
 void main() {
     uint me = gl_LocalInvocationIndex;
@@ -25,7 +27,7 @@ void main() {
     if (me == 0u) {
         k_at = p_waiting(queue);
         k_word = p_mem[k_at];
-        uint list = (k_at - P_AT_LISTS) >> 9;
+        uint list = (k_at - P_AT_LISTS) >> 10;
         k_block = p_mem[p_mem[P_AT_OWNERS] + list * 2u];
         if ((p_mem[k_block] & (P_KIND | P_NUMBER)) != (P_HERE | list)) k_word = 0u;            // its block left the window
         k_low = 1 << 20;
@@ -35,12 +37,16 @@ void main() {
         k_bends = 0u;
         k_seen = 0u;
         k_missed = 0u;
+        for (int i = 0; i < 3; i++) k_up[i] = 0;
+        k_ends[0] = 1 << 20;
+        k_ends[1] = -(1 << 20);
     }
     memoryBarrierShared();
     barrier();
     if ((k_word & P_ASKED) == 0u) return;
     PBlock b = p_block_of(k_block);
-    uvec2 by[3] = uvec2[3](w_left(uvec2((k_at & 7u) * 8u, 0u), b.level + 15), w_left(uvec2(((k_at >> 3) & 7u) * 8u, 0u), b.level + 15), w_left(uvec2(((k_at >> 6) & 7u) * 8u, 0u), b.level + 15));
+    uint page = (k_at - P_AT_LISTS) >> 1;
+    uvec2 by[3] = uvec2[3](w_left(uvec2((page & 7u) * 8u, 0u), b.level + 15), w_left(uvec2(((page >> 3) & 7u) * 8u, 0u), b.level + 15), w_left(uvec2(((page >> 6) & 7u) * 8u, 0u), b.level + 15));
     world_find(WorldFrame(w_moved(b.corner, by), b.level, b.level));
     WMix m[9];
     bool first = true;
@@ -48,7 +54,7 @@ void main() {
         world_ready();
         for (int y = 0; y < 9; y++) {
             vec3 p = vec3(g.x, y, g.y);
-            if (first) { w_missed = false; m[y] = world_start(p); if (w_missed && abs(m[y].d) < 2.0) k_missed = 1u; }
+            if (first) { w_missed = 0.0; m[y] = world_start(p); if (w_missed > 0.0 && abs(m[y].d) < 2.0) atomicMax(k_missed, uint(w_missed * 4096.0) + 1u); }
             world_apply(m[y], p);
         }
         first = false;
@@ -108,8 +114,46 @@ void main() {
         if (abs(v[y]) < 0.9 && name < 8u) atomicOr(k_seen, 1u << k_map[name]);
         int here = int(k_places[i] & 65535u), all = 0;
         ivec3 at = ivec3(g.x, y, g.y), by = ivec3(1, 9, 81);
-        for (int n = 0; n < 3; n++) if (at[n] > 0 && at[n] < 8) all += abs(int(k_places[int(i) - by[n]] & 65535u) - 2 * here + int(k_places[int(i) + by[n]] & 65535u));
+        for (int n = 0; n < 3; n++) {
+            int before = at[n] > 0 ? int(k_places[int(i) - by[n]] & 65535u) : 2 * here - int(k_places[int(i) + by[n]] & 65535u);
+            int after = at[n] < 8 ? int(k_places[int(i) + by[n]] & 65535u) : 2 * here - before;
+            all += abs(before - 2 * here + after);
+            atomicAdd(k_up[n], after - before);
+        }
         atomicMax(k_bends, uint(all));
+    }
+    memoryBarrierShared();
+    barrier();
+    // The plate: heights of all places where the surface passes between two neighbours, and of places so close to it that finer levels, or the
+    // page next to this one, can have it there.
+    float error = float(k_bends) / 32768.0;    // of a straight line between places that bend so much: one eighth
+    for (uint i = 0u; i < w_mem[W_LAYERS]; i++) {              // layers of the landscape that are too low for this level
+        uint l = w_mem[W_AT_LAYERS] + i * L_WORDS;
+        if (b.level > w_i(l + L_COARSEST)) error += abs(w_f(l + L_RISE)) * w_power(-b.level);
+    }
+    float loose = error + (w_dust ? 0.5 : 0.0), stones = float(k_missed) / 4096.0;             // they lie on the surface
+    vec3 up = vec3(k_up[0], k_up[1], k_up[2]);
+    up = up == vec3(0.0) ? vec3(0.0, 1.0, 0.0) : up / (abs(up.x) + abs(up.y) + abs(up.z));
+    up = p_plate_up(p_plate(up, 0.0, 0.0));    // as exact as it is stored
+    float up_long = length(up);
+    for (int y = 0; y < 9; y++) {
+        ivec3 at = ivec3(g.x, y, g.y), by = ivec3(1, 9, 81);
+        float high = dot(up, vec3(at) - 4.0);
+        int i = at.x + at.y * 9 + at.z * 81;
+        bool border = any(equal(at, ivec3(0))) || any(equal(at, ivec3(8)));
+        if (abs(v[y]) <= max(loose, border ? 1.5 : 0.0)) {
+            int there = int((high - (abs(v[y]) <= loose ? 0.0 : v[y] * up_long)) * 4096.0);
+            atomicMin(k_ends[0], there);
+            atomicMax(k_ends[1], there);
+        }
+        for (int n = 0; n < 3; n++) {
+            if (at[n] == 8) continue;
+            float w = (float(k_places[i + by[n]] & 65535u) - 32768.0) / 4096.0;
+            if ((v[y] < 0.0) == (w < 0.0)) continue;
+            int there = int((high + up[n] * v[y] / (v[y] - w)) * 4096.0);
+            atomicMin(k_ends[0], there);
+            atomicMax(k_ends[1], there);
+        }
     }
     memoryBarrierShared();
     barrier();
@@ -119,12 +163,8 @@ void main() {
         p_mem[r + R_OWNER] = k_at;
         if ((k_word & P_KIND) != P_HERE) p_mem[r + R_SEEN] = p_mem[P_NOW];
         for (uint i = 0u; i < 3u; i++) p_mem[r + R_MORE + i] = 0u;
-        float error = float(k_bends) / 32768.0;                // of a straight line between places that bend so much: one eighth
-        for (uint i = 0u; i < w_mem[W_LAYERS]; i++) {          // layers of the landscape that are too low for this level
-            uint l = w_mem[W_AT_LAYERS] + i * L_WORDS;
-            if (b.level > w_i(l + L_COARSEST)) error += abs(w_f(l + L_RISE)) * w_power(-b.level);
-        }
+        p_mem[k_at + 1u] = k_ends[0] > k_ends[1] ? P_NO_PLATE : p_plate(up, float(k_ends[0]) / 4096.0 - loose - 0.01, float(k_ends[1]) / 4096.0 + loose + stones + 0.01);
         if (w_dust || k_missed != 0u || bitCount(k_seen) > 1) error = 0.5;      // edits that are too small for it, or a border between two materials
-        p_mem[k_at] = P_HERE | k_brick | (p_error_code(error) << 20);
+        p_mem[k_at] = P_HERE | k_brick | (p_error_code(error) << 20) | (w_dust ? P_LITTLE : 0u);
     }
 }

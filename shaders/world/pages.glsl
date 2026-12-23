@@ -26,6 +26,7 @@ const uint P_REACH = 6u;                       // decimal: a level is used up to
 const uint P_FIRST = 7u;                       // the finest level that is kept: finer ones would lie in the free ball
 const uint P_EYE = 8u, P_BALL = 11u;           // metres from the anchor; metres around the eye without any matter
 const uint P_SHARP = 12u;                      // decimal: a ray takes cells of up to 1 / P_SHARP of its width at least, and at most twice that; larger when bricks run short
+const uint P_TOP = 13u;                        // metres from the eye up to a height above which there is no matter at all
 // Words of the chip.
 const uint P_QUEUES = 32u;                     // 4 queues of 8 words, then two sets of numbers for indirect work
 const uint Q_BLOCKS = 0u, Q_PAGES = 1u;        // asked for by rays
@@ -37,13 +38,13 @@ const uint S_COUNT = 0u, S_NEXT = 1u, S_ROOM = 2u, S_AT = 3u, S_AGE = 4u, S_LIVE
 const uint P_COUNTS = 100u;                    // for statistics: work done in this frame: blocks, pages, bricks that were missing, lists that were missing
 const uint P_AGES = 128u;                      // 2 x 64 words: how many bricks and lists were last seen so many frames ago
 const uint P_LEVEL = 256u, P_LEVEL_WORDS = 16u;                // per level:
-const uint V_BLOCK_LO = 0u, V_SCALE = 3u, V_PART = 4u, V_CELL = 7u, V_BLOCK_HI = 8u, V_LOWEST = 12u;
-//   the block of the eye, counted in the world, lower halves; blocks per metre; where in its block the eye lies, 0 to 1; metres per
-//   cell; upper halves; the lowest block of the window, counted from the eye's block
+const uint V_BLOCK_LO = 0u, V_RING = 4u, V_BLOCK_HI = 8u, V_LOWEST = 12u;
+//   the block of the eye, counted in the world, lower halves; where the eye lies on the ring, in pages, 0 to 256; upper halves; the
+//   lowest block of the window, counted from the eye's block
 
 const uint P_CLEAR = 1024u;                    // 2,048 words: a bit for every recipe that light goes through
 const uint P_WINDOWS = 3072u;                  // P_LEVELS x 32 x 32 x 32 words
-const uint P_AT_LISTS = 1051648u;              // lists of 512 words: one for every page of a block
+const uint P_AT_LISTS = 1051648u;              // lists of 512 pages: two words for every page of a block. The second one is the plate of a baked page
 
 // ── What a word of a block or page says ─────────────────────────────────────────────────
 const uint P_ASKED = 0x80000000u;              // it waits in a queue
@@ -55,6 +56,8 @@ const uint P_DUST = 0x100u;                    // of a free block or page: edits
 const uint P_SOLID = 0x20000000u;              // all matter: its recipe
 const uint P_HERE = 0x30000000u;               // a block: its list; a page: its brick (20 bits), how much finer levels would change it (4 bits), and how many more bricks for clear matter (2 bits)
 const uint P_REST = 0x0fffffffu, P_NUMBER = 0x00ffffffu, P_BRICK = 0x000fffffu, P_ERROR = 0x00f00000u;
+
+const uint P_LITTLE = 0x04000000u;             // of a baked page: P_DUST
 
 // A record, 64 words for every brick.
 const uint R_RECIPES = 0u, R_OWNER = 4u, R_SEEN = 5u, R_MORE = 6u, R_KINDS = 9u, R_WORDS = 64u;
@@ -70,7 +73,9 @@ uint p_block_word(int level, ivec3 block) {    // block: counted from the eye's 
     uvec3 c = (uvec3(block) + uvec3(p_mem[l], p_mem[l + 1u], p_mem[l + 2u])) & 31u;
     return P_WINDOWS + ((((uint(level) << 5) | c.z) << 5 | c.y) << 5 | c.x);
 }
-uint p_page_word(uint list, ivec3 page) { return P_AT_LISTS + (list << 9) + uint(page.x | (page.y << 3) | (page.z << 6)); }
+uint p_page_word(uint list, ivec3 page) { return P_AT_LISTS + (list << 10) + (uint(page.x | (page.y << 3) | (page.z << 6)) << 1); }
+float p_cell(int level) { return uintBitsToFloat(uint(level + 111) << 23); }           // metres: 2^(level - 16)
+float p_pages(int level) { return uintBitsToFloat(uint(140 - level) << 23); }          // pages per metre
 
 // Notes that somebody needs this. `word`: what it said.
 void p_ask(uint at, uint word, uint queue) {
@@ -113,5 +118,20 @@ vec3 p_page_away(uint word) { return p_unpack(word >> 14); }
 // What a baked page leaves out: finer levels would move its surface by not more than this, in cells. A flat wall needs no finer page.
 uint p_error_code(float cells) { return uint(clamp(floor(-log2(max(cells, 1.0e-6)) - 1.0), 0.0, 15.0)); }
 float p_page_error(uint word) { return exp2(-1.0 - float((word >> 20) & 15u)); }
+// The plate of a page: all of its surface, also what only finer levels show, lies between two parallel planes. So a ray knows after one look
+// whether it can meet anything in this page, and where. up: out of the matter, its three parts are 1 together; low, high: in the same
+// measure from the middle of the page, in cells. high < low: there is no surface in this page, only one close to its border.
+uint p_plate(vec3 up, float low, float high) {                         // up: from p_plate_up
+    vec2 v = up.z >= 0.0 ? up.xy : (1.0 - abs(up.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(up.xy, vec2(0.0)));
+    uvec2 q = uvec2(round(v * 127.0) + 127.0);
+    return q.x | (q.y << 8) | (uint(clamp(floor(low * 31.0) + 128.0, 0.0, 255.0)) << 16) | (uint(clamp(ceil(high * 31.0) + 128.0, 0.0, 255.0)) << 24);
+}
+const uint P_NO_PLATE = 0x00ff7f7fu;           // nothing in it
+vec3 p_plate_up(uint plate) {
+    vec2 v = vec2(plate & 255u, (plate >> 8) & 255u) * (1.0 / 127.0) - 1.0;
+    float z = 1.0 - abs(v.x) - abs(v.y), t = max(-z, 0.0);
+    return vec3(v.x + (v.x >= 0.0 ? -t : t), v.y + (v.y >= 0.0 ? -t : t), z);
+}
+vec2 p_plate_ends(uint plate) { return (vec2((plate >> 16) & 255u, plate >> 24) - 128.0) * (1.0 / 31.0); }
 float p_free_blocks(uint word) { return float(word & 255u) * 0.0625; }
 #endif

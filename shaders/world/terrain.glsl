@@ -436,7 +436,7 @@ int w_fraction(WMark m, float way, out float t) {              // for shapes tha
 
 #ifdef WORLD_PICTURE
 uint w_skin;                                   // of the last place: what lies on the ground above it, however thin that is
-bool w_missed = false;                         // stones were left out because they are too small for the detail
+float w_missed = 0.0;                          // the largest stone that was left out because it is too small for the detail, in its cells
 #endif
 uint w_cover(WColumn c, float d, float high) {
     float deep = d < 0.0 ? -d : 0.0;
@@ -602,7 +602,7 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
             h = exact_calm(h + 0x9e3779b9u);
             float r = reach * grow * across;
 #ifdef WORLD_PICTURE
-            if (r * w_power(f.level - f.detail) < 0.35) { w_missed = true; continue; }
+            if (r * w_power(f.level - f.detail) < 0.35) { w_missed = max(w_missed, r * w_power(f.level - f.detail)); continue; }
 #endif
             float tall = high * size * grow * (0.7 + 0.3 * w_byte(h, 2));
             float q0 = ((tu - float(su)) - (reach + w_byte(h, 0) * (1.0 - 2.0 * reach))) * across;

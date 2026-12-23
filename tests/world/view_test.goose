@@ -38,16 +38,22 @@ fn main() {
     var ray: f64[>..] = [];
     var none: u8[..48] = "";
     if env("AGON_RAY", one) { words(one, ray, none); }
+    one.clear();
     if env("AGON_PART", one) { var part: f64[>..] = []; words(one, part, none); c.finest = (-100.0 - part[0]) as! i32; }        // 2 to 5: only one part of the light, see view.comp
     let view = setting::view_of(at, c, 1600);
-    for i in 0..(if v.len > 9 { v[9] as! i64 } else { 6 }) {
+    one.clear();                               // `env` adds to what is there
+    if env("AGON_BRICKS", one) { var many: f64[>..] = []; words(one, many, none); world::limits(world::Limits { bricks: many[0] as! i32, pages: 4000, .. }); }         // a larger pool: how many pages does this view need?
+    one.clear();
+    if env("AGON_SHARP", one) { var sharp: f64[>..] = []; words(one, sharp, none); world::pages.sharp = sharp[0] as f32; world::pages.finest_sharp = sharp[0] as f32; }
+    let frames = if v.len > 9 { v[9] as! i64 } else { 6 };
+    for i in 0..5 {                            // five looks on the way, each after a fifth of the frames
         let start = clock();
-        if ray.len == 2 && i == (if v.len > 9 { v[9] as! i64 } else { 6 }) - 1 { c.finest = (ray[1] * c.width + ray[0]) as! i32; }
-        setting::show(w, view, c, 1, seen);
+        if ray.len == 2 && i == 4 { c.finest = (ray[1] * c.width + ray[0]) as! i32; }
+        setting::show(w, view, c, frames / 5 + (if i < frames % 5 { 1 } else { 0 }), seen);
         var sky = 0;
         for f in seen.far { if f < 0.0 { sky += 1; } }
         let s = world::statistics(w);
-        print("frame ", i, ": ", clock() - start, " s, sky ", sky, ", blocks ", s.asked, ", pages ", s.baked, ", looks per ray ", seen.looks, " (most ", seen.most, "), samples ", seen.samples, ", both for light ", seen.light);
+        print("part ", i, ": ", clock() - start, " s, sky ", sky, ", sharpness ", world::pages.sharp, ", blocks ", s.asked, ", pages ", s.baked, ", looks per ray ", seen.looks, " (most ", seen.most, "), samples ", seen.samples, ", both for light ", seen.light);
     }
     for k in 0..12 {                           // twelve rows: how far, how fine, how much it costs
         let y = c.height as i64 * k / 12;
@@ -57,6 +63,20 @@ fn main() {
         var light = 0;
         for x in 0..c.width as i64 { let q = seen.cost[y * c.width + x]; looks += q % 256; samples += q / 256 % 256; light += q / 65536; }
         print("  row ", y, ": far ", seen.far[i], ", level ", seen.level[i], ", looks ", looks / c.width, ", samples ", samples / c.width, ", light ", light / c.width);
+    }
+    setting::print_tally(seen);
+    one.clear();
+    if env("AGON_TRY", one) {                  // "which value, which value, ...": counts again with other numbers in trace.glsl
+        var many: f64[>..] = [];
+        words(one, many, none);
+        for i in 0..many.len / 2 {
+            setting::tried = setting::USUAL;
+            setting::tried[many[i * 2] as! i64] = many[i * 2 + 1] as f32;
+            setting::show(w, view, c, 10, seen);
+            print("  with number ", many[i * 2], " = ", many[i * 2 + 1], ":");
+            setting::print_tally(seen);
+        }
+        setting::tried = setting::USUAL;
     }
     setting::census();
     assert(host::png_write("view.png", seen.rgba, c.width, c.height));

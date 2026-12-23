@@ -74,6 +74,7 @@ root struct World {
     // for the picture (pages.goose)
     touched: Touched[>..] = [], quiet: bool = false,           // boxes that changed since the last frame; quiet: somebody tells it better
     clears: u32[>..] = [],                       // recipes that light goes through
+    top: i64 = 0,                                // above this height, in cells, there was never any matter: rays into the sky end there
 }
 struct RayHit {
     t: f32 = 0.0, p: float3 = float3 { 0.0, 0.0, 0.0 }, n: float3 = float3 { 0.0, 1.0, 0.0 }, recipe: u32 = 0,

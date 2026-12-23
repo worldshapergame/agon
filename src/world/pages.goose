@@ -13,7 +13,7 @@ import .shape;
 namespace world;
 
 struct Limits {                                // these are the numbers of a phone; a PC takes four times as much
-    bricks: i32 = 32768, lists: i32 = 4096,    // ready pages (2 KB each), and lists of the pages of a block (2 KB each)
+    bricks: i32 = 32768, lists: i32 = 4096,    // ready pages (2 KB each), and lists of the pages of a block (4 KB each)
     pages: i32 = 1000, blocks: i32 = 256,      // so much is made in a frame; what does not fit waits, and the picture is coarser there meanwhile
 }
 
@@ -35,7 +35,8 @@ root struct Pages {
     plan: gfx::Handle = gfx::Handle { .. }, come: gfx::Handle = gfx::Handle { .. }, touch: gfx::Handle = gfx::Handle { .. },
     sweep: gfx::Handle[3] = [gfx::Handle { .. }; 3],
     blocks: gfx::Handle = gfx::Handle { .. }, bake: gfx::Handle = gfx::Handle { .. }, ask: gfx::Handle = gfx::Handle { .. },
-    frame: u32 = 0, world: u32 = 0, version: u32 = 0, clears: i64 = -1, sharp: f32 = 1.4,       // sharp: as P_SHARP in pages.glsl
+    frame: u32 = 0, world: u32 = 0, version: u32 = 0, clears: i64 = -1,
+    sharp: f32 = 2.0, finest_sharp: f32 = 1.4, swept: u32 = 0,       // sharp: P_SHARP in pages.glsl; it changes by itself, see `listen`; swept: the frame in which bricks were last counted
     windows: Window[32] = [Window { .. }; 32],
     tickets: u32[..8] = [], counts: u32[8] = [0; 8], done: Statistics = Statistics { .. },
 }
@@ -51,6 +52,7 @@ fn limits(l: Limits) {                         // before the first frame, or it 
 
 let MOST_TOUCHED: i64 = 4096;                  // more than that, and everything is looked at again
 fn touched(w: World&, lo: Spot, hi: Spot, coarsest: i32) {
+    if hi.cell[1] >= w.top { w.top = hi.cell[1] + 1; }
     if w.quiet || w.touched.len > MOST_TOUCHED { return; }
     if w.touched.len > 0 {                     // a value under the finger changes the same place again and again
         let last .= w.touched[w.touched.len - 1];
@@ -74,7 +76,7 @@ fn open_pages() {
     let side: u32 = 9 << wide;
     let layer = 1 as i64 << (2 * wide);
     let deep = (l.bricks as i64 + layer - 1) / layer;
-    let owners = P_AT_LISTS + l.lists as i64 * 512;
+    let owners = P_AT_LISTS + l.lists as i64 * 1024;
     let records = (owners + l.lists as i64 * 2 + 63) / 64 * 64;
     var end = records + l.bricks as i64 * 64;
     var head: u32[>..] = [];
@@ -149,14 +151,15 @@ fn make_pages(w: World&, view: const core::View&) {
     pages.version = w.version;
 
     // Words that change in every frame: the head, and where the windows lie.
-    var head: u32[13] = [0; 13];
+    var head: u32[14] = [0; 14];
     head[0] = pages.frame;
     gfx::write_buffer(pages.memory, 0, bytes_of(head[0..1]));
     let most: f32 = 15.0;                      // a window reaches 16 blocks from its middle, and the eye is up to half a block beside that
-    let facts = [most, 0.0, view.position.x, view.position.y, view.position.z, ball as f32, pages.sharp];
-    for i in 0..7 { head[6 + i] = binary::bits_of_f32(facts[i]); }
+    let top = (w.top - eye.cell[1]) as f64 * 0.0625 + 0.1;
+    let facts = [most, 0.0, view.position.x, view.position.y, view.position.z, ball as f32, pages.sharp, top as f32];
+    for i in 0..8 { head[6 + i] = binary::bits_of_f32(facts[i]); }
     head[7] = first as! u32;
-    gfx::write_buffer(pages.memory, 24, bytes_of(head[6..13]));
+    gfx::write_buffer(pages.memory, 24, bytes_of(head[6..14]));
     write_clear(w);
     var levels: u32[512] = [0; 512];
     var come: Area[..128] = [];
@@ -171,11 +174,9 @@ fn make_pages(w: World&, view: const core::View&) {
             low[k] = wrapping(a[k], (if part_of(eye, k, g) >= 0.5 { 1 } else { 0 }) - 16);
             levels[at + k] = a[k] as! u32;
             levels[at + 8 + k] = (a[k] >> 32) as! u32;
-            levels[at + 4 + k] = binary::bits_of_f32(part_of(eye, k, g) as f32);
+            levels[at + 4 + k] = binary::bits_of_f32((((a[k] & 31) + part_of(eye, k, g)) * 8.0) as f32);
             levels[at + 12 + k] = (wrapping(low[k], -a[k])) as! u32;
         }
-        levels[at + 3] = binary::bits_of_f32(power(-(i as i32) + 10));                 // blocks per metre
-        levels[at + 7] = binary::bits_of_f32(power(i as i32 - 16));                    // metres per cell
         if i < first { pages.windows[i].known = false; continue; }
         // What came into the window since the last frame is not known yet.
         let old = pages.windows[i];
@@ -207,7 +208,7 @@ fn make_pages(w: World&, view: const core::View&) {
     sweep();
     work();
     if jump { look_around(view); }
-    let ticket = gfx::read_later(pages.memory, (P_COUNTS * 4) as u64, 32);
+    let ticket = gfx::read_later(pages.memory, (P_SPARE * 4) as u64, ((P_COUNTS - P_SPARE + 8) * 4) as u64);
     if pages.tickets.len == 8 { remove_at(pages.tickets, 0); }
     pages.tickets.push(ticket);
     listen();
@@ -320,7 +321,16 @@ fn listen() {                                  // how much was done, a few frame
     while pages.tickets.len > 0 && gfx::read(pages.tickets[0], bytes, false) {
         remove_at(pages.tickets, 0);
         var now: u32[8] = [0; 8];
-        for i in 0..8 { now[i] = binary::u32le(bytes, i * 4); }
+        for i in 0..8 { now[i] = binary::u32le(bytes, (P_COUNTS - P_SPARE + i) * 4); }
+        // As sharp as the bricks allow: coarser at once when they run short, slowly finer again when there is room.
+        let missing = now[4] - pages.counts[4];
+        let live = binary::u32le(bytes, 20);   // seen lately, when they were last counted
+        let room = pages.limits.bricks as f32;
+        if missing > 0 || live > room * 0.85 && live != pages.swept { pages.sharp = pages.sharp * 1.01; }
+        else if live < room * 0.7 || live == pages.swept { pages.sharp = pages.sharp * 0.999; }
+        pages.swept = live;
+        if pages.sharp < pages.finest_sharp { pages.sharp = pages.finest_sharp; }
+        if pages.sharp > 8.0 { pages.sharp = 8.0; }
         pages.done.asked = ((now[0] - pages.counts[0]) + (now[2] - pages.counts[2])) as! i32;
         pages.done.baked = ((now[1] - pages.counts[1]) + (now[3] - pages.counts[3])) as! i32;
         pages.counts = now;

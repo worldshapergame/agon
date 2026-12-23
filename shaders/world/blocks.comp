@@ -108,7 +108,7 @@ void main() {
     bool had = (b_word & P_KIND) == P_HERE;
     for (uint y = 0u; y < 8u; y++) {
         uvec3 g = uvec3(me & 7u, y, me >> 3);
-        uint i = g.x | (g.y << 3) | (g.z << 6), at = P_AT_LISTS + (b_list << 9) + i, old = had ? p_mem[at] : P_NOTHING;
+        uint i = g.x | (g.y << 3) | (g.z << 6), at = P_AT_LISTS + (b_list << 10) + i * 2u, old = had ? p_mem[at] : P_NOTHING;
         if ((old & P_KIND) != P_NOTHING && (old & P_STALE) == 0u) continue;            // the edit did not reach it
         float sure = sure_at(i);
         uint says = p_free_page(distance_at(i), sure, away_at(g), b_dust);

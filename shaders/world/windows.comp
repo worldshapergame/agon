@@ -39,7 +39,7 @@ void main() {
             vec3 corner = low + vec3(x, y, z) * 0.125, middle = corner + 0.0625;
             if (all(lessThan(corner, hi.xyz + ROUND)) && all(greaterThan(corner + 0.125, lo.xyz - ROUND))) {
                 page |= size.w == 2 ? P_DUST : P_STALE;
-                if (size.w == 2 && (page & P_KIND) != P_FREE) page = (page & P_KIND) == P_HERE ? p_mem[p] & ~(15u << 20) : p_mem[p];
+                if (size.w == 2 && (page & P_KIND) != P_FREE) page = (page & P_KIND) == P_HERE ? (p_mem[p] & ~P_ERROR) | P_LITTLE : p_mem[p];
                 p_mem[p] = page;
                 if (size.w != 2) continue;
             }

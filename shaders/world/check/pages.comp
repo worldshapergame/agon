@@ -40,9 +40,9 @@ void main() {
         if (way < 2u) {                        // a page that has a brick
             uint n = rnd() % p_mem[P_BRICKS], owner = p_mem[p_mem[P_AT_RECORDS] + n * R_WORDS + R_OWNER];
             if (owner >= P_AT_LISTS && owner < p_mem[P_AT_OWNERS] && (p_mem[owner] & (P_KIND | P_BRICK)) == (P_HERE | n)) {
-                uint list = (owner - P_AT_LISTS) >> 9;
+                uint list = (owner - P_AT_LISTS) >> 10;
                 block = p_mem[p_mem[P_AT_OWNERS] + list * 2u];
-                page = owner & 511u;
+                page = ((owner - P_AT_LISTS) >> 1) & 511u;
                 if ((p_mem[block] & (P_KIND | P_NUMBER)) != (P_HERE | list)) block = 0u;
             }
         } else if (way == 2u) {                // any page of a list

@@ -107,6 +107,9 @@ fn compile(w: World&, s: const Style&) {
     for &l in s.layers { tallest = tallest + size_of(l.height) as f64 * to_cells; }
     w.table_from = -tallest as f32;
     w.table_by = (16.0 / (2.0 * tallest)) as f32;
+    var top = tallest;                         // nothing of the landscape is higher than that
+    for &l in s.layers { if kind_of(l.noise) == STONES { top = top + size_of(l.size) as f64 * to_cells; } }
+    if top < 1.0e18 && top as! i64 + 2 > w.top { w.top = top as! i64 + 2; }
     var number: i64 = 1;
     var smallest = 1.0e30;                     // of the layers so far
     for stage in 0..4 {                        // the layers that are asked once per column, then 3D noise, stones, caves

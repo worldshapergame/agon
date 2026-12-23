@@ -7,7 +7,7 @@ import vec;
 import world;
 namespace setting;
 
-root struct Seen { rgba: u8[>..] = [], far: f32[>..] = [], recipe: f32[>..] = [], level: i32[>..] = [], looks: f64 = 0.0, samples: f64 = 0.0, light: f64 = 0.0, most: i64 = 0, cost: i64[>..] = [] }        // per pixel; far: metres, -1: nothing; looks: how often a ray looked, light: and for its light
+root struct Seen { rgba: u8[>..] = [], far: f32[>..] = [], recipe: f32[>..] = [], level: i32[>..] = [], looks: f64 = 0.0, samples: f64 = 0.0, light: f64 = 0.0, most: i64 = 0, cost: i64[>..] = [], tally: f64[16] = [0.0; 16] }        // per pixel; far: metres, -1: nothing; looks: how often a ray looked, light: and for its light
 
 // The view of a camera at a place; the anchor lies `off` cells beside it, as in the game after the player walked a while.
 fn view_of(at: core::FinePos, c: const Camera&, off: i64) -> core::View {
@@ -28,14 +28,20 @@ fn atan(x: f64) -> f64 {                       // only for the angle of a view
 var eye_at: gfx::Handle = gfx::Handle { .. };
 var to_picture: gfx::Handle = gfx::Handle { .. };
 var to_hits: gfx::Handle = gfx::Handle { .. };
+var to_lines: gfx::Handle = gfx::Handle { .. };
+var to_try: gfx::Handle = gfx::Handle { .. };
+let USUAL: f32[8] = [2.0, 1.0, 4.0, 1.0, 24.0, 0.0625, 1.0, 0.0];      // the numbers of trace.glsl that can be tried out
+var tried: f32[8] = USUAL;
 var room: i64 = 0;
 fn open_view(pixels: i64) {
     if pixels <= room { return; }
-    if room > 0 { gfx::destroy(eye_at); gfx::destroy(to_picture); gfx::destroy(to_hits); }
+    if room > 0 { gfx::destroy(eye_at); gfx::destroy(to_picture); gfx::destroy(to_hits); gfx::destroy(to_lines); gfx::destroy(to_try); }
     room = pixels;
     eye_at = gfx::buffer(512);
+    to_try = gfx::buffer(32);
     to_picture = gfx::buffer((pixels * 4) as u64);
     to_hits = gfx::buffer(((pixels + 256) * 16) as u64);
+    to_lines = gfx::buffer((64 + (pixels / 512 + 64) * 64 * 257 * 4) as u64);
 }
 // One frame of the game: pages, then the picture, whose rays ask for the pages of the next frame. The last one is read.
 fn show(w: world::World&, v: const core::View&, camera: const Camera&, frames: i64, out: Seen&) {
@@ -43,14 +49,20 @@ fn show(w: world::World&, v: const core::View&, camera: const Camera&, frames: i
     open_view(pixels);
     var a: u32 = 0;
     var b: u32 = 0;
+    var c: u32 = 0;
+    let zeroes: u8[64] = [0; 64];
     for i in 0..frames {
         gfx::frame_begin();
+        gfx::write_buffer(to_lines, 0, zeroes);
         world::prepare_frame(w, v, core::PieceId { .. });
-        look_through(camera);
+        var thin = camera;                     // all but the last frame are quick ones: see view.comp
+        if i < frames - 1 { thin.first_row = -1; }
+        look_through(thin);
         if i == frames - 1 {
             gfx::barrier();
             a = gfx::read_later(to_picture, 0, (pixels * 4) as u64);
             b = gfx::read_later(to_hits, 0, ((pixels + 256) * 16) as u64);
+            c = gfx::read_later(to_lines, 0, 64);
         }
         gfx::frame_end();
     }
@@ -84,15 +96,29 @@ fn show(w: world::World&, v: const core::View&, camera: const Camera&, frames: i
             print("      step ", i, ": at ", binary::f32_of_bits(binary::u32le(bytes, at)), " m, level ", binary::f32_of_bits(binary::u32le(bytes, at + 4)), ", kind ", binary::f32_of_bits(binary::u32le(bytes, at + 8)), ", far ", binary::f32_of_bits(binary::u32le(bytes, at + 12)));
         }
     }
+    bytes.clear();
+    assert(gfx::read(c, bytes, true));
+    for k in 0..16 { out.tally[k] = binary::u32le(bytes, k * 4) as f64; }
     out.looks = looks as f64 / pixels;
     out.light = light as f64 / pixels;
     out.samples = samples as f64 / pixels;
+}
+// What a ray costs when 16 of them run together, per pixel: see view.comp.
+fn print_tally(s: const Seen&) {
+    for k in 0..2 {
+        let t = s.tally[k * 8 .. k * 8 + 8];
+        let n = t[0] + 0.0001;
+        print("  ", if k == 0 { "eye  " } else { "light" }, ": looks ", t[1] / n, ", waiting for the longest of 16: ", t[2] / n, "; lines of memory: levels ", t[3] / n, ", blocks ", t[4] / n, ", pages ", t[5] / n, "; samples ", t[6] / n, ", waiting ", t[7] / n);
+    }
 }
 fn look_through(camera: const Camera&) {
     let one = [camera];
     gfx::put(gfx::AT_WORLD + 12, eye_at);
     gfx::put(gfx::AT_WORLD + 13, to_picture);
     gfx::put(gfx::AT_WORLD + 14, to_hits);
+    gfx::put(gfx::AT_WORLD + 11, to_lines);
+    gfx::put(gfx::AT_WORLD + 10, to_try);
+    gfx::write_buffer(to_try, 0, bytes_of(tried));
     gfx::write_buffer(eye_at, 0, bytes_of(one));
     gfx::pass("view");
     gfx::run(gfx::compute("world/check/view.comp"), [], ((camera.width + 7) / 8) as u32, ((camera.height + 7) / 8) as u32);
@@ -163,10 +189,16 @@ fn census() {
     var head: u8[>..] = [];
     words_of(world::pages.memory, 0, 1024, head);
     words_of(world::pages.memory, 3072, 32 * 32768, windows);
-    words_of(world::pages.memory, 1051648, world::pages.limits.lists as i64 * 512, lists);
+    words_of(world::pages.memory, 1051648, world::pages.limits.lists as i64 * 1024, lists);
     print("  asked for: blocks ", binary::u32le(head, 36 * 4) - binary::u32le(head, 35 * 4), ", pages ", binary::u32le(head, 44 * 4) - binary::u32le(head, 43 * 4),
         "; ready: bricks ", binary::u32le(head, 80 * 4), " taken ", binary::u32le(head, 81 * 4), ", lists ", binary::u32le(head, 88 * 4), " taken ", binary::u32le(head, 89 * 4),
         "; missing: bricks ", binary::u32le(head, 104 * 4), ", lists ", binary::u32le(head, 105 * 4));
+    var used: i64[4] = [0; 4];                 // blocks with a list, baked pages; of both: those that were seen lately
+    let now = binary::u32le(head, 0);
+    var owners: u8[>..] = [];
+    var records: u8[>..] = [];
+    words_of(world::pages.memory, binary::u32le(head, 16) as i64, world::pages.limits.lists as i64 * 2, owners);
+    words_of(world::pages.memory, binary::u32le(head, 12) as i64, world::pages.limits.bricks as i64 * 64, records);
     for level in 0..32 {
         var b: i64[6] = [0; 6];                // nothing, free, solid, list, waiting, stale
         var p: i64[6] = [0; 6];
@@ -178,9 +210,12 @@ fn census() {
             if (word >> 30) & 1 != 0 { b[5] += 1; }
             if kind != 3 { continue; }
             let list = word & 0xffffff;
+            used[0] += 1;
+            if now - binary::u32le(owners, (list * 2 + 1) * 4) < 16 { used[2] += 1; }
             for k in 0..512 {
-                let page = binary::u32le(lists, (list * 512 + k) * 4);
+                let page = binary::u32le(lists, (list * 1024 + k * 2) * 4);
                 p[(page >> 28) & 3] += 1;
+                if (page >> 28) & 3 == 3 { used[1] += 1; if now - binary::u32le(records, ((page & 0xfffff) * 64 + 5) * 4) < 16 { used[3] += 1; } }
                 if page >> 31 != 0 { p[4] += 1; }
                 if (page >> 30) & 1 != 0 { p[5] += 1; }
             }
@@ -189,4 +224,5 @@ fn census() {
         print("    level ", level, ": blocks: free ", b[1], ", solid ", b[2], ", with a list ", b[3], ", waiting ", b[4], ", stale ", b[5],
             "; pages: unknown ", p[0], ", free ", p[1], ", solid ", p[2], ", baked ", p[3], ", waiting ", p[4], ", stale ", p[5]);
     }
+    print("  in use: lists ", used[0], ", seen lately ", used[2], "; bricks ", used[1], ", seen lately ", used[3]);
 }
