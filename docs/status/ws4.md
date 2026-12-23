@@ -2,12 +2,14 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 17:08 UTC
+Updated: 2026-12-23 17:20 UTC
 
 - **Done and run:** the whole solver on the chip (`shaders/matter/*.comp`, driven by `src/matter/solver.goose`): water, rubber, sand,
   wood, stone and gas in one box; bending, staying bent, cracking, breaking, tiring, softening; heat, fire with char, boiling; splitting
   and joining over the size levels; one budget number; mass equal to the unit. Nine tests in `tests/matter/`, all with asserts.
   21 base materials in `mods/agon.base/matter/`
+- **Where it is:** landed three times in the local `freebuff-base` (last `ba64124`: 23 tests of all chats passed, APK 1.81 MB);
+  on GitHub in `freebuff-base` too, without the APK (too large for the only way that works from this chat)
 - **Next, in this order:** 1. page "Check this phone" shows matter (WS1, see Requests): the proof on a real phone; 2. water runs over an
   edge without standing a cell high (cause and first try: plan §0, known limit 1); rest and sleep, so that still matter costs nothing; 3. the sea below the sea line; 4. `law_bond` for WS5; 5. links (cloth, rope); 6. brushes,
   `write`/`read`, readings, events; 7. materials from WS8's data layer (`matter::reload`)
@@ -41,7 +43,9 @@ Software graphics chip (lavapipe) on 4 processor cores; the milliseconds are rea
 | `cost` | everything at once, 15,500 particles / 4,000 particles | see below | 102 to 122 / 38; eight ticks sent together 35 |
 
 **The same numbers everywhere.** All nine hashes are equal on two graphics drivers that share no code for this: lavapipe (LLVM)
-and SwiftShader (Subzero), both on x86-64. Not proven yet: an ARM processor, a real phone chip.
+and SwiftShader (Subzero), both on x86-64. They are also equal when lavapipe has to do without wide registers and without fused
+multiply-add (`LP_NATIVE_VECTOR_WIDTH=128`, processor features down to SSE2): four numbers at a time, as on a phone's processor.
+Not proven yet: an ARM processor, a real phone chip.
 
 | Scene | after 1 tick | 10 ticks | 40 ticks |
 | --- | --- | --- | --- |
