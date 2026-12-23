@@ -88,8 +88,9 @@ calculated. In a list one byte per player is added:
   commands of world code; circuits; matter (`ARCHITECTURE.md` §12.2).
 - New things get their ids in command order. World code needs an id at once and gets a reserved one.
 - **Only the action travels, never its result.** What breaks after a hit is calculated by everyone.
-- A saved piece is named by its hash. The host orders the command only when it has the piece; a device that
-  still lacks it fetches it and waits as for a missing list.
+- A saved piece is named by its hash. The host orders the command only when it has the piece, and
+  waits up to a minute for guests that are just getting it, so nobody stands still. A device that still lacks it then
+  fetches it and waits as for a missing list.
 - A command that is no longer possible does nothing, the same nothing everywhere.
 
 ## 5. Time
