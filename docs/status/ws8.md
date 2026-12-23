@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-23, 21:35 UTC)
+## Handover (read this first; refreshed 2026-12-23, 21:18 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
@@ -52,8 +52,8 @@
 - **Landing:** only with `scripts/land.py` (`docs/WORKSTREAMS.md` §1 rule 12). `2b8154e` came into the base by hand, because the script of that time did not know GitHub;
   its version and its APK were made by WS1 with 0.0.12
 - **Next, in this order** (each at most an hour, then test, note, push)
-  1. Piece D, second half: the sheets Play together and Join (`src/net/sheets.goose`, wording in `docs/MULTIPLAYER.md` §14). `scripts/standin/ui.goose` of WS1 can already show and
-     use them. The root program must learn when the cross was tapped; `HAS_NET` in `src/app/app.goose` shows the rows
+  1. Piece D, second half: the sheets Play together and Join. **The plan is written, no code yet:** `docs/plans/ws8-sheets.md`. `scripts/standin/ui.goose` of WS1 can already show and
+     use them. Found while planning: in the real game nobody has set `Net.name` and `Net.world` yet, and the host has an empty name for the others
   2. The list of mods itself (with WS2)
 - **To go on:**
   ```bash
@@ -134,6 +134,8 @@ For the next host (`net` calls them): `session::standing`, `welcome_back`, `goes
 - **WS1:** `app::world_file` as a whole path (files opened from other apps copied first); `session::new_world(seed, style)` before `open` for a fresh
   world; the list of worlds can use `session::about` and `session::section(file, "picture")`; Play mode for `player::frame`; a way to flush
   appended files to the disk; a button "Report a problem" that writes `session::recording` to a file and shares it
+- **WS1, with the sheets (`docs/plans/ws8-sheets.md` §2):** two lines in `src/main/game.goose`: after `net::frame`, `if net::closed(n) { app::back(g); }`; and in every frame `net::door(n, s, u)`, the
+  small card that asks whether somebody may come in. Both functions come with the sheets
 - **WS1:** in `src/main/game.goose`, before `player::frame`: `p.playing = b.mode == build::Mode.Play; player::fingers(p, u);`. Without that the body only follows the camera
 - **WS3:** `world::distance` must leave out the pieces 1 to 16 (the bodies of the players) for walking, else everybody stands in their own body as soon as bodies have a look. The body asks for
   8 to 25 distances per frame. To stand on something that moves, it would need to know which piece it stands on
