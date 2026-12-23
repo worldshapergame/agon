@@ -7,6 +7,7 @@ import .ask;
 import .index;
 import .memory;
 import .number;
+import .pages;
 import .question;
 import .shape;
 import .terrain;
@@ -70,6 +71,9 @@ root struct World {
     // the edits (index.goose)
     kept: Kept[>..] = [], ids: u64[>..] = [],    // in the order in which they came; ids: number -> slot in `kept`
     cells: i64[64] = [0; 64], in_grid: i64[64] = [0; 64],      // how many cells are in every part of the table; how many entries in every grid
+    // for the picture (pages.goose)
+    touched: Touched[>..] = [], quiet: bool = false,           // boxes that changed since the last frame; quiet: somebody tells it better
+    clears: u32[>..] = [],                       // recipes that light goes through
 }
 struct RayHit {
     t: f32 = 0.0, p: float3 = float3 { 0.0, 0.0, 0.0 }, n: float3 = float3 { 0.0, 1.0, 0.0 }, recipe: u32 = 0,
@@ -155,6 +159,7 @@ fn ray_from(w: const World&, from: core::FinePos, d: float3, reach: f32) -> RayH
 fn preview(w: World&, stroke: u32, e: const Edit&) { }              // only in the picture, until the real one arrives
 fn preview_piece(w: World&, id: core::PieceId, to: const Piece&) { }   // a piece under the finger, drawn here
 fn preview_end(w: World&, stroke: u32) { }
-fn prepare_frame(w: World&, view: const core::View&, hidden: core::PieceId) { w.anchor = view.anchor; }   // windows and pages (§6); hidden: the own body
-fn statistics(w: const World&) -> Statistics { return Statistics { .. }; }
+fn prepare_frame(w: World&, view: const core::View&, hidden: core::PieceId) { w.anchor = view.anchor; make_pages(w, view); }           // windows and pages (§6); hidden: the own body
+fn clear_recipes(w: World&, which: const u32[:]) { w.clears.clear(); w.clears.append(which); pages.clears = -1; }          // which recipes light goes through: whoever loads the recipes tells it
+fn statistics(w: const World&) -> Statistics { return pages.done; }
 struct Statistics { pages: i32 = 0, asked: i32 = 0, baked: i32 = 0 }

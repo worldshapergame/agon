@@ -1,0 +1,73 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// picture only
+// build: MODE=0,1,2
+// shaders/world/sweep.comp (WS3): when few bricks are left: those that were not seen for the longest time become free again, and lists
+// of blocks too. MODE 0 counts how many were last seen how long ago, 1 decides from which age on, 2 takes them.
+#include "pages.glsl"
+const uint LATELY = 8u;                        // rays note what they see at least every eighth frame: younger ones are never taken
+
+// Who points at it, and how long nobody saw it: 63: nobody points at it any more.
+uint age_of(uint kind, uint n, out uint owner) {
+    uint seen;
+    if (kind == 0u) {
+        uint r = p_mem[P_AT_RECORDS] + n * R_WORDS;
+        owner = p_mem[r + R_OWNER];
+        seen = p_mem[r + R_SEEN];
+        // A brick of clear matter belongs to the record of the page's first brick, and is as old as that.
+        if (owner >= p_mem[P_AT_RECORDS]) seen = p_mem[p_mem[P_AT_RECORDS] + (owner - p_mem[P_AT_RECORDS]) / R_WORDS * R_WORDS + R_SEEN];
+    } else {
+        owner = p_mem[p_mem[P_AT_OWNERS] + n * 2u];
+        seen = p_mem[p_mem[P_AT_OWNERS] + n * 2u + 1u];
+    }
+    if (owner < P_WINDOWS || (p_mem[owner] & (P_KIND | P_NUMBER)) != (P_HERE | n)) return 63u;
+    return min(p_mem[P_NOW] - seen, 62u);
+}
+
+#if MODE == 1
+layout(local_size_x = 1) in;
+void main() {
+    for (uint kind = 0u; kind < 2u; kind++) {
+        uint s = P_SPARE + kind * 8u, most = p_mem[s + S_ROOM], sum = 0u, age = 64u, live = 0u;
+        while (age > LATELY + 1u && sum < most) sum += p_mem[P_AGES + kind * 64u + --age];
+        for (uint i = 0u; i <= LATELY; i++) live += p_mem[P_AGES + kind * 64u + i];
+        p_mem[s + S_AGE] = age;
+        p_mem[s + S_LIVE] = live;
+        p_mem[s + S_COUNT] = 0u;
+        p_mem[s + S_NEXT] = 0u;
+    }
+}
+#else
+layout(local_size_x = 64) in;
+shared uint s_ages[128];
+void main() {
+#if MODE == 0
+    uint me = gl_LocalInvocationIndex;
+    s_ages[me] = 0u;
+    s_ages[me + 64u] = 0u;
+    memoryBarrierShared();
+    barrier();
+#endif
+    for (uint i = 0u; i < 8u; i++) {
+        uint n = gl_GlobalInvocationID.x * 8u + i, kind = 0u, owner;
+        if (n >= p_mem[P_BRICKS]) { n -= p_mem[P_BRICKS]; kind = 1u; if (n >= p_mem[P_LISTS]) break; }
+        uint age = age_of(kind, n, owner);
+#if MODE == 0
+        atomicAdd(s_ages[kind * 64u + age], 1u);
+#else
+        uint s = P_SPARE + kind * 8u;
+        if (age < p_mem[s + S_AGE]) continue;
+        uint k = atomicAdd(p_mem[s + S_COUNT], 1u);
+        if (k >= p_mem[s + S_ROOM]) continue;
+        p_mem[p_mem[s + S_AT] + k] = n;
+        if (age < 63u) p_mem[owner] = P_NOTHING;               // it has to be asked for again
+#endif
+    }
+#if MODE == 0
+    memoryBarrierShared();
+    barrier();
+    if (s_ages[me] != 0u) atomicAdd(p_mem[P_AGES + me], s_ages[me]);
+    if (s_ages[me + 64u] != 0u) atomicAdd(p_mem[P_AGES + me + 64u], s_ages[me + 64u]);
+#endif
+}
+#endif

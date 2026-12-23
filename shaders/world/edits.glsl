@@ -21,6 +21,9 @@
 //
 // A chip copies a function to every place that calls it, and this one is large: call it from as few places as possible.
 //
+// `#define WORLD_PICTURE`: for shaders that make pages. A WMix then also knows how far its answer holds, and there is a search
+// that costs the same however much lies near. Nothing of the exact answer changes.
+//
 // The second half of src/world/index.goose, shape.goose and ask.goose, operation by operation; tests/world/halves compares the
 // bits. Any number of edits can touch a frame: W_MOST of them at a time, the oldest first.
 #ifndef AGON_WORLD_EDITS
@@ -185,13 +188,36 @@ uint w_parts_for(uint parts, int most) {
     uint m = (16u + uint(min(most, 15))) * 0x01010101u, x = parts & 0x0f0f0f0fu, y = (parts >> 4) & 0x0f0f0f0fu;
     return ((m - x) & (x + 0x0f0f0f0fu) & 0x10101010u) | (((m - y) & (y + 0x0f0f0f0fu) & 0x10101010u) << 1);
 }
+#ifdef WORLD_PICTURE
+// How far one place is from everything, for shaders that make pages. What lies in cells smaller than those of the grid `w_lowest`
+// is not looked at one by one: its cell counts as a box. So the answer costs the same in a town of a million things.
+bool w_leaping = false;
+Spot w_leap_from; int w_lowest;
+W_STORE float w_boxes;                         // how far the nearest of those boxes is, in cells of level 0
+void w_box(uvec2 c[3], int g) {
+    float all = 0.0;
+    for (int k = 0; k < 3; k++) {
+        int far = int(w_minus(c[k], w_grid_cell(w_leap_from, k, g)).x);
+        float part = w_decimal(w_part_of(w_leap_from.lo[k], w_leap_from.sub[k], 0u, 0, g)) * W_LEAST;
+        float x = far > 0 ? float(far) - part : far < 0 ? part - float(far + 1) : 0.0;
+        all += x * x;
+    }
+    w_boxes = min(w_boxes, sqrt(all) * w_power(g));
+}
+#endif
 uint w_left_parts[64];                         // on the way down through the grids: parts of the cell that are still to look into
 void w_gather(WorldFrame f, int range) {
+#ifdef WORLD_PICTURE
+    w_boxes = 1.0e30;
+#endif
     uvec2 used = uvec2(w_mem[W_GRIDS], w_mem[W_GRIDS + 1u]);
     if (used == uvec2(0u)) return;
     uvec2 near = w_left(uvec2(uint(range), 0u), f.level + 15);                         // 1/32768 cell
     uvec2 far = w_plus(near, w_left(uvec2(8u, 0u), f.level + 15)), back = w_minus(uvec2(0u), near);
     Spot lo = w_moved(f.at, uvec2[3](back, back, back)), hi = w_moved(f.at, uvec2[3](far, far, far));
+#ifdef WORLD_PICTURE
+    if (w_leaping) { lo = w_moved(w_leap_from, uvec2[3](back, back, back)); hi = w_moved(w_leap_from, uvec2[3](near, near, near)); }
+#endif
     int top = min(f.level + w_bits(8 + 2 * range), 43);
     // Grids with cells at least as large as the frame and its surroundings: at most 8 cells each.
     for (int g = top; g < 44; g++) {
@@ -226,6 +252,9 @@ void w_gather(WorldFrame f, int range) {
             d[1].x |= (part >> 1) & 1u;
             d[2].x |= part >> 2;
             if (!w_touches(d, lo, hi, g - 1)) continue;
+#ifdef WORLD_PICTURE
+            if (w_leaping && g - 1 < w_lowest) { w_box(d, g - 1); continue; }
+#endif
             uint inner = w_cell_at(g - 1, d);
             if (inner == 0u) continue;
             w_take_from(f, inner, d, lo, g - 1);
@@ -524,7 +553,11 @@ float w_shape_distance(WItem i, vec3 p) {      // p: from the corner of the fram
 }
 
 // What the world is at a place while its edits are gone through one after the other. The parts of one edit are joined first.
+#ifdef WORLD_PICTURE
+struct WMix { float d; uint recipe; float part, plane, free, steep; };                 // free: the answer says nothing about places farther away than this; steep: how quickly it changes, at least 1
+#else
 struct WMix { float d; uint recipe; float part, plane; };
+#endif
 float w_joined(float a, float b, float r) {    // two surfaces that meet, with a round fillet of radius r: farther away nothing changes
     float lo = b < a ? b : a;
     float hi = b < a ? a : b;
@@ -533,6 +566,25 @@ float w_joined(float a, float b, float r) {    // two surfaces that meet, with a
     float t = r - hi;
     return lo - t * t * exact_rcp(w_root(u * u + t * t) + u);
 }
+#ifdef WORLD_PICTURE
+// Flatten lifts or cuts the ground only inside of its brush, so close to its rim the value outside says nothing about what is behind it.
+// The same as `watch` in src/world/shape.goose.
+void w_watch(inout WMix m, WItem i, float b) {
+    float there = abs(m.plane - m.d), d = abs(m.d);
+    if ((m.plane > 0.0) == (m.d > 0.0)) {      // ground and plane on the same side: the sign changes only where one of them does
+        m.free = min(m.free, abs(m.plane));
+        if (b < 0.0) m.steep = max(m.steep, there * i.g[4]);
+        return;
+    }
+    if (b >= 0.0) { m.free = min(m.free, b); return; }
+    bool soft_ = i.blend > -b;
+    float steep = 1.0 + there * (i.g[4] + (soft_ ? 1.5 / i.blend : 0.0));
+    m.steep = max(m.steep, steep);
+    if (!soft_) m.free = min(m.free, -b);
+    float far = d - 2.0 / i.g[4];              // beyond this distance it does nothing
+    if (far > 0.0) m.free = min(m.free, max(far, d / steep));
+}
+#endif
 void w_mix_in(inout WMix m, WItem i, vec3 p) {
     int shape = int(i.kind & 15u), op = int((i.kind >> 4) & 15u);
     if (shape == W_PLANE) m.plane = i.g[3] + ((i.g[0] * p.x + i.g[1] * p.y) + i.g[2] * p.z);
@@ -550,7 +602,11 @@ void w_mix_in(inout WMix m, WItem i, vec3 p) {
         m.d = -w_joined(-m.d, b, i.blend);
     } else if (op == W_PAINT) {
         if (b < 0.0) m.recipe = i.recipe;
-    } else if (op == W_FLATTEN && b < 0.0) {
+    } else if (op == W_FLATTEN) {
+#ifdef WORLD_PICTURE
+        w_watch(m, i, b);
+#endif
+        if (b >= 0.0) return;
         float t = i.blend > 0.0 ? w_clamp01(-b * exact_rcp(i.blend)) : 1.0;            // soft towards the rim of the brush
         float near = w_clamp01(2.0 - abs(m.d) * i.g[4]);
         float k = i.strength * (t * t * (3.0 - 2.0 * t)) * near;
@@ -639,6 +695,10 @@ WMix world_start(vec3 at) {                    // the landscape
     m.d = w_ground(w_frame, w_last, at, m.recipe);
     m.part = W_FAR;
     m.plane = 0.0;
+#ifdef WORLD_PICTURE
+    m.free = W_FAR;
+    m.steep = 1.0;
+#endif
     return m;
 }
 void world_apply(inout WMix m, vec3 at) {      // the edits in the list, one after the other

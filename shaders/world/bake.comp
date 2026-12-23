@@ -1,0 +1,107 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// picture only
+// shaders/world/bake.comp (WS3): one group fills one page: the distance at 9 x 9 x 9 places and what is there, straight from the exact
+// world. A page that turns out to have no surface needs no brick. Plan: docs/plans/ws3-pages.md §3.
+#include "make.glsl"
+layout(local_size_x = 9, local_size_y = 9) in;                 // every invocation takes the 9 places above each other: they share the ground
+layout(push_constant) uniform Push { uint queue; };            // Q_PAGES or Q_PAGES_NOW
+layout(binding = AT_POOL, r16f) uniform writeonly image3D pool;
+
+shared uint k_at, k_word, k_block, k_brick;
+shared int k_low, k_high;                      // the least and the largest distance, 1/4096 cell
+shared uint k_names[8], k_votes[8], k_map[8];  // recipes near the surface, how often they came, which of the four they became
+shared uint k_kinds[46];                       // 2 bits for every place
+shared float k_middle[7];                      // distances in the middle of the page and one cell to each side
+shared uint k_stuff;                           // what the middle is made of
+
+void main() {
+    uint me = gl_LocalInvocationIndex;
+    uvec2 g = gl_LocalInvocationID.xy;         // x and z
+    if (me == 0u) {
+        k_at = p_waiting(queue);
+        k_word = p_mem[k_at];
+        uint list = (k_at - P_AT_LISTS) >> 9;
+        k_block = p_mem[p_mem[P_AT_OWNERS] + list * 2u];
+        if ((p_mem[k_block] & (P_KIND | P_NUMBER)) != (P_HERE | list)) k_word = 0u;            // its block left the window
+        k_low = 1 << 20;
+        k_high = -(1 << 20);
+        for (int i = 0; i < 8; i++) { k_names[i] = P_NONE; k_votes[i] = 0u; }
+        for (int i = 0; i < 46; i++) k_kinds[i] = 0u;
+    }
+    memoryBarrierShared();
+    barrier();
+    if ((k_word & P_ASKED) == 0u) return;
+    PBlock b = p_block_of(k_block);
+    uvec2 by[3] = uvec2[3](w_left(uvec2((k_at & 7u) * 8u, 0u), b.level + 15), w_left(uvec2(((k_at >> 3) & 7u) * 8u, 0u), b.level + 15), w_left(uvec2(((k_at >> 6) & 7u) * 8u, 0u), b.level + 15));
+    world_find(WorldFrame(w_moved(b.corner, by), b.level, b.level));
+    WMix m[9];
+    bool first = true;
+    do {
+        world_ready();
+        for (int y = 0; y < 9; y++) {
+            vec3 p = vec3(g.x, y, g.y);
+            if (first) m[y] = world_start(p);
+            world_apply(m[y], p);
+        }
+        first = false;
+    } while (world_more());
+    float v[9];
+    uint mine = 0u, last = 0u;                 // which of the 8 names every place has: 4 bits each, 8: none
+    for (int y = 0; y < 9; y++) {
+        v[y] = clamp(m[y].d, -W_REACH, W_REACH) / m[y].steep;
+        atomicMin(k_low, int(v[y] * 4096.0));
+        atomicMax(k_high, int(v[y] * 4096.0));
+        uint name = 8u;
+        if (abs(v[y]) < 1.8) for (uint i = 0u; i < 8u; i++) {
+            uint there = atomicCompSwap(k_names[i], P_NONE, m[y].recipe);
+            if (there == P_NONE || there == m[y].recipe) { atomicAdd(k_votes[i], 1u); name = i; break; }
+        }
+        if (y < 8) mine |= name << (4 * y); else last = name;
+        ivec3 off = ivec3(g.x, y, g.y) - 4;
+        int far = abs(off.x) + abs(off.y) + abs(off.z);
+        if (far == 0) { k_middle[0] = v[y]; k_stuff = m[y].recipe; }
+        else if (far == 1) k_middle[off.x != 0 ? 1 + (off.x + 1) / 2 : off.y != 0 ? 3 + (off.y + 1) / 2 : 5 + (off.z + 1) / 2] = v[y];
+    }
+    memoryBarrierShared();
+    barrier();
+    if (me == 0u) {
+        // A surface in it or so close that a slope at its border has to look in here.
+        bool near = k_low < 6144 && k_high > -6144;
+        k_brick = P_NONE;
+        if (near) k_brick = (k_word & P_KIND) == P_HERE ? k_word & P_NUMBER : p_take(0u);
+        if (k_brick != P_NONE) {
+            uint r = p_mem[P_AT_RECORDS] + k_brick * R_WORDS;
+            for (int i = 0; i < 8; i++) k_map[i] = 0u;
+            for (uint n = 0u; n < 4u; n++) {   // the four that came most often
+                int best = 0;
+                for (int i = 1; i < 8; i++) if (k_votes[i] > k_votes[best]) best = i;
+                p_mem[r + R_RECIPES + n] = k_votes[best] > 0u ? k_names[best] : 0u;
+                if (k_votes[best] > 0u) k_map[best] = n;
+                k_votes[best] = 0u;
+            }
+        } else if (near) p_mem[k_at] = k_word & ~P_ASKED;      // none left: the next frame tries again
+        else if (k_low >= 6144) p_mem[k_at] = p_free_page(k_middle[0], vec3(k_middle[2] - k_middle[1], k_middle[4] - k_middle[3], k_middle[6] - k_middle[5]));
+        else p_mem[k_at] = P_SOLID | (k_stuff & P_REST);
+    }
+    memoryBarrierShared();
+    barrier();
+    if (k_brick == P_NONE) return;
+    uint wide = p_mem[P_POOL], mask = (1u << wide) - 1u;
+    ivec3 corner = ivec3(k_brick & mask, (k_brick >> wide) & mask, k_brick >> (2u * wide)) * 9;
+    for (int y = 0; y < 9; y++) {
+        imageStore(pool, corner + ivec3(g.x, y, g.y), vec4(v[y]));
+        uint name = y < 8 ? (mine >> (4 * y)) & 15u : last, i = g.x + uint(y) * 9u + g.y * 81u;
+        if (name < 8u) atomicOr(k_kinds[i >> 4], k_map[name] << ((i & 15u) * 2u));
+    }
+    memoryBarrierShared();
+    barrier();
+    uint r = p_mem[P_AT_RECORDS] + k_brick * R_WORDS;
+    if (me < 46u) p_mem[r + R_KINDS + me] = k_kinds[me];
+    if (me == 0u) {
+        p_mem[r + R_OWNER] = k_at;
+        if ((k_word & P_KIND) != P_HERE) p_mem[r + R_SEEN] = p_mem[P_NOW];
+        for (uint i = 0u; i < 3u; i++) p_mem[r + R_MORE + i] = 0u;
+        p_mem[k_at] = P_HERE | k_brick;
+    }
+}

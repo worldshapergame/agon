@@ -436,40 +436,44 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
             solid = d;
             continue;
         }
-        // Stones: one in every lattice cell, or none.
+        // Stones: one in every lattice cell, or none, and never beyond its border. Close to a border the one behind it counts too.
         float fa = w_f(l + L_MAIN + N_FA), fb = w_f(l + L_MAIN + N_FB), tu, tv;
         WMark mu = w_mark_u(l + L_MAIN, f.at), mv = w_mark_v(l + L_MAIN, f.at);
         int cu = w_fraction(mu, (p.x * fa + p.z * fb) * cell, tu);
         int cv = w_fraction(mv, (p.z * fa - p.x * fb) * cell, tv);
-        uint h = exact_calm(w_mem[l + L_MAIN + N_SEED] + w_line(w_plus(mu.cell, w_long(cu)), 0u, 0) + w_line(w_plus(mv.cell, w_long(cv)), 0u, 1));
-        if (w_byte(h, 0) >= share * 0.75) continue;
-        float size = 0.35 + 0.65 * w_byte(h, 1) * w_byte(h, 2);
-        float reach = 0.5 * w_f(l + L_WIDTH) * size;           // radius in lattice cells
-        h = exact_calm(h + 0x9e3779b9u);
         float across = w_f(l + L_ACROSS) * per;                // size of the lattice in cells of this level
-        float r = reach * across;
-        float tall = high * size * (0.7 + 0.3 * w_byte(h, 2));
-        float q0 = (tu - (reach + w_byte(h, 0) * (1.0 - 2.0 * reach))) * across;
-        float q1 = (above + tall * 0.25) * (r * exact_rcp(tall));
-        float q2 = (tv - (reach + w_byte(h, 1) * (1.0 - 2.0 * reach))) * across;
-        float q = w_root(q0 * q0 + q1 * q1 + q2 * q2) - r;
-        for (int k = 0; k < 5; k++) {          // flat faces
+        float beside = (w_from_far ? 8.0 : W_REACH) * exact_rcp(across);
+        int du = tu < 0.5 ? (tu < beside ? -1 : 0) : (1.0 - tu < beside ? 1 : 0);
+        int dv = tv < 0.5 ? (tv < beside ? -1 : 0) : (1.0 - tv < beside ? 1 : 0);
+        float q = d;
+        for (int n = 0; n < 4; n++) {
+            if (((n & 1) != 0 && du == 0) || (n > 1 && dv == 0)) continue;
+            int su = (n & 1) * du, sv = (n >> 1) * dv;
+            uint h = exact_calm(w_mem[l + L_MAIN + N_SEED] + w_line(w_plus(mu.cell, w_long(cu + su)), 0u, 0) + w_line(w_plus(mv.cell, w_long(cv + sv)), 0u, 1));
+            float grow = w_clamp01((share * 0.75 - w_byte(h, 0)) * 8.0);               // towards the rim of a patch they get smaller
+            if (grow <= 0.0) continue;
+            float size = 0.35 + 0.65 * w_byte(h, 1) * w_byte(h, 2);
+            float reach = 0.5 * w_f(l + L_WIDTH) * size;       // radius in lattice cells
             h = exact_calm(h + 0x9e3779b9u);
-            float n0 = w_byte(h, 0) - 0.5;
-            float n1 = w_byte(h, 1) - 0.35;
-            float n2 = w_byte(h, 2) - 0.5;
-            float face = (q0 * n0 + q1 * n1 + q2 * n2) * exact_rsq(n0 * n0 + n1 * n1 + n2 * n2 + 0.0001) - r * (0.62 + 0.3 * w_byte(h, 3));
-            if (face > q) q = face;
+            float r = reach * grow * across;
+            float tall = high * size * grow * (0.7 + 0.3 * w_byte(h, 2));
+            float q0 = ((tu - float(su)) - (reach + w_byte(h, 0) * (1.0 - 2.0 * reach))) * across;
+            float q1 = (above + tall * 0.25) * (r * exact_rcp(tall));
+            float q2 = ((tv - float(sv)) - (reach + w_byte(h, 1) * (1.0 - 2.0 * reach))) * across;
+            float e = w_root(q0 * q0 + q1 * q1 + q2 * q2) - r;
+            for (int k = 0; k < 5; k++) {      // flat faces
+                h = exact_calm(h + 0x9e3779b9u);
+                float n0 = w_byte(h, 0) - 0.5;
+                float n1 = w_byte(h, 1) - 0.35;
+                float n2 = w_byte(h, 2) - 0.5;
+                float face = (q0 * n0 + q1 * n1 + q2 * n2) * exact_rsq(n0 * n0 + n1 * n1 + n2 * n2 + 0.0001) - r * (0.62 + 0.3 * w_byte(h, 3));
+                if (face > e) e = face;
+            }
+            e = e * lean * (tall < r ? tall * exact_rcp(r) : 1.0);
+            if (w_from_far && e > W_REACH) e = e + (d - e) * w_clamp01((e - W_REACH) * 0.25);          // the next stones are not known farther away
+            if (e < q) q = e;
         }
-        q = q * lean * (tall < r ? tall * exact_rcp(r) : 1.0);
         if (q >= d) continue;
-        if (q > 0.0) {
-            // A stone knows nothing of the next lattice cell. So its distance turns into that of the ground towards the border.
-            float a = tu < 0.5 ? tu : 1.0 - tu;
-            float b = tv < 0.5 ? tv : 1.0 - tv;
-            float t = w_clamp01(q * exact_rcp((a < b ? a : b) * across + 0.001));
-            q = q + (d - q) * t * t;
-        }
         d = q;
         stone = true;
         recipe = w_mem[l + L_RECIPE];
@@ -477,4 +481,31 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
     if (!stone) recipe = w_cover(c, solid * cell, up);
     return d;
 }
+
+#ifdef WORLD_PICTURE
+// How far the ground can rise or fall beside its slope, at most, within `away` of a place; both in cells of level 0. w_ground follows the
+// slope at one place; this is what it cannot know. From the size and height of every layer that counts at `detail`.
+float w_bulge(int detail, float away) {
+    float sum = 0.0, bent = 1.0, steep = 0.0;  // bent: how much `warp` squeezes the layers after it; steep: how steep the layers so far can get
+    for (uint i = 0u; i < w_mem[W_LAYERS]; i++) {
+        uint l = w_mem[W_AT_LAYERS] + i * L_WORDS;
+        if (detail > w_i(l + L_COARSEST)) continue;
+        int kind = w_i(l + L_KIND);
+        float high = abs(w_f(l + L_RISE)), s = away * bent / w_f(l + L_ACROSS), tilt = high * bent / w_f(l + L_ACROSS);
+        if (kind == W_CAVE) { sum += min(3.0 * s * away, away); continue; }
+        if (kind == W_STONES) { if (w_f(l + L_ACROSS) < 2.2 * away) sum += high; continue; }           // the stones next to a place are known, those behind them are not
+        if (kind == W_WARP) { bent *= 1.0 + 2.0 * tilt; continue; }
+        if (kind == W_TERRACE) {               // the slope of everything before it becomes steps
+            float k = 1.5 / w_f(l + L_WIDTH);
+            sum += min(high, away * steep * k);
+            steep *= 1.0 + k;
+            continue;
+        }
+        float k = kind == W_RIDGE ? 2.0 : kind == W_VALLEY ? 1.5 / w_f(l + L_WIDTH) : 1.0;
+        sum += high * min(kind == W_SMOOTH || kind == W_ROUGH ? 2.0 : 1.0, k * (kind == W_SMOOTH || kind == W_ROUGH ? 4.0 * s * s : 4.0 * s));
+        steep += 2.0 * k * tilt;
+    }
+    return sum;
+}
+#endif
 #endif

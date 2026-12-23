@@ -1,0 +1,108 @@
+// shaders/world/pages.glsl (WS3): pages: ready distances for the rays, fine near the eye and coarse far away. This file is what lies
+// in their memory, and the small things everybody does with it. src/world/pages.goose has the same numbers.
+// Plan: docs/plans/ws3-pages.md. How rays use it: trace.glsl.
+//
+//   level   cells of 2^(level - 8) / 256 metres here: levels are counted from 0 for cells of 15 micrometres; 8 is "level 0" of
+//           docs/ARCHITECTURE.md §6.1. The same cells as those of the exact world's level `level - 12`.
+//   page    8 x 8 x 8 cells of a level. Distances at its 9 x 9 x 9 corners lie in the pool: 16-bit decimals, in cells.
+//   block   8 x 8 x 8 pages.
+//   window  32 x 32 x 32 blocks around the eye. A block lies at its place on the ring of 32, so nothing moves when the eye does.
+#ifndef AGON_WORLD_PAGES
+#define AGON_WORLD_PAGES
+#include "../common/bindings.glsl"
+
+layout(std430, binding = AT_WORLD + 1) buffer Pages { uint p_mem[]; };
+#define AT_POOL (AT_WORLD + 2)                 // the bricks: a sampler3D for rays, an image3D for who fills them
+
+const int P_LEVELS = 32, P_FINEST = -8, P_TO_WORLD = -12;      // level here + P_TO_WORLD: level of the exact world
+
+// ── The head ────────────────────────────────────────────────────────────────────────────
+// Words that the processor writes in every frame.
+const uint P_NOW = 0u;                         // number of the frame, from 1 on
+const uint P_BRICKS = 1u, P_LISTS = 2u;        // how many there are
+const uint P_AT_RECORDS = 3u, P_AT_OWNERS = 4u;                // where the records of the bricks begin; two words for every list: whose it is, when it was seen
+const uint P_POOL = 5u;                        // the pool is 2^this bricks wide and high
+const uint P_REACH = 6u;                       // decimal: a level is used up to so many of its blocks away from the eye
+const uint P_FIRST = 7u;                       // the finest level that is kept: finer ones would lie in the free ball
+const uint P_EYE = 8u, P_BALL = 11u;           // metres from the anchor; metres around the eye without any matter
+// Words of the chip.
+const uint P_QUEUES = 32u;                     // 4 queues of 8 words, then two sets of numbers for indirect work
+const uint Q_BLOCKS = 0u, Q_PAGES = 1u;        // asked for by rays
+const uint Q_BLOCKS_NOW = 2u, Q_PAGES_NOW = 3u;                // changed by an edit: done in the same frame
+const uint Q_GROUPS = 0u, Q_HEAD = 3u, Q_TAIL = 4u, Q_ROOM = 5u, Q_AT = 6u, Q_MOST = 7u;    // groups of this frame (3 words); places in the ring; its size - 1; where it lies; limit per frame
+const uint P_SWEEP = 72u, P_SWEEP_ONCE = 75u;                  // groups for sweep.comp
+const uint P_SPARE = 80u;                      // 2 stores of 8 words: bricks and lists that are free
+const uint S_COUNT = 0u, S_NEXT = 1u, S_ROOM = 2u, S_AT = 3u, S_AGE = 4u, S_LIVE = 5u;      // how many are in it; how many were taken; its size; where it lies; from this age on they were taken away; seen lately
+const uint P_COUNTS = 100u;                    // for statistics: work done in this frame: blocks, pages, bricks that were missing, lists that were missing
+const uint P_AGES = 128u;                      // 2 x 64 words: how many bricks and lists were last seen so many frames ago
+const uint P_LEVEL = 256u, P_LEVEL_WORDS = 16u;                // per level:
+const uint V_BLOCK_LO = 0u, V_SCALE = 3u, V_PART = 4u, V_CELL = 7u, V_BLOCK_HI = 8u, V_LOWEST = 12u;
+//   the block of the anchor, counted in the world, lower halves; blocks per metre; where in its block the anchor lies, 0 to 1; metres per
+//   cell; upper halves; the lowest block of the window, counted from the anchor's block
+
+const uint P_CLEAR = 1024u;                    // 2,048 words: a bit for every recipe that light goes through
+const uint P_WINDOWS = 3072u;                  // P_LEVELS x 32 x 32 x 32 words
+const uint P_AT_LISTS = 1051648u;              // lists of 512 words: one for every page of a block
+
+// ── What a word of a block or page says ─────────────────────────────────────────────────
+const uint P_ASKED = 0x80000000u;              // it waits in a queue
+const uint P_STALE = 0x40000000u;              // an edit changed it: good to look at until the new one is there
+const uint P_KIND = 0x30000000u;
+const uint P_NOTHING = 0u;                     // nobody knows yet
+const uint P_FREE = 0x10000000u;               // a block: how far the next matter is from its middle, in 1/16 block; a page: how far, in 1/8 cell (9 bits), and which way it gets farther (2 x 9 bits)
+const uint P_SOLID = 0x20000000u;              // all matter: its recipe
+const uint P_HERE = 0x30000000u;               // a block: its list; a page: its brick, and in bits 24 and 25 how many more for clear matter
+const uint P_REST = 0x0fffffffu, P_NUMBER = 0x00ffffffu;
+
+// A record, 64 words for every brick.
+const uint R_RECIPES = 0u, R_OWNER = 4u, R_SEEN = 5u, R_MORE = 6u, R_KINDS = 9u, R_WORDS = 64u;
+//   4 recipes; the word that points at it; the frame when it was last seen; bricks of clear matter (recipe << 0 .. in the record of that brick);
+//   2 bits for each of 9 x 9 x 9 places: which of the 4 recipes; from word 56 on: kept for heat
+
+float p_f(uint at) { return uintBitsToFloat(p_mem[at]); }
+int p_i(uint at) { return int(p_mem[at]); }
+bool p_is_clear(uint recipe) { return recipe < 65536u && ((p_mem[P_CLEAR + (recipe >> 5)] >> (recipe & 31u)) & 1u) != 0u; }
+
+uint p_block_word(int level, ivec3 block) {    // block: counted from the anchor's block
+    uint l = P_LEVEL + uint(level) * P_LEVEL_WORDS;
+    uvec3 c = (uvec3(block) + uvec3(p_mem[l], p_mem[l + 1u], p_mem[l + 2u])) & 31u;
+    return P_WINDOWS + ((((uint(level) << 5) | c.z) << 5 | c.y) << 5 | c.x);
+}
+uint p_page_word(uint list, ivec3 page) { return P_AT_LISTS + (list << 9) + uint(page.x | (page.y << 3) | (page.z << 6)); }
+
+// Notes that somebody needs this. `word`: what it said.
+void p_ask(uint at, uint word, uint queue) {
+    if ((word & P_ASKED) != 0u || atomicCompSwap(p_mem[at], word, word | P_ASKED) != word) return;     // another one was faster
+    uint q = P_QUEUES + queue * 8u, i = atomicAdd(p_mem[q + Q_TAIL], 1u);
+    if (i - p_mem[q + Q_HEAD] <= p_mem[q + Q_ROOM]) p_mem[p_mem[q + Q_AT] + (i & p_mem[q + Q_ROOM])] = at;
+    else p_mem[at] = word;                     // no room: again in the next frame
+}
+
+// For work that still belongs to this frame: the number of groups grows with it.
+void p_ask_now(uint at, uint word, uint queue) {
+    if ((word & P_ASKED) != 0u || atomicCompSwap(p_mem[at], word, word | P_ASKED) != word) return;
+    uint q = P_QUEUES + queue * 8u, i = atomicAdd(p_mem[q + Q_TAIL], 1u), n = i - p_mem[q + Q_HEAD];
+    if (n > p_mem[q + Q_ROOM]) { p_mem[at] = word; return; }
+    p_mem[p_mem[q + Q_AT] + (i & p_mem[q + Q_ROOM])] = at;
+    atomicMax(p_mem[q + Q_GROUPS], min(n + 1u, p_mem[q + Q_MOST]));
+}
+
+// A direction in 2 x 9 bits, on the faces of an octahedron.
+uint p_pack(vec3 n) {
+    n /= abs(n.x) + abs(n.y) + abs(n.z) + 1.0e-9;
+    vec2 p = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(n.xy, vec2(0.0)));
+    uvec2 q = uvec2(round((p * 0.5 + 0.5) * 510.0));
+    return q.x | (q.y << 9);
+}
+vec3 p_unpack(uint v) {
+    vec2 p = vec2(v & 511u, (v >> 9) & 511u) / 255.0 - 1.0;
+    vec3 n = vec3(p, 1.0 - abs(p.x) - abs(p.y));
+    float t = max(-n.z, 0.0);
+    n.xy += mix(vec2(t), vec2(-t), greaterThanEqual(n.xy, vec2(0.0)));
+    return normalize(n);
+}
+uint p_free_page(float cells, vec3 away) { return P_FREE | min(uint(max(cells, 0.0) * 8.0), 511u) | (p_pack(away) << 9); }
+uint p_free_block(float blocks) { return P_FREE | min(uint(max(blocks, 0.0) * 16.0), 255u); }
+float p_free_cells(uint word) { return float(word & 511u) * 0.125; }
+float p_free_blocks(uint word) { return float(word & 255u) * 0.0625; }
+#endif

@@ -7,6 +7,7 @@
 import core;
 import .memory;
 import .number;
+import .pages;
 import .shape;
 namespace world;
 
@@ -139,7 +140,7 @@ fn drop_cell(w: World&, at: i64) {             // the ones after it move up, so 
 }
 
 // The cells that the box of an entry touches: its grid, the first one, and how many more in every direction (0 or 1).
-struct Reach { g: i32 = 0, lo: i64[3] = [0; 3], more: i64[3] = [0; 3] }
+struct Reach { g: i32 = 0, lo: i64[3] = [0; 3], more: i64[3] = [0; 3], from: Spot = Spot { .. }, to: Spot = Spot { .. } }          // from, to: the box itself
 fn reach_of(w: const World&, e: i64) -> Reach {
     let level = ((w.mem[e + E_WHAT] >> 16) & 255) as i32 - 64;
     var s = Spot { .. };
@@ -154,9 +155,9 @@ fn reach_of(w: const World&, e: i64) -> Reach {
     }
     var r = Reach { g: GRIDS_FROM, .. };
     while r.g < 43 && (1 << (r.g + 15 - GRIDS_FROM)) < (widest << -GRIDS_FROM) { r.g += 1; }
-    let lo = moved(s, [-by[0], -by[1], -by[2]]);
-    let hi = moved(s, by);
-    for k in 0..3 { r.lo[k] = grid_cell(lo, k, r.g); r.more[k] = wrapping(grid_cell(hi, k, r.g), -r.lo[k]); }
+    r.from = moved(s, [-by[0], -by[1], -by[2]]);
+    r.to = moved(s, by);
+    for k in 0..3 { r.lo[k] = grid_cell(r.from, k, r.g); r.more[k] = wrapping(grid_cell(r.to, k, r.g), -r.lo[k]); }
     return r;
 }
 
@@ -169,6 +170,7 @@ fn bring_in(w: World&, e: i64) {               // an entry into the lists of its
     let r = reach_of(w, e);
     count_in(w, r.g, 1);
     let coarsest = coarsest_of(w, e);
+    touched(w, r.from, r.to, coarsest);
     for n in 0..8 {
         let dx = n & 1;  let dy = (n >> 1) & 1;  let dz = n >> 2;
         if dx > r.more[0] || dy > r.more[1] || dz > r.more[2] { continue; }
@@ -191,6 +193,7 @@ fn bring_in(w: World&, e: i64) {               // an entry into the lists of its
 fn take_out(w: World&, e: i64) {
     let r = reach_of(w, e);
     count_in(w, r.g, -1);
+    touched(w, r.from, r.to, coarsest_of(w, e));
     for n in 0..8 {
         let dx = n & 1;  let dy = (n >> 1) & 1;  let dz = n >> 2;
         if dx > r.more[0] || dy > r.more[1] || dz > r.more[2] { continue; }

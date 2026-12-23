@@ -1,0 +1,122 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// picture only
+// shaders/world/blocks.comp (WS3): one group looks at one block of 8 x 8 x 8 pages: is it free, is it all matter, or does it need a list of
+// its pages? One distance in the middle of every page decides. What could have a surface stays open until a ray asks for it.
+// Plan: docs/plans/ws3-pages.md §3.
+#include "make.glsl"
+layout(local_size_x = 64) in;
+layout(push_constant) uniform Push { uint queue; };            // Q_BLOCKS or Q_BLOCKS_NOW
+
+const float HALF = 6.93;                       // from the middle of a page to its corner, in cells
+shared uint b_at, b_word, b_list, b_kind;
+shared int b_low, b_high;                      // the least and the most free page, 1/16 cell
+shared uint b_least, b_most;                   // recipes
+shared uint b_pages[512];                      // the distance, 1/1000 cell + 32768; and what of it is sure, 1/1000 cell, << 16
+shared float b_doubt;                          // cells: so much more the ground can rise than one place tells
+
+float distance_at(uint i) { return float(int(b_pages[i] & 65535u) - 32768) * 0.001; }
+float sure_at(uint i) { return float(b_pages[i] >> 16) * 0.001; }
+vec3 away_at(uvec3 g) {                        // which way the distance grows
+    uvec3 a = max(g, uvec3(1u)) - 1u, b = min(g + 1u, uvec3(7u));
+    vec3 n;
+    n.x = distance_at(b.x | (g.y << 3) | (g.z << 6)) - distance_at(a.x | (g.y << 3) | (g.z << 6));
+    n.y = distance_at(g.x | (b.y << 3) | (g.z << 6)) - distance_at(g.x | (a.y << 3) | (g.z << 6));
+    n.z = distance_at(g.x | (g.y << 3) | (b.z << 6)) - distance_at(g.x | (g.y << 3) | (a.z << 6));
+    return n;
+}
+
+void main() {
+    uint me = gl_LocalInvocationIndex;
+    if (me == 0u) {
+        b_at = p_waiting(queue);
+        b_word = p_mem[b_at];
+        b_low = 1 << 20;
+        b_high = -(1 << 20);
+        b_least = P_NONE;
+        b_most = 0u;
+    }
+    memoryBarrierShared();
+    barrier();
+    if ((b_word & P_ASKED) == 0u) return;      // done meanwhile, or it left the window
+    PBlock b = p_block_of(b_at);
+    float per = w_power(-b.level);
+    if (me == 0u) b_doubt = w_bulge(b.level, 7.0 * w_power(b.level)) * per;
+    WMix m[8];
+    Spot middle;
+    bool leap = false;
+    while (true) {
+        // First all pages in one frame, 8 cells of it are the block. If all are free: how far is it to the next matter from the middle?
+        WorldFrame f = WorldFrame(b.corner, b.level + 3, b.level);
+        vec3 from = vec3(me & 7u, 0.0, me >> 3) + 0.5;
+        if (leap) {
+            uvec2 by = w_left(uvec2(32u, 0u), b.level + 15);
+            middle = w_moved(b.corner, uvec2[3](by, by, by));
+            f = w_frame_of(middle, b.level + 6, b.level);
+            from = w_way(f, middle);
+            w_leaping = true;
+            w_leap_from = middle;
+            w_lowest = b.level + 7;            // boxes of one block and more stand for everything smaller
+        }
+        world_find(f);
+        int many = leap ? 1 : 8;
+        bool first = true;
+        do {
+            world_ready();
+            for (int y = 0; y < many; y++) {
+                vec3 p = from + vec3(0.0, y, 0.0);
+                if (first) m[y] = world_start(p);
+                world_apply(m[y], p);
+            }
+            first = false;
+        } while (world_more());
+        if (leap) break;
+        for (int y = 0; y < 8; y++) {
+            float d = clamp(m[y].d * 8.0, -32.0, 32.0), sure = max(min(abs(d) / m[y].steep, m[y].free * 8.0) - b_doubt, 0.0);
+            b_pages[(me & 7u) | (uint(y) << 3) | ((me >> 3) << 6)] = uint(int(d * 1000.0) + 32768) | (uint(sure * 1000.0) << 16);
+            atomicMin(b_low, int((d > 0.0 ? sure : -sure) * 16.0));
+            atomicMax(b_high, int((d > 0.0 ? sure : -sure) * 16.0));
+            atomicMin(b_least, m[y].recipe);
+            atomicMax(b_most, m[y].recipe);
+        }
+        memoryBarrierShared();
+        barrier();
+        // Free or solid as a whole: no surface nearer than 4 cells, so that rays that pass close to one find real distances.
+        if (me == 0u) {
+            int enough = int((HALF + 4.0) * 16.0);
+            b_kind = b_low >= enough ? P_FREE : b_high <= -enough && (b_least == b_most || !(p_is_clear(b_least) || p_is_clear(b_most))) ? P_SOLID : P_HERE;
+            b_list = P_NONE;
+            if (b_kind == P_HERE) b_list = (b_word & P_KIND) == P_HERE ? b_word & P_NUMBER : p_take(1u);
+        }
+        memoryBarrierShared();
+        barrier();
+        if (b_kind != P_FREE) break;
+        leap = true;
+    }
+    if (b_kind == P_FREE) {
+        if (me != 0u) return;
+        float away = min(min(abs(m[0].d) / m[0].steep, m[0].free), 4.0) - w_bulge(b.level, 288.0 * w_power(b.level)) * w_power(-b.level - 6);
+        away = min(away, w_boxes * w_power(-b.level - 6));
+        p_mem[b_at] = p_free_block(m[0].d > 0.0 ? away : 0.0);
+        return;
+    }
+    if (b_kind == P_SOLID) { if (me == 0u) p_mem[b_at] = P_SOLID | (b_most & P_REST); return; }
+    if (b_list == P_NONE) { if (me == 0u) p_mem[b_at] = b_word & ~P_ASKED; return; }           // none left: the next frame tries again
+    bool had = (b_word & P_KIND) == P_HERE;
+    for (uint y = 0u; y < 8u; y++) {
+        uvec3 g = uvec3(me & 7u, y, me >> 3);
+        uint i = g.x | (g.y << 3) | (g.z << 6), at = P_AT_LISTS + (b_list << 9) + i, old = had ? p_mem[at] : P_NOTHING;
+        if ((old & P_KIND) != P_NOTHING && (old & P_STALE) == 0u) continue;            // the edit did not reach it
+        float sure = sure_at(i);
+        if (sure >= HALF) { p_mem[at] = distance_at(i) > 0.0 ? p_free_page(sure, away_at(g)) : P_SOLID | (m[y].recipe & P_REST); continue; }
+        // It could have a surface. An old brick is shown until the new one is there.
+        if ((old & P_KIND) != P_HERE) { old = P_NOTHING; p_mem[at] = old; }
+        if (queue == Q_BLOCKS_NOW) p_ask_now(at, old, Q_PAGES_NOW);
+    }
+    if (me == 0u) {
+        uint o = p_mem[P_AT_OWNERS] + b_list * 2u;
+        p_mem[o] = b_at;
+        if (!had) p_mem[o + 1u] = p_mem[P_NOW];
+        p_mem[b_at] = P_HERE | b_list;
+    }
+}

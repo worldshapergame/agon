@@ -643,38 +643,45 @@ fn ground(w: const World&, f: const Frame&, evens: const Evens&, c: const Column
             solid = d;
             continue;
         }
-        // Stones: one in every lattice cell, or none.
-        let cu, tu = fraction(mark_u(l.main, f.at), (p[0] * l.main.fa + p[2] * l.main.fb) * cell);
-        let cv, tv = fraction(mark_v(l.main, f.at), (p[2] * l.main.fa - p[0] * l.main.fb) * cell);
-        var h = core::calm(l.main.seed + line(mark_u(l.main, f.at).cell, cu, 0) + line(mark_v(l.main, f.at).cell, cv, 1));
-        if byte_of(h, 0) >= share * 0.75 { continue; }
-        let size = 0.35 + 0.65 * byte_of(h, 1) * byte_of(h, 2);
-        let reach = 0.5 * l.width * size;      // radius in lattice cells
-        h = core::calm(h + 0x9e3779b9);
+        // Stones: one in every lattice cell, or none, and never beyond its border. Close to a border the one behind it counts too.
+        let mu = mark_u(l.main, f.at);
+        let mv = mark_v(l.main, f.at);
+        let cu, tu = fraction(mu, (p[0] * l.main.fa + p[2] * l.main.fb) * cell);
+        let cv, tv = fraction(mv, (p[2] * l.main.fa - p[0] * l.main.fb) * cell);
         let across = l.across * per;           // size of the lattice in cells of this level
-        let r = reach * across;
-        let tall = high * size * (0.7 + 0.3 * byte_of(h, 2));
-        let q0 = (tu - (reach + byte_of(h, 0) * (1.0 - 2.0 * reach))) * across;
-        let q1 = (above + tall * 0.25) * (r * core::exact_rcp(tall));
-        let q2 = (tv - (reach + byte_of(h, 1) * (1.0 - 2.0 * reach))) * across;
-        var q = root(q0 * q0 + q1 * q1 + q2 * q2) - r;
-        for k in 0..5 {                        // flat faces
+        let beside = (if far { 8.0 } else { 4.0 }) * core::exact_rcp(across);
+        let du = if tu < 0.5 { if tu < beside { -1 } else { 0 } } else if 1.0 - tu < beside { 1 } else { 0 };
+        let dv = if tv < 0.5 { if tv < beside { -1 } else { 0 } } else if 1.0 - tv < beside { 1 } else { 0 };
+        var q = d;
+        for n in 0..4 {
+            if n & 1 != 0 && du == 0 || n > 1 && dv == 0 { continue; }
+            let su = if n & 1 != 0 { du } else { 0 };
+            let sv = if n > 1 { dv } else { 0 };
+            var h = core::calm(l.main.seed + line(mu.cell, cu + su, 0) + line(mv.cell, cv + sv, 1));
+            let grow = clamp01((share * 0.75 - byte_of(h, 0)) * 8.0);  // towards the rim of a patch they get smaller
+            if grow <= 0.0 { continue; }
+            let size = 0.35 + 0.65 * byte_of(h, 1) * byte_of(h, 2);
+            let reach = 0.5 * l.width * size;  // radius in lattice cells
             h = core::calm(h + 0x9e3779b9);
-            let n0 = byte_of(h, 0) - 0.5;
-            let n1 = byte_of(h, 1) - 0.35;
-            let n2 = byte_of(h, 2) - 0.5;
-            let face = (q0 * n0 + q1 * n1 + q2 * n2) * core::exact_rsq(n0 * n0 + n1 * n1 + n2 * n2 + 0.0001) - r * (0.62 + 0.3 * byte_of(h, 3));
-            if face > q { q = face; }
+            let r = reach * grow * across;
+            let tall = high * size * grow * (0.7 + 0.3 * byte_of(h, 2));
+            let q0 = ((tu - su as f32) - (reach + byte_of(h, 0) * (1.0 - 2.0 * reach))) * across;
+            let q1 = (above + tall * 0.25) * (r * core::exact_rcp(tall));
+            let q2 = ((tv - sv as f32) - (reach + byte_of(h, 1) * (1.0 - 2.0 * reach))) * across;
+            var e = root(q0 * q0 + q1 * q1 + q2 * q2) - r;
+            for k in 0..5 {                    // flat faces
+                h = core::calm(h + 0x9e3779b9);
+                let n0 = byte_of(h, 0) - 0.5;
+                let n1 = byte_of(h, 1) - 0.35;
+                let n2 = byte_of(h, 2) - 0.5;
+                let face = (q0 * n0 + q1 * n1 + q2 * n2) * core::exact_rsq(n0 * n0 + n1 * n1 + n2 * n2 + 0.0001) - r * (0.62 + 0.3 * byte_of(h, 3));
+                if face > e { e = face; }
+            }
+            e = e * lean * (if tall < r { tall * core::exact_rcp(r) } else { 1.0 });
+            if far && e > 4.0 { e = e + (d - e) * clamp01((e - 4.0) * 0.25); }         // the next stones are not known farther away
+            if e < q { q = e; }
         }
-        q = q * lean * (if tall < r { tall * core::exact_rcp(r) } else { 1.0 });
         if q >= d { continue; }
-        if q > 0.0 {
-            // A stone knows nothing of the next lattice cell. So its distance turns into that of the ground towards the border.
-            let a = if tu < 0.5 { tu } else { 1.0 - tu };
-            let b = if tv < 0.5 { tv } else { 1.0 - tv };
-            let t = clamp01(q * core::exact_rcp((if a < b { a } else { b }) * across + 0.001));
-            q = q + (d - q) * t * t;
-        }
         d = q;
         stone = true;
         recipe = l.recipe;
