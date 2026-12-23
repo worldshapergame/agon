@@ -675,7 +675,7 @@ Three sorts of tags, all searchable the same way:
 | Sort | Who sets it | Examples |
 | --- | --- | --- |
 | **Author tags** | the mod's `tags` | `matter` `physics` `heat` `electricity` `logic` `building` `tools` `terrain` `world` `gamemode` `light` `graphics` `sound` `ui` `controls` `language` `performance` `library` `fun`, or any other word |
-| **Automatic tags** | the game, from the content, so they are always true | `has:materials` `has:parts` `has:code` `has:shaders` `has:patches` · `for:everyone` or `for:me` · `needs:someone.jars` · `author:philipi` · `version:1.2.0` · `game:0.6` · `api:1` · `permission:engine` · `size:small` |
+| **Automatic tags** | the game, from the content, so they are always true | `has:materials` `has:parts` `has:code` `has:shaders` `has:patches`, `for:everyone` or `for:me`, `needs:someone.jars`, `author:philipi`, `version:1.2.0`, `game:0.6`, `api:1`, `permission:engine`, `size:small` |
 | **Your labels** | the player, private | `favourite`, `testing`, folders |
 
 ---
@@ -688,18 +688,18 @@ rows, the world stays visible behind it. The same screen on a phone and on a PC.
 ## 16. Mods: find, switch, order
 
 ```
-┌────────────────────────────────────────────────────────────┐
-│   Mods          Packs          Make                      ✕ │
-│  [ Search: honey tag:matter                    ]   Sort ▾  │
-│  (On 5) (Updates 1) (Conflicts 1) (matter) (tools) (ui) (+)│
-│ ────────────────────────────────────────────────────────── │
-│  ▣  Honey          1.0.0  Philipi   matter food      [on ] │
-│  ▣  Geyser         1.2.0  Philipi   nature code      [on ] │
-│  ▣  Night vision   0.3.0  Ana       graphics shader  [off] │
-│       needs game 0.7                                       │
-│ ────────────────────────────────────────────────────────── │
-│  Pack: Volcano night ▾                  [ Import ] [ New ] │
-└────────────────────────────────────────────────────────────┘
++------------------------------------------------------------+
+|   Mods          Packs          Make                      ✕ |
+|  [ Search: honey tag:matter                    ]   Sort ▾  |
+|  (On 5) (Updates 1) (Conflicts 1) (matter) (tools) (ui) (+)|
+| ---------------------------------------------------------- |
+|  ▣  Honey          1.0.0  Philipi   matter food      [on ] |
+|  ▣  Geyser         1.2.0  Philipi   nature code      [on ] |
+|  ▣  Night vision   0.3.0  Ana       graphics shader  [off] |
+|       needs game 0.7                                       |
+| ---------------------------------------------------------- |
+|  Pack: Volcano night ▾                  [ Import ] [ New ] |
++------------------------------------------------------------+
 ```
 
 - **On and off** with one switch. It takes effect at once if hot reload can do it (§7), otherwise the
@@ -816,12 +816,12 @@ slow, only for hanging.
 ## 21. From folder to running
 
 ```
-scan folders and packs ─► check mod.json ─► order (needs, after, player's order)
-      │
-      ├─ data ──► merge field by field in load order ──► typed tables ──► matter, parts, tools, …
-      ├─ code ──► agonc: scan ─► one Goose program for all code mods ─► C ─► TinyCC in memory ─► attach
-      ├─ shaders ► agonc: insert hook calls ─► glslang ─► exact pass ─► SPIR-V ─► new pipelines in the background
-      └─ patches ► agonc: patched engine source ─► C ─► rebuild only what changed ─► attach
+scan folders and packs -> check mod.json -> order (needs, after, player's order)
+      |
+      |- data -> merge field by field in load order -> typed tables -> matter, parts, tools, …
+      |- code -> agonc: scan -> one Goose program for all code mods -> C -> TinyCC in memory -> attach
+      |- shaders -> agonc: insert hook calls -> glslang -> exact pass -> SPIR-V -> new pipelines in the background
+      `- patches -> agonc: patched engine source -> C -> rebuild only what changed -> attach
 ```
 
 - **Typed tables from one struct.** A kind is a plain Goose struct with default values. The loader
@@ -829,8 +829,8 @@ scan folders and packs ─► check mod.json ─► order (needs, after, player'
   and send it. A `describe` function next to the struct gives unit, range, scale and help text; from
   it come the Inspector rows, the JSON schema and the reference page. Adding a field to the struct
   makes it moddable everywhere. `scripts/check_moddable.py` compares the structs with `agon.base`.
-- **Goose version trap:** in v2026.6 `const for` over fields has two bindings, `<N, A>`. The
-  three-binding form in newer docs does not compile with the pinned release.
+- **Goose version trap:** in v2026.6 `const for` over fields has two bindings, `<N, A>`, not three as in
+  newer docs, and may make at most 100,000 nodes in the whole program.
 - Every step is cached by the hash of its input, so starting with an unchanged pack does no work.
   Machine code is never written to disk; it is made again from the cached C in milliseconds.
 - **Two hashes** describe a set: the *world hash* (everything that must be equal for all players) and
@@ -851,11 +851,10 @@ scan folders and packs ─► check mod.json ─► order (needs, after, player'
   alternates: engine phase, mod handlers, engine phase. Inside a handler, the `mx_*` functions the mod
   calls are exports of the engine, which is resting at that moment. They reach the engine's state through
   `mods::Reach` (`ARCHITECTURE.md` §10.9).
-- **Guard.** Each loop round counts down (`#define for(...)` in front of the generated C). Data stacks
-  are reserved small, so runaway memory hits a guard page. Failed checks, guard hits and deep
-  recursion jump back to the main loop, never through engine code. Each mod's handler is its own
-  guarded call; after a fault the healthy mods' `State` is saved, the unit is rebuilt without the
-  broken mod and the state is put back.
+- **Guard.** Each loop round counts down (`#define for(...)` in front of the generated C). A list may
+  grow to 16 MB, then it hits a guard page. Failed checks, guard hits and deep recursion jump back to
+  the main loop, never through engine code. Each handler is its own guarded call. A mod with a fault is
+  skipped at once; the unit is rebuilt without it, and the others keep their `State`.
 - **Hot reload** = build the new unit beside the old one, save `State`, `goose_exit`, attach the new one,
   `goose_init`, load `State`. Compiling happens in `agonc`, a child process, the same way on phone and PC.
   Android lets an app start programs only from its own library folder, so it is packed as `libagonc.so`
@@ -902,29 +901,28 @@ and light, so patches of the heavy parts cost nothing extra.
 A `.agonmod` is a zip of the folder, a `.agonpack` a zip of `pack.json`, a picture and `.agonmod`
 files. Hashes are BLAKE2b over the sorted file list and contents.
 
-## 26. Tested during planning, and still open
+## 26. Tested, and still open
 
-Run in the planning sandbox (Linux x86-64; arm64 under emulation, not a real phone):
+By `tests/mods/unit_test.py`, as Linux code, as arm64 Android code in an emulated processor and as Windows code in Wine:
 
 | Question | Result |
 | --- | --- |
-| Can Goose mod code be compiled in memory and call the running engine? | Yes, on x86-64 and emulated arm64. Compile of a small mod about 2 ms; an engine query about 6 ns. |
-| Out of bounds, endless loop, runaway memory in a mod | Stopped with a message (`mod.goose:11`), engine keeps running, a good mod runs afterwards. Endless loop stopped after 32 ms, memory after 9 ms. |
+| Can Goose mod code be compiled in memory and call the running engine? | Yes. 20 mods on the build machine: Goose to C 0.19 s, C to machine code 19 ms, one frame 0.045 ms. |
+| Do the code examples in §5 work? | Yes, and all 52 functions arrive with exact values. |
+| Mistakes in a mod | Stopped with a message, the other mods go on: out of bounds, division by zero, `assert`, `abort`, endless loops, runaway memory, and functions that call each other without end (Windows code: after 5 to 15 ms, about 157,000 calls, 16 MB of stack). |
 | Hot reload to a different build | Works; engine state untouched. `State` saved by field name survives added, removed and reordered fields. |
-| Do the examples in §5 work? | All of them were loaded by a prototype of the loader and type-checked with Goose v2026.6. The geyser and the thermometer were also run against a stand-in engine. |
-| Is the engine's API enough for the whole mod API? | Yes. All 52 functions and the input of all handlers were written once as a test against the contracts of `ARCHITECTURE.md` §10 and type-checked together, last with version 4. This found about 15 missing pieces, which are now in the contracts. |
-| How long does Goose take? | 2,000 lines 0.02 s, 10,000 lines 0.14 s, 40,000 lines 0.53 s and 131 MB (synthetic code, `-O0`, x86-64). So a full engine rebuild for patches is realistic. |
-| Patch one engine function, keep the rest optimised, same live state | Works in a small example: the changed function and its three callers were rebuilt, everything else reused, results correct. |
+
+During planning (Linux x86-64):
+
+| Question | Result |
+| --- | --- |
+| How long does Goose take? | 2,000 lines 0.02 s, 10,000 lines 0.14 s, 40,000 lines 0.53 s and 131 MB (synthetic code, `-O0`). So a full engine rebuild for patches is realistic. |
+| Patch one engine function, keep the rest optimised, same live state | Works in a small example: the function and its three callers were rebuilt, the rest reused. |
 | Speed of TinyCC code | 3 times slower in a simple number loop, 8 times in a heavy solver, compared with `gcc -O3`. |
-| Android allows code made in memory | The platform policy allows it for normal apps (`execmem`, meant for JIT compilers). |
+| Does Android allow code made in memory? | For normal apps, yes (`execmem`, meant for JIT compilers). |
 
-Open, to be answered first by WS2 on real devices:
+Still open:
 
-1. In-memory code and the fault guard on a real phone and on Windows (unwinding through generated
-   code is different there).
-2. Very deep recursion that uses up the native stack.
-3. Size of glslang in the app and compile time of the engine's largest shader on a phone.
-4. `agonc` started as a child process on a real phone. The author ships the Goose compiler for
-   arm64 Macs, so the CPU is no obstacle. An own arm64 Linux build was tried here and failed because
-   the cross compiler (zig 0.17.1) crashed on it; use the NDK's clang.
-5. The patch method with the real engine, including structs and enums.
+1. In-memory code, the fault guard and `agonc` as a child process on a real phone and a real Windows PC.
+2. Size of glslang in the app and compile time of the engine's largest shader on a phone.
+3. The patch method with the real engine, including structs and enums.

@@ -64,7 +64,7 @@ extern "C" void gs_shaderc_free(gs_shaderc_result *) {}
 namespace {
     map<string, string> texts;                                     // path -> text: the program, the library, what mods see
     struct Token { uint8_t kind; int32_t at, end, line; };         // as in loader.goose, but not packed
-    enum { WORD, NUMBER, TEXT, MARK };
+    enum { IS_WORD, IS_NUMBER, IS_TEXT, IS_MARK };
     constexpr int64_t MOST_LISTS = 1024;                           // GS_MAX_STACKS of the runtime
 
     void add(Out out, const string &s) { out_bytes(out, s.data(), (int64_t)s.size()); }
@@ -180,7 +180,7 @@ extern "C" int32_t agonc_tokens(Bytes text, Out tokens, Out problem) {
     try {
         for (Lexer lex("", s.c_str(), 0, s.c_str() + s.size()); lex.tok != T_EOF; lex.Next()) {
             auto c = lex.attr[0];
-            uint8_t kind = lex.tok == T_STRLIT ? TEXT : lex.tok == T_INTLIT || lex.tok == T_FLTLIT ? NUMBER : IsIdentStart(c) ? WORD : MARK;
+            uint8_t kind = lex.tok == T_STRLIT ? IS_TEXT : lex.tok == T_INTLIT || lex.tok == T_FLTLIT ? IS_NUMBER : IsIdentStart(c) ? IS_WORD : IS_MARK;
             int32_t at = (int32_t)(lex.attr.data() - s.c_str()), end = at + (int32_t)lex.attr.size(), line = lex.tokline;
             uint8_t raw[13] = { kind };
             memcpy(raw + 1, &at, 4); memcpy(raw + 5, &end, 4); memcpy(raw + 9, &line, 4);

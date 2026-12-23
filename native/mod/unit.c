@@ -9,6 +9,7 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
+#define _WIN32_WINNT 0x0A00                                       // Windows 10
 #include <windows.h>
 #include <malloc.h>
 #include <io.h>
@@ -28,21 +29,37 @@ enum { MOST_ROUNDS = 20 * 1000 * 1000 };                          // of all loop
 
 // ── The way back ────────────────────────────────────────────────────────────────────────
 
+#ifdef _WIN32
+// Windows' own longjmp walks through tables of every function on the way, and TinyCC's code has none. clang's built-in one keeps a wrong frame on
+// Win64 (zig 0.17.1). So this is a plain one: the registers a function has to keep, the stack, and the way back.
+static struct { uint64_t whole[10]; uint8_t decimal[160]; } way_back;
+__attribute__((naked, noinline, returns_twice)) static int remember(void *b) {        // b is in rcx
+    __asm__("movq %rbx, (%rcx); movq %rbp, 8(%rcx); movq %rdi, 16(%rcx); movq %rsi, 24(%rcx)\n"
+            "movq %r12, 32(%rcx); movq %r13, 40(%rcx); movq %r14, 48(%rcx); movq %r15, 56(%rcx)\n"
+            "leaq 8(%rsp), %rax; movq %rax, 64(%rcx); movq (%rsp), %rax; movq %rax, 72(%rcx)\n"
+            "movups %xmm6, 80(%rcx); movups %xmm7, 96(%rcx); movups %xmm8, 112(%rcx); movups %xmm9, 128(%rcx); movups %xmm10, 144(%rcx)\n"
+            "movups %xmm11, 160(%rcx); movups %xmm12, 176(%rcx); movups %xmm13, 192(%rcx); movups %xmm14, 208(%rcx); movups %xmm15, 224(%rcx)\n"
+            "xorl %eax, %eax; ret\n");
+}
+__attribute__((naked, noinline, noreturn)) static void go_back(void *b) {
+    __asm__("movq (%rcx), %rbx; movq 8(%rcx), %rbp; movq 16(%rcx), %rdi; movq 24(%rcx), %rsi\n"
+            "movq 32(%rcx), %r12; movq 40(%rcx), %r13; movq 48(%rcx), %r14; movq 56(%rcx), %r15; movq 64(%rcx), %rsp\n"
+            "movups 80(%rcx), %xmm6; movups 96(%rcx), %xmm7; movups 112(%rcx), %xmm8; movups 128(%rcx), %xmm9; movups 144(%rcx), %xmm10\n"
+            "movups 160(%rcx), %xmm11; movups 176(%rcx), %xmm12; movups 192(%rcx), %xmm13; movups 208(%rcx), %xmm14; movups 224(%rcx), %xmm15\n"
+            "movl $1, %eax; jmp *72(%rcx)\n");
+}
+#define REMEMBER(b) remember(&(b))
+#define GO_BACK(b) go_back(&(b))
+#else
 static jmp_buf way_back;
+#define REMEMBER(b) _setjmp(b)
+#define GO_BACK(b) _longjmp((b), 1)
+#endif
 static volatile bool guarded;                                     // code of a mod is running
 static char fault_text[512];
 static size_t fault_length;
 static int32_t whose_turn = -1;
 static void (*say_line)(const char *, size_t);
-#ifdef _WIN32
-#define REMEMBER(b) _setjmp((b), NULL)                            // NULL: jump without unwinding, because TinyCC's code has no tables for that
-#else
-#define REMEMBER(b) _setjmp(b)
-#define GO_BACK(b) _longjmp((b), 1)
-#endif
-#ifdef _WIN32
-#define GO_BACK(b) longjmp((b), 1)
-#endif
 
 static void hear(const void *text, size_t length) {               // also called by the fault handler: no stdio, no malloc
     size_t n = sizeof fault_text - 1 - fault_length;
@@ -78,16 +95,15 @@ static int outf(FILE *to, const char *how, ...) {
 #define fwrite(text, size, count, to) out(text, (size) * (count), to)
 #define fprintf outf
 #define longjmp(buffer, value) leave()
+#define AGON_LEAVE                                                // for the setjmp.h of build.py
 #ifdef _WIN32
 // In Windows' exception handler nobody may jump. It changes the place where the thread goes on instead.
+static bool overflowed;                                           // the guard page at the end of the stack is used up
 static LONG go_on_in_leave(EXCEPTION_POINTERS *e) {
     if (!guarded) return EXCEPTION_CONTINUE_SEARCH;
-#ifdef _M_ARM64
-    e->ContextRecord->Pc = (DWORD64)(uintptr_t)leave;
-#else
+    if (e->ExceptionRecord->ExceptionCode == EXCEPTION_STACK_OVERFLOW) overflowed = true;
     e->ContextRecord->Rsp = (e->ContextRecord->Rsp & ~(DWORD64)15) - 8;
     e->ContextRecord->Rip = (DWORD64)(uintptr_t)leave;
-#endif
     return EXCEPTION_CONTINUE_EXECUTION;
 }
 #define WriteFile(to, text, length, written, how) (*(written) = (length), hear(text, length), TRUE)
@@ -132,7 +148,13 @@ static double from_u64(uint64_t a) { return (double)a; }
 static float from_u64_f(uint64_t a) { return (float)a; }
 static uint64_t to_u64(double a) { return (uint64_t)a; }
 static uint64_t to_u64_f(float a) { return (uint64_t)a; }
+#ifdef _WIN32
+void agon_chkstk(void);                                           // TinyCC's win32/lib/chkstk.S under another name: for functions with large local values
+#endif
 static const UnitSymbol helpers[] = {
+#ifdef _WIN32
+    { "__chkstk", (const void *)agon_chkstk },
+#endif
     { "__floatundidf", (const void *)from_u64 }, { "__floatundisf", (const void *)from_u64_f }, { "__fixunsdfdi", (const void *)to_u64 },
     { "__fixunssfdi", (const void *)to_u64_f }, { NULL, NULL },
 };
@@ -182,7 +204,8 @@ static bool guard(void (*what)(void *), void *with) {
     }
     guarded = false;
 #ifdef _WIN32
-    _resetstkoflw();
+    if (overflowed) _resetstkoflw();                              // only then: at any other time it breaks the stack
+    overflowed = false;
 #else
     sigset_t faults;                                              // still blocked when the jump came out of the handler
     sigemptyset(&faults); sigaddset(&faults, SIGSEGV); sigaddset(&faults, SIGBUS);
@@ -210,6 +233,15 @@ static void stop(Unit *u) {
 }
 static bool start(Unit *u, void (*say)(const char *, size_t)) {
     if (running) return false;
+#ifdef _WIN32
+    enum { ROOM = 64 << 10 };                                     // stays free for the way out when functions call each other without end
+    ULONG room = ROOM;
+    ULONG_PTR low, high;
+    DWORD was;
+    SetThreadStackGuarantee(&room);
+    GetCurrentThreadStackLimits(&low, &high);                     // Wine gives a thread its whole stack at once and has to be told where the end begins;
+    VirtualProtect((void *)(low + ROOM), 1, PAGE_READWRITE | PAGE_GUARD, &was);       // on Windows this page is not in use yet, and nothing happens
+#endif
     say_line = say;
     running = u;
     whose_turn = -1;

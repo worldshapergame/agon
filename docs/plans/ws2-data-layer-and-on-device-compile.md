@@ -9,12 +9,12 @@ won. What changed is listed in §5.
 
 ## 1. Two facts that shape everything
 
-Both were measured with the pinned Goose v2026.6, on Linux x86-64 and as arm64 Android code in an emulated processor
-(`tests/mods/phone_path/`).
+Both were measured with the pinned Goose v2026.6, on Linux x86-64, as arm64 Android code in an emulated processor and as Windows
+code in Wine (`tests/mods/unit_test.py`, also with `android` and `windows`).
 
-1. **`sin`, `cos`, `tan`, `atan2`, `cbrt` and `tanh` differ between phone and PC.** `+ - * /`, `sqrt`, `floor`, `exp`, `log`
-   and `pow` were equal over 100,000 inputs each. So everything that every device calculates by itself (formulas in data,
-   later patches) uses `core::exact_sin` and its sisters. World code runs only on the host; there the difference is harmless.
+1. **`sin`, `cos`, `tan`, `atan2`, `cbrt` and `tanh` differ between the systems, on Windows also `exp` and `pow`.** `+ - * /`, `sqrt`,
+   `floor` and `log` were equal everywhere. So everything that every device calculates by itself (formulas in data, later patches)
+   uses `core::exact_sin` and its sisters. World code runs only on the host; there the difference is harmless.
 2. **A mod cannot call Goose code of the game directly.** Goose refuses it: *"called by C that Goose code called, before it
    returned"*. So the API crosses through C while the engine is at rest: the main loop calls engine, mods, engine in turn, and
    the `mx_*` functions are exports of the engine that the mod's C calls.
@@ -100,18 +100,30 @@ package that describes one of its kinds describes all of them. Without `describe
 ## 3. Compiling on the device: `native/mod/`
 
 ```
-mods/<id>/*.goose ─► agonc (own process) ─────────────────────► cache/code/<key>/unit.c, unit.txt
+mods/<id>/*.goose ─► agonc (own process) ─────────────────────► cache/code/<key>/unit.c
                        source check, one program, Goose → C
 unit.c ─► libagonmod (in the game) ─► TinyCC in memory ─► handlers behind the guard ─► mx_* of the engine
 ```
 
 | Piece | Content |
 | --- | --- |
-| `agonc.goose` | Root program of `agonc <job> <folder>`. Reads the job, runs the loader, calls the compiler, prints messages in words |
+| `agonc.goose` | Root program of `agonc <job> <folder>`. Reads the job, runs the loader, calls the compiler, leaves out mods with mistakes |
 | `loader.goose` | Goose text of all mods → one program. Source check, the line in front of each file, dispatcher, `State`, `Shared`, `Local` |
-| `compiler.cpp` | The pinned Goose compiler as a function: its `main.cpp` with `main` renamed, nothing else touched |
-| `unit.c` | `libagonmod`: TinyCC, the second Goose runtime, the guard, loop counting, the table of handlers |
-| `mod.c`, `mod.h` | In the game: opens `libagonmod` when a code mod is on, calls the handlers in turn, measures them |
+| `explain.goose` | What Goose says about a mod → one plain sentence with file and line |
+| `compiler.cpp` | The steps of the pinned Goose compiler as one function that reads its files from memory. Nothing in the compiler is changed |
+| `unit.c`, `unit.h` | `libagonmod`: TinyCC, the second Goose runtime, the guard, loop counting |
+| `mod.c`, `mod.h` | In the game: opens `libagonmod` when a code mod is on and lets engine and mods take turns |
+| `api.inc` | The 52 names a mod may call |
+| `build.py` | Makes `agonc` and `libagonmod` for `linux`, `windows`, `android`, `emulator`; `source <file.zip>` packs the source of the library (LGPL) |
+
+**The job.** `<folder>/job.txt` has one line per fact: `mod philipi.honey` (the first is number 0, its files lie in `<folder>/0/`),
+`file world.goose`, `setting pause`, `opens fish`, `needs jars someone.jars`. `agonc` answers on stdout with lines
+`error|note <tab> mod number <tab> file <tab> line <tab> sentence` and ends with 0 (`unit.c` is there, perhaps without some mods),
+1 (nothing could be made), 2 (wrong call) or 3 (`shader` and `patch`: not built yet).
+
+**The exchange.** `mod.c` asks the engine what comes next and carries bytes between the two programs. The engine side is eleven exports of
+`src/mods/bridge.goose`: `mods_next`, `mods_answer`, `mods_turn`, `mods_fault`, `mods_kept`, `mods_restored`, `mods_rows`, `mods_unit`,
+`mods_built`, `mods_attached` and the 52 `mx_*`. `tests/mods/unit/engine.goose` is a small working example of that side.
 
 ### 3.1 The loader
 
@@ -131,16 +143,18 @@ unit.c ─► libagonmod (in the game) ─► TinyCC in memory ─► handlers b
   per handler call, then it stops.
 - **Memory.** Every list has its own stack with a guard page behind it, 16 MB each.
 - **Failed checks, memory, recursion** jump back to `mod.c`, never through engine code: handlers only call `mx_*`, and those return.
+- **Windows** has no signals and its own `longjmp` cannot pass code from TinyCC, so `unit.c` has a small jump of its own there. For recursion
+  without end 64 KB at the end of the stack stay free for the way out, and the page before them is watched again after each time.
 - After a fault the unit's own lists are put back to where they were, the other mods' `State` is saved, the unit is built again
   without the broken mod, and the `State` is loaded.
 
 ### 3.3 How it is checked
 
-- `tests/mods/loader_test.goose`: good and refused sources, line numbers of errors.
 - `tests/mods/unit_test.py`: builds `agonc` and `libagonmod` the way the game gets them, compiles the six example mods through the child
-  process, loads and runs them against an engine double, then the bad mods (index, recursion, memory, endless loop) between good ones,
-  then hot reload with `State`.
-- `tests/mods/phone_path/`: the same C as arm64 Android code in an emulated processor; numbers of mods equal to the PC.
+  process, loads and runs them against a stand-in for the engine; all 52 functions with exact values; ten bad mods (index, recursion, memory,
+  endless loop, …) between good ones; hot reload with a changed `State`; 26 sources that are refused or explained.
+- `unit_test.py android`: all of it, `agonc` too, as arm64 Android code in an emulated processor. `unit_test.py windows`: all of it as
+  Windows code in Wine. Both also compare the numbers of mods and the C text with the PC.
 - Not possible here: a real phone and a real Windows PC.
 
 ## 4. Order of work

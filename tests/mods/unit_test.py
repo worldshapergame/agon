@@ -3,7 +3,8 @@
 into machine code in memory, and native/mod/mod.c lets the mods and a stand-in for the engine (unit/engine.goose) take turns.
 
   unit_test.py              on this PC; scripts/test.py runs it so
-  unit_test.py android      the same as arm64 Android code in an emulated processor. QEMU=<path of qemu-aarch64-static>, or in the search path
+  unit_test.py android      all of it as arm64 Android code in an emulated processor. QEMU=<path of qemu-aarch64-static>, or in the search path
+  unit_test.py windows      all of it as Windows code in Wine
   unit_test.py --time       also measures
 """
 import concurrent.futures
@@ -103,7 +104,7 @@ send go 7.0 11.0,3.0,19.0 now'''
 # ── the programs ────────────────────────────────────────────────────────────────────────
 
 def compilers(system):
-    """agonc for this PC, and the stand-in for the engine with mod.c for `system`."""
+    """agonc, and the stand-in for the engine with mod.c, both for `system`."""
     stage, box = OUT / 'engine', OUT / system
     for name in ('core', 'host', 'data'):
         for file in sorted((ROOT / 'src' / name).glob('*.goose')):
@@ -119,31 +120,37 @@ def compilers(system):
         steps.made(game, inputs, command)
     for name in ('abi.h', 'mod/mod.c', 'mod/mod.h', 'mod/unit.h', 'mod/api.inc'):         # mod.c takes game.h from the build folder above native/
         steps.write(OUT / 'native' / name, (ROOT / 'native' / name).read_bytes())
-    steps.write(OUT / 'native/test/main.c', (HERE / 'unit/main.c').read_bytes())
-    steps.write(OUT / 'native/test/phone.c', (HERE / 'unit/phone.c').read_bytes())
+    for name in ('main.c', 'sdl.c'):
+        steps.write(OUT / 'native/test' / name, (HERE / 'unit' / name).read_bytes())
+    steps.write(OUT / 'native/small/SDL3/SDL.h', (HERE / 'unit/sdl.h').read_bytes())
     c, _ = build.compilers(system)
-    c = [*c, '-std=gnu11', '-O1', '-DAGON_MODS', '-D_GNU_SOURCE']
-    own = [OUT / 'native/mod/mod.c', OUT / 'native/test/main.c', game]
+    c = [*c, '-std=gnu11', '-O1', '-ffunction-sections', '-fdata-sections', '-DAGON_MODS', '-D_GNU_SOURCE']
+    sources = [OUT / 'native/mod/mod.c', OUT / 'native/test/main.c', game, ROOT / 'native/platform/squeeze.c', *sorted((ROOT / 'native/third').glob('mono*.c')), ROOT / 'native/third/miniz.c']
+    agonc = build.agonc(system)
     if system == 'linux':
-        sdl = fetch_toolchain.path('sdl') / 'include'
-        objects = [compiled(c + ['-I', sdl], f, box) for f in own + [ROOT / 'native/platform/squeeze.c', *sorted((ROOT / 'native/third').glob('mono*.c')), ROOT / 'native/third/miniz.c']]
+        objects = [compiled([*c, '-I', fetch_toolchain.path('sdl') / 'include'], f, box) for f in sources]
         shutil.copyfile(build.library('linux'), box / 'libagonmod.so')
-        for lib in ('libSDL3.so.0',):
-            steps.write(box / lib, (fetch_toolchain.path('sdl-linux') / 'lib' / lib).read_bytes())
+        steps.write(box / 'libSDL3.so.0', (fetch_toolchain.path('sdl-linux') / 'lib/libSDL3.so.0').read_bytes())
         steps.write(box / 'libiconv.so.2', (steps.BUILD / 'linux-libraries/libiconv.so.2').read_bytes())
         more = [box / 'libSDL3.so.0', box / 'libiconv.so.2', '-lm', '-lpthread', '-ldl', '-Wl,-rpath,$ORIGIN']
-    else:                                                         # Android's own linker is not here: everything in one static program, SDL from phone.c
-        build.library('android')
-        small = OUT / 'native/small'
-        steps.write(small / 'SDL3/SDL.h', (HERE / 'unit/phone.h').read_bytes())
-        objects = [compiled(c + ['-I', small], f, box) for f in own + [OUT / 'native/test/phone.c', ROOT / 'native/platform/squeeze.c', *sorted((ROOT / 'native/third').glob('mono*.c')), ROOT / 'native/third/miniz.c']]
-        objects += [steps.BUILD / 'mod/android/unit.o', steps.BUILD / 'mod/android/libtcc.o']
-        more = ['-static', '-Wl,-z,max-page-size=16384', '-lm']
-    link = [*c, '-o', box / 'engine', *objects, *more]
-    if not steps.fresh(box / 'engine', objects, link):
-        steps.run(link, 'linking the stand-in for the engine')
-        steps.made(box / 'engine', objects, link)
-    return build.agonc('linux'), box / 'engine'
+    else:
+        objects = [compiled([*c, '-I', OUT / 'native/small'], f, box) for f in [*sources, OUT / 'native/test/sdl.c']]
+        library, more = build.library(system), ['-static', '-Wl,--gc-sections', '-lm']
+        if system == 'windows':
+            shutil.copyfile(library, box / library.name)
+        else:                                                     # everything in one static program, also agonc
+            more += ['-Wl,-z,max-page-size=16384', '-ldl']
+            objects += [library.parent / 'unit.o', library.parent / 'libtcc.o']
+            agonc = linked(box / 'agonc', [library.parent / 'agonc.o', library.parent / 'compiler.o'], build.compilers(system)[1], ['-s', *more])
+    return agonc, linked(box / ('engine.exe' if system == 'windows' else 'engine'), objects, c, more)
+
+
+def linked(target, objects, command, more):
+    link = [*command, '-o', target, *objects, *more]
+    if not steps.fresh(target, objects, link):
+        steps.run(link, f'linking {target.name}')
+        steps.made(target, objects, link)
+    return target
 
 
 def compiled(command, source, box):
@@ -153,24 +160,29 @@ def compiled(command, source, box):
 
 
 class Runner:
-    def __init__(self, system):
+    def __init__(self, system, box=None):
         self.agonc, self.engine = compilers(system)
-        self.box = OUT / f'run-{system}'
+        self.box = box or OUT / f'run-{system}'
         shutil.rmtree(self.box, ignore_errors=True)
-        self.before = [] if system == 'linux' else [os.environ.get('QEMU') or shutil.which('qemu-aarch64-static') or sys.exit('set QEMU to the path of qemu-aarch64-static')]
+        self.before, self.env = [], None
+        if system == 'android':
+            self.before = [os.environ.get('QEMU') or shutil.which('qemu-aarch64-static') or sys.exit('set QEMU to the path of qemu-aarch64-static')]
+        if system == 'windows':
+            self.before = [fetch_toolchain.path('wine') / 'bin/wine']
+            self.env = {**os.environ, 'WINEPREFIX': str(OUT / 'wine'), 'WINEDEBUG': '-all', 'WINEDLLOVERRIDES': 'mscoree,mshtml='}
 
     def unit(self, name, wanted):
-        """agonc for these mods. Returns (what it said, the C text)."""
+        """agonc for these mods. Returns (exit code, what it said, the C text)."""
         folder = jobs.make(self.box / name, wanted)
-        done = subprocess.run([self.agonc, 'code', folder], capture_output=True, text=True, timeout=60)
+        done = subprocess.run([*self.before, self.agonc, 'code', folder], capture_output=True, text=True, timeout=100, env=self.env)
         c = folder / 'unit.c'
-        return done.returncode, done.stdout + done.stderr, c if c.exists() else None
+        return done.returncode, done.stdout + (done.stderr if self.env is None else ''), c if c.exists() else None      # Wine talks about its fonts
 
     def play(self, name, script, *before):
         """The engine with a script. Returns the lines it printed."""
         file = self.box / f'{name}.txt'
         file.write_text(script)
-        done = subprocess.run([*self.before, *before, self.engine, file], capture_output=True, text=True, timeout=100)
+        done = subprocess.run([*self.before, *before, self.engine, file], capture_output=True, text=True, timeout=100, env=self.env)
         assert done.returncode == 0, f'{name}: the engine ended with {done.returncode}\n{done.stdout[-3000:]}\n{done.stderr[-3000:]}'
         return done.stdout.splitlines()
 
@@ -221,6 +233,7 @@ def everything(r):
     for part in (ALL_WORLD, ALL_SCREEN):
         want = '\n'.join(f'test.all {line}' for line in part.splitlines())
         if want not in text:
+            expect(lines, want.splitlines()[0])
             for a, b in zip(want.splitlines(), text[text.index(want.splitlines()[0]):].splitlines()):
                 assert a == b, f'wanted {a}\ngot    {b}'
             raise AssertionError('lines are missing')
@@ -233,7 +246,7 @@ def everything(r):
 
 
 def bad_ones(r):
-    """Nine mods with mistakes between two good ones; then the good ones go on in a new unit, one of them with another State."""
+    """Ten mods with mistakes between two good ones; then the good ones go on in a new unit, one of them with another State."""
     _, said, c = r.unit('bad', {'test.counter': mods.COUNTER, **mods.BAD, 'test.late': mods.COUNTER})
     assert said == '', said
     _, said, c2 = r.unit('good', {'test.counter': mods.COUNTER_2, 'test.late': mods.COUNTER})
@@ -241,9 +254,9 @@ def bad_ones(r):
     both = 'message test.counter x\nmessage test.late x\n'
     lines = r.play('bad', f'unit {c}\nattach\nmessage bad.abort x\nframe\nframe\nframe\n{both}frame\nnote test.counter x\nnote test.late x\nframe\nunit {c2}\nwait\nframe\n{both}note test.counter x\nframe\ndetach\n')
     faults = [line for line in lines if line.startswith('FAULT')]
-    wanted = {'bad.abort event 5': 'my own words (m8/world.goose:1)', 'bad.index event 1': 'index 7 out of bounds (length 3) (m1/world.goose:4)', 'bad.zero event 1': 'division by zero (m7/world.goose:1)',
-              'bad.deep event 1': '', 'bad.tail event 1': '', 'bad.memory event 1': 'data stack overflow', 'bad.endless event 8': 'an endless loop', 'bad.while event 9': 'an endless loop',
-              'bad.state event 1': 'assert failed (m9/world.goose:2)'}
+    wanted = {'bad.abort event 5': 'my own words (m9/world.goose:1)', 'bad.index event 1': 'index 7 out of bounds (length 3) (m1/world.goose:4)', 'bad.zero event 1': 'division by zero (m8/world.goose:1)',
+              'bad.deep event 1': '', 'bad.tail event 1': 'native call stack overflow', 'bad.again event 1': 'native call stack overflow', 'bad.memory event 1': 'data stack overflow', 'bad.endless event 8': 'an endless loop', 'bad.while event 9': 'an endless loop',
+              'bad.state event 1': 'assert failed (m10/world.goose:2)'}
     assert len(faults) == len(wanted), f'every bad mod must be stopped once and then left alone:\n' + '\n'.join(faults)
     for who, why in wanted.items():
         assert any(f.startswith(f'FAULT {who}: ') and why in f for f in faults), f'{who} ({why}) is missing in\n' + '\n'.join(faults)
@@ -314,6 +327,31 @@ def bad_unit(r):
     return 'a damaged text'
 
 
+def numbers(r):
+    """What is the same on every device, and what is not (docs/MODDING.md §12). Only for a system that is not this PC."""
+    pc = Runner('linux', r.box / 'pc-numbers')
+    said = []
+    for one in (pc, r):
+        code, text, c = one.unit('numbers', {'test.numbers': mods.NUMBERS})
+        assert (code, text) == (0, ''), text
+        lines = one.play('numbers', f'unit {c}\nattach\nframe\n')
+        said.append({line.split()[2]: line.split()[3] for line in lines if line.startswith('test.numbers log')})
+    differ = sorted(k for k in said[0] if said[0][k] != said[1][k])
+    assert len(said[0]) == 13 and said[0].keys() == said[1].keys(), said
+    known = {'sin', 'cos', 'tan', 'atan2', 'cbrt', 'tanh'} | ({'exp', 'pow'} if r.env else set())       # Windows has its own exp and pow
+    assert not set(differ) - known, f'these must be the same everywhere: {differ}'
+    return f'numbers are the same as on this PC, except: {", ".join(differ) or "none"}'
+
+
+def same_text(r):
+    """agonc writes the same C text on every device."""
+    pc = Runner('linux', r.box / 'pc-text')
+    wanted = {n: jobs.read(ROOT / 'mods/examples' / n) for n in EXAMPLES} | {'test.all': mods.ALL}
+    texts = [one.unit('same', wanted)[2].read_bytes() for one in (pc, r)]
+    assert texts[0] == texts[1]
+    return 'agonc writes the same C text as on this PC'
+
+
 def times(r):
     """How long it takes with 20 mods."""
     many = {f'time.m{i}': mods.COUNTER for i in range(14)} | {n: jobs.read(ROOT / 'mods/examples' / n) for n in EXAMPLES}
@@ -327,17 +365,17 @@ def times(r):
 
 
 def main():
-    system = 'android' if 'android' in sys.argv else 'linux'
+    system = next((s for s in ('android', 'windows') if s in sys.argv), 'linux')
     began = time.time()
     r = Runner(system)
     print(f'built in {time.time() - began:.0f} s')
-    checks = [examples, geyser, everything, bad_ones, bad_start, needing, bad_unit] + ([refused] if system == 'linux' else [])      # agonc for the phone: phone_path
+    checks = [examples, geyser, everything, bad_ones, bad_start, needing, bad_unit, refused] + ([] if system == 'linux' else [numbers, same_text])
     failed = False
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         for check, job in [(c, pool.submit(c, r)) for c in checks]:
             try:
                 print('ok     ', job.result(), flush=True)
-            except (AssertionError, subprocess.TimeoutExpired) as problem:
+            except (AssertionError, subprocess.TimeoutExpired, OSError, KeyError) as problem:
                 failed = True
                 print('FAILED ', check.__name__, problem, flush=True)
     if '--time' in sys.argv and not failed:

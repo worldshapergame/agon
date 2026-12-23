@@ -34,9 +34,9 @@ if fetch_toolchain.pins.__name__ != 'pins_and_own':
 LIBRARY = ('std', 'math', 'vec', 'mat', 'quat', 'dictionary', 'slot_pool', 'slice_pool', 'slice_pool_internal', 'regex', 'base64', 'csv')    # as in agonc.goose
 # What generated code may call of Goose's runtime. Not here: files, clock, threads, queues, other libraries, ending the program.
 NEVER = re.compile(r'gs_(os_\w+|exit|raise_main_stack|stack_stats|dl_bind|hardware_threads|thread_\w+|free_msg|q\w+|trim_memory)')
-SYSTEMS = {                                                        # name of the program, name of the library, define for TinyCC
+SYSTEMS = {                                                        # name of the program, name of the library, defines for TinyCC
     'linux': ('agonc', 'libagonmod.so', '-DTCC_TARGET_X86_64'),
-    'windows': ('agonc.exe', 'agonmod.dll', '-DTCC_TARGET_X86_64'),
+    'windows': ('agonc.exe', 'agonmod.dll', '-DTCC_TARGET_X86_64', '-DTCC_TARGET_PE'),
     'android': ('libagonc.so', 'libagonmod.so', '-DTCC_TARGET_ARM64'),
     'emulator': ('libagonc.so', 'libagonmod.so', '-DTCC_TARGET_X86_64'),
 }
@@ -65,6 +65,8 @@ def headers():
     steps.write(gen / 'jit_symbols.inc', ''.join(f'GS_JIT_SYMBOL({n})\n' for n in names if not NEVER.fullmatch(n)))
     steps.write(gen / 'config.h', f'#define TCC_VERSION "{(tcc / "VERSION").read_text().strip()}"\n#define CONFIG_TCC_PREDEFS 1\n#define CONFIG_TCC_BACKTRACE 0\n'
                 '#define CONFIG_TCC_BCHECK 0\n#define CONFIG_TCC_SYSINCLUDEPATHS ""\n#define CONFIG_TCC_CRTPREFIX ""\n#define CONFIG_TCC_LIBPATHS ""\n')
+    steps.write(gen / 'setjmp.h', '// The header of Windows defines longjmp anew each time it is included. Inside unit.c the way out is leave().\n'
+                '#include_next <setjmp.h>\n#ifdef AGON_LEAVE\n#undef longjmp\n#define longjmp(buffer, value) leave()\n#endif\n')
     tool = OUT / 'tools/c2str'                                     # TinyCC's own: its first definitions as a text inside the library
     command = [*steps.zig(), '-w', '-DC2STR', tcc / 'conftest.c', '-o', tool]
     if not steps.fresh(tool, [], command):
@@ -123,10 +125,13 @@ def library(system='linux'):
     folder, goose, gen = OUT / system, source(), headers()
     tcc = goose / 'third_party/tinycc'
     hidden = ['-O2', '-fvisibility=hidden']
-    steps.compile_one(tcc / 'libtcc.c', folder / 'libtcc.o', [*c, '-std=gnu99', *hidden, SYSTEMS[system][2], '-DONE_SOURCE=1', f'-I{gen}', f'-I{tcc}'])
+    steps.compile_one(tcc / 'libtcc.c', folder / 'libtcc.o', [*c, '-std=gnu99', *hidden, *SYSTEMS[system][2:], '-DONE_SOURCE=1', f'-I{gen}', f'-I{tcc}'])
     steps.compile_one(HERE / 'unit.c', folder / 'unit.o', [*c, '-std=gnu11', *hidden, '-fno-omit-frame-pointer', '-D_GNU_SOURCE', f'-I{gen}', f'-I{goose / "src"}', f'-I{tcc}'])
     objects = [folder / 'libtcc.o', folder / 'unit.o']
-    more = {'linux': ['-lpthread', '-ldl', '-lm', '-Wl,-soname,libagonmod.so', '-Wl,-z,defs'], 'windows': ['-static'],
+    if system == 'windows':
+        steps.compile_one(tcc / 'win32/lib/chkstk.S', folder / 'chkstk.o', [*c, '-D__chkstk=agon_chkstk'])
+        objects.append(folder / 'chkstk.o')
+    more = {'linux': ['-lpthread', '-ldl', '-lm', '-Wl,-soname,libagonmod.so', '-Wl,-z,defs'], 'windows': [],        # with -static zig would make an archive
             'android': ['-Wl,-z,max-page-size=16384', '-Wl,-soname,libagonmod.so', '-Wl,--no-undefined', '-lm', '-ldl']}[system.replace('emulator', 'android')]
     target = folder / SYSTEMS[system][1]
     return link(target, objects, [*c, '-shared', '-s', '-o', target, *objects, *more])

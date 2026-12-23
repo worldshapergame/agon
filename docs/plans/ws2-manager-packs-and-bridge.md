@@ -1,0 +1,136 @@
+# WS2 — The mod manager, packs, and the bridge of the 52 functions
+
+Owner: WS2 (Modsmith). Design: `docs/MODDING.md` §16 to §22, §25 (binding), `docs/ARCHITECTURE.md` §10.9,
+`docs/MULTIPLAYER.md` §12, `docs/plans/contract-mod-api-v1.md`. This file says how `src/mods` is built and how it is checked.
+The data layer and compiling on the device have their own plan: `ws2-data-layer-and-on-device-compile.md`.
+
+## 1. What it does
+
+1. Knows every mod on the device: own ones, imported ones, the examples.
+2. Keeps packs. The active pack decides which mods are on, in which order, with which settings and choices.
+3. Makes the running set out of the pack: data through `data::open`, code through `agonc` and `libagonmod`.
+4. Carries handler calls to the mods and their 52 functions back to the engine.
+5. Shows all of it: the pages **Mods**, **Packs**, **Make**, the page of one mod, import, consent.
+6. In a game with others: gives the host's set to guests and takes it from a host.
+
+## 2. Files of `src/mods`
+
+| File | Content |
+| --- | --- |
+| `mods.goose` | The contract of §10.9: `Lists`, `Reach`, `boot`, `poll`, `frame`, `sync`, `manifest` |
+| `library.goose` | What is on the device: scanning, `mod.json`, automatic tags, hashes, import, export, bin, copies of a mod |
+| `packs.goose` | The active pack and all others: read, write, switch, share, import, update with preview |
+| `order.goose` | From the pack to the running set: versions, needs, clashes, load order; sentences about what is wrong |
+| `search.goose` | The words and filters of the search field, sorting |
+| `code.goose` | The life of the code: job for `agonc`, cache, the unit, faults, hot reload |
+| `bridge.goose` | The 52 `mx_*` exports and the queue of handler calls |
+| `memory.goose` | `State`, `Shared` and `Local` between two units, in the world file, on the way to guests |
+| `shapes.goose` | The structs that cross to the mods, same text as `mods/sdk/agon.goose` |
+| `pages.goose` | The pages |
+| `together.goose` | The host's set |
+
+State is global in this package (contract §10.9), because the `mx_*` exports get no parameter for it. The game may have 512 growable
+lists in all (`goose check --stacks`), so this package uses few and flat ones: a list of all entries with the number of their
+pack, instead of a list per pack.
+
+### 2.1 What is on the device
+
+- A mod lies in `mods/<author.name>/` (own, can be changed), in `store/<hash>.agonmod` (imported, never changed, unpacked in
+  `cache/mods/<hash>/`), or in `assets/examples/<author.name>/` (comes with the game).
+- All `mod.json` files are read into one flat document (`data::parse`), and tags, needs and settings are looked up there. Nothing is copied.
+- Automatic tags come from the names of the folders, so scanning opens one file per mod.
+- The hash of a mod is BLAKE2b over its sorted file list and contents. An own mod has no hash in a pack: the pack always means its
+  present state. It gets one when it is shared.
+- A deleted mod is moved to `bin/`, with the day in its name, and really goes after 7 days.
+
+### 2.2 Packs
+
+- `packs/<name>.json` as printed in `MODDING.md` §17. The first one is *My mods* (`packs/my-mods.json`).
+- **On means: listed in the active pack.** Turning a mod off keeps its settings, with `"on": false` in its entry. That is the one
+  field more than in the printed example.
+- Settings are kept as the JSON text they were written with. `data` reads them from the pack, so there is one place for them.
+- Turning on also turns on what the mod needs; turning off names those that need it. Both answers come as a list of ids before anything
+  changes, so that the page can ask.
+
+### 2.3 Order
+
+Input: the entries that are on. Output: the running set, and one sentence for every entry that cannot run (`needs someone.jars 1.2
+or newer`, `someone.jars is not on this device`, `never together with …`, `made for a newer game`).
+
+- The player's order counts. A mod is only moved back when something it needs comes later.
+- A circle of needs is named and leaves its mods off.
+- *Sort for me*: `needs` first, then `after`, then by content (libraries, materials, parts, tools, rules, world, code, screen, language).
+
+### 2.4 The life of code
+
+- **Key** = hash of the SDK, the version of the compiler, and for each mod with code: id, its code files, names of its settings, `opens`,
+  `needs`. The result lies in `cache/code/<key>/`. The same set starts without calling `agonc`.
+- Otherwise the job folder is written and `host::compile("code", folder)` starts. The old unit runs until the new one is ready.
+- A mod whose new text has a mistake keeps running in its last good version as long as that unit lives.
+- After a fault the mod is off until its files change or the player turns it on again; a new unit without it is ordered.
+- **Hot reload**: twice a second the times of the files of own mods that are on are compared. Data → `data::open` and `poll()` says so. Code →
+  a new job.
+- **Safe start**: `cache/starting` is written before mods are loaded and removed after 300 good frames. When it is there at the start, no code runs until the
+  player chose: start without mods, turn off the mod changed last, or try again.
+
+### 2.5 The queue of calls
+
+`mod.c` asks for one call after the other (`mods_next`). At the first question of a phase the whole queue is filled:
+
+| Phase | Calls, in this order |
+| --- | --- |
+| Input | `on_input` per gesture |
+| World | the tick, `on_start` for mods that did not have it, `on_action` per order, `on_message`, `on_event`, `on_part`, `on_tick`, then `Shared` and `State` |
+| Screen | the frame, `on_open`, `on_camera`, `on_tool`, `on_frame`, `on_ui`, `on_note` |
+| Start | `State`, `Shared`, `Local` for mods that go on; rows of opened folders |
+| Stop | `on_stop` for mods that leave, then `State`, `Shared`, `Local` of all others |
+
+Events nobody listens to are not queued (`calls` lines of the unit). At most 256 events and 256 parts per tick; more are dropped and the log
+says so once per world.
+
+### 2.6 `State` with the world
+
+`State` is saved by the engine through `session::keep(s, "mod:<id>", bytes)`: with every tick in which it changed, or every 64 ticks when it is larger than
+4 KB. A section `mods:at` holds the tick of the last save. When it is missing or another one at the next tick, the world is another one now (opened, gone back,
+taken over from a host): every mod gets its `State` from there and `on_start` again.
+
+`Shared` reaches screens on the host directly. To guests it goes in pieces of 120 bytes as `Say` with `Talk.Note`, name `#shared`.
+
+### 2.7 The bridge
+
+- Places: metres × 16 → whole cell and 1/32768 parts, never through the camera. Sizes choose the level: the smallest one in which the radius is at most 256 cells.
+- Commands are only taken in the world's turn. A screen function that would change the world is already refused by `agonc`; this is the second wall.
+- Unknown names do nothing and are logged once per mod and name.
+- Ids: 1, 2 and 4 in the upper half say shape, part or effect, piece.
+- Kinds of parts placed in the open tick are remembered until the next one.
+
+### 2.8 Pages
+
+They are written against the `ui` contract (§10.5) alone: cards, rows, buttons, fields. What a page does is a function of its own in the other
+files, so the tests call the same functions as a finger does.
+
+## 3. How it is checked
+
+| Test | What |
+| --- | --- |
+| `tests/mods/library_test.goose` | On an empty device: folders become mods, tags are right, damaged `mod.json` is named and skipped, export and import give the same hash, damaged and hostile files are refused, bin |
+| `tests/mods/packs_test.goose` | Turn on and off with needs, order, circles, clashes, two versions of one mod, switch, export, import, update with preview and undo, settings and choices reach `data` |
+| `tests/mods/search_test.goose` | Every filter of §16 with its opposite |
+| `tests/mods/bridge_test.py` | The real `src/mods`, `src/data`, `native/mod` and `agonc`, with doubles for `session`, `matter`, `world`, `logic`, `ui` that write down what arrives: all 52 functions become the commands of the contract, every handler is called with the right values, the six examples run, faults, hot reload, `State` in the world, going back, a guest |
+| `tests/mods/pages_test.py` | The pages with a double for `ui` that presses buttons by their text: make a mod, turn it on, change a setting, make a pack, share it, import it on a second device |
+| `scripts/check_moddable.py` | The 52 functions, structs and examples are the same everywhere; every field of every kind has a value in the base game |
+
+Then the whole game, built with everything the other packages have so far, with real mods in its folder.
+
+## 4. What needs others
+
+| Who | What |
+| --- | --- |
+| WS1 | `native/mod` in the builds, `agonc` and `libagonmod` in the APK, a call before a world closes (`on_stop`) |
+| WS8 | `session` with orders, `submit_world`, `keep`; until then doubles |
+| WS7 | `ui`; `sends` of buttons and keys → `mods::message(name)` |
+
+## 5. Not in this step
+
+Shader hooks and engine patches (`MODDING.md` §6, §23, §24) need the shaders and the engine code they change; `agonc` answers those jobs with a clear sentence
+until then. *Edit from computer* needs `tools/mod.py`.

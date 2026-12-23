@@ -122,6 +122,10 @@ fn on_tick() { agon::log("never ", down(0)); }
     'bad.tail': {'world.goose': '''recursive fn down(n: i64) -> i64 { if n < 0 { return 0; } return down(n + 1); }
 fn on_tick() { agon::log("never ", down(0)); }
 '''},
+    # Again in the same unit: the end of the stack has to be watched again after the first one.
+    'bad.again': {'world.goose': '''recursive fn down(n: i64) -> i64 { if n < 0 { return 0; } return down(n + 1); }
+fn on_tick() { agon::log("never ", down(0)); }
+'''},
     'bad.memory': {'world.goose': '''fn on_tick() {
     var all: i64[>..] = [];
     loop { all.push(1); }
@@ -176,3 +180,35 @@ WRONG = {
     'wrong.brace': ({'world.goose': 'fn on_tick() {\n    if true { agon::log("a");\n}\n'}, 'world.goose\t'),
     'wrong.type': ({'world.goose': 'fn on_tick() {\n    let n: i32 = "text";\n}\n'}, 'world.goose\t2\t'),
 }
+
+# One checksum per kind of calculation, over 20,000 inputs.
+NUMBERS = {'world.goose': '''import math;
+fn mix(h: u64, v: f64) -> u64 { var n = h; for c in str(v) { n = (n ^ c) * 1099511628211; } return n; }
+fn sweep<F>(name: const u8[:]) {
+    var h: u64 = 14695981039346656037;
+    var s: i64 = 12345;
+    for i in 20000 {
+        s = (s * 1103515245 + 12345) % 2147483648;
+        let a = (s as f64) / 2147483648.0 * 40.0 - 20.0;
+        s = (s * 1103515245 + 12345) % 2147483648;
+        let b = (s as f64) / 2147483648.0 * 9.0 + 0.001;
+        h = mix(h, F(a, b));
+    }
+    print(name, " ", h);
+}
+fn on_start() {
+    sweep("whole") { a, b => ((a * 1000.0) as i64 * 31 % 977 / 3) as f64 };
+    sweep("add_mul_div") { a, b => a * b + a / b - b * 0.37 };
+    sweep("sqrt") { a, b => sqrt(b) + sqrt(a * a + b) };
+    sweep("floor_round") { a, b => floor(a * b) + round(a) };
+    sweep("sin") { a, b => sin(a) };
+    sweep("cos") { a, b => cos(a) };
+    sweep("tan") { a, b => tan(a) };
+    sweep("atan2") { a, b => atan2(a, b) };
+    sweep("cbrt") { a, b => cbrt(a) };
+    sweep("tanh") { a, b => tanh(a) };
+    sweep("exp") { a, b => exp(a) };
+    sweep("log") { a, b => log(b) };
+    sweep("pow") { a, b => pow(b, a * 0.2) };
+}
+'''}

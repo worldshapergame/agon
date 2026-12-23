@@ -1,5 +1,5 @@
-// tests/mods/unit/phone.h (WS2): the few parts of SDL3 that native/mod/mod.c uses, for the test in an emulated arm64 processor, where no SDL
-// for Android can run. phone.c has the code.
+// tests/mods/unit/sdl.h (WS2): the few parts of SDL3 that native/mod/mod.c uses, for tests as phone code and as Windows code on this PC,
+// where no SDL for those systems is at hand. sdl.c has the code.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
