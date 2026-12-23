@@ -5,7 +5,7 @@ import shutil, subprocess, sys
 from pathlib import Path
 R = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(R / 'scripts'))
-PASSES = {'primary': 'primary.comp', 'bounce': 'light.comp PASS=0', 'light': 'light.comp PASS=1', 'filter': 'filter.comp', 'gather': 'gather.comp', 'learn 0': 'learn.comp PASS=0', 'learn 1': 'learn.comp PASS=1',
+PASSES = {'primary': 'primary.comp', 'bounce': 'light.comp PASS=0', 'light': 'light.comp PASS=1', 'mirror': 'light.comp PASS=2', 'filter': 'filter.comp', 'gather': 'gather.comp', 'learn 0': 'learn.comp PASS=0', 'learn 1': 'learn.comp PASS=1',
           'caustics 0': 'caustics.comp PASS=0', 'caustics 1': 'caustics.comp PASS=1', 'caustics 2': 'caustics.comp PASS=2'}
 def draw(scene, versions, frames=64, size=(480, 270), exposure='0.00004', more=(), at_once=4, out=R / 'build/study'):
     import steps, test
@@ -36,8 +36,8 @@ def draw(scene, versions, frames=64, size=(480, 270), exposure='0.00004', more=(
     return done
 
 # Changes that leave only the caustics in a picture: beside `truth picture ... only`
-CAUSTIC = 'caustic_light(s.p, s.n) * (frame.down.w / PI * out_of(s.inside))'
-LAST = '        light = color_of(sent) * frame.down.w + around * color_of('
-ONLY = [('light.comp', LAST, '        sent = bands(0.0); around = gloss ? vec3(0.0) : ' + CAUSTIC + ';\n' + LAST),
-        ('light.comp', '            light += texelFetch(bounce_image, q, 0).rgb;\n            found = true;', '            found = true;'),
+CAUSTIC = 'caustic_light(s.p, s.n, true) * (frame.down.w / PI * out_of(s.inside))'
+LAST = '        bool wet = s.through > 0.0'
+ONLY = [('light.comp', LAST, '        sent = bands(0.0); around = vec3(0.0);\n' + LAST),
+        ('light.comp', 'if (glass) light += s.mirrored;', ''),
         ('light.comp', 'light = color_of(sky_light(s.along) + sun_disc(s.along)) * frame.down.w;', 'light = vec3(0.0);')]

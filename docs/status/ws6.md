@@ -1,32 +1,38 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-23, 22:25 UTC)
+## Handover (read this first; refreshed 2026-12-23, 23:20 UTC)
 
-- **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`fb2735f`, v0.0.12) is merged into it
-- **Landed:** everything up to 17:17. **Not landed:** what came after `cdebc75`: sharp caustics, cheap rays
+- **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`a280fa5`, v0.0.14) is merged into it
+- **Landed:** everything up to 17:17. **Not landed:** what came after `cdebc75`: sharp caustics, cheap rays, water
 - **Done in this chat, and checked**
   - **Rays cost 4.1 and 4.2 ms instead of 8.0 and 7.7** (two views, 1.7 m and 60 m above the ground). For the first time these are real rays: this
     renderer drew WS3's landscape through WS3's own `trace.glsl` (their branch, `74f10c6`) at a phone's full size, and every step was counted.
     What was wasteful, and what each repair saved: plan, §4
-  - **All of the picture with those rays: 7.3 … 7.7 ms**, by Arm's compiler (plan: 5.8 … 8.2). Without rays 3.2 … 3.9.
+  - **All of the picture with those rays: 7.4 … 7.9 ms**, by Arm's compiler (plan: 5.8 … 8.2). Without rays 3.3 … 4.0. The repairs in water cost 0.1 to 0.2 of it.
     The old 3.4 ms for rays was only a guess; the truth was about 8, so before today's repairs the picture took about 11.5 (reckoned, not run)
   - **The picture stayed the same.** All 8 render tests pass. Colour difference to the truth (half of the picture is under it): `noon` 0.58,
     `evening` 2.09, `optics` 0.35; before these repairs 0.55, 2.09 and 0.35. Light: 1.000, 0.960, 0.987; before 1.000, 0.960, 0.988.
     In the landscape it is as near to a slow reference picture as before (0.9 and 1.8 of 255; before 0.8 and 2.0)
+  - **Three faults in water are gone.** Looked at beside the truth in the whole pool with moving water
+    (`images/4744845-20261223-2314-light-water-moving-beside-truth.png`: the truth above, ours below):
+    - What waves mirror has clean edges: each pixel finds it for itself now (`light.comp PASS=2`)
+    - No borders of cells and no dark notches from near by: of the wider cells a pixel reads three and blends them
+    - The floor in the shade has its true colour. Red, green, blue beside the truth: 0.96, 1.01, 1.00; before 1.14, 1.07, 0.96. The wall in the
+      shade under water: 1.05, 0.96, 0.99 at most; before up to 1.38, 1.13, 1.03. Two causes: Specter's numbers for water took too much blue,
+      and light that came through water was treated as three colours and not as wavelengths
+    - Colour difference in the pool, squares of 16 pixels: half are under 1.44 (before 1.95), 95 of 100 under 3.57 (before 4.24)
   - Remembered light was broken in large landscapes: only the first 4,096 of 33,000 waiting patches ever got their look. Repaired
   - **Lines of light under water are sharp** (earlier today): 0.980 of them in the right places in still water, 0.912 in moving water (1 is perfect)
-- **Not in these milliseconds:** waiting for memory outside the chip; the longer way of eye rays where much water or glass is in the picture.
-  **No phone was measured**
-- **Not there yet from others** (looked at 22:25): WS2's data layer and WS3's `trace.glsl` are not in `freebuff-base`
+- **Not in these milliseconds:** waiting for memory outside the chip; a view full of water. That one costs 0.5 to 0.9 ms more, so it may go over 8.2
+  (reckoned from single counts, not run). **No phone was measured**
+- **Not there yet from others** (looked at 22:28): WS2's data layer and WS3's `trace.glsl` are not in `freebuff-base`
 - **Next, in this order**
-  1. The three faults: ragged mirrored wall in moving water; borders of the widest cells of caustics; the floor in shadow under water with
-     1.14 times its red
-  2. See the picture in the running app and on a phone, with the real milliseconds of every pass (`gfx::times`), as soon as the app shows it
-  3. When WS2's data layer is there: the body of `read_light` in `src/render/light.goose` becomes `return data::item(d, "light", name, v);`
-  4. When WS3's `trace.glsl` is there: `shaders/render/world.glsl` onto it. A door that works lies in
+  1. See the picture in the running app and on a phone, with the real milliseconds of every pass (`gfx::times`), as soon as the app shows it
+  2. When WS2's data layer is there: the body of `read_light` in `src/render/light.goose` becomes `return data::item(d, "light", name, v);`
+  3. When WS3's `trace.glsl` is there: `shaders/render/world.glsl` onto it. A door that works lies in
      `/workspace/homes/d4565e630e4e1c82f33b4191/ws6-tools/land/world.glsl` (with counting; `world_n.glsl` without). What it says is left to a surface
      has to be the true distance, or what lies under waves gets 11 % too dark again
-  5. Speed control: inner size by the measured milliseconds; `hooks.glsl`; `lamp`
+  4. Speed control: inner size by the measured milliseconds; `hooks.glsl`; `lamp`
 - **To go on** (from the workspace of the chat, on this branch):
   ```bash
   git log --oneline | head -5 && git status --short
@@ -79,10 +85,9 @@ Updated: 2026-12-23
 - Glass as the eye sees it: no parted colours, no light that goes back and forth inside. Prism and gem are too dark in places
 - An eye under water is not handled
 - What is seen through moving waves is only as fine as the inner size
-- What moving waves mirror has ragged edges: the white wall beside the red ball
 - Light from waves that moves over a dry wall is too soft: the finished picture still joins 16 frames there
-- From near by the borders of the widest cells of caustics can just be made out
-- The floor in shadow under water has 1.14 times its red
+- From near by the edge of the sunlit floor under water is soft and uneven; the truth has a clean line there
+- The sunlit floor under moving water is 3 % too dark, its red 5 %
 - Shadows of things that nearly touch are too light within a few pixels
 - The evening sky lacks 4 to 9 % of its red and green
 - No sunlight by way of glass or water beyond 256 m

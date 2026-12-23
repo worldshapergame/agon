@@ -55,17 +55,31 @@ void main() {
     // 16 looks in a row go to all parts of what is above, as those of 4 x 4 quads do
     vec3 along;
     float far, counts = aim(n, (looks_ * 7u) & 15u, fract(spread(looks_ >> 4) + random3(uvec3(at, a, b)).xy), along);
-    Bands light = light_along(p, along, 1.0e-3, 0.06, size / 64.0, wanted && counts > 0.0, false, false, true, int(home_.w) - 1, seed, far) * counts;
-    // (what lies under water or behind glass has its sun as if that were not there: the rays that read this see much of it at once)
-    bool faces = dot(n, frame.sun.xyz) > 0.0;
-    float sun = open_to(p, frame.sun.xyz, 1.0e-3, wanted && faces ? FAR : 0.0, frame.sun.w, true);
+    int inside_of = int(home_.w) - 1;
+    Bands light = light_along(p, along, 1.0e-3, 0.06, size / 64.0, wanted && counts > 0.0, false, false, true, inside_of, seed, far) * counts;
+    // Under water the sun's light comes on a steeper way, and the longer that is, the less is left of it. As if the water stood still: waves only move that light
+    // to and fro. (What lies behind glass has its sun as if that were not there: the rays that read this see much of it at once)
+    bool wet = inside_of != NOTHING;
+    Look water = look_of(wet ? look_at(Met(0.0, inside_of, 0.0)) : 0u);
+    float down = max(frame.sun.y, 0.0), index = wet ? water.body.x : 1.0, down_in = sqrt(1.0 - (1.0 - down * down) / (index * index)), on;
+    vec3 to_sun = frame.sun.xyz / index + vec3(0.0, down_in - frame.sun.y / index, 0.0);
+    float faces = dot(n, to_sun);
+    Met top;
+    bool leaves = find(p, to_sun, 1.0e-3, wanted && wet && faces > 0.0 && down > 0.0 ? FAR : 0.0, 0.0, inside_of, top) && top.what == inside_of;
+    if (wet) p += to_sun * (leaves ? top.far : 0.0);
+    float sun = open_to(p, frame.sun.xyz, 1.0e-3, wanted && faces > 0.0 && (leaves || !wet) ? FAR : 0.0, frame.sun.w, true);
     if (!wanted) return;
-    if (!faces) sun = 0.0;
+    if (faces <= 0.0 || (wet && !leaves)) sun = 0.0;
     float part = 1.0 / float(min(max(looks_, 1u), COUNTS));
     Bands old = unpack_bands(kept.xyz);
+    float before = float(state & 255u) / 255.0;
     if (looks_ < 2u) { looks_ = 1u; part = 1.0; }                          // (its first look)
     vec3 luck = random3(seed + 3u);
-    sun = mix(float(state & 255u) / 255.0, sun, part);
+    if (wet) {
+        Bands direct = times(frame.sunlight, fading(more_of(look_at(Met(0.0, inside_of, 0.0))) * (leaves ? top.far : 0.0))) * (sun * faces * (down / down_in) * (1.0 - dielectric(down, index, on)) / (PI * index * index));
+        light += direct;
+        sun = mix(mean_of(old) * before, mean_of(direct), part) / max(mean_of(old + (light - old) * part), 1.0e-9);       // (now the share of all its light)
+    } else sun = mix(before, sun, part);
     // (goes on counting, so that all parts of what is above keep their turns)
     patch_light[at] = uvec4(pack_bands(old + (light - old) * part, luck.x), pack_state(sun + luck.y / 255.0, looks_ < 1023u ? looks_ + 1u : 512u, state >> 18));
 #endif

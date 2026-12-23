@@ -30,7 +30,7 @@ layout(std430, binding = AT_FRAME) readonly buffer FrameFacts {
     vec4 old_eye, old_right, old_down, old_ahead;      // the same of the last frame, from this frame's anchor; w of eye: how many seconds ago that was; of right and down: 1 / (2 their length squared); of ahead: so many frames count in what is seen through moving water
     vec4 jitter;                       // by how much this frame's rays (xy) and the last frame's (zw) are off the pixels' middles, in inner pixels
     ivec4 size;                        // the inner size, the output size
-    ivec4 anchor;                      // the anchor's cell, its lower 32 bits
+    ivec4 anchor;                      // the anchor's cell, its lower 32 bits; w: 1 on lavapipe, which crashes on loops of rays that no pixel of a group enters (world.glsl)
     uvec4 count;                       // frames so far; frames since the picture last began anew; hash of the frame; how many looks there are
     vec4 sun;                          // the way to it; w: the radius of its disc, as an angle
     Bands sunlight;                    // on a surface at the ground that faces it

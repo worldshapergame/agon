@@ -17,6 +17,7 @@
 
 const uint CELLS = 131072u, NO_CELL = 0xFFFFFFFFu;
 const int ALL_LIGHT = 3;                       // the kind that holds all light; 0, 1, 2: the light of narrow, wider, widest paths
+const int SOFT_FROM = 1;                        // from this kind on a pixel reads the three nearest cells and not one
 const float FAINT = 0.01;                      // light below this share of the sun's is read from the largest cells
 const float LIGHT_STEPS = 256.0;               // light that lands is counted in so many parts of 1,000 lux
 const float LEAN_STEPS = 16.0;                 // and how it rises over a cell in so many
@@ -90,11 +91,11 @@ uint make_cell(uvec2 key) {                     // finds it, or takes the first 
 }
 
 // What a cell holds at this place in it: its light in the middle, and how that rises. So no borders are seen, though only one cell is read
-vec3 light_in(uvec4 cell, vec3 inside) {
-    return vec3(unpackHalf2x16(cell.x), unpackHalf2x16(cell.y).x) * max(1.0 + dot(unpackSnorm4x8(cell.w).zw * 2.0, inside.xy - 0.5), 0.0);
+vec3 light_in(uvec4 cell, vec2 inside) {
+    return vec3(unpackHalf2x16(cell.x), unpackHalf2x16(cell.y).x) * max(1.0 + dot(unpackSnorm4x8(cell.w).zw * 2.0, inside - 0.5), 0.0);
 }
-// What falls on a surface here of such light: 1.0 is 1,000 lux
-vec3 caustic_light(vec3 p, vec3 n) {
+// What falls on a surface here of such light: 1.0 is 1,000 lux. `sharp`: as it is right here, instead of the mean around here
+vec3 caustic_light(vec3 p, vec3 n, bool sharp) {
     if (cells_used == 0u) return vec3(0.0);
     vec3 m = abs(n);
     int axis = m.x >= m.y && m.x >= m.z ? 0 : m.y >= m.z ? 1 : 2, power = cell_power(distance(p, frame.eye.xyz));
@@ -102,17 +103,41 @@ vec3 caustic_light(vec3 p, vec3 n) {
     uint whole = find_cell(cell_key(turned(cell_at(above(p, axis, below, power + 4), power + 4), axis), axis, below, ALL_LIGHT, power));
     if (whole == NO_CELL) return vec3(0.0);
     uvec4 all_ = cell_light[whole];
-    vec3 light = light_in(all_, turned(in_cell(p, power + 4), axis));
-    if (brightness(light) < FAINT * brightness(color_of(frame.sunlight))) return max(light, 0.0);      // no sharp light worth small cells
+    vec3 light = light_in(all_, turned(in_cell(p, power + 4), axis).xy);
+    if (!sharp || brightness(light) < FAINT * brightness(color_of(frame.sunlight))) return max(light, 0.0);      // no sharp light worth small cells
     if (((all_.z >> 16) & 7u) != 7u) cell_light[whole].z = all_.z | (7u << 16);      // (somebody looks: from the next frame on light makes small cells here)
     if (((all_.z >> 19) & 1u) == 0u) return max(light, 0.0);
     light = vec3(0.0);
+    vec3 facing = turned(n, axis);
+    vec2 slope = facing.xy / facing.z;
     for (int kind = 0; kind < 3; ++kind) {
         if (((all_.z >> (4 * kind)) & 15u) == 0u) continue;                  // (none of these came here lately)
         int size = power + kind_power(kind);
-        uint slot = find_cell(cell_key(turned(cell_at(above(p, axis, below, size), size), axis), axis, below, kind, power));
-        if (slot != NO_CELL) light += light_in(cell_light[slot], turned(in_cell(p, size), axis));
+        vec2 inside = turned(in_cell(p, size), axis).xy;
+        // Those of wider paths are so wide that one sees where the next one begins. There three count, whose middles lie in a triangle around this place, the
+        // more the nearer they are: over a border goes no step
+        bool soft = kind >= SOFT_FROM;
+        vec2 first = soft ? floor(inside - 0.5) : vec2(0.0), part = inside - 0.5 - first;
+        float more = max(part.x, part.y), less = min(part.x, part.y);
+        vec3 at = above(p, axis, below, size), w = soft ? vec3(1.0 - more, more - less, less) : vec3(1.0);
+        ivec3 cell = turned(cell_at(at, size), axis);
+        float height = turned(in_cell(at, size), axis).z;
+        for (int i = 0; i < (soft ? 3 : 1); ++i) {
+            vec2 o = first + (i == 0 ? vec2(0.0) : i == 2 ? vec2(1.0) : part.x > part.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0));
+            int higher = int(floor(height - dot(slope, o)));                 // (where the surface is there)
+            uint slot = find_cell(cell_key(cell + ivec3(ivec2(o), higher), axis, below, kind, power));
+            if (slot != NO_CELL) light += light_in(cell_light[slot], inside - o) * (i == 0 ? w.x : i == 1 ? w.y : w.z);
+        }
     }
     return max(light, 0.0);
 }
+// The wavelengths of such light, from its colour. What water and glass take grows with the way through them, so three numbers say nearly all: behind up to
+// 4 m of water, and after a coloured surface, green and blue are right within 2 in 100, red within 8 (tests/render/study/water.py)
+// `share`: what is left of each of red, green and blue
+Bands behind(vec3 share) {
+    const mat3x4 LOW = mat3x4(0.213, 0.264, -0.109, -0.241,  -0.611, -0.583, 0.190, 1.006,  1.398, 1.320, 0.919, 0.236);
+    const mat3x4 HIGH = mat3x4(-0.125, 0.579, 1.353, 1.669,  1.096, 0.406, -0.133, -0.887,  0.030, 0.014, -0.220, 0.217);
+    return Bands(max(LOW * share, 0.0), max(HIGH * share, 0.0));
+}
+Bands caustic_bands(vec3 light) { return times(frame.sunlight, behind(light / max(color_of(frame.sunlight), 1.0e-9))); }
 #endif

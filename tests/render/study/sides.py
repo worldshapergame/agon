@@ -6,7 +6,7 @@ from pathlib import Path
 import variants
 sys.path.insert(0, str(variants.R / 'tests/render/truth'))
 import look
-even = [(f, a, b.replace(variants.CAUSTIC, 'vec3(s.inside != NOTHING && s.n.y > 0.9 ? 100.0 : 0.0) * (frame.down.w / PI)')) for f, a, b in variants.ONLY]
+even = variants.ONLY + [('light.comp', variants.CAUSTIC, 'vec3(s.inside != NOTHING && s.n.y > 0.9 ? 100.0 : 0.0) * (frame.down.w / PI)')]
 got = {}
 for name, scene in {'waves': variants.R / 'tests/render/golden/pool.scene', 'flat': Path(__file__).with_name('flat.scene')}.items():
     for n, d in variants.draw(scene, {'even light': even, 'caustics': variants.ONLY}, out=variants.R / 'build/study' / name).items(): got[n, name] = look.read(d / 'pic.pfm')[120:170, 145:235, 1]

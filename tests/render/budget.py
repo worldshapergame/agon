@@ -59,6 +59,9 @@ float open_to(vec3 from, vec3 along, float begin, float end, float disc, bool th
 
 # What only some materials have: a metal's or a clear thing's second eight numbers; light of its own
 RARE_LOOKS = [('looks at metal or something clear', '@looks.glsl if (k.body.w > 0.0 || k.face.w > 0.5)', 'if (false)', 0.15), ('looks at something that glows', '@looks.glsl if ((w.y & 0x8000u) != 0u)', 'if (false)', 0.05)]
+# Three of each of three kinds of cells: the compiler counts all nine. 16 pixels that run together wait for 0.95 of them, as a mean of the whole picture, where
+# the pool is seen from the side at a phone's full size (0.106 of nine; if water is all over the picture 4.7)
+NINE_CELLS = ('@caustics.glsl for (int i = 0; i < (soft ? 3 : 1); ++i) {', 'for (int i = 0; false; ) {')
 # name, shader, threads in a frame, and what only some threads do: what it is, how to take it out of the shader (old text, new text), and
 # the share of all threads that do it. The shares are guesses for a scene with water, glass, varnish and much sky. A fifth entry names the
 # part inside which it lies: its share is one of those.
@@ -73,8 +76,12 @@ PASSES = [
         ('ray for the first face of glass', 'if (how == RAY_GLASS) {', 'if (false) {', 0.1),
         ('ray for metal or varnish', 'else if (how == RAY_GLOSS) {', 'else if (false) {', 0.1),
         ('goes on through glass or from a mirror', '@ray.glsl if (!is_clear(k) && !is_mirror(k)) {', 'if (true) {', 0.1),
-        ('sees sharply what is lit by way of glass', '@ray.glsl if (sharp) sun += ', 'if (false) sun += ', 0.2),
+        ('sees sharply what is lit by way of glass', '@ray.glsl if (sharp || (under && !r.known)) sun += ', 'if (false) sun += ', 0.2),
+        ('reads small cells there: nine', *NINE_CELLS, 0.1, 'sees sharply what is lit by way of glass'),
         ('makes or keeps remembered light', '@memory.glsl if (asks) {', 'if (false) {', 0.25), *RARE_LOOKS]),
+    ('mirror', 'light.comp PASS=2', PIXELS, [('what glass or water mirrors', 'if (!glass && frame.anchor.w == 0) return;', 'return;', 0.2),
+        ('looks itself', 'if (wanted || frame.anchor.w != 0) {', 'if (false) {', 0.2, 'what glass or water mirrors'),
+        ('reads small cells there: nine', *NINE_CELLS, 0.004, 'what glass or water mirrors')]),                # (of the pool's water at a phone's full size 9 in 100 pixels do, and 26 in 100 groups of 16 have one: these all wait)
     ('learn 0', 'learn.comp PASS=0', 131072, []),
     ('learn 1', 'learn.comp PASS=1', 4096, []),
     ('filter', 'filter.comp', QUADS, [('something that comes into sight', 'if (old.a < 4.0) {', 'if (false) {', 0.1)]),
@@ -85,10 +92,11 @@ PASSES = [
         ('an edge or something thin', 'if (!found) {', 'if (false) {', 0.05),
         ('more than one try for a quad', 'for (int i = 0; i < 4 && !found; ++i) {', 'for (int i = 0; i < 1; ++i) {', 0.1),
         ('varnish', 'if (needs == NEEDS_BOTH) {', 'if (false) {', 0.1),
-        ('behind glass', 'if (glass) {', 'if (false) {', 0.2),
+        ('under water: by wavelengths', 'if (wet) {', 'if (false) {', 0.15),
         ('air on the way', 'if (!sky && hazy > 0.0) {', 'if (false) {', 0.5),
         ('sunlight by way of glass or mirrors', '@caustics.glsl if (whole == NO_CELL) return vec3(0.0);', 'return vec3(0.0);', 0.3),
         ('looks for a cell in the second place', '@caustics.glsl if (any(equal(keys, uvec4(0u)))) return NO_CELL;', 'return NO_CELL;', 0.05, 'sunlight by way of glass or mirrors'),
+        ('reads small cells: nine', *NINE_CELLS, 0.35, 'sunlight by way of glass or mirrors'),
         ('sky', 'if (sky) {', 'if (false) {', 0.2), *RARE_LOOKS]),
     ('caustics 0', 'caustics.comp PASS=0', 384, []),
     ('caustics 1', 'caustics.comp PASS=1', 10240, [('gives light to a cell, for each cell', '                for (; x <= end; x += step_) {', '                for (; false; ) {', 6.5),
@@ -102,10 +110,10 @@ PASSES = [
 ]
 WRITTEN = dict(start=1, closer=1, sun=1, primary=4, bounce=2, filter=2, light=1, gather=5, tone=1)                 # pixels of images, by each thread
 # What the rays of a thread cost: cycles of arithmetic (16 wait for the longest), and pieces of 64 bytes they read, shared by those 16. Two views: from
-# 1.7 m and from 60 m above the ground. Together 4.10 and 4.22 ms in the 24th frame (4.32 and 4.46 in the
+# 1.7 m and from 60 m above the ground. Together 4.11 and 4.24 ms in the 24th frame (4.32 and 4.46 in the
 # 12th, when less light is remembered; before the evening of 2026-12-23: 8.0 and 7.7).
-RAYS = {'1.7 m': {'start': (15.0, 4.8), 'closer': (11.1, 3.1), 'primary': (16.0, 2.1), 'bounce': (51.3, 19.7), 'sun 0': (28.4, 10.7), 'sun 1': (8.6, 2.3), 'sun 2': (8.5, 2.2), 'light': (2.5, 0.5), 'learn 1': (107.2, 30.5), 'caustics 1': (13.3, 5.9)},
-        '60 m': {'start': (14.1, 4.5), 'closer': (11.0, 3.2), 'primary': (17.9, 2.4), 'bounce': (45.3, 16.3), 'sun 0': (19.8, 7.1), 'sun 1': (9.9, 2.8), 'sun 2': (10.8, 3.0), 'light': (3.0, 0.5), 'learn 1': (100.0, 27.0), 'caustics 1': (15.0, 7.1)}}
+RAYS = {'1.7 m': {'start': (15.0, 4.8), 'closer': (11.1, 3.1), 'primary': (16.1, 2.1), 'bounce': (51.3, 19.7), 'sun 0': (28.4, 10.7), 'sun 1': (8.6, 2.3), 'sun 2': (8.5, 2.2), 'light': (2.5, 0.5), 'learn 1': (107.3, 30.6), 'caustics 1': (13.5, 6.0)},
+        '60 m': {'start': (14.1, 4.5), 'closer': (11.0, 3.2), 'primary': (18.1, 2.5), 'bounce': (45.4, 16.3), 'sun 0': (19.8, 7.1), 'sun 1': (9.9, 2.8), 'sun 2': (10.8, 3.0), 'light': (3.0, 0.5), 'learn 1': (99.0, 26.7), 'caustics 1': (14.9, 7.1)}}
 # Passes whose threads walk a table in order or all read the same place, so that neighbours read alike always: pieces of 64 bytes a thread, and one
 # cycle for each number all of them add to
 IN_ORDER = {'learn 0': 2.3, 'caustics 2': 0.6, 'final': 1 / 16}

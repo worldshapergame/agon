@@ -82,6 +82,7 @@ fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
     add_own(r, "closer", gfx::compute("render/start.comp PASS=1"));
     add_own(r, "primary", gfx::compute("render/primary.comp"));
     add_own(r, "bounce", gfx::compute("render/light.comp PASS=0"));
+    add_own(r, "mirror", gfx::compute("render/light.comp PASS=2"));
     add_own(r, "learn 0", gfx::compute("render/learn.comp PASS=0"));
     add_own(r, "learn 1", gfx::compute("render/learn.comp PASS=1"));
     add_own(r, "filter", gfx::compute("render/filter.comp"));
@@ -273,12 +274,14 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     let searches = clamp(q.searches, 1, 24576) as u32;
     let paths = max(q.paths, 0) as u32;
     let across = normalize(cross(if abs(sun_to.y) < 0.9 { float3 { 0.0, 1.0, 0.0 } } else { float3 { 1.0, 0.0, 0.0 } }, sun_to));
+    let chip = gfx::device_info().name;
+    let software = chip.len >= 8 && chip[..8] == "llvmpipe";
     var facts: FrameFacts[1] = [FrameFacts {
         eye: four(view.position, 2.0 * tan(view.fov_y_rad / 2.0) / r.inner[1]), right: four(now.right, fract(r.seconds / 3600.0) as f32 * 3600.0),
         down: four(now.down, exposed), ahead: four(now.ahead, r.last_exposure),
         old_eye: four(r.last_view.position + moved, dt), old_right: four(old.right, 0.5 / dot(old.right, old.right)), old_down: four(old.down, 0.5 / dot(old.down, old.down)), old_ahead: four(old.ahead, max(q.waves_frames, 0.25)),
         jitter: [jitter[0], jitter[1], r.last_jitter[0], r.last_jitter[1]], size: [r.inner[0], r.inner[1], r.outer[0], r.outer[1]],
-        anchor: [view.anchor.x as! i32, view.anchor.y as! i32, view.anchor.z as! i32, 0],
+        anchor: [view.anchor.x as! i32, view.anchor.y as! i32, view.anchor.z as! i32, if software { 1 } else { 0 }],
         count: [r.frame as! u32, (r.frame - r.began) as! u32, (r.frame * 2654435769) as! u32, r.look_list.len as u32],
         sun: four(sun_to, radians(r.sky.sun_size) / 2.0), sunlight: light, sun_above: sun_above(r.sun), air: air.air, haze: air.haze, ozone: air.ozone,
         air_facts: [r.sky.haze_forward, r.sky.haze_keeps, r.sky.ground, 1.0 - r.sky.haze_forward * r.sky.haze_keeps],
@@ -331,6 +334,8 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     let qh8 = (ih8 + 1) / 2;
     put_images([r.far, r.surface, r.tint, r.quads, none, r.bounce, r.gloss, r.sky_table]);
     run_pass(r, "bounce", (qw8 + 3) / 4 * 4, (qh8 + 3) / 4 * 4);               // (squares of 32 x 32 quads: see light.comp)
+    put_images([r.far, r.surface, r.tint, none, r.bounce, none, r.gloss, r.sky_table]);
+    run_pass(r, "mirror", iw8, ih8);
     let zero: u32[4] = [0; 4];
     gfx::write_buffer(r.listed, 0, bytes_of(zero));
     gfx::put(39, r.listed);

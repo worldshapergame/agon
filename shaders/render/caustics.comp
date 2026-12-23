@@ -108,9 +108,13 @@ float share_at(float x, float wide, float soft) { return clamp((0.5 * (wide + so
 const float MOST_CELLS[2] = float[2](20.0, 40.0);       // a path that covers more of the smallest cells, or of the wider ones, goes into the next size
 const float WIDEST = 32.0;                     // so many of the smallest cells wide at most. (A few paths in a hundred would spread over metres, and make hundreds of dark cells)
 const float OVERLAP = 1.0;                     // so much of its length and its width such a parallelogram reaches into those beside it
-bool is_looked_at(ivec3 large, int axis, bool below, int power) {
+// Does somebody look at this large cell? If so it is told which kind of light comes. (It gets that with its own light too, but not if a path only
+// touches its corner: its pixels then did not look for that kind, and the corner was too dark)
+bool is_looked_at(ivec3 large, int axis, bool below, int power, uint kinds) {
     uint slot = find_cell(cell_key(large, axis, below, ALL_LIGHT, power));
-    return slot != NO_CELL && (cell_light[slot].z & 0x70000u) != 0u;
+    if (slot == NO_CELL || (cell_light[slot].z & 0x70000u) == 0u) return false;
+    if ((cell_light[slot].z & (15u << (4 * findLSB(kinds)))) == 0u) atomicOr(cell_sum[slot].w, int(kinds & 7u));
+    return true;
 }
 // The light of a path onto the cells of a surface: the small ones of its kind, as far as somebody looks there, and the large ones that hold
 // all light; made where there are none yet. (They also say which kinds to look for: so all that its light reaches have to know.) It lies evenly on the parallelogram that pu and
@@ -157,7 +161,7 @@ void land_evenly(vec3 p, vec3 n, vec3 pu, vec3 pv, float soft, vec3 parts, vec3 
                             ivec4 there = ivec4(at.xy, base.z + ivec2(floor(height + lift + vec2(-uneven, uneven)))) >> ivec4(ivec2(4 - up), ivec2(6 - up));
                             if (there != large) {
                                 large = there;
-                                looked_at = is_looked_at(ivec3(there.xy, there.z * 4), axis, facing.z < 0.0, power) || (there.w != there.z && is_looked_at(ivec3(there.xy, there.w * 4), axis, facing.z < 0.0, power));
+                                looked_at = is_looked_at(ivec3(there.xy, there.z * 4), axis, facing.z < 0.0, power, kinds) || (there.w != there.z && is_looked_at(ivec3(there.xy, there.w * 4), axis, facing.z < 0.0, power, kinds));
                             }
                         }
                         if (!looked_at) { COUNT(NO_SMALL_CELL); continue; }

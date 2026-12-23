@@ -60,13 +60,16 @@ Bands light_along(vec3 from, vec3 along, float begin, float wide, float at_first
     bool lit = landed && up > 0.0, sharp = exact;
     Remembered r = Remembered(bands(0.0), 0.0, true, true, NO_PATCH);
     if (landed) r = remembered(p, n, seed, asks, inside);
-    exact = exact || !r.sun_known;                                        // (nothing remembered there yet: the ray looks itself)
-    float seen = open_to(p + n * 2.0e-3, frame.sun.xyz, 1.0e-3, lit && exact ? FAR : 0.0, frame.sun.w, !sharp);
+    // In water all sunlight has come by way of its surface: another way down, and less red. What is remembered there has it in it
+    bool under = inside != NOTHING;
+    exact = exact || !(r.sun_known || under);                             // (nothing remembered there yet: the ray looks itself)
+    float seen = open_to(p + n * 2.0e-3, frame.sun.xyz, 1.0e-3, lit && exact && !under ? FAR : 0.0, frame.sun.w, !sharp);
     if (landed) {
-        if (!exact) seen = r.sun; else if (!sharp) remember_sun(r, lit ? seen : 0.0);
+        if (!exact) seen = r.sun; else if (!sharp && !under) remember_sun(r, lit ? seen : 0.0);
         float c = -dot(n, along);
-        Bands sun = lit ? frame.sunlight * (seen * up) : bands(0.0);
-        if (sharp) sun += frame.sunlight * (brightness(caustic_light(p, n)) / max(brightness(color_of(frame.sunlight)), 1.0e-9));
+        Bands sun = lit && !under ? frame.sunlight * (seen * up) : bands(0.0);
+        if (sharp) r.light = without_sun(r, inside);
+        if (sharp || (under && !r.known)) sun += caustic_bands(caustic_light(p, n, sharp));         // (its lines of light, or what stands in until it is remembered)
         sun = sun * out_of(inside);
         Bands matt = matt_of(k, c), gloss = given_back_all(k, c);
         light = times(matt, r.light + sun * (1.0 / PI)) + times(gloss, r.light) + k.glow;

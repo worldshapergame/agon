@@ -66,7 +66,14 @@ lets half of the quads look for its reflection and half for its matt light, like
 leaves mirrors sharp and averages as wide as the gloss is. Metal smoother than 0.1 is a mirror: the eye ray goes on.
 
 **Glass and water.** The eye ray goes through, bends, and what is behind becomes the pixel's surface, with what the glass took
-in its colour. The quad's ray goes the way the first face mirrors.
+in its colour. The quad's ray goes the way the first face mirrors, and then each pixel works out for itself what is mirrored
+(`light.comp PASS=2`): it blends what the four nearest quads found. Where those do not agree, at the edge of a mirrored wall, it sends
+a ray of its own. That is so for 1.4 of 100 pixels when the pool is seen from the side. Before, one ray stood for four pixels, and
+what waves mirror had ragged edges.
+
+**What water takes from the light** comes from Pope and Fry's measurements of pure water (1997), fitted to the 8 wavelengths so that the
+colours behind up to 12 m of water are off by less than 1 % of green (`tests/render/study/water.py`). Specter's numbers take too
+much blue: behind 12 m the blue was off by up to 63 % of what is there of green.
 
 **What moves in mirrors and glass** moves in another way than the mirror. So the eye ray of such a pixel carries along how the
 place it finds shifts for the next pixel and for the step the eye took since the last frame (ray differentials). From that
@@ -78,6 +85,10 @@ sides. It holds the light that arrives there in 8 wavelengths, the sun's share b
 it. Patches are made where a ray asks for one, look around with one ray per turn (about 4,000 per frame, new ones
 first), and are forgotten when nobody asks. 131,072 places of 36 bytes, 4.7 MB. Until WS3's pages exist they lie in a hash
 table of their own.
+
+**Under water** patches are kept apart from those in air at the same place. Such a patch looks for the sun itself: along the bent
+way up to the surface, and from there on through the air. Its light holds the sun's, with what the water took on the way, wavelength by
+wavelength. So a ray that lands under water needs no ray to the sun, and the floor in the shade gets its light in its true colour.
 
 **Caustics** (`caustics.comp`). `ARCHITECTURE.md` §7.1 has no pass for them and §7.2 does not name Specter's files for
 them; the job of WS6 does. It is one more row in the table of passes, built after Specter's way with less of
@@ -96,8 +107,10 @@ everything:
 4. It lands in cells that lie on the surfaces, in the world and not in the picture: so caustics are seen through water and in
    mirrors too. A cell is a column along the axis the surface faces most. Three sizes (1, 2 and 4 times two to four inner pixels
    of a phone) for narrow and wide paths, and one of 16 times that which holds all light.
-   **A cell keeps its light in the middle and how that rises from side to side.** A pixel reads one cell of each size and works out the
+   **A cell keeps its light in the middle and how that rises from side to side.** A pixel reads one of the smallest cells and works out the
    light at its own place. Before, it read a cell at random near by; with one frame of moving water that was seen as dots.
+   **Of the wider sizes it reads three cells each**, whose middles are the corners of a triangle around the pixel, and blends them. So the light has
+   no step at the borders of a cell. With one cell, squares were seen from near by.
    **The light itself makes the small cells, and only where somebody looks:** a pixel that reads a large cell leaves a mark there.
    Where nobody has looked yet, the large cell's smooth light is shown for one frame.
    131,072 cells of 40 bytes, 5.2 MB. The pool uses 15 in 100 of them on a phone's whole screen, seen from the side or from near by
@@ -106,7 +119,9 @@ everything:
    In still water a cell is the mean of 96 frames. **Where water moves, only this frame counts**: waves carry their lines on by
    2 cm in each frame, a cell or two, and a mean over frames wipes them out. For the same reason the finished picture keeps
    only one frame of what is seen through moving water (`waves_frames`); the eye's ray notes that in the last bit of the pixel's motion.
-5. A matt surface that sees the sun only through something clear takes this light instead of the sun's.
+5. A matt surface that sees the sun only through something clear takes this light instead of the sun's. The cells hold three colours, not 8
+   wavelengths. Light that still has to go through water on its way to the eye is therefore turned back into wavelengths first,
+   by a table made for sunlight behind water.
 
 **Sky.** For each way in the sky the table holds 8 values without the light that haze scattered once, and 8 of that
 light before its direction counts, so that the glow around the sun stays sharp. The light scattered more than once is
@@ -131,22 +146,25 @@ phone), if neighbours read the same memory … if each reads elsewhere (`python3
 | `start.comp PASS=0` | 68 × 150 | how far the eye rays of 8 × 8 pixels may jump | 0.0 | 0.0 |
 | `start.comp PASS=1` (closer) | 270 × 600 | from there on, how far those of 2 × 2 may | 0.0 | 0.3 |
 | `primary.comp` | 540 × 1200 | eye rays, through glass and water | 0.4 | 2.1 … 2.3 |
-| `light.comp PASS=0` (bounce) | 288 × 608 | bounce and reflection | 0.4 … 0.7 | 1.7 … 1.9 |
+| `light.comp PASS=0` (bounce) | 288 × 608 | bounce and reflection | 0.4 … 0.6 | 1.7 … 1.8 |
+| `light.comp PASS=2` (mirror) | 540 × 1200 | what glass and water mirror, for each pixel | 0.2 | not counted |
 | `learn.comp PASS=0,1` | 131,072 short, 4,096 long | remembered light | 0.0 … 0.1 | 0.1 |
 | `filter.comp` | 270 × 600 | bounce light on one surface, and over time | 0.2 | |
 | `sun.comp PASS=0,1` | 68 × 150, 135 × 300 | how far rays to the sun have to look | 0.0 | 0.1 |
 | `sun.comp PASS=2` | 270 × 600 | what one of 2 × 2 pixels sees of the sun | 0.0 | 0.3 |
 | `caustics.comp PASS=0,1,2` | 384; 10,240; 131,072 short | squares, paths, cells (PASS=3: as 1, and counts for the test) | 0.2 … 0.5 | 0.2 … 0.5 |
-| `light.comp PASS=1` (light) | 540 × 1200 | sun on the pixel's surface, bounce, caustics, sky, glow, haze | 0.9 | 1.1 … 1.2 |
+| `light.comp PASS=1` (light) | 540 × 1200 | sun on the pixel's surface, bounce, caustics, sky, glow, haze | 0.9 … 1.0 | 1.1 … 1.2 |
 | `gather.comp` | 540 × 1200, each 2 × 2 | the last frames, at output size | 0.8 | |
 | `tone.comp PASS=1` (meter) | 135 × 300 | how bright it is | 0.0 … 0.1 | |
 | `tone.comp PASS=0` (tone) | 32³, only when the eye changes | the cube of colours | 0.0 | |
 | `final.vert/.frag` | 1080 × 2400 | the colour from the cube, dither | 0.2 | |
-| **together** | | | **3.2 … 3.9** | **7.3 … 7.7** |
+| **together** | | | **3.3 … 4.0** | **7.4 … 7.9** |
 
 `PLAN.md` §5 gives the picture 5.8 ms by the count and 8.2 ms with cache misses. A pixel that is written is counted as lying beside its
 neighbours', which it always does (Arm, "The Valhall shader core", Load/store unit). **What is not in the count:** waiting for memory
-outside the chip, and the longer way of eye rays where water or glass fills much of the picture.
+outside the chip, and what water or glass costs where it fills much of the picture. Reckoned from single counts, not run as a whole: rays of
+single pixels for what waves mirror 0.25 ms, longer ways of eye rays 0.3 ms, from near by 0.3 ms more for cells. Such a view may
+therefore go a little over 8.2 ms.
 
 **What rays cost, really.** WS3's `trace.glsl` is not in `freebuff-base` yet, but it is on their branch. This renderer drew two views of their
 landscape through it, at a phone's full size, and counted every step of every ray. Cycles for a step are those of WS3's own `cost.py`; 16 rays
@@ -263,9 +281,10 @@ walking, half under 0.24 and 95 of 100 under 2.2 beside the same view at rest, i
 - Glass as the eye sees it: no parted colours and no light that goes back and forth inside; prism and gem look too dark.
   The sparkle below the gem has 67 to 85 % of its light. An eye under water is not handled.
 - What is seen through moving waves is only as fine as the inner size: the waves' own motion is not followed.
-- What moving waves mirror has ragged edges (a white wall behind the pool): the bounce ray is one for four pixels.
 - Light from waves that moves over a dry wall is still a mean of 16 frames in the finished picture, so it is too soft there.
-- Seen from near by (water all over a phone), the borders of the widest cells can just be made out. Paths are as far apart as 4 cm there.
+- Seen from near by (water all over a phone), the edge of the sunlit floor is soft and uneven where the truth has a clean line. Paths are as
+  far apart as 4 cm there.
+- The sunlit floor under moving water is 3 % too dark, its red 5 %.
 - Shadows of things that nearly touch are too light within a few pixels of the contact.
 - Beyond 256 m no sunlight comes by way of glass, water and mirrors.
 - `lamp`, `hooks.glsl` and the speed control (inner size by the chip's time) are not built.

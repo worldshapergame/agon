@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744845-20261223-2314-light-water-moving-beside-truth.png`](4744845-20261223-2314-light-water-moving-beside-truth.png): Moving water after 1.6 s: the exact picture above, Agon's below. Mirrored wall with clean edges, floor in the shade in its true colours
 - [`4744983-20261223-2056-light-water-moving.png`](4744983-20261223-2056-light-water-moving.png): Moving water in the sun, 960 x 540: lines of light on the floor in the places where the exact renderer has them; ragged edges where the water mirrors the white wall
 - [`4744984-20261223-2055-android11-landed-apk-0012-check-done.png`](4744984-20261223-2055-android11-landed-apk-0012-check-done.png): Android 11, the landed APK 0.0.12, Check this phone after its minute: the world and the matter are the same as everywhere. The virtual phone draws in software, so its times say nothing about a real phone.
 - [`4744984-20261223-2055-android11-landed-apk-0012-start.png`](4744984-20261223-2055-android11-landed-apk-0012-start.png): Android 11, the landed APK 0.0.12 (sha256 ef7cfc4d…), first start: title, version, four buttons, the scene behind them. Right.
