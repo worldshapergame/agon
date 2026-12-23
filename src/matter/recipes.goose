@@ -10,8 +10,8 @@ let LOWEST: i32 = -6;
 let LAW: i32 = 32;                             // numbers per recipe and level: 8 x 4 in shaders/matter/layout.glsl
 let STIFFEST: f64 = 1.5;                       // more shape than this per step is not stable (measured, plan §2)
 let AIR_PRESSURE: f64 = 101325.0;
-let HEAT_FASTER: f64 = 30.0;
-let BURN_TICKS: f64 = 1200.0;                 // a particle of 3 cm with all the air it wants burns for 20 s; in reality for ten minutes
+let HEAT_FASTER: f64 = 60.0;                   // a second shows a minute
+let BURN_TICKS: f64 = 600.0;                  // a particle of 3 cm with all the air it wants burns for 10 s; in reality for ten minutes
 
 fn steps_of(level: i32) -> i32 { return if level <= 0 { 6 } else if level <= 2 { 3 } else { 1 }; }   // per tick
 fn cell_of_level(level: i32) -> f64 {          // metres
@@ -85,8 +85,8 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32) -
     let coarse = 0.0625 / h;                   // heat needs longer through a larger cell
     let holds = most(rho * r.heat_capacity / 4186000.0, 0.000001);
     let burns = r.ignition_temperature > 0.0 && r.burn_heat > 0.0;
-    // Heat runs HEAT_FASTER times faster than in reality: a plank burns for minutes there, and nobody watches a stone cool
-    // for hours. Everything about heat has the same factor, so all balances stay the real ones.
+    // Heat runs HEAT_FASTER times faster than in reality: a plank burns for an hour there, and nobody watches a stone cool
+    // for a day. Everything about heat has the same factor, so all balances stay the real ones.
     // Two things in touch exchange heat through their outer layers, as deep as heat gets in a second; that decides, not the
     // slow way through the middle: square root of (conductivity x density x heat capacity) x surface / heat it holds.
     let c = most(r.heat_capacity, 1.0);
@@ -98,7 +98,7 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32) -
     let cool = HEAT_FASTER * 0.0000072 * r.emissivity / holds * coarse;          // radiation at 1000 K from one side of a particle
     let calm = HEAT_FASTER * 0.0000013 / holds * coarse;
     let burn = if burns { coarse / BURN_TICKS } else { 0.0 };
-    let gain = if burns { 0.3 * r.burn_heat / c * burn } else { 0.0 };           // what a surface gets back; the rest goes with the flames
+    let gain = if burns { 0.6 * r.burn_heat / c * burn } else { 0.0 };           // what a surface gets back; the rest goes with the flames
     var into: i32 = 0;                         // recipes + 1; 0: none
     var gives: i32 = 0;
     var keep: f64 = 0.0;

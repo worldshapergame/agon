@@ -143,12 +143,12 @@ void main() {
 
 #if PASS == 3
 // What the grid says around a place: motion, how it changes, how full it is there, and how warm.
-struct Near { vec3 v; Mat G; float fill, warm; vec4 slope; };         // slope: where it gets fuller; w: how full, as measured
+struct Near { vec3 v; Mat G; float fill, warm, low; vec4 slope; };    // slope: where it gets fuller; w: how full, as measured; low: emptiest node
 Near gather(int cell, vec3 f, Corner c) {
     ivec3 l = cell_local(cell);
     vec3 wx = weights(f.x), wy = weights(f.y), wz = weights(f.z), oz = vec3(-0.5 - f.z, 0.5 - f.z, 1.5 - f.z), wo = wz * oz;
     vec4 all = vec4(0.0), gx = vec4(0.0), gy = vec4(0.0), gz = vec4(0.0);
-    float warm = 0.0;
+    float warm = 0.0, low = 1.0;
     for (int k = 0; k < 9; k++) {
         int a = k / 3, b = k - a * 3;
         ivec3 p = l + ivec3(a, b, 0) - 1;
@@ -159,6 +159,9 @@ Near gather(int cell, vec3 f, Corner c) {
         all = all + line; gx = gx + x * line; gy = gy + y * line;
         gz = gz + w * (wo.x * n0 + wo.y * n1 + wo.z * n2);
 #if HEAT == 1
+        if (n0.w < low) low = n0.w;
+        if (n1.w < low) low = n1.w;
+        if (n2.w < low) low = n2.w;
         warm = warm + w * (wz.x * node[BRICKS * 512 + (i0 >> 2)][i0 & 3] + wz.y * node[BRICKS * 512 + (i1 >> 2)][i1 & 3] + wz.z * node[BRICKS * 512 + (i2 >> 2)][i2 & 3]);
 #endif
     }
@@ -169,7 +172,7 @@ Near gather(int cell, vec3 f, Corner c) {
     vec3 slope = 4.0 * vec3(gx.w, gy.w, gz.w);
     float s2 = exact_dot(slope, slope), s = s2 > 1.0e-12 ? s2 * exact_rsq(s2) : 0.0;
     o.fill = all.w + 0.3 * s + 1.3 * (s2 * s);
-    o.warm = warm; o.slope = vec4(slope, all.w);
+    o.warm = warm; o.low = low; o.slope = vec4(slope, all.w);
     return o;
 }
 // Moving on is only possible where the grid exists for everything around the new cell. Else it waits for the next tick.
@@ -203,7 +206,7 @@ void give_off(Bit o, int level, int recipe, int mass, float heat, vec3 slope) {
     link[j + 5] = ivec4(4194304, 4194304, 4194304, 0);
     link[j + 6] = ivec4(mass, kind_of(recipe, region_of(o.kind)), 0, 0);
 }
-void warm_up(int i, inout Bit o, int level, Law l, float warm, vec4 around) {
+void warm_up(int i, inout Bit o, int level, Law l, float warm, float low, vec4 around) {
     int recipe = recipe_of(o.kind), region = region_of(o.kind);
     Warmth w = warmth_load(level, recipe);
     bool gas = l.drag > 0.0;
@@ -213,8 +216,11 @@ void warm_up(int i, inout Bit o, int level, Law l, float warm, vec4 around) {
     uint dice = exact_rand(head.zw, head.xy, uvec2(uint(o.pos.x), region_key(region, 0).x), uvec2(uint(o.pos.y), region_key(region, 1).x), uvec2(uint(o.pos.z), region_key(region, 2).x), uint(level));
     float chance = float(dice & 0xffffu) * P16, second = float(dice >> 16) * P16;
     vec3 slope = around.xyz;
-    float open = 3.5 * (1.0 - around.w);                // about how many of its sides are free
-    if (open < 0.0) open = 0.0;
+    // Air: how empty the emptiest place beside it is. Where two things touch it is a little emptier too, but never empty.
+    float breath = (0.5 - low) * 2.5, open = 3.5 * (1.0 - around.w);
+    breath = breath < 0.0 ? 0.0 : breath > 1.0 ? 1.0 : breath;
+    open = open < 0.0 ? 0.0 : open > 2.0 ? 2.0 : open;  // about how many of its sides are free
+    open = open * breath;
     float d = 0.0;
     if (warm > 0.0) d = conducts(w, holds) * exact_rcp(holds) * (warm - t);     // what one gives another one gets
     float hot = t * 0.001, lose = (w.cool * (hot * hot * hot) + w.calm) * open;
@@ -225,7 +231,9 @@ void warm_up(int i, inout Bit o, int level, Law l, float warm, vec4 around) {
     if (w.ignite > 0.0 && t > w.ignite) {
         burns = (t - w.ignite) * 0.0066666667;
         if (burns > 1.0) burns = 1.0;
-        burns = burns * (open > 1.0 ? 1.0 : open);      // one free side is enough
+        // The flame needs heat around it too. Water beside it takes that away, even where the water leaves a pocket of air.
+        float around_ = (warm - w.ignite) * 0.0066666667 + 1.0;
+        burns = burns * breath * (around_ < 0.0 ? 0.0 : around_ > 1.0 ? 1.0 : around_);
         d = d + w.gain * burns;
     }
     // Melting and freezing take and give heat without a change of temperature.
@@ -283,9 +291,9 @@ void main() {
     Corner c = corner_of(cell >> 9, cell_local(cell)), c2 = c;
     vec3 f = part(o.pos), v = o.v;
     Mat G = o.G;
-    float fill = -1.0, warm = 0.0;
+    float fill = -1.0, warm = 0.0, low = 1.0;
     vec4 slope = vec4(0.0, 0.0, 0.0, 1.0);
-    if (a < 1.0) { Near g = gather(cell, f, c); v = g.v; G = g.G; fill = g.fill; warm = g.warm; slope = g.slope; }
+    if (a < 1.0) { Near g = gather(cell, f, c); v = g.v; G = g.G; fill = g.fill; warm = g.warm; low = g.low; slope = g.slope; }
     ivec3 half_ = ivec3(0);
     if (shared_) {
         // Near a coarser level the motion comes from both grids, each with its share. Between the steps of the coarser
@@ -302,12 +310,19 @@ void main() {
             float w = a < 0.4 ? 0.0 : a > 0.6 ? 1.0 : (a - 0.4) * 5.0;
             fill = fill < 0.0 ? g.fill : fill + w * (g.fill - fill);
             warm = warm + a * (g.warm - warm);
-            if (a >= 1.0) slope = g.slope;
+            if (a >= 1.0) { slope = g.slope; low = g.low; }
         }
         v = v + a * (v2 - v);
         G.a = G.a + a * (G2.a - G.a); G.b = G.b + a * (G2.b - G.b); G.c = G.c + a * (G2.c - G.c);
     }
-    if (l.drag > 0.0) v = (1.0 - l.drag) * v;           // a gas is slowed by the still air that it moves through
+    if (l.drag > 0.0) {
+        // Gas beside heavy matter: the grid only knows how the heavy moves. There gas keeps its own motion, and what is
+        // full pushes it out. The still air that it moves through slows it.
+        float own = 2.0 * slope.w;
+        if (own > 1.0) own = 1.0;
+        vec3 mine = o.v - (0.2 * slope.w) * slope.xyz;
+        v = (1.0 - l.drag) * (v + own * (mine - v));
+    }
     if (held(o.wear)) v = vec3(0.0);
     else if (brick_has_walls(cell)) {
         Around w = walls_at(cell, f);
@@ -338,7 +353,7 @@ void main() {
         o.v = vec3(v.x, v.y - here.weight * law_weight(l, o.J), v.z);
     }
 #if HEAT == 1
-    warm_up(i, o, level, l, warm, slope);
+    warm_up(i, o, level, l, warm, low, slope);
     if (o.mass <= 0) { bit_store(i, o); at[i].w = 0u; return; }
     l = law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16);
 #endif
