@@ -16,10 +16,10 @@ layout(std430, binding = AT_WORK) buffer Listed { uint listed, unused_[3]; uint 
 void main() {
     uint i = gl_GlobalInvocationID.x;
 #if PASS == 0
-    uint key = patch_key[i];
+    uint key = patch_keys[i >> 2][i & 3u];
     if (key == 0u) return;
-    uint state = patch_word[i * 7u + 6u], looks_ = (state >> 8) & 1023u, age = (frame.count.x - (state >> 18)) & 16383u;
-    if (age > FORGET) { patch_word[i * 7u + 6u] = 0u; patch_key[i] = 0u; return; }
+    uint state = patch_light[i].w, looks_ = (state >> 8) & 1023u, age = (frame.count.x - (state >> 18)) & 16383u;
+    if (age > FORGET) { patch_light[i].w = 0u; patch_keys[i >> 2][i & 3u] = 0u; return; }
     atomicAdd(patches_asked, 1u);
     float chance = looks_ == 0u ? 1.0 : (looks_ < 16u ? 2.0 : 1.0) * float(LOOKS) * 0.8 / float(max(patches_known, 1u));
     if (random3(uvec3(i, frame.count.z, 5u)).x < chance) {
@@ -27,10 +27,17 @@ void main() {
         if (at < LOOKS) list[at] = i;
     }
 #else
-    if (i == 0u) { patches_known = patches_asked; patches_asked = 0u; }
+    if (i == 0u) {
+        patches_known = patches_asked;
+        patches_asked = 0u;
+        Bands sky = bands(0.0);
+        for (uint k = 0u; k < 16u; ++k) { vec3 w = matt_way(fract(spread(k) + random3(uvec3(frame.count.z, 1u, 2u)).xy)); sky += sky_light(vec3(w.x, w.z, w.y)); }
+        open_sky = open_sky + (sky * (1.0 / 16.0) - open_sky) * (frame.count.x == 0u ? 1.0 : 0.05);
+    }
     bool wanted = i < min(listed, LOOKS);
-    uint at = wanted ? list[i] : 0u, word = at * 7u;
-    uint a = patch_word[word], b = patch_word[word + 1u], place = patch_word[word + 2u], state = patch_word[word + 6u];
+    uint at = wanted ? list[i] : 0u;
+    uvec4 home_ = patch_place[at], kept = patch_light[at];
+    uint a = home_.x, b = home_.y, place = home_.z, state = kept.w;
     int level = int((b >> 16) & 15u);
     float size = patch_size(level);
     // The cube's place, from 16 bits of it and the anchor
@@ -44,18 +51,17 @@ void main() {
     // 16 looks in a row go to all parts of what is above, as those of 4 x 4 quads do
     vec3 along;
     float far, counts = aim(n, (looks_ * 7u) & 15u, fract(spread(looks_ >> 4) + random3(uvec3(at, a, b)).xy), along);
-    Bands light = light_along(p, along, 1.0e-3, 0.02, wanted && counts > 0.0, false, false, seed, far) * counts;
+    Bands light = light_along(p, along, 1.0e-3, 0.02, wanted && counts > 0.0, false, false, true, seed, far) * counts;
     bool turned, faces = dot(n, frame.sun.xyz) > 0.0;
     float sun = open_to(p, frame.sun.xyz, 1.0e-3, wanted && faces ? FAR : 0.0, frame.sun.w, turned);
     if (!wanted) return;
     if (!faces) sun = 0.0;
     float part = 1.0 / float(min(looks_ + 1u, COUNTS));
-    Bands old = unpack_bands(uvec3(patch_word[word + 3u], patch_word[word + 4u], patch_word[word + 5u]));
+    Bands old = unpack_bands(kept.xyz);
     if (looks_ == 0u) old = bands(0.0);
     vec3 luck = random3(seed + 3u);
-    uvec3 packed = pack_bands(old + (light - old) * part, luck.x);
-    patch_word[word + 3u] = packed.x; patch_word[word + 4u] = packed.y; patch_word[word + 5u] = packed.z;
     sun = mix(looks_ == 0u ? 0.0 : float(state & 255u) / 255.0, sun, part);
-    patch_word[word + 6u] = pack_state(sun + luck.y / 255.0, looks_ < 1023u ? looks_ + 1u : 512u, state >> 18);     // (goes on counting, so that all parts of what is above keep their turns)
+    // (goes on counting, so that all parts of what is above keep their turns)
+    patch_light[at] = uvec4(pack_bands(old + (light - old) * part, luck.x), pack_state(sun + luck.y / 255.0, looks_ < 1023u ? looks_ + 1u : 512u, state >> 18));
 #endif
 }

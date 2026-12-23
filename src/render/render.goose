@@ -40,6 +40,7 @@ root struct Renderer {
     gathered: i32 = 8,                                 // so many frames count in the picture
     // sizes and images
     outer: i32[2] = [0; 2], inner: i32[2] = [0; 2],
+    quads: gfx::Handle = gfx::Handle { .. },
     far: gfx::Handle = gfx::Handle { .. }, surface: gfx::Handle = gfx::Handle { .. }, tint: gfx::Handle = gfx::Handle { .. },
     motion: gfx::Handle = gfx::Handle { .. }, bounce: gfx::Handle = gfx::Handle { .. }, joined: gfx::Handle = gfx::Handle { .. },
     settled: gfx::Handle[2] = [gfx::Handle { .. }; 2], settled_facts: gfx::Handle[2] = [gfx::Handle { .. }; 2],
@@ -83,7 +84,7 @@ fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
     r.looks = gfx::buffer(128 * (MOST_LOOKS + 1) as u64);
     r.bodies = gfx::buffer(16 + 32 * 32 + 32 * 256);
     r.orders = gfx::buffer(32 * (16 * 32 * 4 + 32 * 2));
-    r.memory = gfx::buffer(16 + 131072 * 32);
+    r.memory = gfx::buffer(16 + 32 + 131072 * 36);
     r.listed = gfx::buffer(16 + 4096 * 4);
     r.sky_table = gfx::texture(gfx::TextureInfo { width: 24, height: 48 * 4 });
     r.gloss = gfx::texture(gfx::TextureInfo { width: GLOSS_STEPS as u32, height: GLOSS_STEPS as u32 });
@@ -108,11 +109,11 @@ fn resize(r: Renderer&, pixel_w: i32, pixel_h: i32) {
     let part = min(1.0, 1080.0 / min(pixel_w, pixel_h));
     let w = max(16, round(pixel_w * part) as i32);
     let h = max(16, round(pixel_h * part) as i32);
-    let iw = clamp(ceil(w * r.scale) as i32, 16, w);
-    let ih = clamp(ceil(h * r.scale) as i32, 16, h);
+    let iw = clamp(ceil(w * r.scale / 2.0) as i32 * 2, 16, max(w, 16));              // even: four pixels share a ray for bounced light
+    let ih = clamp(ceil(h * r.scale / 2.0) as i32 * 2, 16, max(h, 16));
     if r.outer == [w, h] && r.inner == [iw, ih] { return; }
     if r.outer[0] > 0 {
-        for t in [r.far, r.surface, r.tint, r.motion, r.bounce, r.settled[0], r.settled[1], r.settled_facts[0], r.settled_facts[1], r.joined, r.start, r.picture[0], r.picture[1], r.known[0], r.known[1], r.turned] { gfx::destroy(t); }
+        for t in [r.quads, r.far, r.surface, r.tint, r.motion, r.bounce, r.settled[0], r.settled[1], r.settled_facts[0], r.settled_facts[1], r.joined, r.start, r.picture[0], r.picture[1], r.known[0], r.known[1], r.turned] { gfx::destroy(t); }
     }
     r.outer = [w, h];
     r.inner = [iw, ih];
@@ -121,8 +122,9 @@ fn resize(r: Renderer&, pixel_w: i32, pixel_h: i32) {
     r.surface = image(r.inner, gfx::Format.R32ui);
     r.tint = image(r.inner, gfx::Format.Rgba8);
     r.motion = image(r.inner, gfx::Format.Rg16f);
-    let quads = [(iw + 1) / 2, (ih + 1) / 2];
+    let quads = [iw / 2, ih / 2];
     r.bounce = image(quads, gfx::Format.Rg11b10f);
+    r.quads = image(quads, gfx::Format.R32ui);
     r.joined = image(r.inner, gfx::Format.Rg11b10f);
     r.start = image([(iw + 7) / 8, (ih + 7) / 8], gfx::Format.R32f);
     for i in 0..2 {
@@ -185,7 +187,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     var facts: FrameFacts[1] = [FrameFacts {
         eye: four(view.position, 2.0 * tan(view.fov_y_rad / 2.0) / r.inner[1]), right: four(now.right, fract(r.seconds / 3600.0) as f32 * 3600.0),
         down: four(now.down, exposed), ahead: four(now.ahead, r.last_exposure),
-        old_eye: four(r.last_view.position + moved, 0.0), old_right: four(old.right, 0.0), old_down: four(old.down, 0.0), old_ahead: four(old.ahead, 0.0),
+        old_eye: four(r.last_view.position + moved, 0.0), old_right: four(old.right, 0.5 / dot(old.right, old.right)), old_down: four(old.down, 0.5 / dot(old.down, old.down)), old_ahead: four(old.ahead, 0.0),
         jitter: [jitter[0], jitter[1], r.last_jitter[0], r.last_jitter[1]], size: [r.inner[0], r.inner[1], r.outer[0], r.outer[1]],
         anchor: [view.anchor.x as! i32, view.anchor.y as! i32, view.anchor.z as! i32, 0],
         count: [r.frame as! u32, (r.frame - r.began) as! u32, (r.frame * 2654435769) as! u32, r.look_list.len as u32],
@@ -230,7 +232,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     let new = r.frame & 1;
     let qw8 = (iw8 + 1) / 2;
     let qh8 = (ih8 + 1) / 2;
-    put_images([r.far, r.surface, r.tint, none, none, r.bounce, r.gloss, r.sky_table]);
+    put_images([r.far, r.surface, r.tint, r.quads, none, r.bounce, r.gloss, r.sky_table]);
     gfx::run(begin_pass(r, "bounce"), nothing, qw8, qh8);
     gfx::barrier();
     let zero: u32[4] = [0; 4];
@@ -240,9 +242,10 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     gfx::barrier();
     gfx::run(begin_pass(r, "learn 1"), nothing, 4096 / 64);
     gfx::barrier();
-    put_images([r.far, r.surface, r.tint, r.bounce, r.settled[1 - new], r.settled_facts[1 - new], r.settled[new], r.settled_facts[new]]);
+    put_images([r.quads, none, r.tint, r.bounce, r.settled[1 - new], r.settled_facts[1 - new], r.settled[new], r.settled_facts[new]]);
     gfx::run(begin_pass(r, "filter"), nothing, qw8, qh8);
     gfx::barrier();
+    gfx::put(39, r.quads);
     put_images([r.far, r.surface, r.tint, r.settled[new], r.bounce, r.joined, r.gloss, r.sky_table]);
     gfx::run(begin_pass(r, "light"), nothing, iw8, ih8);
     gfx::barrier();

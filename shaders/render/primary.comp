@@ -7,7 +7,7 @@
 #include "faces.glsl"
 #include "turned.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
-layout(binding = AT_IMAGE + 0, r32f) uniform writeonly image2D far_image;          // how far; below 0: not straight; FAR: only sky
+layout(binding = AT_IMAGE + 0, r32f) uniform writeonly image2D far_image;          // how far, along the middle of the view; below 0: not straight; FAR: only sky
 layout(binding = AT_IMAGE + 1, r32ui) uniform writeonly uimage2D surface_image;
 layout(binding = AT_IMAGE + 2, rgba8) uniform writeonly image2D tint_image;        // the surface's colour, as square roots; facts about it
 layout(binding = AT_IMAGE + 3, rg16f) uniform writeonly image2D motion_image;      // how far this was from here in the last picture, in output pixels
@@ -59,7 +59,8 @@ void main() {
         turned_pixels[pixel.y * frame.size.x + pixel.x] = t;
     }
     if (!sky && dot(n, along) > 0.0) n = -n;
-    imageStore(far_image, pixel, vec4(straight_on ? all : -all));
+    float ahead = all / length(through);
+    imageStore(far_image, pixel, vec4(straight_on ? ahead : -ahead));
     imageStore(surface_image, pixel, uvec4(pack_surface(n, look)));
     uint facts = sky ? NEEDS_NONE | (first > 0.0 ? BEHIND_GLASS : 0u) : facts_of(looks[look], first > 0.0);
     imageStore(tint_image, pixel, vec4(sqrt(clamp(tint, 0.0, 1.0)), float(facts) / 255.0));

@@ -15,7 +15,7 @@
 #define AT_TURNED (AT_PICTURE + 4)     // what is seen through glass or in a mirror
 #define AT_CELLS (AT_PICTURE + 5)
 #define AT_TILES (AT_PICTURE + 6)
-#define AT_WORK (AT_PICTURE + 7)       // lists and counts of the pass that runs
+#define AT_WORK (AT_PICTURE + 7)       // lists and counts of the pass that runs; or one image more
 #define AT_IMAGE (AT_PICTURE + 8)      // 40 to 47: images, put anew before each pass
 
 const float PI = 3.14159265;
@@ -26,7 +26,7 @@ layout(std430, binding = AT_FRAME) readonly buffer FrameFacts {
     vec4 right;                        // from the middle of the picture to its right edge, a metre ahead; w: seconds since the start
     vec4 down;                         // and to its lower edge; w: exposure
     vec4 ahead;                        // w: the exposure of the last frame's picture
-    vec4 old_eye, old_right, old_down, old_ahead;      // the same of the last frame, from this frame's anchor
+    vec4 old_eye, old_right, old_down, old_ahead;      // the same of the last frame, from this frame's anchor; w of right and down: 1 / (2 their length squared)
     vec4 jitter;                       // by how much this frame's rays (xy) and the last frame's (zw) are off the pixels' middles, in inner pixels
     ivec4 size;                        // the inner size, the output size
     ivec4 anchor;                      // the anchor's cell, its lower 32 bits
@@ -52,11 +52,12 @@ vec3 old_way_through(vec2 pixel) {                      // the same in the last 
 vec2 old_place(vec3 p) {
     vec3 v = p - frame.old_eye.xyz;
     float z = dot(v, frame.old_ahead.xyz);
-    vec2 q = vec2(dot(v, frame.old_right.xyz) / dot(frame.old_right.xyz, frame.old_right.xyz), dot(v, frame.old_down.xyz) / dot(frame.old_down.xyz, frame.old_down.xyz));
-    return z > 0.0 ? q / z * 0.5 + 0.5 : vec2(-1.0);
+    vec2 q = vec2(dot(v, frame.old_right.xyz) * frame.old_right.w, dot(v, frame.old_down.xyz) * frame.old_down.w);
+    return z > 0.0 ? q / z + 0.5 : vec2(-1.0);
 }
 
 float square(float x) { return x * x; }
+vec4 square4(vec4 x) { return x * x; }
 // Two ways square to n and to each other (Duff and others, 2017)
 mat3 axes(vec3 n) {
     float s = n.z >= 0.0 ? 1.0 : -1.0, a = -1.0 / (s + n.z), b = n.x * n.y * a;

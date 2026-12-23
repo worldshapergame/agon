@@ -9,7 +9,7 @@ layout(binding = AT_IMAGE + 2) uniform sampler2D tint_image;       // its colour
 
 struct Surface {
     vec3 p, n, along;    // where it is, out of it, the way the eye's light goes when it gets there
-    float far;           // how far the light has come to the eye
+    float far, ahead;    // how far the light has come to the eye; the same along the middle of the view, below 0 where it is turned
     uint look;           // NO_LOOK: only sky is there
     uint facts;
     vec3 tint;
@@ -23,8 +23,11 @@ Surface surface_of(ivec2 pixel) {
     vec4 tint = texelFetch(tint_image, pixel, 0);
     s.tint = tint.rgb * tint.rgb;
     s.facts = uint(tint.a * 255.0 + 0.5);
+    vec3 way = way_through(ray_place(pixel));
+    float longer = length(way);
     s.turned = far < 0.0;
-    s.far = abs(far);
+    s.ahead = far;
+    s.far = abs(far) * longer;
     s.look = surface_look(word);
     s.n = surface_way(word);
     if (s.turned) {
@@ -32,8 +35,8 @@ Surface surface_of(ivec2 pixel) {
         s.p = vec3(t.x, t.y, t.z);
         s.along = unpack_way(t.way, 16u);
     } else {
-        s.along = normalize(way_through(ray_place(pixel)));
-        s.p = frame.eye.xyz + s.along * s.far;
+        s.along = way / longer;
+        s.p = frame.eye.xyz + way * far;
     }
     s.off = 1.0e-3 + 0.5 * frame.eye.w * min(s.far, 1.0e4);
     return s;

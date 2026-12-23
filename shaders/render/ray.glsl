@@ -27,7 +27,8 @@ float aim(vec3 n, uint part, vec2 luck, out vec3 way) {
 
 // `exact`: the sun on what is met by a ray of its own, instead of as remembered: for reflections in which one sees shadows.
 // `disc`: the sun's own disc counts too. `far`: how far to what is met.
-Bands light_along(vec3 from, vec3 along, float begin, float wide, bool wanted, bool exact, bool disc, uvec3 seed, out float far) {
+// `asks`: remembered light that this ray reads is kept, and made where there is none.
+Bands light_along(vec3 from, vec3 along, float begin, float wide, bool wanted, bool exact, bool disc, bool asks, uvec3 seed, out float far) {
     Bands took = bands(1.0), light = bands(0.0);
     int inside = NOTHING;
     Met met;
@@ -51,9 +52,11 @@ Bands light_along(vec3 from, vec3 along, float begin, float wide, bool wanted, b
     }
     float up = dot(n, frame.sun.xyz);
     bool lit = landed && up > 0.0, turned;
+    Remembered r = Remembered(bands(0.0), 0.0, true);
+    if (landed) r = remembered(p, n, seed, asks);
+    exact = exact || !r.known;                                            // (nothing remembered there yet: the ray looks itself)
     float seen = open_to(p + n * 2.0e-3, frame.sun.xyz, 1.0e-3, lit && exact ? FAR : 0.0, frame.sun.w, turned);
     if (landed) {
-        Remembered r = remembered(p, n, seed);
         if (!exact) seen = r.sun;
         float c = -dot(n, along);
         Bands sun = lit ? frame.sunlight * (seen * up) : bands(0.0);

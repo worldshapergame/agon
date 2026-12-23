@@ -12,6 +12,7 @@ import vec;
 import std;
 import math;
 import os;
+import binary;
 
 fn number(text: const u8[:]) -> f64 { let v, good = parse_flt(text); assert(good); return v; }
 
@@ -46,6 +47,7 @@ fn main() {
     let c = logic::Circuit { .. };
     let reader = numbers::reader(r.outer[0], r.outer[1]);
     var shot: u32 = 0;
+    var patches: u32 = 0;
     let start = clock();
     var made: f64 = 0.0;
     for i in 0..frames {
@@ -55,7 +57,7 @@ fn main() {
         render::frame(r, w, m, c, from, 0.0);
         let keep = i >= frames - last;
         if keep { numbers::ask(reader, r.picture[1 - (r.frame & 1)]); }
-        if i == frames - 1 { shot = gfx::screenshot(); }
+        if i == frames - 1 { shot = gfx::screenshot(); patches = gfx::read_later(r.memory, 0, 16); }
         gfx::frame_end();
         if keep { write_light(r, reader, a[6], if last > 1 { i - frames + last } else { -1 }); }
     }
@@ -64,6 +66,9 @@ fn main() {
     assert(gfx::read(shot, pixels, true));
     format(name, a[6], ".rgba");
     assert(write_file(name, pixels));
+    var head: u8[>..] = [];
+    assert(gfx::read(patches, head, true));
+    print(binary::u32le(head, 0), " patches of light remembered");
     print(frames, " frames of ", width, " x ", height, " in ", clock() - start, " s, exposure ", r.last_exposure / 1000.0);
 }
 
