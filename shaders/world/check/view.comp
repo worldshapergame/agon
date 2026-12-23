@@ -6,7 +6,7 @@
 #include "../trace.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 #include "shade.glsl"
-layout(std430, binding = AT_WORLD + 14) writeonly buffer Hits { vec4 hit[]; };         // metres to the surface or -1, recipe, level, how often it looked + 1024 x what its light cost
+layout(std430, binding = AT_WORLD + 14) writeonly buffer Hits { vec4 hit[]; };         // metres to the surface or -1, recipe, level, how often it looked + 256 x samples + 65536 x both for its light
 
 void main() {
     ivec2 at = ivec2(gl_GlobalInvocationID.xy) + ivec2(0, first_row);
@@ -27,8 +27,9 @@ void main() {
             open *= clamp(0.35 + 0.65 * trace_distance(p + n * e, e, 0u) / e, 0.35, 1.0);
         }
         lit = max(dot(n, to_sun), 0.0);
-        if (lit > 0.0) shade = trace_open(p + n * cell * 1.5, to_sun, cell, 20000.0, 0.005, false);
+        if (lit > 0.0) shade = trace_open(p + n * cell * 1.5, to_sun, width_, 20000.0, 0.005, false);
     }
-    hit[at.y * width + at.x] = vec4(there ? met.far : -1.0, there ? float(met.recipe) : t_ended, float(level), float(looks + samples) + 1024.0 * float(t_looks + t_samples - looks - samples));
+    if (at.y * width + at.x == finest) for (int i = 0; i < t_logged; i++) hit[width * height + i] = t_log[i];
+    hit[at.y * width + at.x] = vec4(there ? met.far : -1.0, there ? float(met.recipe) : t_ended, float(level), float(min(looks, 255)) + 256.0 * float(min(samples, 255)) + 65536.0 * float(min(t_looks + t_samples - looks - samples, 255)));
     pixel[at.y * width + at.x] = shaded(dir, to_sun, there ? met.far * 16.0 : 0.0, met.recipe, n, lit, shade, open);
 }

@@ -15,6 +15,8 @@ shared uint k_kinds[46];                       // 2 bits for every place
 shared uint k_places[729];                     // the distance, 1/4096 cell + 32768; which of the 8 names it has << 16, 8: none
 shared float k_middle[7];                      // distances in the middle of the page and one cell to each side
 shared uint k_stuff;                           // what the middle is made of
+shared uint k_bends;                           // how much the distance leaves a straight line from place to place near the surface, 1/4096 cell
+shared uint k_seen;                            // which of the four recipes are at the surface: one bit each
 
 void main() {
     uint me = gl_LocalInvocationIndex;
@@ -29,6 +31,8 @@ void main() {
         k_high = -(1 << 20);
         for (int i = 0; i < 8; i++) { k_names[i] = P_NONE; k_votes[i] = 0u; }
         for (int i = 0; i < 46; i++) k_kinds[i] = 0u;
+        k_bends = 0u;
+        k_seen = 0u;
     }
     memoryBarrierShared();
     barrier();
@@ -69,7 +73,7 @@ void main() {
         // A surface in it or so close that a slope at its border has to look in here.
         bool near = k_low < 6144 && k_high > -6144;
         k_brick = P_NONE;
-        if (near) k_brick = (k_word & P_KIND) == P_HERE ? k_word & P_NUMBER : p_take(0u);
+        if (near) k_brick = (k_word & P_KIND) == P_HERE ? k_word & P_BRICK : p_take(0u);
         if (k_brick != P_NONE) {
             uint r = p_mem[P_AT_RECORDS] + k_brick * R_WORDS;
             for (int i = 0; i < 8; i++) k_map[i] = 0u;
@@ -109,6 +113,13 @@ void main() {
             }
         }
         if (name < 8u) atomicOr(k_kinds[i >> 4], k_map[name] << ((i & 15u) * 2u));
+        if (abs(v[y]) > 1.5) continue;
+        // How much would finer levels change this? Between the places the distance is taken as straight; where it bends it is not.
+        if (abs(v[y]) < 0.9 && name < 8u) atomicOr(k_seen, 1u << k_map[name]);
+        int here = int(k_places[i] & 65535u), all = 0;
+        ivec3 at = ivec3(g.x, y, g.y), by = ivec3(1, 9, 81);
+        for (int n = 0; n < 3; n++) if (at[n] > 0 && at[n] < 8) all += abs(int(k_places[int(i) - by[n]] & 65535u) - 2 * here + int(k_places[int(i) + by[n]] & 65535u));
+        atomicMax(k_bends, uint(all));
     }
     memoryBarrierShared();
     barrier();
@@ -118,6 +129,12 @@ void main() {
         p_mem[r + R_OWNER] = k_at;
         if ((k_word & P_KIND) != P_HERE) p_mem[r + R_SEEN] = p_mem[P_NOW];
         for (uint i = 0u; i < 3u; i++) p_mem[r + R_MORE + i] = 0u;
-        p_mem[k_at] = P_HERE | k_brick;
+        float error = float(k_bends) / 32768.0;                // of a straight line between places that bend so much: one eighth
+        for (uint i = 0u; i < w_mem[W_LAYERS]; i++) {          // layers of the landscape that are too low for this level
+            uint l = w_mem[W_AT_LAYERS] + i * L_WORDS;
+            if (b.level > w_i(l + L_COARSEST)) error += abs(w_f(l + L_RISE)) * w_power(-b.level);
+        }
+        if (w_dust || bitCount(k_seen) > 1) error = 0.5;      // edits that are too small for it, or a border between two materials
+        p_mem[k_at] = P_HERE | k_brick | (p_error_code(error) << 20);
     }
 }

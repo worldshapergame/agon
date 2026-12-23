@@ -156,6 +156,9 @@ vec2 w_doubt;                                  // the answer of w_ground: cells 
 vec2 w_column_doubt, w_column_away;            // the same from the layers of a column, in cells of level 0; the reach as `warp` leaves it
 vec2 w_share_moves, w_share_bends;             // how much the share of a layer can change within the reach, and how far it can leave its slope
 
+#ifdef W_TELL
+float w_told[16];                              // for tests: the doubt after every layer
+#endif
 float w_length(float x, float y, float z) { return sqrt(x * x + y * y + z * z); }
 // A noise within the reach. along: how much it changes with its slope; bends: how far it can leave that slope.
 void w_swing(float per, float slope, vec2 away, out vec2 along, out vec2 bends) {      // per: lattice cells in one cell of level 0
@@ -376,6 +379,9 @@ WColumn w_walk(WorldFrame f, float x, float z, uint upto, bool even, bool keep) 
                 bends = mix(min(1.5 * bends / w + 3.0 * c * c / (w * w), 1.0 + along), vec2(0.0), lessThan(c, vec2(m - w)));
             }
             doubt += abs(full) * (share * bends + abs(had) * w_share_bends + w_share_moves * (along + bends));
+#ifdef W_TELL
+            w_told[i] = doubt.y;
+#endif
         }
 #endif
         v = w_times_split(v, s.v);
@@ -491,7 +497,7 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
             bool off = up > w_f(l + L_BELOW) || up < w_f(l + L_ABOVE);
 #ifdef WORLD_PICTURE
             w_share_moves = vec2(0.0);
-            if (w_away.x > 0.0 && off && (up < w_f(l + L_BELOW) + w_away.y || up > w_f(l + L_ABOVE) - w_away.y)) behind = vec2(1.0e9);
+            if (w_away.x > 0.0 && off && d < 4.0 && up < w_f(l + L_BELOW) + w_away.y && up > w_f(l + L_ABOVE) - w_away.y) behind = vec2(1.0e9);
 #endif
             if (d >= 4.0 || off) continue;
             float radius = full * (1.0 + 0.4 * c.rag);
@@ -608,6 +614,10 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
     if (!stone) recipe = w_cover(c, solid * cell, up);
 #ifdef WORLD_PICTURE
     w_doubt = (doubt * lean + behind) * per;
+#ifdef W_TELL
+    w_told[14] = doubt.y;
+    w_told[15] = behind.y;
+#endif
 #endif
     return d;
 }

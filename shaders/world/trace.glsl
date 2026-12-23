@@ -19,6 +19,7 @@ layout(binding = AT_POOL) uniform sampler3D trace_pool;
 #define TRACE_TURN (gl_GlobalInvocationID.x + gl_GlobalInvocationID.y * 3u)
 #endif
 const int TRACE_STEPS = 160, TRACE_UP = 3;     // 3: what is two pixels thick is still in the world of that level
+const float TRACE_FINE = 0.3;                  // a surface may be off by so much of a ray's width: then no finer page is needed
 
 struct TraceMet {
     float far;                                 // metres along the ray
@@ -66,6 +67,8 @@ int t_level_of(vec3 q, float width) {
 #ifdef TRACE_COUNT
 int t_looks = 0, t_samples = 0;                // for tests: how much a ray costs
 float t_ended;                                 // and how far it came
+vec4 t_log[TRACE_STEPS];                       // every step: metres, level + 100 if it is the last one to look at, kind (or 10 + kind of a page), distance in cells
+int t_logged = 0;
 #endif
 // What this level knows about a place; P_NOTHING: not yet. ask: then somebody has to find out: T_ASK, or before everything else: T_FIRST.
 const uint T_NOT = 0u, T_ASK = 1u, T_FIRST = 2u;
@@ -96,7 +99,7 @@ uint t_look(vec3 q, int level, uint ask) {
     t_in.page = true;
     t_in.word = word;
     t_in.at = t_in.at * 8.0 - c;
-    if (kind == P_HERE && t_notes) { uint r = t_records + (word & P_NUMBER) * R_WORDS + R_SEEN; if (p_mem[r] != t_now) p_mem[r] = t_now; }
+    if (kind == P_HERE && t_notes) { uint r = t_records + (word & P_BRICK) * R_WORDS + R_SEEN; if (p_mem[r] != t_now) p_mem[r] = t_now; }
     return kind;
 }
 
@@ -115,13 +118,13 @@ uint t_kind_at(uint number, vec3 at) {         // the recipe at the nearest plac
 // In a page with a brick: cells to the next surface as seen from `inside`; below 0: beyond it. what: the clear recipe this surface belongs
 // to, 0: light does not go through it.
 float t_value(vec3 at, uint inside, bool through, out uint what) {
-    uint number = t_in.word & P_NUMBER, more = (t_in.word >> 24) & 3u;
+    uint number = t_in.word & P_BRICK, more = (t_in.word >> 24) & 3u;
     float d = t_brick(number, at);
     what = 0u;
     if (more == 0u) return inside == 0u ? d : -4.0;
     uint r = t_records + number * R_WORDS + R_MORE;
     for (uint i = 0u; i < more; i++) {
-        uint n = p_mem[r + i] & P_NUMBER, recipe = p_mem[t_records + n * R_WORDS + R_RECIPES];
+        uint n = p_mem[r + i] & P_BRICK, recipe = p_mem[t_records + n * R_WORDS + R_RECIPES];
         if (through && inside == 0u) continue;
         float e = t_brick(n, at);
         if (inside == recipe) { what = recipe; return -e; }
@@ -147,6 +150,7 @@ float t_far(uint kind, uint inside, bool through, out uint what) {
 
 bool t_final;                                  // no finer level is needed, or none is there yet
 int t_level = P_LEVELS;                        // where the last place ended: the next one begins there
+float t_margin;                                // on a coarse level: so much nearer than it says the surface can be, in metres
 
 // Goes from coarse to fine until it is clear that nothing is nearer than `enough` metres, or as fine as `width`. Returns the kind; P_NOTHING:
 // no level knows this place.
@@ -163,8 +167,7 @@ uint t_near(vec3 q, float width, float enough, uint inside, bool through, out fl
     for (int i = 0; i < 2 * P_LEVELS; i++) {
         uint kind = t_look(q, t_level, up ? T_FIRST : known || i == 0 ? T_ASK : T_NOT);        // in open air nobody needs the finer ones; where nothing is known there would be a hole
         if (kind == P_NOTHING) {
-            if (known) {                       // finer ones are still on the way: the last one that is there. The one that is needed is asked for too
-                if (t_notes && t_level > lowest) t_look(q, lowest, T_ASK);
+            if (known) {                       // finer ones are still on the way: the last one that is there
                 t_in = kept;
                 d = kept_d;
                 what = kept_what;
@@ -179,8 +182,10 @@ uint t_near(vec3 q, float width, float enough, uint inside, bool through, out fl
             continue;
         }
         d = t_far(kind, inside, through, what);
-        t_final = up || t_level <= lowest;
-        if (kind != P_HERE || t_final || d > enough + t_in.cell) return kind;
+        t_final = up || t_level <= lowest || kind == P_HERE && p_page_error(t_in.word) * t_in.cell < TRACE_FINE * width;
+        if (kind != P_HERE || t_final) return kind;
+        t_margin = min(4.0 * p_page_error(t_in.word) + 0.06, 1.0) * t_in.cell;
+        if (d > enough + t_margin + 0.75 * t_in.cell) return kind;             // enough for a good step; else a finer level knows more
         known = true;
         kept = t_in;
         kept_d = d;
@@ -194,7 +199,7 @@ uint t_near(vec3 q, float width, float enough, uint inside, bool through, out fl
 float t_distance(vec3 q, float width, uint inside, bool through) {
     float d;
     uint what;
-    t_level = 0;                               // straight to the level that is needed
+    t_level = P_LEVELS;
     return t_near(q, width, 1.0e30, inside, through, d, what) == P_NOTHING ? 1.0e9 : d;
 }
 float trace_distance(vec3 p, float width, uint inside) { t_setup(); return t_distance(p - t_eye, width, inside, false); }
@@ -225,11 +230,13 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
     float round_ = (abs(o.x) + abs(o.y) + abs(o.z)) * 2.4e-7;  // places are not known better than that
     int back = 0;
     t_level = P_LEVELS;
+    t_in.word = P_NOTHING;
     for (int step = 0; step < TRACE_STEPS && t < end; step++) {
         float d;
         uint what, kind = t_near(o + along * t, wide * t, 0.0, inside, false, d, what);
 #ifdef TRACE_COUNT
         t_ended = kind == P_NOTHING ? -t : t;
+        if (t_logged < TRACE_STEPS) t_log[t_logged++] = vec4(t, float(t_in.level) + (t_final ? 100.0 : 0.0), float(kind >> 28) + (t_in.page ? 10.0 : 0.0), d / t_in.cell);
 #endif
         if (kind == P_NOTHING) return false;
         if (kind != P_HERE) {
@@ -247,47 +254,68 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
         }
         if (!t_final) {                        // near enough to go on from here, too far to look closer
             before = t;
-            had = d - t_in.cell;
-            t += max(d - t_in.cell, t_in.cell * 0.1);
+            had = d - t_margin;
+            t += d - t_margin;
             if (d > 3.0 * t_in.cell) t_level++;
             continue;
         }
         // The level that counts: along the ray through this page, as far as it goes.
         vec3 start = t_in.at;
-        float since = t, cell = t_in.cell, v = d;
+        float since = t, cell = t_in.cell, size = t_in.size, v = d, last = t + t_leap(start, along, per);
+        // If the surface in here is nearly flat, two places say whether the ray meets it.
+        float n = (last - t) / cell, bend = p_page_error(t_in.word) * cell * n * n, enough = max(wide * t * 0.25, cell * 0.004);
+        uint what_last;
+        if (v > enough && bend < cell) {
+            float out_ = t_value(clamp(start + along * ((last - t) / size), 0.0, 1.0), inside, false, what_last) * cell;
+            if (min(v, out_) > bend + enough) { v = out_; t = last; }
+            else if (out_ < 0.0 && bend < 0.25 * cell) { had = v; before = t; v = out_; t = last; what = what_last; }
+        }
         for (; step < TRACE_STEPS; step++) {
-            float enough = max(wide * t * 0.25, cell * 0.004);
+            enough = max(wide * t * 0.25, cell * 0.004);
             if (v < -enough && had > 0.0 && back < 6) {        // through it: the surface lies between the last place and here
                 t = before + (t - before) * clamp(had / (had - v), 0.02, 0.98);
                 back++;
-            } else if (v < enough) {
-                vec3 at = start + along * ((t - since) / t_in.size);
+                if (t < since) break;          // that is in the page before
+                v = t_value(clamp(start + along * ((t - since) / size), 0.0, 1.0), inside, false, what) * cell;
+                continue;
+            }
+            if (v < enough || step == TRACE_STEPS - 1) {       // out of steps so close to a surface: as good as met
+                vec3 at = clamp(start + along * ((t - since) / size), 0.0, 1.0);
                 met.far = t;
                 met.left = v;
                 if (inside == 0u) met.clear = what;
-                else if (t_brick(t_in.word & P_NUMBER, at) > 0.5) {            // out of what it was in: into air, or into another clear thing
-                    uint r = t_records + (t_in.word & P_NUMBER) * R_WORDS + R_MORE;
+                else if (t_brick(t_in.word & P_BRICK, at) > 0.5) {             // out of what it was in: into air, or into another clear thing
+                    uint r = t_records + (t_in.word & P_BRICK) * R_WORDS + R_MORE;
                     for (uint i = 0u; i < ((t_in.word >> 24) & 3u); i++) {
-                        uint n = p_mem[r + i] & P_NUMBER, recipe = p_mem[t_records + n * R_WORDS + R_RECIPES];
+                        uint n = p_mem[r + i] & P_BRICK, recipe = p_mem[t_records + n * R_WORDS + R_RECIPES];
                         if (recipe != inside && t_brick(n, at) < 0.5) met.clear = recipe;
                     }
                     met.recipe = met.clear;
                     return true;
                 }
-                met.recipe = met.clear != 0u ? met.clear : t_kind_at(t_in.word & P_NUMBER, at);
+                met.recipe = met.clear != 0u ? met.clear : t_kind_at(t_in.word & P_BRICK, at);
                 return true;
-            } else {
-                had = v;
-                before = t;
-                t += max(v * 0.95, enough);
             }
-            vec3 at = start + along * ((t - since) / t_in.size);
-            if (any(lessThan(at, vec3(0.0))) || any(greaterThan(at, vec3(1.0)))) break;
-            v = t_value(at, inside, false, what) * cell;
+            had = v;
+            before = t;
+            if (t >= last) break;
+            // A long step, and back to a short one if the free balls around both places do not touch: then something could lie between them.
+            float to = min(t + max(v * 1.8, enough), last);
+            v = t_value(clamp(start + along * ((to - since) / size), 0.0, 1.0), inside, false, what) * cell;
+            if (v + had < to - t && to - t > enough) {
+                to = min(t + max(had * 0.95, enough), last);
+                v = t_value(clamp(start + along * ((to - since) / size), 0.0, 1.0), inside, false, what) * cell;
+            }
+            t = to;
         }
+        if (t >= last) t = last + cell * 0.001 + round_ + t * 2.4e-7;
         if (had > 2.5 * cell) t_level++;
     }
-    return false;
+    if (t >= end || (t_in.word & P_KIND) != P_HERE) return false;
+    met.far = t;                               // out of steps beside a surface: it skims over it, so that is what one sees there. Never a hole
+    met.recipe = t_kind_at(t_in.word & P_BRICK, clamp(t_in.at, 0.0, 1.0));
+    met.clear = p_is_clear(met.recipe) ? met.recipe : 0u;
+    return true;
 }
 
 // How far a whole beam goes before anything can be in it: `begin` or more. wide: its radius at a metre.
@@ -305,7 +333,7 @@ float trace_clear_way(vec3 from, vec3 along, float begin, float end, float wide)
             float border = (0.5 - max(off.x, max(off.y, off.z))) * t_in.size;
             d = max(border, (t_in.page ? p_page_sure(t_in.word) * t_in.cell : p_free_blocks(t_in.word) * t_in.size) - length(off) * t_in.size);
             t_level += t_in.page ? 1 : 2;
-        } else if (!t_final) d -= t_in.cell;
+        } else if (!t_final) d -= t_margin;
         float free = d - width;
         if (free < 0.05 * width + 0.02 * t_in.cell) {
             if (t_level <= t_level_of(o + along * t, width * 0.5)) return t;
@@ -321,7 +349,6 @@ float trace_clear_way(vec3 from, vec3 along, float begin, float end, float wide)
 vec3 t_normal(vec3 q, float width, uint inside) {
     float d;
     uint what;
-    t_level = 0;
     if (t_near(q, width, 1.0e30, inside, false, d, what) != P_HERE) return vec3(0.0);
     TraceIn here = t_in;                       // the finest level that is there; all four places are taken from it
     float e = max(width * 0.5, 0.6 * here.cell);
@@ -347,6 +374,7 @@ vec3 trace_normal(vec3 from, vec3 along, float far, float width, uint inside) { 
 }
 vec3 trace_normal(vec3 p, float width, uint inside) {
     t_setup();
+    t_level = P_LEVELS;
     vec3 n = t_normal(p - t_eye, width, inside);
     return n == vec3(0.0) ? vec3(0.0, 1.0, 0.0) : n;
 }
@@ -354,22 +382,24 @@ uint trace_recipe(vec3 p, float width) {       // what is there, on a surface or
     t_setup();
     float d;
     uint what;
-    t_level = 0;
+    t_level = P_LEVELS;
     uint kind = t_near(p - t_eye, width, 1.0e30, 0u, false, d, what);
-    return kind == P_HERE ? t_kind_at(t_in.word & P_NUMBER, t_in.at) : kind == P_SOLID ? t_in.word & P_REST : 0u;
+    return kind == P_HERE ? t_kind_at(t_in.word & P_BRICK, t_in.at) : kind == P_SOLID ? t_in.word & P_REST : 0u;
 }
 
 // Which share of a round light is seen from here: its middle lies along `along`, its radius is the angle `disc`. One ray, without
-// luck: on its way to the middle it keeps how near anything comes, beside how wide the light's cone is there. through: what is
-// clear does not stand in the way.
+// luck: on its way to the middle it keeps how near anything comes, beside how wide the light's cone is there. begin: where it begins, in
+// metres; it looks at nothing finer than that, so take about the width of a pixel there. through: what is clear does not stand in the way.
 float trace_open(vec3 from, vec3 along, float begin, float end, float disc, bool through) {
     t_setup();
     vec3 o = from - t_eye, per = 1.0 / mix(along, vec3(1.0e-9), lessThan(abs(along), vec3(1.0e-9)));
     float t = begin, lowest = 1.0, d_before = -1.0, t_before = t;
-    t_level = 0;
     for (int step = 0; step < 96 && t < end; step++) {
         float wide = max(t * disc, 1.0e-6), d;
-        uint what, kind = t_near(o + along * t, wide * 0.3, wide, 0u, through, d, what);           // 4 cells have to be wider than the cone
+        uint what, kind = t_near(o + along * t, max(wide * 0.3, begin), wide, 0u, through, d, what);           // 4 cells have to be wider than the cone
+#ifdef TRACE_COUNT
+        if (t_logged < TRACE_STEPS) t_log[t_logged++] = vec4(-t, float(t_in.level) + (t_final ? 100.0 : 0.0), float(kind >> 28) + (t_in.page ? 10.0 : 0.0), d / t_in.cell);
+#endif
         if (kind == P_NOTHING) break;
         float m = d / wide, s = t - t_before;
         // Between two places that were looked at, an edge can be nearer than from both: where two circles around them meet.
@@ -383,7 +413,7 @@ float trace_open(vec3 from, vec3 along, float begin, float end, float disc, bool
         t_before = t;
         float go = d;
         if (kind == P_FREE) { go = t_leap(t_in.at, along, per) + t_in.cell * 0.001; t_level += t_in.page ? 1 : 2; }
-        else if (!t_final) go = d - t_in.cell;
+        else if (!t_final) go = d - t_margin;
         t += max(go, 0.3 * wide + 0.05 * t_in.cell);
     }
     float m = clamp(lowest, -1.0, 1.0);

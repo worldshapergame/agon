@@ -3,6 +3,7 @@
 // picture only
 // shaders/world/check/pages.comp (WS3): does what pages say agree with the exact world? Every group takes one page or block that is ready,
 // at random, and looks at 64 places in it, or in the ball that it calls free. tests/world/setting/through.goose reads the counts.
+#define W_TELL
 #include "../make.glsl"
 #include "../trace.glsl"
 layout(local_size_x = 64) in;
@@ -39,7 +40,7 @@ void main() {
         uint way = gl_WorkGroupID.x & 3u, block = 0u, page = 512u;
         if (way < 2u) {                        // a page that has a brick
             uint n = rnd() % p_mem[P_BRICKS], owner = p_mem[p_mem[P_AT_RECORDS] + n * R_WORDS + R_OWNER];
-            if (owner >= P_AT_LISTS && owner < p_mem[P_AT_OWNERS] && (p_mem[owner] & (P_KIND | P_NUMBER)) == (P_HERE | n)) {
+            if (owner >= P_AT_LISTS && owner < p_mem[P_AT_OWNERS] && (p_mem[owner] & (P_KIND | P_BRICK)) == (P_HERE | n)) {
                 uint list = (owner - P_AT_LISTS) >> 9;
                 block = p_mem[p_mem[P_AT_OWNERS] + list * 2u];
                 page = owner & 511u;
@@ -87,6 +88,7 @@ void main() {
     vec3 p = vec3(part(), part(), part()) * 8.0;
     bool corner = c_kind == BAKED && (me & 1u) == 0u;
     if (corner) p = floor(p + 0.5);
+    w_away = vec2(7.5, 20.0) * w_power(c_index + P_TO_WORLD);
     world_find(c_frame);
     WMix m;
     bool first = true;
@@ -105,7 +107,7 @@ void main() {
     float d = clamp(m.d, -4.0, 4.0), v = d / m.steep;
     uint base = uint(c_index) * 16u;
     if (c_kind == BAKED) {
-        uint n = c_word & P_NUMBER;
+        uint n = c_word & P_BRICK;
         float is = t_brick(n, p / 8.0);
         atomicAdd(found[base], 1u);
         if (corner) {
@@ -126,6 +128,11 @@ void main() {
     if (!inside && length(off) > c_radius) return;
     atomicAdd(found[base + uint(c_kind)], 1u);
     if (d < 0.0) { note(c_kind + 1, c_radius, d, off); if (c_kind == FREE_PAGE) atomicMax(found[base + 7u], uint(-d * 1000.0)); return; }
+    if (c_kind == FREE_PAGE && me == 0u && p_page_far(c_word) > 27.0 && p_page_sure(c_word) < 11.0) {            // far away, and still not sure: why?
+        uint i = atomicAdd(spare[0], 1u);
+        if (i < 24u) for (int k = 0; k < 4; k++) wrong[128u + i * 5u + uint(k)] = vec4(w_told[k * 4], w_told[k * 4 + 1], w_told[k * 4 + 2], w_told[k * 4 + 3]) * w_power(-c_index - P_TO_WORLD);
+        if (i < 24u) wrong[128u + i * 5u + 4u] = vec4(c_index, p_page_far(c_word), p_page_sure(c_word), 0.0);
+    }
     if (c_kind == FREE_PAGE && inside) {       // the distance that rays read there: not much more than what is true
         float says = p_page_far(c_word) + dot(p_page_away(c_word), off);
         if (says > d + 0.5 && d < 3.99) note(15, says, d, off);

@@ -20,7 +20,7 @@ uint age_of(uint kind, uint n, out uint owner) {
         owner = p_mem[p_mem[P_AT_OWNERS] + n * 2u];
         seen = p_mem[p_mem[P_AT_OWNERS] + n * 2u + 1u];
     }
-    if (owner < P_WINDOWS || (p_mem[owner] & (P_KIND | P_NUMBER)) != (P_HERE | n)) return 63u;
+    if (owner < P_WINDOWS || (p_mem[owner] & (P_KIND | (kind == 0u ? P_BRICK : P_NUMBER))) != (P_HERE | n)) return 63u;
     return min(p_mem[P_NOW] - seen, 62u);
 }
 

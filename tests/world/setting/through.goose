@@ -7,7 +7,7 @@ import vec;
 import world;
 namespace setting;
 
-root struct Seen { rgba: u8[>..] = [], far: f32[>..] = [], recipe: f32[>..] = [], level: i32[>..] = [], looks: f64 = 0.0, light: f64 = 0.0, most: i64 = 0 }        // per pixel; far: metres, -1: nothing; looks: how often a ray looked, light: and for its light
+root struct Seen { rgba: u8[>..] = [], far: f32[>..] = [], recipe: f32[>..] = [], level: i32[>..] = [], looks: f64 = 0.0, samples: f64 = 0.0, light: f64 = 0.0, most: i64 = 0, cost: i64[>..] = [] }        // per pixel; far: metres, -1: nothing; looks: how often a ray looked, light: and for its light
 
 // The view of a camera at a place; the anchor lies `off` cells beside it, as in the game after the player walked a while.
 fn view_of(at: core::FinePos, c: const Camera&, off: i64) -> core::View {
@@ -35,7 +35,7 @@ fn open_view(pixels: i64) {
     room = pixels;
     eye_at = gfx::buffer(512);
     to_picture = gfx::buffer((pixels * 4) as u64);
-    to_hits = gfx::buffer((pixels * 16) as u64);
+    to_hits = gfx::buffer(((pixels + 256) * 16) as u64);
 }
 // One frame of the game: pages, then the picture, whose rays ask for the pages of the next frame. The last one is read.
 fn show(w: world::World&, v: const core::View&, camera: const Camera&, frames: i64, out: Seen&) {
@@ -50,7 +50,7 @@ fn show(w: world::World&, v: const core::View&, camera: const Camera&, frames: i
         if i == frames - 1 {
             gfx::barrier();
             a = gfx::read_later(to_picture, 0, (pixels * 4) as u64);
-            b = gfx::read_later(to_hits, 0, (pixels * 16) as u64);
+            b = gfx::read_later(to_hits, 0, ((pixels + 256) * 16) as u64);
         }
         gfx::frame_end();
     }
@@ -63,18 +63,30 @@ fn show(w: world::World&, v: const core::View&, camera: const Camera&, frames: i
     out.level.clear();
     var looks = 0;
     var light = 0;
+    var samples = 0;
+    out.cost.clear();
     out.most = 0;
     for i in 0..pixels {
         let cost = binary::f32_of_bits(binary::u32le(bytes, i * 16 + 12)) as! i64;
-        looks += cost % 1024;
-        light += cost / 1024;
-        if cost % 1024 > out.most { out.most = cost % 1024; }
+        out.cost.push(cost);
+        looks += cost % 256;
+        samples += cost / 256 % 256;
+        light += cost / 65536;
+        if cost % 256 > out.most { out.most = cost % 256; }
         out.far.push(binary::f32_of_bits(binary::u32le(bytes, i * 16)));
         out.recipe.push(binary::f32_of_bits(binary::u32le(bytes, i * 16 + 4)));
         out.level.push(binary::f32_of_bits(binary::u32le(bytes, i * 16 + 8)) as! i32);
     }
+    if camera.finest > 0 {                     // the steps of one ray
+        for i in 0..160 {
+            let at = (pixels + i) * 16;
+            if i > 0 && binary::u32le(bytes, at) == 0 { break; }
+            print("      step ", i, ": at ", binary::f32_of_bits(binary::u32le(bytes, at)), " m, level ", binary::f32_of_bits(binary::u32le(bytes, at + 4)), ", kind ", binary::f32_of_bits(binary::u32le(bytes, at + 8)), ", far ", binary::f32_of_bits(binary::u32le(bytes, at + 12)));
+        }
+    }
     out.looks = looks as f64 / pixels;
     out.light = light as f64 / pixels;
+    out.samples = samples as f64 / pixels;
 }
 fn look_through(camera: const Camera&) {
     let one = [camera];
@@ -94,7 +106,7 @@ var found_at: gfx::Handle = gfx::Handle { .. };
 var checking = false;
 // Returns how many places are wrong: matter in what is called free, air in what is called solid, corners with another value.
 fn check_pages(w: world::World&, seed: u32, groups: u32, show_levels: bool) -> i64 {
-    if !checking { found_at = gfx::buffer(512 * 4 + 16 + 64 * 32); checking = true; }
+    if !checking { found_at = gfx::buffer(512 * 4 + 16 + 128 * 16 + 120 * 16); checking = true; }
     let zeroes: u8[516 * 4] = [0; 516 * 4];
     gfx::put(gfx::AT_WORLD + 14, found_at);
     gfx::frame_begin();
@@ -103,7 +115,7 @@ fn check_pages(w: world::World&, seed: u32, groups: u32, show_levels: bool) -> i
     let one = [seed];
     gfx::run(gfx::compute("world/check/pages.comp", 4), bytes_of(one), groups);
     gfx::barrier();
-    let ticket = gfx::read_later(found_at, 0, 512 * 4 + 16 + 64 * 32);
+    let ticket = gfx::read_later(found_at, 0, 512 * 4 + 16 + 128 * 16 + 120 * 16);
     gfx::frame_end();
     var got: u8[>..] = [];
     assert(gfx::read(ticket, got, true));
@@ -123,6 +135,13 @@ fn check_pages(w: world::World&, seed: u32, groups: u32, show_levels: bool) -> i
     }
     print("  baked ", sum[0], ": corners off ", sum[1], ", recipes off ", sum[4], ", between ", sum[2], " (most ", sum[3], "/1000); free pages ", sum[5], ": matter ", sum[6], " (", sum[7], "/1000), too much ", sum[15],
         "; solid pages ", sum[8], ": air ", sum[9], " (", sum[10], "/1000); free blocks ", sum[11], ": matter ", sum[12], "; solid blocks ", sum[13], ": air ", sum[14]);
+    for i in 0..24 {                           // pages far from everything that are still not sure: the doubt after every layer, in cells
+        if i >= binary::u32le(got, 2052) as i64 { break; }
+        let at = 2064 + 128 * 16 + i * 80;
+        var line: u8[..400] = "";
+        for k in 0..16 { line.format(" {}", (binary::f32_of_bits(binary::u32le(got, at + k * 4)) * 10.0) as! i64); }
+        if show_levels { print("      not sure: level ", binary::f32_of_bits(binary::u32le(got, at + 64)), " far ", binary::f32_of_bits(binary::u32le(got, at + 68)), " sure ", binary::f32_of_bits(binary::u32le(got, at + 72)), ": doubt x 10", line); }
+    }
     let wrong = sum[1] + sum[6] + sum[9] + sum[12] + sum[14];
     var shown: i64[16] = [0; 16];
     for i in 0..64 {

@@ -52,8 +52,8 @@ const uint P_KIND = 0x30000000u;
 const uint P_NOTHING = 0u;                     // nobody knows yet
 const uint P_FREE = 0x10000000u;               // a block: up to where from its middle nothing can be, in 1/16 block; a page: that in cells (5 bits), and for soft shadows how far it is, in 1/8 cell (9 bits), and which way it gets farther (2 x 7 bits)
 const uint P_SOLID = 0x20000000u;              // all matter: its recipe
-const uint P_HERE = 0x30000000u;               // a block: its list; a page: its brick, and in bits 24 and 25 how many more for clear matter
-const uint P_REST = 0x0fffffffu, P_NUMBER = 0x00ffffffu;
+const uint P_HERE = 0x30000000u;               // a block: its list; a page: its brick (20 bits), how much finer levels would change it (4 bits), and how many more bricks for clear matter (2 bits)
+const uint P_REST = 0x0fffffffu, P_NUMBER = 0x00ffffffu, P_BRICK = 0x000fffffu;
 
 // A record, 64 words for every brick.
 const uint R_RECIPES = 0u, R_OWNER = 4u, R_SEEN = 5u, R_MORE = 6u, R_KINDS = 9u, R_WORDS = 64u;
@@ -109,5 +109,8 @@ uint p_free_block(float blocks) { return P_FREE | min(uint(max(blocks, 0.0) * 16
 float p_page_far(uint word) { return float(word & 511u) * 0.125; }     // cells to the next surface from the middle of a free page
 float p_page_sure(uint word) { return float((word >> 9) & 31u); }      // so far from its middle nothing can be, at least
 vec3 p_page_away(uint word) { return p_unpack(word >> 14); }
+// What a baked page leaves out: finer levels would move its surface by not more than this, in cells. A flat wall needs no finer page.
+uint p_error_code(float cells) { return uint(clamp(floor(-log2(max(cells, 1.0e-6)) - 1.0), 0.0, 15.0)); }
+float p_page_error(uint word) { return exp2(-1.0 - float((word >> 20) & 15u)); }
 float p_free_blocks(uint word) { return float(word & 255u) * 0.0625; }
 #endif

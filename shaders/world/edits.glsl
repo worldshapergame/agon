@@ -44,6 +44,9 @@ const float W_PER28 = 0.0000000037252902984619140625, W_PER30 = 0.00000000093132
 
 W_STORE uint w_list[W_MOST], w_key[W_MOST];    // entry | number of its range; its place in the order of the edits
 W_STORE int w_count;
+#ifdef WORLD_PICTURE
+W_STORE bool w_dust;                           // near this frame are edits that are too small for its detail: finer levels show more
+#endif
 W_STORE bool w_rest;                           // later ones follow that found no room
 uint w_after, w_after_part;                    // everything up to this one was in an earlier part of the list
 W_STORE int w_ranges[8];                       // how far around the frame matter counts: 4 cells, or more when a later fillet asks for it
@@ -174,6 +177,9 @@ void w_take_from(WorldFrame f, uint cell, uvec2 c[3], Spot lo, int g) {
         uint v = only ? what & ~W_ONLY : w_mem[what + i], e = v & ~7u;
         if ((v & later) != 0u) continue;
         uint order = w_mem[e + E_ORDER];
+#ifdef WORLD_PICTURE
+        if (f.detail > int(w_mem[e + E_WHAT] >> 24) - 64) { w_dust = true; continue; }
+#endif
         int n = int(w_mem[e + E_WHAT] & 255u) <= W_REMOVE ? w_range_for(order) : 0;
         if (w_see(f, e, w_ranges[n], s)) w_keep(e | uint(n), order);
     }
@@ -209,6 +215,7 @@ uint w_left_parts[64];                         // on the way down through the gr
 void w_gather(WorldFrame f, int range) {
 #ifdef WORLD_PICTURE
     w_boxes = 1.0e30;
+    w_dust = false;
 #endif
     uvec2 used = uvec2(w_mem[W_GRIDS], w_mem[W_GRIDS + 1u]);
     if (used == uvec2(0u)) return;
@@ -237,6 +244,9 @@ void w_gather(WorldFrame f, int range) {
         if (cell == 0u) continue;
         int g = top;
         w_left_parts[g - W_GRIDS_FROM] = w_parts_for(w_mem[cell + 3u], g + 1 - f.detail);
+#ifdef WORLD_PICTURE
+        if (w_parts_for(w_mem[cell + 3u], 15) != w_left_parts[g - W_GRIDS_FROM]) w_dust = true;
+#endif
         while (true) {
             uint parts = w_left_parts[g - W_GRIDS_FROM];
             if (parts == 0u) {                 // done here: back to the larger cell
@@ -261,6 +271,9 @@ void w_gather(WorldFrame f, int range) {
             g--;
             c = d;
             w_left_parts[g - W_GRIDS_FROM] = w_parts_for(w_mem[inner + 3u], g + 1 - f.detail);
+#ifdef WORLD_PICTURE
+            if (w_parts_for(w_mem[inner + 3u], 15) != w_left_parts[g - W_GRIDS_FROM]) w_dust = true;
+#endif
         }
     }
 }

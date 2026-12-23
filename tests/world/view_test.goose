@@ -12,7 +12,7 @@ import std;
 
 fn words(s: const u8[:], out: f64[>..]&, name: u8[..48]&) {
     var i = 0;
-    while i < s.len && s[i] != ' ' { name.push(s[i]); i += 1; }
+    if s.len > 0 && s[0] > '9' { while i < s.len && s[i] != ' ' { name.push(s[i]); i += 1; } }
     while i < s.len {
         while i < s.len && s[i] == ' ' { i += 1; }
         if i < s.len { out.push(setting::number(s, i)); }
@@ -32,24 +32,34 @@ fn main() {
     for &s in styles { if s.key == name { setting::open(w, s, v[0] as! u64); } }
     let ground = setting::ground_at(w, (v[1] * 16.0) as! i64, (v[2] * 16.0) as! i64, -2) / 16.0;
     let at = setting::place(v[1], ground + v[3], v[2]);
-    let c = setting::eye(at, v[4], v[5], v[6], v[7] as! i32, v[8] as! i32);
+    var c = setting::eye(at, v[4], v[5], v[6], v[7] as! i32, v[8] as! i32);
     var seen = setting::Seen { .. };
+    var one: u8[>..] = [];                     // AGON_RAY="x y": prints the steps of that ray in the last frame
+    var ray: f64[>..] = [];
+    var none: u8[..48] = "";
+    if env("AGON_RAY", one) { words(one, ray, none); }
     let view = setting::view_of(at, c, 1600);
     for i in 0..(if v.len > 9 { v[9] as! i64 } else { 6 }) {
         let start = clock();
+        if ray.len == 2 && i == (if v.len > 9 { v[9] as! i64 } else { 6 }) - 1 { c.finest = (ray[1] * c.width + ray[0]) as! i32; }
         setting::show(w, view, c, 1, seen);
         var sky = 0;
         for f in seen.far { if f < 0.0 { sky += 1; } }
         let s = world::statistics(w);
-        print("frame ", i, ": ", clock() - start, " s, sky ", sky, ", blocks ", s.asked, ", pages ", s.baked, ", looks per ray ", seen.looks, " (most ", seen.most, "), for light ", seen.light);
+        print("frame ", i, ": ", clock() - start, " s, sky ", sky, ", blocks ", s.asked, ", pages ", s.baked, ", looks per ray ", seen.looks, " (most ", seen.most, "), samples ", seen.samples, ", both for light ", seen.light);
     }
-    for k in 0..12 {
-        let i = (c.height as i64 * k / 12) * c.width + c.width / 2;
-        print("  row ", c.height as i64 * k / 12, ": far ", seen.far[i], ", recipe or how far it came ", seen.recipe[i], ", level ", seen.level[i]);
+    for k in 0..12 {                           // twelve rows: how far, how fine, how much it costs
+        let y = c.height as i64 * k / 12;
+        let i = y * c.width + c.width / 2;
+        var looks = 0;
+        var samples = 0;
+        var light = 0;
+        for x in 0..c.width as i64 { let q = seen.cost[y * c.width + x]; looks += q % 256; samples += q / 256 % 256; light += q / 65536; }
+        print("  row ", y, ": far ", seen.far[i], ", level ", seen.level[i], ", looks ", looks / c.width, ", samples ", samples / c.width, ", light ", light / c.width);
     }
     setting::census();
     assert(host::png_write("view.png", seen.rgba, c.width, c.height));
     let start = clock();
-    let wrong = setting::check_pages(w, 1, 2000, false);
+    let wrong = setting::check_pages(w, 1, 2000, true);
     print("checked in ", clock() - start, " s: ", wrong, " wrong");
 }

@@ -47,7 +47,7 @@ void main() {
                 if (d > 1.6) { t += (d - 0.9) * c; if (d >= 3.9 && climb < 5) climb++; } else climb--;
             } else {
                 least = min(least, max(d, 0.0) * c / (t * 0.02 + c));
-                if (abs(d) < 0.25) ended = true;
+                if (abs(d) < 0.25 || step > 1200 && d < 3.0) ended = true;             // a ray that skims over the ground: as good as met
                 else { t += d * c * 0.8; if (d > 3.0) climb = 1; }
             }
             if (!ended && t < far) continue;
