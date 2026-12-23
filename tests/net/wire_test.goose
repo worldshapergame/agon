@@ -161,10 +161,10 @@ fn ::main() {
         if pair::g.state != net::State.In { if from_guest { closed += 1; } else { closed2 += 1; } }
     }
     print("300 times nonsense with the right key: the host sent the guest away ", closed, " times, the guest left the host ", closed2, " times, nothing crashed");
-    pair::acts = true;
     net::leave(pair::g, pair::s2);
     pair::put_on_the_way(pair::g, true);
     for i in 0..20 { pair::frame(); }
     pair::come("and after all that");
+    pair::acts = true;                                                      // only now: an Undo of the host may take back its own last deed, and that is the rule `players` above
     pair::play_on("and after all that", 300);
 }

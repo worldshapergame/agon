@@ -1,11 +1,9 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-23, 18:17 UTC)
+## Handover (read this first; refreshed 2026-12-23, 19:20 UTC)
 
-- **Branch:** `freebuff/fa335ffbefd90ee6bd38e381`, here and on GitHub under the same name. Here it has every small commit, on GitHub one commit per
-  finished piece with the same files. `freebuff git push` answers "This chat has no connected GitHub repository", so `publish.py` (below) sends
-  the commits through the GitHub account that is connected. A file over 48 KB cannot go that way (`docs/ARCHITECTURE.md` has 152 KB: I do not change it).
-  `--land` also moves GitHub's `freebuff-base` forward, sources only, as WS4 and WS6 do
+- **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
+  `publish.py` is not needed any more
 - **Done and tested** (plans: `docs/plans/ws8-session-core-and-replay.md`, `docs/plans/ws8-saves.md`)
   1. Session core: all 35 commands, ticks, rights, undo and redo, rules as data, packed orders, check values, the clock of guests
   2. World files: saving, autosave, save points, going back, tidying up, damaged files, regions that lie only in the file
@@ -13,34 +11,31 @@
   4. Multiplayer, pieces A and B (`docs/plans/ws8-packets-and-joining.md`): sockets, encryption, packets, joining in the middle, following, leaving and
      coming back, a connection that breaks and comes back from another address, noticing and repairing a difference, the host going back to a save
      point with guests in the world. Tested with up to 8 real processes over bad lines
-  **The whole suite passed on this state** (38 tests, 382 s): GitHub commit `1bc7bc9`, here `4cdb92b`. It is not in `freebuff-base` yet (that is still `fbfda91`)
-- **Half done: the same mods, or not at all** (plan §6b; `src/net/blobs.goose`, `tests/net/mods_test.goose`, `tests/net/pair/`), in the newest commit on top of that state.
-  A guest gets a place in the world only if its list of mods and its world hash are the host's; files come by their hash; the host can be asked; a device that
-  needs the state again five times in two minutes leaves and says why
-  - `tests/net/mods` ran through once, in a copy of the tree with my quick build, before the last small change (room for 160 gaps in a flow instead of 48). Only the
-    contract check (type-check of the whole program) has run on exactly this commit; the official runner, `tools/nettest.py` and the whole suite have **not**
-  - `tests/net/wire` **fails in its very last step** ("This world is full."): the rule `players` stands at 1 again. Most likely the host's own random `Undo` takes back
-    the test's change from 1 to 8, so a mistake of the test; that is not checked yet
-  - Files cost more than they should: 3.3 MB took 1.4 s and 4.49 MB on the line. Only 61 of 3,690 packets were given up, so the packets are not full (894 bytes
-    of a file in each, about 1,150 would fit)
+  5. The same mods, or not at all (plan §6b; `src/net/blobs.goose`, `tests/net/mods_test.goose`, `tests/net/pair/`): a guest gets a place in the world only
+     if its list of mods and its world hash are the host's; files come by their hash; the host can be asked; a device that needs the state again five
+     times in two minutes leaves and says why
+  **The whole suite passed on this state:** 39 tests in 641 s on 2 cores. `tools/nettest.py --short`: all equal
+- **Why `tests/net/wire` failed before:** the test itself was wrong. Its host player does things at random, and in tick 15815 an `Undo` took back that
+  player's own last deed: the rule `players` from 1 to 8. So the world was full again. Seen with a print of the orders of that tick. Now nobody acts
+  before the last guest is in
 - **Next, in this order** (each at most an hour, then test, note, push)
-  1. Finish the mods check: in `tests/net/wire_test.goose` set `pair::acts = true` only after the last `come`, run the two network tests and `nettest.py --short`; then the
-     whole suite, and only then `--land`
-  2. Full packets for files (`flush_peer` in `src/net/net.goose`)
-  3. Smaller orders: a place of a player takes 17 bytes and a point of a stroke 16; `MULTIPLAYER.md` §4 wants 7 and 4. Upload is 3.0 to 3.6 KB/s, the budget 3
-  4. Piece C: the next host when the host goes away; only what is missing is sent (now a guest gets the whole snapshot); coming back after more than a minute
-  5. The player's body: `src/player/`
-  6. Piece D: pieces over the net; the sheets Play together and Join (with WS7), the list of mods itself (with WS2)
+  1. Fewer repeated bytes for files: 3.3 MB took 1.4 s and 4.49 MB on the line. Smaller orders: a place of a player takes 17 bytes and a point of a
+     stroke 16; `MULTIPLAYER.md` §4 wants 7 and 4. Upload is 3.0 to 3.9 KB/s, the budget 3
+  2. Piece C: the next host when the host goes away; only what is missing is sent (now a guest gets the whole snapshot); coming back after more than a minute
+  3. The player's body: `src/player/`
+  4. Piece D: pieces over the net; the sheets Play together and Join (with WS7), the list of mods itself (with WS2)
 - **To go on:**
   ```bash
-  cd /workspace/chats/fa335ffbefd90ee6bd38e381 && git log --oneline | head -5 && git status --short
+  git fetch origin freebuff/fef96017860ac1528c913175 && git merge --ff-only FETCH_HEAD    # in a new chat: the work so far
+  python3 scripts/fetch_toolchain.py                    # once per machine, about 2 minutes. The first build after it takes 8 minutes on 2 cores
   python3 scripts/contracts.py check                    # 3 s: every package matches its contract
   python3 scripts/test.py net                           # the two network tests, about a minute: first this
-  python3 scripts/test.py session net                   # my 15 tests, 3 minutes
+  python3 scripts/test.py session net                   # my 15 tests, 5 minutes on 2 cores
   python3 tools/nettest.py --short                      # a host and three guests as real processes, 25 s (without --short: seven guests, 45 s)
   python3 tools/nettest.py --spoil                      # the control: a guest with a changed world must be noticed
   python3 tools/replay.py --make /tmp/a.agonplay && python3 tools/replay.py /tmp/a.agonplay     # a recording with the real packages
-  python3 /workspace/homes/fa335ffbefd90ee6bd38e381/ws8/publish.py "WS8: what is new" [--land]    # HEAD to GitHub
+  python3 scripts/test.py                               # everything: 11 minutes on 2 cores, before every landing
+  freebuff git push freebuff/fef96017860ac1528c913175
   ```
 
 ## What was measured
