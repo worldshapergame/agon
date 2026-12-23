@@ -1,4 +1,5 @@
-"""What makes the lines of light soft? The caustics alone beside `truth picture ... only`: smaller cells, cells that keep their light longer, paths without width.
+"""HISTORY: fits the shaders of commit 029417e, not today's. What came of it: only the size of the cells and the gathering mattered. Today: phone.py.
+What makes the lines of light soft? The caustics alone beside `truth picture ... only`: smaller cells, cells that keep their light longer, paths without width.
 usage: sharp.py <caustics alone, truth.pfm>   (2 to 3 minutes: run it in the background. Written on 2026-12-23, stopped before it had a result)"""
 import subprocess, sys
 from pathlib import Path

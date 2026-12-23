@@ -96,7 +96,7 @@ fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
     r.orders = gfx::buffer(32 * (16 * 32 * 4 + 32 * 2));
     r.memory = gfx::buffer(16 + 32 + 131072 * 36);
     r.listed = gfx::buffer(16 + MOST_LEARNS as u64 * 4);
-    r.cells = gfx::buffer(16 + 131072 * 36);
+    r.cells = gfx::buffer(16 + CELLS as u64 * 40);
     r.tiles = gfx::buffer(16 + 384 * 32 + 24576 * 4);
     r.cube = gfx::texture(gfx::TextureInfo { width: 32, height: 32, depth: 32 });
     r.showing = gfx::buffer(size_of_showing());
@@ -327,7 +327,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     put_images([none, none, none, none, none, none, r.gloss]);
     run_pass(r, "caustics 0", 384 / 64);
     run_pass(r, "caustics 1", (searches + paths + 63) / 64);
-    run_pass(r, "caustics 2", 131072 / 64);
+    run_pass(r, "caustics 2", CELLS / 64);
     gfx::put(39, r.quads);
     put_images([r.far, r.surface, r.tint, r.settled[new], r.bounce, r.joined, r.gloss, r.sky_table]);
     run_pass(r, "light", iw8, ih8);

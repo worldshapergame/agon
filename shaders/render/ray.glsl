@@ -61,7 +61,7 @@ Bands light_along(vec3 from, vec3 along, float begin, float wide, bool wanted, b
         if (!exact) seen = r.sun;
         float c = -dot(n, along);
         Bands sun = lit ? frame.sunlight * (seen * up) : bands(0.0);
-        if (sharp) sun += frame.sunlight * (brightness(caustic_light(p, n, seed.x + seed.y * 4099u)) / max(brightness(color_of(frame.sunlight)), 1.0e-9));
+        if (sharp) sun += frame.sunlight * (brightness(caustic_light(p, n)) / max(brightness(color_of(frame.sunlight)), 1.0e-9));
         sun = sun * out_of(inside);
         Bands matt = matt_of(k, c), gloss = given_back_all(k, c);
         light = times(matt, r.light + sun * (1.0 / PI)) + times(gloss, r.light) + k.glow;

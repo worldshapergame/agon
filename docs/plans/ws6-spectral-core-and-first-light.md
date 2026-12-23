@@ -86,11 +86,15 @@ everything:
 3. Glass parts the wavelengths: the same differentials for the neighbour in wavelength say how far apart the colours land.
    The light lands in 4 groups of 2 wavelengths along that line. In the same way the width of the sun's disc says how soft it lands.
 4. It lands in cells that lie on the surfaces, in the world and not in the picture: so caustics are seen through water and in
-   mirrors too. A cell is a column along the axis the surface faces most. Three sizes (1, 2 and 4 times one to two inner pixels
-   of a phone) for narrow and wide paths, and one of 16 times that which holds all light, for places whose small cells are new.
-   131,072 cells in two possible places each, 4.7 MB. **If more are needed** (water all over the picture), all cells get twice as
-   wide until there is room again. Two different numbers out of its place say which cell is meant: 32 bits alone were wrong about once
-   in every picture, seen as a bright dot.
+   mirrors too. A cell is a column along the axis the surface faces most. Three sizes (1, 2 and 4 times two to four inner pixels
+   of a phone) for narrow and wide paths, and one of 16 times that which holds all light.
+   **A cell keeps its light in the middle and how that rises from side to side.** A pixel reads one cell of each size and works out the
+   light at its own place. Before, it read a cell at random near by; with one frame of moving water that was seen as dots.
+   **The light itself makes the small cells, and only where somebody looks:** a pixel that reads a large cell leaves a mark there.
+   Where nobody has looked yet, the large cell's smooth light is shown for one frame.
+   131,072 cells of 40 bytes, 5.2 MB. The pool uses 15 in 100 of them on a phone's whole screen, seen from the side or from near by
+   (`tests/render/study/counts.py`). **If more than 45 in 100 are needed**, all cells get twice as wide until there is room again.
+   Two different numbers out of its place say which cell is meant: 32 bits alone were wrong about once in every picture, seen as a bright dot.
    In still water a cell is the mean of 96 frames. **Where water moves, only this frame counts**: waves carry their lines on by
    2 cm in each frame, a cell or two, and a mean over frames wipes them out. For the same reason the finished picture keeps
    only one frame of what is seen through moving water (`waves_frames`); the eye's ray notes that in the last bit of the pixel's motion.
@@ -118,19 +122,22 @@ phone), if neighbours read the same memory … if each reads elsewhere (`python3
 | `sky.comp PASS=2` | 24 × 48, only when the sun moves | the sky's table | – |
 | `start.comp` | 68 × 150 | how far eye rays may jump | 0.0 |
 | `primary.comp` | 540 × 1200 | eye rays, through glass and water | 0.4 … 1.3 |
-| `light.comp PASS=0` (bounce) | 270 × 600 | bounce and reflection | 0.4 … 1.3 |
+| `light.comp PASS=0` (bounce) | 270 × 600 | bounce and reflection | 0.4 … 1.2 |
 | `learn.comp PASS=0,1` | 131,072 short, 4,096 long | remembered light | 0.0 … 0.2 |
 | `filter.comp` | 270 × 600 | bounce light on one surface, and over time | 0.2 |
-| `caustics.comp PASS=0,1,2` | 384; 10,240; 131,072 short | squares, paths, cells (PASS=3: as 1, and counts for the test) | 0.1 … 0.3 |
-| `light.comp PASS=1` (light) | 540 × 1200 | sun on the pixel's surface, bounce, caustics, sky, glow, haze | 0.7 … 2.5 |
+| `caustics.comp PASS=0,1,2` | 384; 10,240; 131,072 short | squares, paths, cells (PASS=3: as 1, and counts for the test) | 0.2 … 0.7 |
+| `light.comp PASS=1` (light) | 540 × 1200 | sun on the pixel's surface, bounce, caustics, sky, glow, haze | 0.8 … 2.1 |
 | `gather.comp` | 540 × 1200, each 2 × 2 | the last frames, at output size | 0.8 … 1.0 |
 | `tone.comp PASS=1` (meter) | 135 × 300 | how bright it is | 0.0 … 0.1 |
 | `tone.comp PASS=0` (tone) | 32³, only when the eye changes | the cube of colours | 0.0 |
 | `final.vert/.frag` | 1080 × 2400 | the colour from the cube, dither | 0.3 |
 | rays | 23 to 34 steps for each inner pixel, as `PLAN.md` §5 counts | steps through WS3's pages, and of caustics | 2.4 … 3.4 |
-| **together** | | | **5.3 … 10.7** |
+| **together** | | | **5.5 … 10.6** |
 
 `PLAN.md` §5 gives the picture 5.8 ms by the count and 8.2 ms with cache misses.
+
+**For shaders:** never pick x, y or z of a vector by a number that is only known then (`p[axis]`). The chip then goes through memory: this
+cost half of what giving light to a cell cost. Turn the vector so that the wanted one is always `z` (`turned()` in `caustics.glsl`).
 
 A bounce ray is a thread of its own and not one pixel in four of `light.comp`: a chip works on 16 pixels at once and would
 wait for the four that trace.
@@ -224,6 +231,9 @@ walking, half under 0.24 and 95 of 100 under 2.2 beside the same view at rest, i
 - Glass as the eye sees it: no parted colours and no light that goes back and forth inside; prism and gem look too dark.
   The sparkle below the gem has 67 to 85 % of its light. An eye under water is not handled.
 - What is seen through moving waves is only as fine as the inner size: the waves' own motion is not followed.
+- What moving waves mirror has ragged edges (a white wall behind the pool): the bounce ray is one for four pixels.
+- Light from waves that moves over a dry wall is still a mean of 16 frames in the finished picture, so it is too soft there.
+- Seen from near by (water all over a phone), the borders of the widest cells can just be made out. Paths are as far apart as 4 cm there.
 - Shadows of things that nearly touch are too light within a few pixels of the contact.
 - Beyond 256 m no sunlight comes by way of glass, water and mirrors.
 - `lamp`, `hooks.glsl` and the speed control (inner size by the chip's time) are not built.

@@ -19,6 +19,7 @@ struct Quality {                                       // light/: `quality`
     caustic_moving_frames: f32 = 1.0,                  // and where that changes
 }
 let MOST_LEARNS: i32 = 16384;                          // what the lists on the graphics chip hold
+let CELLS: u32 = 131072;                               // of sunlight by way of water, glass and mirrors: as in shaders/render/caustics.glsl
 
 fn field(unit: data::Unit, lo: f64, hi: f64, group: const u8[:], help: const u8[:]) -> data::Field { return data::Field { unit: unit, lo: lo, hi: hi, group: group, help: help }; }
 fn times(hi: f64, group: const u8[:], help: const u8[:]) -> data::Field { return field(data::Unit.None, 0.0, hi, group, help); }

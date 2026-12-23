@@ -1,4 +1,5 @@
-"""What takes strength from the lines of light besides the size of the cells? The caustics alone, cells half as wide, beside two truths of `picture ... only`:
+"""HISTORY: fits the shaders of commit 029417e, not today's. What came of it: only the size of the cells and the gathering mattered. Today: phone.py.
+What takes strength from the lines of light besides the size of the cells? The caustics alone, cells half as wide, beside two truths of `picture ... only`:
 frames joined by plain light instead of by how bright it looks; what is not seen near by kept; cells read without luck.
 usage: joined.py <truth.pfm>,<second truth.pfm>   (5 minutes on two cores: run it in the background)"""
 import subprocess, sys

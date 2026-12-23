@@ -72,11 +72,10 @@ PASSES = [
         ('behind glass', 'if (glass) {', 'if (false) {', 0.2),
         ('air on the way', 'if (!sky && hazy > 0.0) {', 'if (false) {', 0.5),
         ('sunlight by way of glass or mirrors', '@caustics.glsl if (whole == NO_CELL) return vec3(0.0);', 'return vec3(0.0);', 0.3),
-        ('makes a cell for it', '@caustics.glsl if (slot != NO_CELL) return slot;', 'return slot;', 0.02),
         ('sky', 'if (sky) {', 'if (false) {', 0.2)]),
     ('caustics 0', 'caustics.comp PASS=0', 384, []),
-    ('caustics 1', 'caustics.comp PASS=1', 10240, []),
-    ('caustics 2', 'caustics.comp PASS=2', 131072, [('a cell in use', 'if (cell_keys[i >> 2][i & 3u] == 0u) return;', 'return;', 0.5)]),
+    ('caustics 1', 'caustics.comp PASS=1', 10240, [('gives light to a cell, for each cell', '                for (; x <= end; x += step_) {', '                for (; false; ) {', 6.5)]),      # (study/counts.py: 13 small and large ones for each path that lands, and some walked over; 4,733 of 10,240 threads are such paths)
+    ('caustics 2', 'caustics.comp PASS=2', 131072, [('a cell in use', 'if (cell_keys[i >> 2][i & 3u] == 0u) return;', 'return;', 0.4)]),
     ('gather', 'gather.comp', FOURS, [('something that comes into sight', 'if (few) {', 'if (false) {', 0.15), ('an edge', 'if (edge) light', 'if (false) light', 0.25)]),
     ('meter', 'tone.comp PASS=1', PIXELS / 16, []),
     ('tone', 'tone.comp PASS=0', 32 ** 3, []),                          # only while the eye gets used to another light
@@ -144,7 +143,7 @@ def main():
         print(f'{r["name"]:11}{r["threads"]:8.0f}  {a:20.2f} ({r["usual"][0]:5.2f}) {b:12.2f} {t:8.2f} {r["registers"]:15} {r["spilled"]:6} {r["half"]:5.0f} %   {best:6.2f} ... {worst:.2f}')
         if '--parts' in sys.argv:
             for what, share, e in r['extra']:
-                print(f'{"":21}{e[0]:18.2f}   {share * 100:3.0f} % of them: {what}')
+                print(f'{"":21}{e[0]:18.2f}   ' + (f'{share * 100:3.0f} % of them' if share <= 1 else f'{share:3.0f} times each') + f': {what}')
     rays = [(s * PIXELS + CAUSTIC_STEPS) * STEP / milli for s in RAY_STEPS]
     print(f'{"rays":9}{PIXELS:10}  {RAY_STEPS[0]} to {RAY_STEPS[1]} steps of {STEP} cycles for each inner pixel (the plan\'s count), and the caustics\'{"":14} {rays[0]:6.2f} ... {rays[1]:.2f}')
     print(f'together {low + rays[0]:.1f} ... {high + rays[1]:.1f} ms by the count, {low:.1f} ... {high:.1f} of it without rays; docs/PLAN.md §5 gives the picture 5.8 ms by the count and 8.2 ms with cache misses')

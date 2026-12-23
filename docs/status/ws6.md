@@ -1,65 +1,65 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-23, 18:18 UTC)
+## Handover (read this first; refreshed 2026-12-23, 20:56 UTC)
 
-- **Stopped in the middle of: caustics under rippling water** (asked for: count them, repair them, a picture, numbers beside the truth, milliseconds)
-  - **Done**
-    - Counted: caustics do land. Of 8,192 paths a frame about 5,200 land, 4,900 of them under water; 2,000 stop on ground before any
-      water, 1,000 are mirrored into the sky, none gets lost. 14,000 to 16,000 of 131,072 cells are in use at 480 × 270, the table is
-      never full. `python3 scripts/test.py --show render/caustics`
-    - Repaired in the game and in the truth renderer: light that leaves water spreads out, so what lies in it looks darker by the square of
-      its index. It was 1.7 times too bright
-    - Repaired in `world.glsl` (`10407ff`): the eye's ray stayed a little above the waves, met them again and lost light and its way. The
-      floor under waves, evenly lit, has 0.997 of what flat water shows; it was 0.887. Check: `tests/render/study/sides.py`
-    - Beside the truth after both repairs (still water, 480 × 270, 64 frames): sunlit floor 1.018 of the true light, ground 1.002, white
-      wall 1.001, wall under water 1.044, floor in shadow 1.151. Colour difference (CIEDE2000, blocks of 8 pixels): half of the picture
-      under 0.37, half of the pool under 2.45, 95 of 100 parts of the pool under 6.2
-    - That picture was looked at: the lines lie in the right places, but softer than in the truth
-  - **Not done**
-    - The lines are too soft: contrast 0.246, truth 0.372 (means of 2 × 2 pixels). `study/sharp.py` was stopped before it had a result
-    - The floor in shadow has 1.60 times its red. The white wall that the waves mirror beside the red ball has blocky edges
-    - No picture of **moving** water taken, compared or kept since the repairs
-    - Not run since the repairs: all render tests (only `render/caustics` ran, before the second one), the full `truth check`, the count of
-      milliseconds, the app
-    - The plans and the truth renderer's README do not tell of the test `caustics`, the waves, scene files and the two repairs yet
-- **Branch:** `freebuff/d4560a5ba9518a96c2095639`, here and on GitHub under the same name, with the same commit ids
-- **Landed:** everything up to 17:17, in the local `freebuff-base` with pictures and APK, and in GitHub's (sources only: pictures and the APK
-  are too big for the way that is open to this chat). **Not landed:** the caustics work above, from `cdebc75` on. GitHub's `freebuff-base` has
-  been moved on by others since (`fbfda91` at 18:14): fetch, look and merge it first
+- **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. It goes on from `029417e` of `freebuff/d4560a5ba9518a96c2095639`
+- **Landed:** everything up to 17:17. **Not landed:** the caustics work, from `cdebc75` on. GitHub's `freebuff-base` has been moved on by
+  others (`fb2735f` at 20:52): merge it first
+- **Done in this chat, and checked**
+  - **Lines of light under water are sharp.** Beside two clean truths, at the size of a phone's pixels (means of 2 x 2), 1 is perfect:
+
+    | | lines in the right places | pattern alike | light |
+    | --- | --- | --- | --- |
+    | still water, before | 0.812 | 0.941 | – |
+    | still water, now | **0.980** | **0.984** | 0.992 |
+    | moving water, before | 0.237 | 0.406 | – |
+    | moving water, now | **0.912** | **0.950** | 0.971 |
+
+    The contrast that was aimed at before (0.372) was partly grain of the truth. Without grain the truth has 0.55 (still) and 0.53 (moving)
+  - **Moving water looked at beside its truth** (960 x 540, 96 frames, 1.6 s): lines in the same places; sunlit floor 1.004 of the true light, white
+    wall 1.004, wall under water 1.056, floor in shadow 1.081. Colour difference: half of the picture under 0.39, half of the pool under 2.5
+  - **At a phone's full size, from the side and with water all over the picture** (`study/counts.py`): 15 in 100 of the table of cells is used, no
+    holes, no dots. Small pictures do not show this: a path gave light to 72 cells there and not to 22, and the table was nearly full
+  - How: paths on one regular grid; each path's light shared out exactly; cells that also keep how their light rises; the light makes the cells, only
+    where somebody looks (plan, §3 Caustics)
+  - Truth renderer: all workers and all seeds drew the same light, only shifted. Repaired. The full `truth check` passes (98 s, two cores)
+  - All 8 render tests pass. `render/caustics` now also tries 8 heights of a floor: at 7 heights of 100 the lines had vanished for a while,
+    and no test had seen it
+  - Milliseconds by Arm's compiler: **5.5 … 10.6** (plan: 5.8 and 8.2). Loops over cells are now counted as often as they really run; before they
+    counted once, so the old 5.3 … 10.7 was too low. No phone was measured
+- **Not done**
+  - The high end of the milliseconds, 10.6, is still above 8.2: rays 3.4 (WS3's), `light` 2.1, `primary` 1.3, `bounce` 1.2, `gather` 1.0, caustics 0.8
+  - Never seen in the running app or on a phone
+  - WS2's data layer and WS3's `trace.glsl` are not in `freebuff-base` yet (looked at 20:52: only `.gitkeep`)
 - **Next, in this order**
-  1. Sharper lines: run `study/sharp.py` (commands below), take what helps as far as the table of cells has room, count with `render/caustics`
-  2. The picture that was asked for: the pool with moving water, 960 × 540. Zoom in, compare it with the truth at the same moment, keep it with
-     `tools/screenshot.py --keep`
-  3. Count the cells at the phone's size, 540 × 1200 inside: is the table large enough there?
-  4. All render tests, the full `truth check`, the milliseconds of every pass
-  5. Bring the plans and `tests/render/truth/README.md` up to date; merge `freebuff-base`; land
-  6. See the picture in the running app and on a phone, with the real milliseconds of every pass (`gfx::times`), as soon as the app shows it
-  7. When WS2's data layer is in `freebuff-base`: the body of `read_light` in `src/render/light.goose` becomes
-     `return data::item(d, "light", name, v);` (tried in a copy: works)
-  8. When WS3's `trace.glsl` is there: `shaders/render/world.glsl` onto it. What it says is left to a surface has to be the true distance,
-     or the second repair is lost again
-  9. The high end of the milliseconds (10.7) under 8.2: rays, `light`, `bounce`
-  10. Speed control: inner size by the measured milliseconds; `hooks.glsl`; `lamp`. Then the faults below
+  1. The high end of the milliseconds. Look for `v[axis]` with an axis only known then, and for numbers that do not fit into the registers
+     ("spilled" in `budget.py`): both go through memory. Turning vectors halved the cost of a cell
+  2. Merge `freebuff-base`, land
+  3. When WS2's data layer is there: the body of `read_light` in `src/render/light.goose` becomes `return data::item(d, "light", name, v);`
+  4. When WS3's `trace.glsl` is there: `shaders/render/world.glsl` onto it. What it says is left to a surface has to be the true distance,
+     or what lies under waves gets 11 % too dark again
+  5. Speed control: inner size by the measured milliseconds (`gfx::times`); `hooks.glsl`; `lamp`. Then the faults below
 - **To go on** (from the workspace of the chat, on this branch):
   ```bash
   git log --oneline | head -5 && git status --short
-  python3 scripts/test.py --show render/caustics                                  # counts; also fetches the tools
+  python3 scripts/test.py --show render                                            # 90 s on four cores; also fetches the tools
   export PATH=$(dirname $(find /tmp/agon-toolchain -name goose -type f | head -1)):$PATH
-  python3 -m venv /tmp/venv && /tmp/venv/bin/pip install numpy pillow             # for the comparisons
-  # 1. sharper lines
-  goose build -o /tmp/truth tests/render/truth/truth.goose
-  /tmp/truth picture tests/render/golden/pool.scene 480 270 75 /tmp/only.pfm 0 0 only            # the truth, caustics alone: 80 s, every core
-  python3 tests/render/picture.py pool 480 270 64 --exposure 0.00004 --out pool                  # builds the program, draws build/pictures/pool.pfm: 20 s
-  nohup /tmp/venv/bin/python tests/render/study/sharp.py /tmp/only.pfm > /tmp/sharp.log &        # 2 to 3 minutes
-  # 2. moving water: a 60th of a second each frame, so 96 frames end at 1.6 s
-  python3 tests/render/picture.py pool 960 540 96 --exposure 0.00004 --out pool-moves moves      # 80 s
-  /tmp/truth picture tests/render/golden/pool.scene 960 540 300 /tmp/moves.pfm 0 1.6             # 5 minutes, every core
-  /tmp/venv/bin/python tests/render/study/pool.py /tmp/moves.pfm build/pictures/pool-moves.pfm /tmp/beside.png
-  # 4. everything once more
-  python3 scripts/test.py render && /tmp/truth check && python3 tests/render/budget.py --parts   # the last needs Arm's malioc
+  python3 -m venv /tmp/venv && /tmp/venv/bin/pip install numpy pillow              # for the comparisons
+  goose build -o /tmp/truth tests/render/truth/truth.goose && /tmp/truth check
+  python3 tests/render/budget.py --parts --compiler <malioc>                       # 15 s; Arm Performance Studio, free of charge
+  python3 tests/render/study/counts.py                                             # a phone's full size, two views: 80 s
+  # lines of light beside the truth. Two truths, still (0) and moving (0.4 s), 100 s each on every core; then half a minute each
+  for n in 1 2; do /tmp/truth picture tests/render/study/near.scene 480 270 100 /tmp/still$n.pfm $n 0 only
+                   /tmp/truth picture tests/render/study/near.scene 480 270 100 /tmp/moves$n.pfm $n 0.4 only; done
+  python3 tests/render/picture.py pool 64 64 1                                     # builds the program: again after every change in src/
+  /tmp/venv/bin/python tests/render/study/phone.py /tmp/still1.pfm,/tmp/still2.pfm
+  /tmp/venv/bin/python tests/render/study/phone.py /tmp/moves1.pfm,/tmp/moves2.pfm moves
+  # the whole pool, moving
+  python3 tests/render/picture.py pool 960 540 96 --exposure 0.00004 --out pool-moves moves       # 90 s
+  /tmp/truth picture tests/render/golden/pool.scene 960 540 420 /tmp/pool-moves.pfm 1 1.6         # 7 minutes
+  /tmp/venv/bin/python tests/render/study/pool.py /tmp/pool-moves.pfm build/pictures/pool-moves.pfm /tmp/beside.png
+  freebuff git push freebuff/d4565e630e4e1c82f33b4191
   ```
-  To GitHub: `freebuff git push <branch>`. In this chat it says that no repository is connected; here
-  `/workspace/homes/d4560a5ba9518a96c2095639/ws6-tools/send_to_github.py` sends the commits, and its README tells how to land.
   All decisions: `docs/plans/ws6-spectral-core-and-first-light.md`
 - **Done before and tested** (all of it landed)
   - Exact truth renderer (`tests/render/truth/`), three scenes with their truth pictures
@@ -70,11 +70,8 @@
   - The kind `light`: `mods/agon.base/light/{sky,eye,quality}.json`, `src/render/light.goose`, `render::reload`
   - `add_pass`, `use_pipeline`; `Stats` tells the chip's milliseconds of every frame; the picture follows the window's size by itself
   - Seen in the real program in a real window, in a copy in which the page Check this phone is closed (`ws6-tools/app-trial/`)
-- **Results from before the two repairs** (17:16)
-  - Beside the full truth, median colour difference (CIEDE2000; about 1 can just be seen): `noon` 0.51, `evening` 1.70, `optics` 0.44;
-    light 1.000, 0.951, 0.990
-  - Milliseconds on a Mali-G715 with 7 cores, counted by Arm's compiler, 1080 × 2400 on the screen, 540 × 1200 inside:
-    **5.3 if neighbours read alike, 10.7 if each reads elsewhere**; the plan gives the picture 5.8 and 8.2. No phone was measured
+- **Beside the full truth** (measured at 17:16, before today's work on caustics; `render/golden` gives the same for `noon` and `evening` since): median
+  colour difference (CIEDE2000; about 1 can just be seen): `noon` 0.51, `evening` 1.70, `optics` 0.44; light 1.000, 0.951, 0.990
 
 ---
 
@@ -92,6 +89,10 @@ Updated: 2026-12-23
 - Glass as the eye sees it: no parted colours, no light that goes back and forth inside. Prism and gem are too dark in places
 - An eye under water is not handled
 - What is seen through moving waves is only as fine as the inner size
+- What moving waves mirror has ragged edges: the white wall beside the red ball
+- Light from waves that moves over a dry wall is too soft: the finished picture still joins 16 frames there
+- From near by the borders of the widest cells of caustics can just be made out
+- The floor in shadow under water has 1.14 times its red
 - Shadows of things that nearly touch are too light within a few pixels
 - The evening sky lacks 4 to 9 % of its red and green
 - No sunlight by way of glass or water beyond 256 m

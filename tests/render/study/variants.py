@@ -36,7 +36,7 @@ def draw(scene, versions, frames=64, size=(480, 270), exposure='0.00004', more=(
     return done
 
 # Changes that leave only the caustics in a picture: beside `truth picture ... only`
-CAUSTIC = 'caustic_light(s.p, s.n, uint(pixel.y * frame.size.x + pixel.x)) * (frame.down.w / PI * out_of(s.inside))'
+CAUSTIC = 'caustic_light(s.p, s.n) * (frame.down.w / PI * out_of(s.inside))'
 LAST = '        light = color_of(sent) * frame.down.w + around * color_of('
 ONLY = [('light.comp', LAST, '        sent = bands(0.0); around = gloss ? vec3(0.0) : ' + CAUSTIC + ';\n' + LAST),
         ('light.comp', '            light += texelFetch(bounce_image, q, 0).rgb;\n            found = true;', '            found = true;'),

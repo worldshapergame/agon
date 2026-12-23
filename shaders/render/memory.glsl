@@ -26,9 +26,10 @@ layout(std430, binding = AT_MEMORY) buffer Memory {
 struct Patch { ivec3 cube; int level; uint side; };
 float patch_size(int level) { return 0.25 * float(1 << level); }
 
+// (p[axis] with an axis only known then would take a phone's chip a way through memory)
+vec3 along_axis(uint axis) { return vec3(equal(uvec3(axis), uvec3(0u, 1u, 2u))); }
 ivec3 cube_of(vec3 p, vec3 n, Patch k) {
-    uint axis = k.side >> 1;
-    p[axis] += (k.side & 1u) == 0u ? 0.3 * patch_size(k.level) : -0.3 * patch_size(k.level);       // (off the border between two cubes, where floors often lie)
+    p += along_axis(k.side >> 1) * ((k.side & 1u) == 0u ? 0.3 * patch_size(k.level) : -0.3 * patch_size(k.level));       // (off the border between two cubes, where floors often lie)
     return (frame.anchor.xyz + ivec3(floor(p * 16.0))) >> (2 + k.level);            // cells of 1/16 m, counted from the world's origin
 }
 // The patch a surface belongs to. `luck`: three numbers from 0 to 1, for going over softly from side to side and from size to size
@@ -38,7 +39,7 @@ Patch patch_of(vec3 p, vec3 n, vec3 luck) {
     k.level = clamp(int(floor(log2(far) + luck.x * 0.5)), 0, 15);
     vec3 n2 = n * n;
     uint axis = luck.y < n2.x ? 0u : luck.y < n2.x + n2.y ? 1u : 2u;
-    k.side = axis * 2u + (n[axis] < 0.0 ? 1u : 0u);
+    k.side = axis * 2u + (dot(n, along_axis(axis)) < 0.0 ? 1u : 0u);
     k.cube = cube_of(p, n, k);
     return k;
 }
