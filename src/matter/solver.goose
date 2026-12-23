@@ -26,7 +26,7 @@ let W_TABLE: i32 = W_FREES + 2048;
 let W_REST: i32 = W_TABLE + 6 * 8192;
 let W_AIR: i32 = W_REST + 1024 * 24;           // mass that became air, per recipe and level
 let W_WORDS: i32 = W_AIR + 1024 * 24;
-let F_LEVELS: i32 = 8;  let F_FAST: i32 = 32;  let F_NEED: i32 = 64;  let F_DOWN: i32 = 320;  let F_WORDS: i32 = 576;
+let F_WANT: i32 = 4;  let F_LESS: i32 = 5;  let F_LEVELS: i32 = 8;  let F_FAST: i32 = 32;  let F_NEED: i32 = 64;  let F_DOWN: i32 = 320;  let F_WORDS: i32 = 576;
 let R_REGIONS: i32 = 256;
 let R_RECIPES: i32 = 3328;                     // 256 + 12 for each region
 
@@ -52,6 +52,8 @@ struct Work {                                  // what one tick cost, exact
     tick: i64 = -1, particles: i32 = 0, steps: i32 = 0, slots: i32 = 0, bricks: i32 = 0, cells: i32 = 0, blocks: i32 = 0, images: i32 = 0, born: i32 = 0, faults: u32 = 0,
     level: i32[24] = [0; 24], fast: f32[24] = [0.0; 24], hash: u64 = 0,
 }
+
+struct Load { tick: i64 = -1, share: i32 = 0 /* of what may be used, 1024: all of it */, less: i32 = 0 /* the same with a smaller budget number */, particles: i32 = 0, hash: u64 = 0 }
 
 fn solver_open(m: Matter&) {
     let g .= m.gpu;
@@ -260,6 +262,17 @@ fn shape_words(m: const Matter&, e: world::Edit, out: u32[>..]&) {          // s
     out.push(0);  out.push(0);
 }
 
+// One number for the whole world raises all sizes a little until the work fits (docs/ARCHITECTURE.md §4.7). It follows the
+// work of tick - 4, which every device knows exactly, so all of them change it alike. The eye notices least: what is far gets coarse first.
+fn budget_follow(m: Matter&, tick: i64) {
+    if tick < 4 { return; }
+    if m.loads[(tick - 4) % 16].tick != tick - 4 { var work = Work { .. };  tick_result(m, tick - 4, true, work); }     // waits: only on a device that is too slow
+    let one = m.loads[(tick - 4) % 16];
+    if one.tick != tick - 4 { return; }
+    if one.share > 1024 { m.budget = m.budget * (if one.share > 2048 { 1.06 } else { 1.03 }); }
+    else if one.less < 920 && m.budget > 1.0 { m.budget = m.budget * 0.99;  if m.budget < 1.0 { m.budget = 1.0; } }
+}
+
 // ── One tick ────────────────────────────────────────────────────────────────────────────
 
 fn groups_of(count: i32) -> u32 { return (count as u32 + 63) / 64; }
@@ -333,10 +346,14 @@ fn tick_result(m: Matter&, tick: i64, wait: bool, out: Work&) -> bool {
     if !gfx::read(on.found, found, wait) || !gfx::read(on.work, work, wait) { return false; }
     m.going_on[tick % GOING_ON].tick = -1;
     out = Work { tick: tick, slots: word(work, W_COUNT) as i32, bricks: BRICKS - 1 - word(work, W_FREE) as i32, born: word(work, W_BORN) as i32, faults: word(work, W_FAULT) };
+    var full: i64 = out.bricks as i64 * 1024 / (BRICKS * 7 / 8);       // the fullest of all lists counts, not only the work
     for s in 0..6 {
-        out.cells += word(work, W_USED + s) as i32;
-        out.images += word(work, W_POOL + s) as i32;
+        let cells = word(work, W_USED + s) as i32;
+        let images = word(work, W_POOL + s) as i32;
+        out.cells += cells;
+        out.images += images;
         out.blocks += word(work, W_BLOCK + s) as i32;
+        full = larger(full, larger(cells as i64 * 1024 / (USED * 7 / 8), images as i64 * 1024 / (POOL * 7 / 8)));
     }
     for i in 0..LEVELS {
         out.level[i] = word(found, F_LEVELS + i) as i32;
@@ -345,6 +362,9 @@ fn tick_result(m: Matter&, tick: i64, wait: bool, out: Work&) -> bool {
         out.steps += out.level[i] * steps_of(i + LOWEST);
     }
     out.hash = word(found, 0) | (word(found, 1) as u64) << 32;
+    var less = full;
+    if m.limit > 0 { less = larger(full, word(found, F_LESS) as i64 * 2 / m.limit);  full = larger(full, word(found, F_WANT) as i64 * 2 / m.limit); }
+    m.loads[tick % 16] = Load { tick: tick, share: full as! i32, less: less as! i32, particles: out.particles, hash: out.hash };
     m.fault = m.fault | out.faults;
     let now = tick + GOING_ON;                 // regions stay for a second after they were last needed
     let have = m.areas.len;

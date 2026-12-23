@@ -25,6 +25,7 @@ fn weight_of(level: i32, gravity: f64) -> f64 { return gravity / (3600.0 * steps
 
 fn whole_number(x: i32) -> f32 { return binary::f32_of_bits(x as! u32); }          // the bits of a whole number, for a row of decimals
 fn most(a: f64, b: f64) -> f64 { return if a > b { a } else { b }; }
+fn larger(a: i64, b: i64) -> i64 { return if a > b { a } else { b }; }
 fn least(a: f64, b: f64) -> f64 { return if a < b { a } else { b }; }
 
 // What a stretch by `share` of its length looks like in the solver's measure of shape (the size of e = b - 1).
