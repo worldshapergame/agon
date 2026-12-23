@@ -51,7 +51,7 @@ root struct Matter {
     areas: Area[>..] = [], areas_new: bool = true, origin: core::CellPos = core::CellPos { .. },
     births: i32[>..] = [], shapes: world::Edit[>..] = [], ground_new: bool = true,
     eyes: Eye[>..] = [], sources: Source[>..] = [], finest: f32 = 1.0, budget: f32 = 1.0,
-    gravity: f64 = 9.81, seed: u64 = 0, now: i64 = 0,
+    gravity: f64 = 9.81, air: f32 = 293.15 /* temperature of still air */, seed: u64 = 0, now: i64 = 0,
 }
 enum BrushKind { Pour, Take, Turn, Heat, Charge, Push, Pull }
 struct Brush {                                                   // one action on matter, whole numbers

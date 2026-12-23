@@ -1,6 +1,7 @@
 // src/matter/recipes.goose (WS4): from the values of a recipe (SI units) to the few numbers the solver works with.
 // docs/ARCHITECTURE.md §4.2, plan §4. Only + - x / and square roots, so every device gets the same numbers (§11 rule 5).
 import math;
+import binary;
 import core;
 namespace matter;
 
@@ -9,6 +10,8 @@ let LOWEST: i32 = -6;
 let LAW: i32 = 32;                             // numbers per recipe and level: 8 x 4 in shaders/matter/layout.glsl
 let STIFFEST: f64 = 1.5;                       // more shape than this per step is not stable (measured, plan §2)
 let AIR_PRESSURE: f64 = 101325.0;
+let HEAT_FASTER: f64 = 30.0;
+let BURN_TICKS: f64 = 1200.0;                 // a particle of 3 cm with all the air it wants burns for 20 s; in reality for ten minutes
 
 fn steps_of(level: i32) -> i32 { return if level <= 0 { 6 } else if level <= 2 { 3 } else { 1 }; }   // per tick
 fn cell_of_level(level: i32) -> f64 {          // metres
@@ -20,6 +23,7 @@ fn cell_of_level(level: i32) -> f64 {          // metres
 fn speed_of(level: i32) -> f64 { return cell_of_level(level) * 60.0 * steps_of(level); }             // metres per second for one cell per step
 fn weight_of(level: i32, gravity: f64) -> f64 { return gravity / (3600.0 * steps_of(level) * steps_of(level) * cell_of_level(level)); }
 
+fn whole_number(x: i32) -> f32 { return binary::f32_of_bits(x as! u32); }          // the bits of a whole number, for a row of decimals
 fn most(a: f64, b: f64) -> f64 { return if a > b { a } else { b }; }
 fn least(a: f64, b: f64) -> f64 { return if a < b { a } else { b }; }
 
@@ -32,7 +36,7 @@ fn shape_of_stretch(share: f64, poisson: f64) -> f64 {
 
 // The numbers of one recipe on one level. A solid that is stiffer than a step can hold becomes as stiff as possible, and
 // its limits are moved so that it still breaks at the same energy: a fall that breaks it in reality breaks it here.
-fn resolve(r: const MaterialRecipe&, level: i32) -> f32[32] {
+fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32) -> f32[32] {
     let h = cell_of_level(level);
     let step = 1.0 / (60.0 * steps_of(level));
     let u = h / step;
@@ -50,8 +54,10 @@ fn resolve(r: const MaterialRecipe&, level: i32) -> f32[32] {
     let grains = r.friction_angle > 0.0 && r.yield_stress == 0.0 && r.damage_threshold == 0.0;
     let grow = if shape > 0.0 { 0.81649658092772603 * rub * bulk_here / shear_here } else { 0.0 };
 
+    // A slope cannot be finer than a particle: what a layer of a quarter cell presses with always counts, or heaps would creep.
+    let sticks = r.cohesion + 0.25 * rho * 9.81 * h;
     var yields = 9.0;
-    if grains { yields = if sine > 0.0 && shape > 0.0 { 0.81649658092772603 * rub * r.cohesion * sqrt(1.0 - sine * sine) / sine / shear_here } else { 0.0 }; }
+    if grains { yields = if sine > 0.0 && shape > 0.0 { 0.81649658092772603 * rub * sticks * sqrt(1.0 - sine * sine) / sine / shear_here } else { 0.0 }; }
     else if r.yield_stress > 0.0 && shape > 0.0 { yields = least(0.81649658092772603 * r.yield_stress / shear_here, 0.3); }
 
     var crack = 9.0;
@@ -76,7 +82,30 @@ fn resolve(r: const MaterialRecipe&, level: i32) -> f32[32] {
     let wide = most(r.melt_end - r.melt_start, 1.0);
     let across = 1.0 - least(r.anisotropy, 0.9);
     let capacity = most(r.heat_capacity, 1.0) / 4186.0;
-    let spread = 4.0 * r.conductivity / (rho * most(r.heat_capacity, 1.0)) / 60.0 / (h * h);      // share of a difference in heat that is gone after a tick
+    let coarse = 0.0625 / h;                   // heat needs longer through a larger cell
+    let holds = most(rho * r.heat_capacity / 4186000.0, 0.000001);
+    let burns = r.ignition_temperature > 0.0 && r.burn_heat > 0.0;
+    // Heat runs HEAT_FASTER times faster than in reality: a plank burns for minutes there, and nobody watches a stone cool
+    // for hours. Everything about heat has the same factor, so all balances stay the real ones.
+    // Two things in touch exchange heat through their outer layers, as deep as heat gets in a second; that decides, not the
+    // slow way through the middle: square root of (conductivity x density x heat capacity) x surface / heat it holds.
+    let c = most(r.heat_capacity, 1.0);
+    let through = 4.0 * r.conductivity / (rho * c * h * h);
+    let touch = sqrt(r.conductivity * rho * c) * 2.0 / (rho * c * h);
+    var spread = HEAT_FASTER / 60.0 * most(through, touch);        // share of a difference in heat that is gone after a tick
+    if shear == 0.0 { spread = most(spread, 0.01 * coarse); }      // a liquid mixes
+    if r.boil_start <= 0.0 { spread = 0.1; }
+    let cool = HEAT_FASTER * 0.0000072 * r.emissivity / holds * coarse;          // radiation at 1000 K from one side of a particle
+    let calm = HEAT_FASTER * 0.0000013 / holds * coarse;
+    let burn = if burns { coarse / BURN_TICKS } else { 0.0 };
+    let gain = if burns { 0.3 * r.burn_heat / c * burn } else { 0.0 };           // what a surface gets back; the rest goes with the flames
+    var into: i32 = 0;                         // recipes + 1; 0: none
+    var gives: i32 = 0;
+    var keep: f64 = 0.0;
+    for b in r.burns_to {
+        if b.recipe as i64 >= all.len { continue; }
+        if all[b.recipe].boil_start <= 0.0 { gives = b.recipe as i32 + 1; } else { into = b.recipe as i32 + 1;  keep = b.share; }
+    }
     let mass_of_gas = 0.125 * 1000.0 * 8.314462618 / (AIR_PRESSURE * most(r.molar_mass, 0.001));  // cells per unit of mass and kelvin
     return [
         (125.0 / rho) as f32, shape as f32, press as f32, (if shear > 0.0 { solid_flow } else { liquid_flow }) as f32,
@@ -85,8 +114,9 @@ fn resolve(r: const MaterialRecipe&, level: i32) -> f32[32] {
         crack as f32, opens as f32, tire as f32, help as f32,
         (if r.anisotropy > 0.0 { 1.0 / (across * across) } else { 0.0 }) as f32, tough as f32, r.melt_start, (1.0 / wide) as f32,
         r.thermal_expansion, if r.boil_start > 0.0 { r.boil_start } else { 0.0 }, mass_of_gas as f32, liquid_flow as f32,
-        spread as f32, capacity as f32, 0.0, 0.0,
-        0.0, 0.0, 0.0, 0.0,
-        0.0, 0.0, 0.0, 0.0,
+        spread as f32, capacity as f32, (if burns { r.ignition_temperature as f64 } else { 0.0 }) as f32, gain as f32,
+        burn as f32, keep as f32, whole_number(into), whole_number(gives),
+        cool as f32, (if r.latent_heat_melt > 0.0 { r.latent_heat_melt / most(r.heat_capacity, 1.0) } else { 0.0 }) as f32,
+            (if r.boil_start > 0.0 { most(r.latent_heat_vapor / most(r.heat_capacity, 1.0), 1.0) } else { 0.0 }) as f32, calm as f32,
     ];
 }
