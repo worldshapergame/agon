@@ -160,7 +160,11 @@ fn ray_from(w: const World&, from: core::FinePos, d: float3, reach: f32) -> RayH
 fn preview(w: World&, stroke: u32, e: const Edit&) { }              // only in the picture, until the real one arrives
 fn preview_piece(w: World&, id: core::PieceId, to: const Piece&) { }   // a piece under the finger, drawn here
 fn preview_end(w: World&, stroke: u32) { }
-fn prepare_frame(w: World&, view: const core::View&, hidden: core::PieceId) { w.anchor = view.anchor; make_pages(w, view); }           // windows and pages (§6); hidden: the own body
+fn prepare_frame(w: World&, view: const core::View&, hidden: core::PieceId) {              // windows and pages (§6); hidden: the own body
+    if !w.ready { create(w, w.style, w.seed); }                        // none was opened yet, or its file is damaged: endless flat ground until there is one
+    w.anchor = view.anchor;
+    make_pages(w, view);
+}
 fn clear_recipes(w: World&, which: const u32[:]) { w.clears.clear(); w.clears.append(which); pages.clears = -1; }          // which recipes light goes through: whoever loads the recipes tells it
 fn statistics(w: const World&) -> Statistics { return pages.done; }
 struct Statistics { pages: i32 = 0, asked: i32 = 0, baked: i32 = 0 }

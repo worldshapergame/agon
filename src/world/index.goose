@@ -491,6 +491,7 @@ fn range_for(n: const Needs&, order: u32) -> i32 {
 var open: i64[4][>..] = [];                    // cells to look into: x, y, z, grid
 
 fn gather(w: const World&, f: const Frame&, range: i32, needs: const Needs&, out: Found[>..]&) {
+    if w.mem.len == 0 { return; }              // nothing was ever added
     let used = w.mem[AT_GRIDS] | (w.mem[AT_GRIDS + 1] as u64 << 32);
     if used == 0 { return; }
     let near = range as i64 << (f.level + 15);                         // 1/32768 cell

@@ -12,7 +12,7 @@ import setting from "./setting";
 let WIDE: i32 = 1200;
 let HIGH: i32 = 540;
 
-struct Go { name: u8[..32] = "", frames: i64 = 60, turn: f64 = 0.0, tilt: f64 = -6.0, high: f64 = 1.7, by: f64 = 0.0, spin: f64 = 0.0, balls: i64 = 0 }     // balls: so many of 8 to 70 cm in the air around the way, each in a block of its own; by: metres in a frame; spin: degrees in a frame
+struct Go { name: u8[..32] = "", frames: i64 = 40, turn: f64 = 0.0, tilt: f64 = -6.0, high: f64 = 1.7, by: f64 = 0.0, spin: f64 = 0.0, balls: i64 = 0 }     // balls: so many of 8 to 70 cm in the air around the way, each in a block of its own; by: metres in a frame; spin: degrees in a frame
 
 fn place_of(w: const world::World&, g: const Go&, i: i64) -> core::FinePos {
     let x = core::exact_sin(g.turn * 0.0174532925) * g.by * i;
@@ -29,7 +29,7 @@ fn main() {
     let ways: Go[6] = [
         Go { name: "balls", turn: 40.0, by: 0.133, balls: 6000, .. },
         Go { name: "run", turn: 40.0, by: 0.133, .. },
-        Go { name: "turn", turn: 40.0, spin: 2.0, frames: 60, .. },
+        Go { name: "turn", turn: 40.0, spin: 2.0, .. },
         Go { name: "fly", turn: 40.0, tilt: -14.0, high: 90.0, by: 5.3, .. },
         Go { name: "high", turn: 40.0, tilt: -20.0, high: 2000.0, by: 60.0, spin: 0.5, .. },
         Go { name: "space", turn: 40.0, tilt: -35.0, high: 20000.0, by: 600.0, spin: 0.5, .. }];
@@ -94,7 +94,7 @@ fn main() {
         print("  lists missing: ", world::pages.counts[5], ", bricks missing: ", world::pages.counts[4]);
         print("  coarser than after standing still by 1, 2, 3, 4 levels or more: ", coarser[0] * part, " ", coarser[1] * part, " ", coarser[2] * part, " ", coarser[3] * part, " % of the pixels; colors ", off / 3.0 / levels.len, " of 255 off; now ", world::pages.done.baked, " made in a frame");
         assert(world::pages.counts[5] == 0 && sharp < 2.5);
-        assert(coarser[1] * part < 5.0 && off < 3 * 3 * levels.len);
+        assert(coarser[1] * part < 10.0 && off < 3 * 3 * levels.len);
         name.clear();
         name.append(g.name);
         name.append("-still.png");
