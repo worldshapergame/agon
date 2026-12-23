@@ -320,7 +320,8 @@ fn read_settings(d: Store&, source: i32, before: const Source[:]) {
         say(s.name, key_of(k.doc, c));
         s.everyone = text_of(k.doc, max(member(k.doc, c, "for"), 0)) == "everyone";
         let chosen = pack_setting(k.doc, d.pack, d.sources[source].id, s.name);
-        read_setting(k, c, if chosen > 0 { chosen } else { member(k.doc, c, "start") }, s);
+        let fits = chosen > 0 && (member(k.doc, c, "slider") == 0 || k.doc.nodes[chosen].is == Is.Number);           // the mod may have changed since
+        read_setting(k, c, if fits { chosen } else { member(k.doc, c, "start") }, s);
         d.settings.push(s);
     };
 }
@@ -362,7 +363,8 @@ fn read_setting(k: const Desk&, c: i32, value: i32, s: Setting&) {
         let lo = d.nodes[slider].first;
         let hi = if lo > 0 { d.nodes[lo].next } else { 0 };
         if hi == 0 || d.nodes[lo].is != Is.Number || d.nodes[hi].is != Is.Number { note(k, d.nodes[slider].line, "a slider needs its smallest and largest value: 'slider': [0, 10]", "", "", "", ""); return; }
-        if v == 0 { s.value = d.nodes[lo].number; }
+        if v > 0 && d.nodes[v].is != Is.Number { note(k, d.nodes[v].line, "a slider starts with a plain number, without quotes or a unit: 'start': 30", "", "", "", ""); }
+        if v == 0 || d.nodes[v].is != Is.Number { s.value = d.nodes[lo].number; }
         s.value = clamp(s.value, d.nodes[lo].number, d.nodes[hi].number);
     } else if choices > 0 {                                       // its number, and its word for texts
         var i = 0;

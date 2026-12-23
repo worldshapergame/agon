@@ -14,6 +14,8 @@ import ui;
 import world;
 import .shapes;
 import .library;
+import .packs;
+import .order;
 namespace mods;
 
 root struct Lists { events: host::Event[>..] = [], signals: logic::Signal[>..] = [] }   // of this frame; one, owned by the main program

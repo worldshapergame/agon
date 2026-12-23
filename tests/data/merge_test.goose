@@ -176,6 +176,14 @@ fn settings_and_formulas() {
     let most, _ = data::setting(d, 1, "thick");
     let word, _ = data::setting(d, 1, "kind");
     assert(most == 10.0 && word == 0.0 && data::world_hash(d) != before);                       // kept inside the slider
+    data::open(d, [kinds::base(), a], "{ \"mods\": [{ \"id\": \"ana.jam\", \"settings\": { \"thick\": \"7 mm\" } }] }");
+    let start, _ = data::setting(d, 1, "thick");
+    assert(start == 4.0);                                         // the pack has something that is no number: as if it said nothing
+    let b = mod("ana.unit", "mod.json", "{ \"settings\": {\n \"long\": { \"slider\": [2, 9], \"start\": \"5 s\" } } }");
+    data::open(d, [kinds::base(), b], "");
+    says(d, "mod.json", 2, "a slider starts with a plain number, without quotes or a unit: \"start\": 30");
+    let lowest, _ = data::setting(d, 1, "long");
+    assert(lowest == 2.0);
 }
 
 fn mistakes() {

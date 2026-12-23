@@ -1,6 +1,6 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-23, after the piece "what is on the device". Updated after every piece.
+Updated: 2026-12-23, after the piece "packs and load order". Updated after every piece.
 
 - **State:** running. Branch `freebuff/2bb7d87818c7409148ab1168`
 - **Plans:** `docs/plans/ws2-data-layer-and-on-device-compile.md`, `docs/plans/ws2-manager-packs-and-bridge.md`
@@ -14,9 +14,10 @@ Updated: 2026-12-23, after the piece "what is on the device". Updated after ever
 | The same as Windows code (Wine) | `python3 tests/mods/unit_test.py windows` | 10 of 10, 11.4 s. Recursion without end stopped after 5 to 15 ms, about 157,000 calls deep; stack 16 MB, 64 KB kept free |
 | The same as arm64 Android code (emulated processor) | `QEMU=<path>/qemu-aarch64-static python3 tests/mods/unit_test.py android` | 10 of 10, 58.6 s |
 | What is on the device, `src/mods/library.goose`: installed mods with automatic tags, copies, sharing, importing, bin, versions | `python3 scripts/test.py mods/library` | passed, 32 s (almost all of it compiling). 229 mods: reading them 6.0 ms, hashes of all their files 10.8 ms |
+| Packs and load order, `src/mods/packs.goose`, `order.goose`: turning on with needs, circles, clashes, moving, sorting, settings and conflict choices that reach the data, two versions of one mod, update with undo, a pack as one file, labels | `python3 scripts/test.py mods/packs` | passed. A pack taken to a second device gives the same order and the same world hash. 200 mods (fast compile without optimising): load order 5 ms, the whole start 31 to 45 ms |
 | Contracts | `python3 scripts/contracts.py check` | passed: 8 packages, 10 stand-ins |
 
-`python3 scripts/test.py mods` runs the contracts, `mods/library` and `mods/unit` together: 35 s.
+`python3 scripts/test.py data mods` runs the contracts and all of these tests together: 53 s.
 
 Sizes: `libagonc.so` 4,089,512 bytes, `libagonmod.so` (arm64) 512,368, `agonc.exe` 4,146,688, `agonmod.dll` 610,304.
 
@@ -28,13 +29,12 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 
 ## Next, each about an hour
 
-1. `order.goose` and `packs.goose` with `tests/mods/packs_test.goose`
-2. `search.goose` with a test
-3. `code.goose`, `memory.goose`, `bridge.goose` with the 52 `mx_*` and `tests/mods/bridge_test.py`
-4. `pages.goose` (manager, packs, settings) with `tests/mods/pages_test.py`
-5. `together.goose` (`sync`, `manifest`)
-6. `scripts/check_moddable.py`, JSON schemas, templates
-7. The whole game with real mods
+1. `search.goose` with `tests/mods/search_test.goose` (written, being tested)
+2. `code.goose`, `memory.goose`, `bridge.goose` with the 52 `mx_*` and `tests/mods/bridge_test.py`
+3. `pages.goose` (manager, packs, settings) with `tests/mods/pages_test.py`
+4. `together.goose` (`sync`, `manifest`)
+5. `scripts/check_moddable.py`, JSON schemas, templates
+6. The whole game with real mods
 
 ## Not built
 
