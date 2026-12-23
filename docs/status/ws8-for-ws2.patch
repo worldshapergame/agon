@@ -1,0 +1,29 @@
+--- a/tests/mods/whole_together_test.py
++++ b/tests/mods/whole_together_test.py
+@@ -52,7 +52,7 @@
+ def together(play):
+     """From wherever we are to the page Play together."""
+     for _ in range(6):
+-        if play.has('Open this world') or play.has('Close it') or play.has('Leave'):
++        if play.has('Open this world') or play.has('Stop sharing') or play.has('Leave'):
+             return
+         if play.has('Play together'):
+             play.game.tap('Play together')
+@@ -85,7 +85,7 @@
+         ana.until(lambda: sees(ana)[1] == 3.7, 'the gravity of the mod')
+         together(ana)
+         ana.game.tap('Open this world')
+-        ana.until(lambda: ana.has('Close it'), 'an open world')
++        ana.until(lambda: ana.has('Stop sharing'), 'an open world')
+         well('Ana plays with two mods and opens her world', True, sees(ana))
+ 
+         ben.turn_on('mine', 'mine')
+@@ -97,6 +97,8 @@
+         ben.game.type('127.0.0.1')
+         time.sleep(0.3)
+         ben.game.tap('Join this address')
++        ana.until(lambda: ana.has('Let in'), 'the question of the game whether somebody may come in')
++        ana.game.tap('Let in')
+         begun = time.time()
+         ben.until(lambda: ben.has('Not now'), 'the question about the mods of Ana')
+         ben.picture('question')

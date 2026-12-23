@@ -33,7 +33,7 @@ def main():
         file = {f: value(v) for f, v in json.loads(plain)['add'][item].items()}
         assert file == in_code[item], f'{item}: {set(file.items()) ^ set(in_code[item].items())}'
         count += len(file)
-    assert count == len(fields) == 44
+    assert count == len(fields) == 45
     print(f'{count} rules in {len(items)} files, the same as in the code')
 
 

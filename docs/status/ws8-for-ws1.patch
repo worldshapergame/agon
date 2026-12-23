@@ -1,0 +1,43 @@
+--- a/src/app/app.goose
++++ b/src/app/app.goose
+@@ -15,7 +15,7 @@
+ 
+ // Pages that other packages draw. A row for one appears as soon as there is a page behind it.
+ let HAS_MODS = false;                                            // mods::frame (WS2)
+-let HAS_NET = false;                                             // net::frame (WS8)
++let HAS_NET = true;                                              // net::frame (WS8)
+ let HAS_DATA = false;                                            // data::choose keeps settings (WS2)
+ 
+ root struct App {                                                // private
+--- a/src/main/game.goose
++++ b/src/main/game.goose
+@@ -49,6 +49,7 @@
+ export fn agon_input() {
+     if check::is_open() { return; }
+     page = build::frame(b, lists.events, s, w, m, c, view, u, dt);
++    p.playing = b.mode == build::Mode.Play; player::fingers(p, u);          // in Play the player walks, and the fingers find stick and buttons
+     player::frame(p, s, w, view, lists.events, dt);
+     session::clock(s, host::now_ms(), host::refresh_hz());
+ }
+@@ -65,6 +66,8 @@
+     let asked = app::frame(g, u, d, picture, link);  if asked != app::Wish.Stay { wish = asked; }
+     if app::shown(g) == app::Page.Mods { mods::frame(); }
+     if app::shown(g) == app::Page.Together { net::frame(n, s, u); }
++    net::door(n, s, u);                                       // somebody wants to come in
++    together();
+     mods::sync();                                             // the host's set for guests, consent page
+     for o in session::talk(s) {                               // messages and notes for mods: the bridge; pings: build
+         match o.command {
+@@ -101,6 +104,12 @@
+     if ended { audio::touch(a, "chime"); audio::touch(a, "chime", 1.0, 1.26, 0.16); audio::touch(a, "chime", 1.0, 1.498, 0.32); }
+     if alone { audio::frame(a, view, [], [], dt); } else { audio::frame(a, view, session::events(s), lists.signals, dt); }
+ }
++fn together() {                                               // what the page Play together asks for
++    if net::closed(n) { if net::status(n).state == net::State.In { g.pages.clear(); } else { app::back(g); } }      // arrived: the world, without any page
++    var line: u8[>..] = [];
++    if net::news(n, line) { app::tell(g, line); }
++    if net::home(n) && app::in_world(g) { open_world(false); }                 // the visit is over: the own world again, as it was saved before
++}
+ fn follow() {                                                 // what the player asked for
+     if wish == app::Wish.ResetView { view = core::View { anchor: view.anchor, .. }; return; }
+     if app::in_world(g) { session::save(s, w, m, c); }        // also before another world is opened

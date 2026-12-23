@@ -97,7 +97,13 @@ fn make_image(s: Session&, w: const world::World&, m: matter::Matter&, c: const 
     s.image_comes = false;
     s.image.clear();
     var pieces: u64[>..] = [];
-    if s.newest < 0 || !one_state(s, s.newest, s.image, pieces) { s.wish_image = true;  return true; }
+    if s.newest < 0 || !one_state(s, s.newest, s.image, pieces) {      // the file could not be written: once more in the next frame, if somebody still waits
+        s.no_image += 1;
+        s.wish_image = false;
+        for &g in s.guests { if g.how == Coming.Waits { s.wish_image = true; } }
+        return true;
+    }
+    s.no_image = 0;
     for slot in 0..16 {
         let g .= s.guests[slot];
         if g.how != Coming.Waits { continue; }
@@ -108,6 +114,9 @@ fn make_image(s: Session&, w: const world::World&, m: matter::Matter&, c: const 
     }
     return true;
 }
+
+// Host: the world could not be written ten times in a row (a full disk), so nobody can get it. Then `net` tells those who wait.
+fn cannot_show(s: Session&) -> bool { if s.no_image < 10 { return false; }  s.no_image = 0;  return true; }
 
 // ── Parcels ─────────────────────────────────────────────────────────────────────────────
 // Host → guest: 1 a part of a snapshot, 2 a check value. Guest → host: 3 I can follow now, 4 I have another check value, send it again. Both: 5 to 8, files of pieces: fetch.goose.
@@ -260,6 +269,7 @@ fn follow(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&)
     s.worlds = worlds + 1;
     s.says = 3;
 }
+fn ask_again(s: Session&) { s.says = 4;  s.again = true;  s.host_checks.clear(); }        // guest: the whole world once more, please
 // Guest, after each tick: are my check values the host's?
 fn compare_host(s: Session&) {
     while s.host_checks.len > 0 {
