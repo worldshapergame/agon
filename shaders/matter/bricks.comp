@@ -8,20 +8,6 @@ layout(local_size_x = 64) in;
 #include "particle.glsl"
 #include "walls.glsl"
 
-int side() { return tick_ & 1; }                        // which of the two tables belongs to this tick
-int table_at(int which, int h) { return W_TABLE + (which * TABLE + h) * 3; }
-int first_place(uint key) { return int((key * 2654435769u) >> 19); }
-int find(uint key, int which) {                         // place in the table, or -1
-    int h = first_place(key);
-    for (int i = 0; i < 128; i++) {
-        uint k = work[table_at(which, h)];
-        if (k == key + 1u) return h;
-        if (k == 0u) return -1;
-        h = (h + 1) & (TABLE - 1);
-    }
-    return -1;
-}
-
 #if PASS < 2
 // A place in the table of this tick. Who comes first with a new key brings the brick: the one it had, or a free one.
 int seat(uint key) {
@@ -95,6 +81,21 @@ int ask(int region, ivec3 pos, float reach) {
     }
     return h;
 }
+// The processor makes regions, and it hears of this tick four ticks later. So it learns of every region that something
+// could reach until then: 48 cells are more than five ticks at full speed.
+void need(int region, ivec3 pos, bool finer) {
+    uint near_ = 0u;
+    for (int k = 0; k < 8; k++) {
+        ivec3 e = ivec3(k >> 2, k >> 1 & 1, k & 1) * 2 - 1, cell = (pos >> 20) + e * 48, d = ivec3(cell.x < 0 ? -1 : cell.x > 255 ? 1 : 0, cell.y < 0 ? -1 : cell.y > 255 ? 1 : 0, cell.z < 0 ? -1 : cell.z > 255 ? 1 : 0);
+        near_ |= 1u << ((d.x + 1) * 9 + (d.y + 1) * 3 + d.z + 1);
+        if (!finer) continue;
+        cell = (pos >> 20) + e * 24; d = (cell + 256) / 256 - 1;
+        int r = region_near(region, d);
+        ivec3 h = (cell - d * 256) >> 7;
+        if (r >= 0) atomicOr(found[F_DOWN + r], 1u << (h.x * 4 + h.y * 2 + h.z));
+    }
+    if ((found[F_NEED + region] & near_) != near_) atomicOr(found[F_NEED + region], near_);
+}
 float fastest_of(ivec3 move) { ivec3 a = abs(move); return float(max(a.x, max(a.y, a.z))) * P24; }
 
 void main() {
@@ -119,8 +120,10 @@ void main() {
     float reach = fastest_of(state[s + 1].xyz) * float(6 / here.every) + 2.5, a = (ratio - 1.875) * 8.0;
     if (reach > 7.9) reach = 7.9;
     uint flags = uint(level) | IS_ALIVE;
+    need(region, pos, ratio < 1.2);
     uvec4 place = uvec4(uint(max(ask(region, pos, reach), 0)), 0u, 0u, 0u);
     int up = region_up(region);
+    if (ratio > 1.6 && up >= 0) need(up, (pos + region_half(region) * 268435456) >> 1, false);
     if (a > 0.0 && up >= 0) {
         if (a > 1.0) a = 1.0;
         flags |= IS_SHARED;
@@ -135,6 +138,7 @@ void main() {
             ivec3 fine = (pos - half_ * 134217728) * 2;
             ask(down, fine, reach * 2.0 > 7.9 ? 7.9 : reach * 2.0 + 0.25);
             flags |= IS_DOWN;
+            place.z = floatBitsToUint(ratio);           // split turns this into the share of the eight
             atomicAdd(work[W_WISH], 1u);
         }
     }
@@ -164,7 +168,6 @@ void main() {
 
 #if PASS == 2
 shared uint beside[27];
-uint packed(vec3 n, float d) { return 0u; }
 // Three planes around the middle of one cell. The first comes from the distance and its slope. The second and third are
 // found by stepping away from the walls already known and looking again: that finds both sides of a corner.
 void look_for_walls(int slot, int region, ivec3 b, int cell, int first, int count, float size) {
@@ -225,7 +228,7 @@ void main() {
     float size = level_of(region_level(region)).cell * 16.0;
     for (int k = 0; k < 8; k++) {
         int cell = t * 8 + k;
-        if (is_new != 0u || sweep == 0u) list[slot * 512 + cell] = uvec2(stamp_of(tick_, -1));
+        if (is_new != 0u || sweep == 0u) list[slot * 512 + cell] = uvec2(stamp_of(tick_, EMPTIED));
         if (is_new != 0u || ground) look_for_walls(slot, region, b, cell, first, shapes, size);
     }
     barrier();

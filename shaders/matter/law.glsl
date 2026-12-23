@@ -27,6 +27,7 @@ struct Law {
     float melt, melt_range;   // temperature where melting begins; 1 / its width
     float expand;             // growth for every kelvin above 293.15 K
     float boil, gas;          // above this temperature it is a gas; cells that a unit of mass then fills for every kelvin
+    float thin;               // flow, when it is molten
 };
 
 const float THIRD = 0.33333334;
@@ -77,7 +78,7 @@ Law law_warm(Law l, float heat) {
     float t = melted(l, heat), cold = 1.0 - t;
     l.room = l.room * (1.0 + l.expand * (heat - 293.15));
     l.shape = l.shape * cold; l.yield_ = l.yield_ * cold; l.crack = l.crack * (1.0 - 0.75 * t);
-    if (t >= 1.0) { l.press = 3.0; l.pull = 1.0; l.slip = 0.0; }
+    if (t >= 1.0) { l.press = 3.0; l.pull = 1.0; l.slip = 0.0; l.flow = l.thin; }
     if (heat >= l.boil) { l.room = l.gas * heat; l.shape = 0.0; l.press = 1.0; l.pull = 1.0; l.slip = 0.0; l.flow = 0.02; }
     return l;
 }
@@ -116,13 +117,13 @@ Mat law_ask(Mat G, Sym b, float J, float damage, Law l, float slow) {
 
 // ---- after the grid: what stays of the motion that really happened -------------------------------------------------------
 struct Kept { Sym b; float J, damage; };
-// fill: how full its surroundings are, measured on the grid. fibre: direction of the fibre, length 1.
+// fill: how full its surroundings are, measured on the grid; below 0: not measured in this step. fibre: direction of the fibre, length 1.
 Kept law_keep(Mat G, Kept k, float fill, vec3 fibre, Law l) {
     float grown = 1.0 + (G.a.x + G.b.y + G.c.z);
     bool loose = l.pull <= 1.0 || k.damage >= 1.0;
     k.J = k.J * grown;
     if (loose) {
-        k.J = k.J + FOLLOW * (grown * exact_rcp(fill < 0.0625 ? 0.0625 : fill) - k.J);
+        if (fill >= 0.0) k.J = k.J + FOLLOW * (grown * exact_rcp(fill < 0.0625 ? 0.0625 : fill) - k.J);
         if (k.J > 1.0) k.J = 1.0;
     }
     if (k.J > l.pull) k.J = l.pull;
