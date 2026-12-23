@@ -43,7 +43,9 @@
   2. `matter/fire`, `matter/wet`, `render/calm` were stopped at the limit of 120 s. They are the same program files that passed before, the player is not in them. Again
      with a limit of 400 s: all three pass (96.6, 102.8 and 116.3 s)
   3. `app/check` looks at the window once, 1.5 s after it was shown again. Measured 26 times: the picture is always back, after 0.6 to 2.0 s, also in a game without the player
-     (1.98 s). With 8 s instead of 1.5 the whole test passes. The test belongs to WS1, so it is not changed here
+     (1.98 s). With 8 s instead of 1.5 the whole test passes. **The unchanged test passes, too, when it runs alone** (57.5 s).
+     The test belongs to WS1, so it is not changed here
+  4. So all 42 tests have passed on this state, but not all in one run. `nettest.py --short` and `--spoil`: all equal
 - **Next, in this order** (each at most an hour, then test, note, push)
   1. Piece D: pieces over the net; the sheets Play together and Join (with WS7), the list of mods itself (with WS2)
 - **To go on:**
