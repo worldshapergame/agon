@@ -10,6 +10,9 @@ Last update: 2026-12-23 21:00 UTC.
 - **0.0.13, landed when you read this in `freebuff-base`:**
   - **a quarter less memory traffic in each step of the solver scene**, same numbers bit for bit (`docs/plans/ws1-speed.md` §3): 13.5 MB for a step, now 10.3.
     At the speed of the phone's memory this alone took 5.2 ms of a tick and takes 4.0 now; the goal is 3.8. Counted, not measured: no real phone had it yet
+  - **a mistake that players could meet is gone:** who closed Agon while it was still making a shader (the first seconds of a new version), or lost the driver then, let that
+    thread work with a pass of the screen that was gone already. With a real driver that can be a crash. `app/shell` found it once by chance; now the thread rests
+    first (`pipelines_rest` in `native/vk/vk_pipeline.c`), and `gfx/close` shows it each time
   - `scripts/build_android.py --try` and `tools/phone.py`: trying something on a phone no longer replaces the landed APK in the root
 - **0.0.12 is landed** (`fb2735f`, 49 tests). **Exactly this APK** (sha256 `ef7cfc4d…`) ran on the virtual Android 11: first start, the whole check, all six sums of the
   world and all three of the matter right, no error in the log, pictures in `images/`. It was not on Android 16. In it:
@@ -167,6 +170,7 @@ Updated: 2026-12-23 (milestone M0 reached: phone, Windows and Linux start; the s
 | `gfx/screen` | the same picture on displays turned by 0, 90, 180 and 270 degrees |
 | `gfx/tiles` | every tile of the picture of the scene has room for all its balls, on fine and on the coarsest pictures, from the first step to the calm sea |
 | `gfx/lost` | twelve lost devices in a row, about 20 ms each: contents, picture and hashes afterwards equal, memory does not grow |
+| `gfx/close` | closed 12 times and lost 12 times while a shader was being made: Vulkan's checker has nothing to say |
 | `gfx/misuse` | about 100 wrong calls are refused with a clear line, and the work after them is right |
 | `gfx/layout` | the comparison of structs finds gaps, exchanged fields, other kinds of numbers and other distances, and is silent when both are equal |
 | `host/files` | saving, names that lead outside, damaged and hostile archives, pictures, compression, hash |

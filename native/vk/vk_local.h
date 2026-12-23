@@ -101,6 +101,7 @@ bool buffer_make(uint64_t bytes, VkBufferUsageFlags usage, Purpose purpose, VkBu
 
 // ── vk_pipeline.c ───────────────────────────────────────────────────────────────────────
 bool pipelines_open(void);
+void pipelines_rest(void);                              // first of all, before frames_close
 void pipelines_close(void);
 void pipeline_lose(Pipeline *p);                                // its Vulkan objects go, the shader stays
 void pipeline_again(Pipeline *p);
