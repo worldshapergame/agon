@@ -10,6 +10,7 @@
 #include "memory.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = AT_IMAGE + 0) uniform usampler2D quad_image;                // the words of quads.glsl
+layout(binding = AT_IMAGE + 1) uniform sampler2D motion_image;
 layout(binding = AT_IMAGE + 3) uniform sampler2D bounce_image;
 layout(binding = AT_IMAGE + 4) uniform sampler2D old_light;
 layout(binding = AT_IMAGE + 5) uniform usampler2D old_facts;                 // how far (as in the word of a quad), way out of the surface (10), how many frames (6)
@@ -32,7 +33,7 @@ void main() {
     vec2 count = vec2(frame.size.xy >> 1);
 
     // The last frames, where this place was then: four quads around it, if they showed this surface
-    vec2 at = old_place(seen_at) * count - 0.5;
+    vec2 at = (ahead > 0.0 ? old_place(seen_at) : ray_place(pixel) / vec2(frame.size.xy) + texelFetch(motion_image, pixel, 0).xy / vec2(frame.size.zw)) * count - 0.5;
     ivec2 base = ivec2(floor(at));
     vec2 part = at - vec2(base);
     vec4 old = vec4(0.0);                                                  // light, frames

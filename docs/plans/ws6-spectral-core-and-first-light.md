@@ -60,6 +60,11 @@ leaves mirrors sharp and averages as wide as the gloss is. Metal smoother than 0
 **Glass and water.** The eye ray goes through, bends, and what is behind becomes the pixel's surface, with what the glass took
 in its colour. The quad's ray goes the way the first face mirrors.
 
+**What moves in mirrors and glass** moves in another way than the mirror. So the eye ray of such a pixel carries along how the
+place it finds shifts for the next pixel and for the step the eye took since the last frame (ray differentials). From that
+follows which pixel showed the same place before, for any number of curved or flat faces. The waves' own motion is not in
+it yet.
+
 **Remembered light** (`memory.glsl`). A patch is a cube of space (0.25 m near the eye, doubling with distance) and one of 6
 sides. It holds the light that arrives there in 8 wavelengths, the sun's share by itself, so that a moving sun does not wait for
 it. Patches are made where a ray asks for one, look around with one ray per turn (about 4,000 per frame, new ones
@@ -203,13 +208,15 @@ Measured on 2026-12-23 with the stand-in, on a processor that plays graphics chi
 | `evening`: the same, sun 6° high | 1.71 | 0.951 |
 | `optics`: gold, copper, glass ball, prism, gem | 0.44 | 0.990 |
 
+Noise in steps of lightness (`calm`, 384 × 216; 1 can just be seen): standing, 95 of 100 pixels under 0.28; at the end of a second of
+walking, half under 0.24 and 95 of 100 under 2.2 beside the same view at rest, in all three scenes.
+
 **What is not right yet**
 
 - The evening sky lacks 4 to 9 % of its red and green: eight wavelengths and flat layers of air are not enough so near the horizon.
 - Glass as the eye sees it: no parted colours and no light that goes back and forth inside; prism and gem look too dark.
   The sparkle below the gem has 67 to 85 % of its light. An eye under water is not handled.
-- What a curved mirror shows moves in another way than the mirror; there the picture is only as fine as the inner size while the
-  eye moves.
+- What is seen through moving waves is only as fine as the inner size: the waves' own motion is not followed.
 - Shadows of things that nearly touch are too light within a few pixels of the contact.
 - Beyond 256 m no sunlight comes by way of glass, water and mirrors.
 - `add_pass`, `lamp`, `hooks.glsl` and the speed control (inner size by the chip's time) are not built.

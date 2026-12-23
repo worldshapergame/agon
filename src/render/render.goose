@@ -296,7 +296,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     gfx::barrier();
     gfx::run(begin_pass(r, "learn 1"), nothing, (learns + 63) / 64);
     gfx::barrier();
-    put_images([r.quads, none, r.tint, r.bounce, r.settled[1 - new], r.settled_facts[1 - new], r.settled[new], r.settled_facts[new]]);
+    put_images([r.quads, r.motion, r.tint, r.bounce, r.settled[1 - new], r.settled_facts[1 - new], r.settled[new], r.settled_facts[new]]);
     gfx::run(begin_pass(r, "filter"), nothing, qw8, qh8);
     gfx::barrier();
     gfx::write_buffer(r.tiles, 0, bytes_of(zero));

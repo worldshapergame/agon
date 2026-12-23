@@ -75,11 +75,6 @@ void main() {
 }
 
 #elif PASS == 1
-// How far the surface turns towards a place that is a little off
-vec3 turn_to(Met met, vec3 p, vec3 off, vec3 out_) {
-    vec3 other = normal_of(met, p + off);
-    return dot(other, out_) > 0.7 ? other - out_ : vec3(0.0);                // (beyond an edge is another face)
-}
 void add(uint slot, vec3 light, float luck, uint kinds) {
     ivec3 parts = ivec3(floor(light * LIGHT_STEPS + luck));
     atomicAdd(cell_sum[slot].x, parts.x); atomicAdd(cell_sum[slot].y, parts.y); atomicAdd(cell_sum[slot].z, parts.z);

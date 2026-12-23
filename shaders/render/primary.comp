@@ -25,6 +25,11 @@ void main() {
     Bands took = bands(1.0);
     uint look = NO_LOOK, first_look = 0u;
     int inside = NOTHING, face = 0;
+    // How the place that is seen moves, and the way of the light there, for the next pixel to the right (u), the one below (v), and if the
+    // eye were where it was in the last frame (e)
+    vec3 pu = vec3(0.0), pv = vec3(0.0), pe = frame.old_eye.xyz - frame.eye.xyz, de = vec3(0.0);
+    vec3 du = frame.right.xyz * (2.0 / float(frame.size.x)), dv = frame.down.xyz * (2.0 / float(frame.size.y));
+    du = (du - along * dot(along, du)) / length(through); dv = (dv - along * dot(along, dv)) / length(through);
     for (; face < FACES; ++face) {
         Met met;
         if (!find(from, along, begin, FAR, wide, inside, met)) { all += FAR; break; }
@@ -36,10 +41,22 @@ void main() {
         Look k = looks[here];
         if (inside != NOTHING) took = times(took, fading(looks[look_at(Met(0.0, inside, 0.0))].more * met.far));
         bool clear = is_clear(k);
+        pu += du * met.far; pv += dv * met.far; pe += de * met.far;
         if (!clear && !is_mirror(k)) { look = here; break; }
         if (face == 0 && clear) { first = met.far; first_out = n; first_look = here; }
-        vec3 out_ = n;
+        vec3 out_ = n, came = along;
+        int was = inside;
         at_face(k, met.what, out_, -1.0, along, inside, took, n);
+        // (Igehy, "Tracing Ray Differentials", 1999)
+        float side = dot(out_, n), c = max(-dot(n, came), 1.0e-3);
+        pu += came * (dot(pu, n) / c); pv += came * (dot(pv, n) / c); pe += came * (dot(pe, n) / c);
+        vec3 nu = turn_to(met, p, pu, out_) * side, nv = turn_to(met, p, pv, out_) * side, ne = turn_to(met, p, pe, out_) * side;
+        float cu = -dot(du, n) - dot(came, nu), cv = -dot(dv, n) - dot(came, nv), ce = -dot(de, n) - dot(came, ne);
+        if (inside == was) { du += 2.0 * (nu * c + n * cu); dv += 2.0 * (nv * c + n * cv); de += 2.0 * (ne * c + n * ce); }
+        else {
+            float eta = was == met.what ? k.body.x : 1.0 / k.body.x, on = max(-dot(n, along), 1.0e-3), mu = eta * c - on, dm = eta - eta * eta * c / on;
+            du = du * eta + nu * mu + n * (dm * cu); dv = dv * eta + nv * mu + n * (dm * cv); de = de * eta + ne * mu + n * (dm * ce);
+        }
         from = p;
         begin = off_face(along, n, all);
     }
@@ -64,7 +81,13 @@ void main() {
     imageStore(surface_image, pixel, uvec4(pack_surface(n, look)));
     uint facts = sky ? NEEDS_NONE | (first > 0.0 ? BEHIND_GLASS : 0u) : facts_of(looks[look], first > 0.0);
     imageStore(tint_image, pixel, vec4(sqrt(clamp(tint, 0.0, 1.0)), float(facts) / 255.0));
-    vec2 old = old_place(frame.eye.xyz + straight * min(all, 1.0e6));
-    vec2 now = place / vec2(frame.size.xy);
+    vec2 now = place / vec2(frame.size.xy), old = old_place(straight_on ? frame.eye.xyz + straight * min(all, 1.0e6) : frame.old_eye.xyz + straight * 1.0e6);
+    if (!straight_on) {                                                      // through glass and in mirrors: which pixel showed the same place from the old eye
+        if (all >= FAR) { pu = du; pv = dv; pe = de; }                        // (of the sky only the way counts)
+        pu -= along * dot(along, pu); pv -= along * dot(along, pv); pe -= along * dot(along, pe);
+        float uu = dot(pu, pu), uv = dot(pu, pv), vv = dot(pv, pv), ue = dot(pu, pe), ve = dot(pv, pe), det = uu * vv - uv * uv;
+        vec2 off = det > 1.0e-5 * uu * vv ? vec2(uv * ve - vv * ue, uv * ue - uu * ve) / det : vec2(0.0);
+        old += clamp(off, -40.0, 40.0) / vec2(frame.size.xy);
+    }
     imageStore(motion_image, pixel, vec4((old - now) * vec2(frame.size.zw), 0.0, 0.0));
 }
