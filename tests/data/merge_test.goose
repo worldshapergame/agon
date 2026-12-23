@@ -133,6 +133,13 @@ fn order_and_conflicts() {
         let base = data::conflict_value(d, c, 0);   let first = data::conflict_value(d, c, 1);   let second = data::conflict_value(d, c, 2);
         if i == 0 { assert(base == "" && first == "60 °C" && second == "40 °C"); } else { assert(base == "80 W/(m·K)" && first == "5" && second == "7"); }
     }
+    let same = data::world_hash(d);                               // what only one player sees or hears does not make another world, wherever it stands
+    let words = mod("dora.words", "text/en.json", "{ \"add\": { \"dora_hello\": \"Hello\" } }");
+    assert(host::storage_write("mods/dora.words/mod.json", "{ \"settings\": { \"loud\": { \"switch\": true, \"for\": \"everyone\" } } }"));
+    let screen = data::screen_hash(d);
+    data::open(d, [kinds::base(), words, a, b], "");
+    assert(data::world_hash(d) == same && data::screen_hash(d) != screen);
+    data::open(d, [kinds::base(), a, b], "");
     let one_way = data::world_hash(d);
     let version = data::version(d, "matter");
     data::open(d, [kinds::base(), b, a], "");

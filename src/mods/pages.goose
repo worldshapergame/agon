@@ -19,6 +19,7 @@ import .code;
 import .live;
 import .turns;
 import .bridge;
+import .together;
 import .mods;
 namespace mods;
 
@@ -32,7 +33,7 @@ enum Act {
     Nothing, Go, Back, Typed, NextSort, Word, KeepSearch, UseChip, DropChip, Switch, OpenMod, Select, SelectMany, Import,
     ManyOn, ManyOff, ManyLabel, ManyShare, ManyDelete, ShareMod, ShareNow, CopyMod, AddLabel, DropLabel, PutInto, UseVersion, DeleteMod, Setting, Choose, Restart,
     OpenPack, UsePack, NewPack, PastePack, SharePack, SharePackText, DeletePack, TakeOut, Update, UndoUpdate, Pick, Earlier, Later, SortForMe,
-    Prefer, PreferOriginal, PreferLater, BringBack, NewMod, Yes, No, Take, TakeAndUse, AfterStart,
+    Prefer, PreferOriginal, PreferLater, BringBack, NewMod, Yes, No, Take, TakeAndUse, AfterStart, VisitYes, VisitNo, VisitOver, KeepMod, WorldPack,
 }
 struct Widget {
     look: Look = Look.Label, act: Act = Act.Nothing, to: View = View.Mods, text: u8[..240] = "", arg: u8[..160] = "", n: i64 = 0,
@@ -225,10 +226,11 @@ fn come_by_themselves(all: Reach&) {
     stale = true;
     say_text(notice);
     if held && after_crash { rows_after_crash(all); draw(all, t(all, "crash", "The last start did not work")); return; }
+    if visit_asks() { rows_visit(all); draw(all, t(all, "visit", "Mods of this world")); return; }
     rows_offered(all);
     draw(all, t(all, "import", "Mods from others"));
 }
-fn somebody_asks() -> bool { return (held && after_crash) || offered.len > 0 || offered_pack.len > 0 || offered_wrong.len > 0; }
+fn somebody_asks() -> bool { return (held && after_crash) || visit_asks() || offered.len > 0 || offered_pack.len > 0 || offered_wrong.len > 0; }
 fn file_came(text: u32) {
     var path: u8[>..] = [];
     host::event_text(text, path);
@@ -483,7 +485,7 @@ fn rows_mod(all: Reach&) {
     say_text(with(t(all, "size", "Size: {1}"), megabytes(size_of_mod(at))));
     if m.place == Place.Own { say_text(with(t(all, "files", "Its files are in {1}. A saved file takes effect at once."), m.dir)); }
     for i in installed.len {
-        if i == at || installed[i].id != m.id { continue; }
+        if i == at || installed[i].id != m.id || installed[i].guest { continue; }
         let which: u8[>..] = if installed[i].place == Place.Own { t(all, "use_own", "Use your own version {1}") } else { t(all, "use_version", "Use version {1}") };
         put_button(Act.UseVersion, with(which, installed[i].version), m.id, i);
     }
@@ -492,7 +494,8 @@ fn rows_mod(all: Reach&) {
     put_button(Act.AddLabel, t(all, "add_label", "Give it this label"));
     put_way(View.AddTo, t(all, "add_to", "Add to a pack"));
     if m.place != Place.Own { put_button(Act.CopyMod, t(all, "copy", "Make my own copy"), m.id); }
-    if m.place != Place.Example { put_button(Act.DeleteMod, with(t(all, "delete_this", "Delete {1}"), m.name), m.id); }
+    if m.guest { put_button(Act.KeepMod, with(t(all, "visit_keep", "Keep {1} on this device"), m.name), m.id); }
+    if m.place != Place.Example && !m.guest { put_button(Act.DeleteMod, with(t(all, "delete_this", "Delete {1}"), m.name), m.id); }
     let end = widgets.len;
     put_button(Act.ShareMod, t(all, "share_this", "Share it"), m.id);
     put_button(Act.Back, t(all, "back", "Back"));
@@ -914,8 +917,14 @@ fn rows_after_crash(all: Reach&) {                                // docs/MODDIN
 fn perform(all: Reach&, w: const Widget&) {
     var one: Id[>..] = [];
     if w.act == Act.Switch || w.act == Act.DeleteMod { var i = Id { .. }; data::say(i.id, w.arg); one.push(i); }
+    if !may_change(all, w) { return; }
     match w.act {
         Nothing => {},
+        VisitYes => { answer_visit(all, true); },
+        VisitNo => { answer_visit(all, false); },
+        VisitOver => { visit_wrong.clear(); },
+        WorldPack => { answer_world(all, w.n == 1); },
+        KeepMod => { let at = shown_mod(w.arg); if at >= 0 && keep_guest(at) { tell_text(with(t(all, "visit_kept", "{1} stays on this device."), name_of(w.arg))); } },
         Go => { go(w.to); },
         Back => { go_back_one(); },
         Typed => {

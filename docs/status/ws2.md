@@ -1,14 +1,14 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-23, 19:00 UTC.
+Updated: 2026-12-23, 19:28 UTC.
 
 ## Start here
 
 **Done and checked:** the data layer, compiling mods on the device, the library, packs and load order, search, mods that arrive and
-change while the game runs, the bridge between running mods and the game, and the pages (manager, packs, settings, sharing). Commands and
-numbers are in the table below.
+change while the game runs, the bridge between running mods and the game, the pages (manager, packs, settings, sharing), and playing together (a guest gets the mods
+of the host). Commands and numbers are in the table below.
 
-**Next, in this order:** `together.goose` (`manifest`, joining a host's mods, `Shared` for guests), then `scripts/check_moddable.py` with JSON schemas and templates, then the whole game with real mods.
+**Next, in this order:** `scripts/check_moddable.py` with JSON schemas and templates (`mods/sdk/templates/`), then the whole game with real mods.
 
 **To go on in another chat:** check out `freebuff/6d31ffee3ac72679abf98ae5`. Then:
 
@@ -34,7 +34,8 @@ numbers are in the table below.
 | Mods arrive, change and break while the game runs, `src/mods/code.goose`, `live.goose`: compiling in the background with a cache, a saved file takes effect, a mistake is told and the last good version keeps running, a mod with a fault is left out, a start without mods after a crash | `python3 scripts/test.py mods/live` | passed, 27.8 s. A data mod is on after 1.1 ms, a saved data file after 301 ms; new code after 256 ms, a saved code file after 552 ms, a mistake told after 566 ms; the next start takes the C text from the cache: 2.2 ms |
 | The bridge, `src/mods/turns.goose`, `bridge.goose`, `memory.goose`: all 52 functions, 24 kinds of actions, events, `State` in the world, faults, wrong names, the six examples, settings | `python3 tests/mods/bridge_test.py` | 7 of 7, 3.6 s. In the test it runs with doubles for the packages that do not exist yet |
 | The pages, `src/mods/pages.goose`: mods, settings, questions before a change, conflicts, load order, packs, bin, sharing, files from others, the start after a crash | `python3 tests/mods/pages_test.py` (`--show` prints every page) | 14 checks passed, 53 s (almost all of it compiling). Two devices: a pack shared by the first gives the second the same world hash. With 516 mods an open page costs under 0.01 ms per frame; making it again 0.37 ms on average, 5.2 ms at most |
-| What mods cost in the running game | `python3 tests/mods/bridge_test.py --time` | 20 mods: 0.015 to 0.023 ms per frame on average, 0.066 to 0.096 ms in a tick with 29 orders. Without mods 0.0003 ms |
+| Playing together, `src/mods/together.goose`: the list of the host, the question to the guest, files by hash, changes in one tick, `Shared` for guests, a guest takes over, a world remembers its pack | `python3 tests/mods/together_test.py` (`--show` prints both sides) | 4 checks passed, five runs in a row; 11 s, 59 s with compiling. Two programs with a real socket; `session` and `net` are doubles. The host changed its mods four times, and every tick ran with the same data on both sides. 10 harmful lists refused. `Shared` took 2.3 to 2.6 KB a second; the budget is 2 KB, new code on a guest asks for everything again |
+| What mods cost in the running game | `python3 tests/mods/bridge_test.py --time` | 20 mods: 0.015 to 0.023 ms per frame on average, 0.063 to 0.096 ms in a tick with 29 orders. Without mods 0.0003 ms |
 | The whole game still starts, now with the real `mods::boot` and `mods::poll` | `python3 scripts/test.py app` (alone: see below) | passed, 46 s |
 | Contracts | `python3 scripts/contracts.py check` | passed: 8 packages, 10 stand-ins |
 
@@ -51,11 +52,12 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 
 - The game itself does not call the bridge before WS1 builds `native/mod` in (request 1). The test uses doubles for the packages that do
   not exist yet (`tests/mods/doubles.py`).
-- `src/mods/mods.goose`: `boot`, `poll`, `frame` and `sync` are real. `manifest` (playing together) is still empty.
+- `src/mods/mods.goose`: everything of the contract is real now.
+- Playing together was never tried with a real `session` and `net`: they do not exist yet. What they have to do stands in request 13.
+- World code that calls `note`, `tell` or `sound` too often is not slowed down yet (`MULTIPLAYER.md` §12).
+- "Always trust mods from this host" is not built: a name is easy to copy, `net` has to say for certain who the host is.
 - The pages were only seen as text, through a double for `ui`. Nobody has seen them drawn: `ui` does not exist yet.
 - The pages offer templates from `assets/sdk/templates/`. There are none yet.
-- A world does not remember its pack yet (`MODDING.md` §17).
-- `Shared` reaches the screens of the host, not yet those of guests.
 
 ## Not built
 
@@ -90,3 +92,14 @@ A real phone, a real Android system, a real Windows PC.
     `radius`, `kelvin_per_second`, `speed`, `strength`, `material`, `litres_per_second`, `kelvin`. They are missing in `parts/`.
 11. **WS8:** the bridge reads `Person.look` as 1/32768 of half a turn, first sideways, then up. Please confirm.
 12. **Whoever owns them:** `docs/STATUS.md` and `README.md` still say that implementation has not started.
+13. **WS8, for playing together** (`src/mods/together.goose`, tried with doubles):
+    - After a tick with `UseMods { world_hash }`, `open_tick` answers false until `reload` brought data with this hash, on the host too. When the
+      data already has it, nothing waits. Only then does no tick run with other data than on the other devices.
+    - `Say` orders with `mod` 65535 come from the game itself. From a guest (`Message`, names `#ready`, `#on`, `#shared?`) they have to be
+      allowed for every role. The bytes in `text` must arrive unchanged: `Shared` travels in them, they are not always text.
+    - `net::ready(world_hash)`: let the guest in when the host has this world hash at that moment, else wait. A guest may come while the host is
+      just changing its mods.
+    - `net::set_manifest` may be called again at any time. Guests that are in need the new text too.
+    - `net::wanted` names each hash once. Files are checked by `mods` after they arrived; their hash is that of the files inside, not of the bytes.
+    - After a guest left, `kept` must not answer with sections of the host's world any more.
+    - Please add to `net::Status` a key of the host that nobody can copy. Then "always trust this host" can be built.

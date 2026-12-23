@@ -25,7 +25,7 @@ fn trouble_of(id: const u8[:]) -> const u8[:] { for &t in troubles { if t.id == 
 fn name_of(id: const u8[:]) -> u8[..48] {                         // for sentences: its name, or its id when it is not here
     let at = find_mod(id, "");
     var name: u8[..48] = [];
-    if at >= 0 { name = installed[at].name; } else { data::say(name, id); }
+    if at >= 0 { name = installed[at].name; } else { for &m in installed { if m.id == id && name.len == 0 { name = m.name; } } if name.len == 0 { data::say(name, id); } }
     return name;
 }
 

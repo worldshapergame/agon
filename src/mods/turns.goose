@@ -10,6 +10,7 @@ import data;
 import host;
 import logic;
 import matter;
+import net;
 import render;
 import session;
 import ui;
@@ -23,6 +24,7 @@ import .code;
 import .live;
 import .memory;
 import .bridge;
+import .together;
 import .mods;
 namespace mods;
 
@@ -40,7 +42,7 @@ enum Phase { Input, World, Screen, Start, Stop }
 struct Call { event: i32 = 0, mod: i32 = 0, what: i32 = 0, value: u8[240] = [0; 240] }              // mod.c has the same struct; what: which order or gesture
 struct Coded {                                                    // a mod in the unit; its place in the list is its number there
     id: u8[..48] = "", place: i32 = -1, source: i32 = -1,         // in the running set, and among the sources of the data; -1: it is off now
-    calls: u32 = 0, keeps: bool[3] = [false; 3], state_len: i64 = 0,
+    calls: u32 = 0, keeps: bool[3] = [false; 3], state_len: i64 = 0, credit: i64 = 0,
     begun: bool = false, opened: bool = false, tick_ms: f64 = 0.0, frame_ms: f64 = 0.0,
 }
 struct Open { mod: i32 = 0, folder: u8[..64] = "" }               // a list of rows that a mod asks for
@@ -74,14 +76,23 @@ fn value_in<T>(c: const Call&, v: T&) -> bool {                   // what the ha
     v = out[0];
     return true;
 }
+var places: Known[>..] = [];      var places_made = 0;            var placed_with = -1;                   // the running set as of the end of the last frame
+struct Known { id: u8[..48] = "" }
+fn place_of(id: const u8[:]) -> i32 { for i in places.len { if places[i].id == id { return i as! i32; } } return -1; }
+fn note_places(d: const data::Store&) {                           // orders of this frame still count places in the set before
+    places.clear();
+    for i in 1..max(d.count, 1) { places.push(Known { id: data::source(d, i).id }); }
+    places_made += 1;
+}
 fn find_places(d: const data::Store&) {                           // the running set may be another one while this unit still runs
-    if !must_place && placed_for == taken { return; }
+    if !must_place && placed_for == taken && placed_with == places_made { return; }
     must_place = false;
     placed_for = taken;
+    placed_with = places_made;
     for &m in coded {
-        m.place = place_in(running, m.id) as! i32;
         m.source = -1;
-        for i in running.len + 1 { if data::source(d, i as! i32).id == m.id { m.source = i as! i32; } }
+        for i in d.count { if data::source(d, i).id == m.id { m.source = i; } }
+        m.place = place_of(m.id);
     }
 }
 
@@ -133,6 +144,7 @@ fn fill_world(all: Reach&) {
     dropped = false;
     for &c in parting { session::submit_world(all.s, c, 0xffff); }
     parting.clear();
+    switch_together(all);
     if !unit_runs { return; }                                     // mod.c asks in every tick, so that these last commands are not lost
     let now = agon::Tick { number: tick_number, seconds: tick_number / 60.0, step: 1.0 / 60.0 };
     ask(TICK, EVERYONE, 0, now);
@@ -151,10 +163,12 @@ fn fill_world(all: Reach&) {
         let m .= coded[i];
         if m.keeps[STATE] && (m.state_len <= LARGE || (tick_number + i * 13) % 64 == 0) { ask(NEWS, i, STATE); }      // large ones take turns, not all in one tick
     }
+    ask_shared(all);
 }
 
 fn fill_screen(all: Reach&) {
     note_signals(all);
+    hear_shared(all);
     open_card = 0;
     let insets = host::safe_insets();
     cards_x = insets.x + 12.0;
@@ -188,7 +202,7 @@ fn fill_screen(all: Reach&) {
 fn ask_message(all: Reach&, o: const session::Order&, note: bool) {                // a Say order for the mod it names
     match o.command {
         Say t => {
-            if t.what != (if note { session::Talk.Note } else { session::Talk.Message }) { return; }
+            if t.what != (if note { session::Talk.Note } else { session::Talk.Message }) || t.mod == ENGINE || t.name.starts_with("#") { return; }
             for i in coded.len {
                 if coded[i].place != t.mod || !asks(coded[i], if note { ON_NOTE } else { ON_MESSAGE }) { continue; }
                 ask(if note { ON_NOTE } else { ON_MESSAGE }, i, 0, agon::Message { from: o.from.slot, name: t.name, value: t.value, at: pos_of(t.at), text: t.text });
@@ -497,12 +511,14 @@ export "mods_kept" fn kept_bytes(what: i32, mod: i32, bytes: const u8[:]) {
     let all .= engine();
     if mod < 0 || mod >= coded.len { return; }
     let last = phase == Phase.Stop;
+    if what == SHARED && !last { send_shared(all, mod, bytes); return; }
     let size = take_memory(all.s, coded[mod].id, what, bytes, last);
     if what == STATE { coded[mod].state_len = size; }
 }
 export "mods_restored" fn restored_bytes(what: i32, mod: i32, empty: const u8[:]) -> const u8[:] {
     let all .= engine();
     if mod < 0 || mod >= coded.len { return restored[..0]; }
+    if what == SHARED && phase == Phase.Screen { return give_shared(mod, empty); }
     return give_memory(all.s, coded[mod].id, what, empty, phase == Phase.World);
 }
 export "mods_rows" fn rows_of(list: i32, form: const u8[:]) -> const u8[:] {

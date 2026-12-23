@@ -29,7 +29,7 @@ The data layer and compiling on the device have their own plan: `ws2-data-layer-
 | `memory.goose` | `State`, `Shared` and `Local` between two units, in the world file, on the way to guests |
 | `shapes.goose` | The structs that cross to the mods, same text as `mods/sdk/agon.goose` |
 | `pages.goose` | The pages |
-| `together.goose` | The host's set |
+| `together.goose` | Playing together: the set of the host, files for guests, changes in one tick, `Shared` for guests; the pack of a world |
 
 State is global in this package (contract §10.9), because the `mx_*` exports get no parameter for it. The game may have 512 growable
 lists in all (`goose check --stacks`), so this package uses few and flat ones: a list of all entries with the number of their
@@ -98,7 +98,8 @@ says so once per world.
 4 KB. Large ones take turns, each in a tick of its own, so that no tick has to save them all. A section `mods:at` holds the tick of the last save. When it is missing or another one at the next tick, the world is another one now (opened, gone back,
 taken over from a host): every mod gets its `State` from there and `on_start` again.
 
-`Shared` reaches screens on the host directly. To guests it goes in pieces of 120 bytes as `Say` with `Talk.Note`, name `#shared`.
+`Shared` reaches screens on the host directly. To guests it goes in pieces of 120 bytes as `Say` with `Talk.Note`, name `#shared`, all pieces of one
+state in one tick (§2.9).
 
 ### 2.7 The bridge
 
@@ -123,6 +124,46 @@ taken over from a host): every mod gets its `State` from there and `on_start` ag
 - **Every text** is written `t(all, "key", "English")`. The item `mods.<key>` of `text/` replaces it, so every language and every mod can
   change it.
 
+### 2.9 Playing together
+
+`together.goose`. The rules for players stand in `MULTIPLAYER.md` §12.
+
+**The set.** The host writes what runs as text: ids, versions, hashes, sizes, order, settings *for everyone*, choices. Its id is a hash of that text.
+The same id means the same mods.
+
+**A guest comes**
+
+1. It reads the list. Every value is checked first. A wrong one means: no visit, and one sentence that says so.
+2. It looks for each mod here, by the hash of its files: in the store, among the examples, among its own.
+3. When something is new, or brings graphics or engine code, the page *Mods of this world* asks.
+4. It fetches what is missing, unpacks it into `cache/guest/`, and checks the hash. A damaged file is fetched again, three times at most.
+5. The own pack is set aside, the set of the host comes in. Own screen mods stay on, behind it. Personal settings come from the own pack.
+6. The world hash has to be the one of the host. Then `net::ready`.
+7. When the guest leaves, the own pack comes back. It was never changed on the disk. **Keep** puts a mod into the store for good.
+
+**A change while guests are here**
+
+| Who | What |
+| --- | --- |
+| Host | does not take the change yet. It sends the new list |
+| Guests | fetch the files, then say `#ready` |
+| Host | when all are ready, or after 20 seconds: takes the new data and gives `UseMods` and the note `#set` in one tick |
+| Everybody | runs that tick with the old data, and the next one with the new data |
+
+The next change waits until everybody has said `#on`, 60 seconds at most. Changes that only the host sees (its own settings) need none of this.
+
+**World hash.** Only what a mod brings *to the world* counts: world kinds, matter hooks, patches, and the settings for everyone of these mods. A language or a night vision
+changes nothing. So each player may have their own.
+
+**`Shared` for guests.** 2 KB a second in all, a share of it for each mod. A mod that sent too much waits alone, and then only its newest state is
+sent. New screen code on a guest asks for everything once (`#shared?`).
+
+**A guest takes over.** It goes on with the same set and hands out the files itself. World code gets its `State` from the world.
+
+**A world remembers its pack** in its section `mods:pack`. When mods of it are off, the player is asked once.
+
+**Names with `#`** belong to the game. A mod that sends one loses the `#`.
+
 ## 3. How it is checked
 
 | Test | What |
@@ -133,6 +174,7 @@ taken over from a host): every mod gets its `State` from there and `on_start` ag
 | `tests/mods/live_test.py` | The real `src/mods`, `src/data` and `agonc`, frame by frame: data and code arrive, change, break, are repaired; stopped mods; cache; the start after a crash; no compiler |
 | `tests/mods/bridge_test.py` | The real `src/mods`, `src/data`, `native/mod` and `agonc`, with doubles for `session`, `matter`, `world`, `logic`, `ui` that write down what arrives: all 52 functions become the commands of the contract, every handler is called with the right values, the six examples run, faults, hot reload, `State` in the world, going back, a guest |
 | `tests/mods/pages_test.py` | The pages with a double for `ui` that presses buttons by their text. First device: make a mod, settings, questions, conflicts, packs, finding, the bin, sharing, the start after a crash, another language, 500 mods. Second device: a damaged file, a pack from the first one, the same world hash |
+| `tests/mods/together_test.py` | Two programs with a real socket between them. A guest comes, the host changes its mods four times, the guest leaves and comes back; a guest takes over; damaged files and harmful lists; a world remembers its pack. Doubles for `session` and `net` add up which data each tick ran with, so one tick with other data is noticed |
 | `scripts/check_moddable.py` | The 52 functions, structs and examples are the same everywhere; every field of every kind has a value in the base game |
 
 Then the whole game, built with everything the other packages have so far, with real mods in its folder.
@@ -142,7 +184,7 @@ Then the whole game, built with everything the other packages have so far, with 
 | Who | What |
 | --- | --- |
 | WS1 | `native/mod` in the builds, `agonc` and `libagonmod` in the APK, a call before a world closes (`on_stop`) |
-| WS8 | `session` with orders, `submit_world`, `keep`; until then doubles |
+| WS8 | `session` with orders, `submit_world`, `keep`; `net` with files by hash; until then doubles. What they have to do for mods: `docs/status/ws2.md`, requests |
 | WS7 | `ui`; `sends` of buttons and keys → `mods::message(name)` |
 
 ## 5. Not in this step

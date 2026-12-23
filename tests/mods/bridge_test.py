@@ -28,39 +28,40 @@ OUT = steps.BUILD / f'mod/test/bridge{"-time" if TIME else ""}'
 
 # ── the program ─────────────────────────────────────────────────────────────────────────
 
-def program():
+def program(name='bridge', bodies=doubles.DOUBLES, out=OUT):
+    """tests/mods/<name>.goose with its main loop <name>.c, the native part for mods, the compiler and the library beside it."""
     runner.contracts.check()                                       # copies src/ and tests/ into build/tree
     command, libraries, archive = runner.prepare()
     for file in sorted((runner.contracts.TREE / 'src').rglob('*.goose')):
         package = file.relative_to(runner.contracts.TREE / 'src').parts[0]
         text = file.read_text()
-        if package in doubles.DOUBLES and file.stem == package:
-            text = doubles.with_doubles(package, text, TIME)
-        steps.write(OUT / file.relative_to(runner.contracts.TREE), text)
-    steps.write(OUT / 'tests/mods/bridge.goose', (HERE / 'bridge.goose').read_bytes())
-    game = OUT / 'build/gen/game.c'
+        if package in bodies and file.stem == package:
+            text = doubles.with_doubles(package, text, TIME, bodies)
+        steps.write(out / file.relative_to(runner.contracts.TREE), text)
+    steps.write(out / f'tests/mods/{name}.goose', (HERE / f'{name}.goose').read_bytes())
+    game = out / 'build/gen/game.c'
     game.parent.mkdir(parents=True, exist_ok=True)
-    goose = [fetch_toolchain.goose(), '--standalone', '--debug', *runner.program.RESERVE, '--color', 'never', '--header', game.with_suffix('.h'), '-o', game, OUT / 'tests/mods/bridge.goose']
-    inputs = sorted((OUT / 'src').rglob('*.goose')) + [OUT / 'tests/mods/bridge.goose']
+    goose = [fetch_toolchain.goose(), '--standalone', '--debug', *runner.program.RESERVE, '--color', 'never', '--header', game.with_suffix('.h'), '-o', game, out / f'tests/mods/{name}.goose']
+    inputs = sorted((out / 'src').rglob('*.goose')) + [out / f'tests/mods/{name}.goose']
     if not steps.fresh(game, inputs, goose):
-        steps.run(goose, 'compiling the program of the bridge test')
+        steps.run(goose, f'compiling the program of the {name} test')
         steps.made(game, inputs, goose)
-    for name in ('abi.h', 'mod/mod.c', 'mod/mod.h', 'mod/unit.h', 'mod/api.inc'):         # mod.c takes game.h from the build folder above native/
-        steps.write(OUT / 'native' / name, (ROOT / 'native' / name).read_bytes())
-    steps.write(OUT / 'native/test/bridge.c', (HERE / 'bridge.c').read_bytes())
-    sources = [game, OUT / 'native/mod/mod.c', OUT / 'native/test/bridge.c']
-    target = OUT / 'bridge'
+    for part in ('abi.h', 'mod/mod.c', 'mod/mod.h', 'mod/unit.h', 'mod/api.inc'):         # mod.c takes game.h from the build folder above native/
+        steps.write(out / 'native' / part, (ROOT / 'native' / part).read_bytes())
+    steps.write(out / f'native/test/{name}.c', (HERE / f'{name}.c').read_bytes())
+    sources = [game, out / 'native/mod/mod.c', out / f'native/test/{name}.c']
+    target = out / name
     speed = '-O2' if TIME else '-O0'
     whole = [*command, '-std=gnu11', speed, '-ffp-contract=off', '-w', '-DAGON_MODS', *runner.program.headers(), '-o', target, *sources, archive, libraries / 'libSDL3.so.0', libraries / 'libiconv.so.2',
              '-lm', '-lpthread', '-ldl', f'-Wl,-rpath,{libraries}']
-    inputs = [*sources, game.with_suffix('.h'), OUT / 'native/mod/unit.h', archive]
+    inputs = [*sources, game.with_suffix('.h'), out / 'native/mod/unit.h', archive]
     if not steps.fresh(target, inputs, whole):
-        steps.run(whole, 'compiling the C of the bridge test')
+        steps.run(whole, f'compiling the C of the {name} test')
         steps.made(target, inputs, whole)
-    if not (OUT / 'assets').exists():
-        (OUT / 'assets').symlink_to(steps.BUILD / 'assets')
-    shutil.copy2(build.agonc('linux'), OUT / 'agonc')
-    shutil.copy2(build.library('linux'), OUT / 'libagonmod.so')
+    if not (out / 'assets').exists():
+        (out / 'assets').symlink_to(steps.BUILD / 'assets')
+    shutil.copy2(build.agonc('linux'), out / 'agonc')
+    shutil.copy2(build.library('linux'), out / 'libagonmod.so')
     return target
 
 

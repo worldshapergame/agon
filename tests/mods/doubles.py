@@ -159,6 +159,150 @@ PAGES = {'ui': (FINGER, {
 })}
 
 
+
+# For tests/mods/together_test.py: two programs, each one device, with a real socket between them (wire_… in together.c). The host closes one list of
+# orders per tick and sends it; the guest runs the same ticks. Both add up which data each tick ran with, so one tick with other data is noticed.
+WIRE = '''
+extern fn wire_send(kind: i32, bytes: const u8[:]) = "wire_send";
+struct Section { name: u8[..64] = "", at: i64 = 0, len: i64 = 0 }
+struct Head { number: i64 = 0, sum: u64 = 0, hash: u64 = 0 }
+var double_role = Role.Alone;         var double_tick: i64 = 1000;        var my_slot: u8 = 0;            var guest_in = false;
+var open_orders: Order[>..] = [];     var coming: Order[>..] = [];        var added: Order[>..] = [];     // of the open tick; of the next one; what world code adds
+var double_talk: Order[>..] = [];     var notes: Order[>..] = [];
+var heads: Head[>..] = [];            var listed: Section[>..] = [];      var list_bytes: u8[>..] = [];   // a guest: lists that arrived
+var sum: u64 = 0;                     var have_world: u64 = 0;            var waits_for: u64 = 0;         var waited = 0;
+var sections: Section[>..] = [];      var kept_bytes: u8[>..] = [];
+var people_here: Person[>..] = [];    var shared_bytes: i64 = 0;
+fn person(slot: u8, name: const u8[:], hosting: bool) -> Person { var p = Person { who: core::PlayerId { slot: slot }, hosting: hosting }; for c in name { p.name.push(c); } return p; }
+fn alone(name: const u8[:]) { double_role = Role.Alone; my_slot = 0; guest_in = false; waits_for = 0; people_here.clear(); people_here.push(person(0, name, true)); coming.clear(); notes.clear(); heads.clear(); listed.clear(); sections.clear(); }
+fn new_frame() { double_talk.clear(); double_talk.append(notes); notes.clear(); }
+fn may_open() -> bool {
+    if waits_for != 0 && waits_for != have_world { waited += 1; return false; }          // UseMods: not one tick before the new data is there
+    waits_for = 0;
+    added.clear();
+    open_orders.clear();
+    if double_role != Role.Guest { open_orders.append(coming); coming.clear(); return true; }
+    if heads.len == 0 { return false; }
+    let h = heads[0];
+    if h.number != double_tick || h.sum != sum || h.hash != have_world { print("BAD: tick ", double_tick, " runs with other data than at the host's: ", h, " ", sum, " ", have_world); }
+    if !data::unraw(list_bytes[listed[0].at..listed[0].at + listed[0].len], open_orders) { print("BAD: a list cannot be read"); }
+    heads.remove_at(0);
+    listed.remove_at(0);
+    return true;
+}
+fn run() {
+    open_orders.append(added);
+    if double_role == Role.Host && guest_in {
+        var bytes: u8[>..] = [];
+        put_head(bytes);
+        for &o in open_orders { data::raw(o, bytes); match o.command { Say t => { if t.name.starts_with("#shared") { shared_bytes += t.text.len + 40; } }, _ => {} } }
+        wire_send(84, bytes);
+    }
+    for &o in open_orders { match o.command {
+        Say t => { if t.what != Talk.Message && (t.to.slot == 254 || t.to.slot == my_slot) { notes.push(o); } },
+        UseMods u => { waits_for = u.world_hash; print("all change in tick ", double_tick); },
+        _ => {},
+    } }
+    sum = (sum ^ have_world ^ double_tick as! u64) * 0x9e3779b97f4a7c15;
+    double_tick += 1;
+}
+fn take_ticks(bytes: const u8[:]) {
+    var h: Head[>..] = [];
+    if bytes.len < 24 || !data::unraw(bytes[..24], h) { print("BAD: a list without a head"); return; }
+    heads.push(h[0]);
+    listed.push(Section { at: list_bytes.len, len: bytes.len - 24 });
+    list_bytes.append(bytes[24..]);
+}
+fn put_head(out: u8[>..]&) { let h = Head { number: double_tick, sum: sum, hash: have_world }; data::raw(h, out); }
+fn snapshot(out: u8[>..]&) { put_head(out); for &k in sections { data::raw(k, out); } }
+fn install(bytes: const u8[:], all: const u8[:], me: const u8[:]) {          // the world of the host, as of this tick
+    var h: Head[>..] = [];
+    data::unraw(bytes[..24], h);
+    heads.clear();                                                // lists of a visit before this one
+    listed.clear();
+    double_tick = h[0].number;
+    sum = h[0].sum;
+    sections.clear();
+    data::unraw(bytes[24..], sections);
+    kept_bytes.clear();
+    kept_bytes.append(all);
+    double_role = Role.Guest;
+    my_slot = 1;
+    people_here.clear();
+    people_here.push(person(0, "Ana", true));
+    people_here.push(person(1, me, false));
+}
+'''
+NET = '''
+var double_state = State.Off;         var text_now: u8[>..] = [];         var has_text = false;
+var wants: core::Hash[>..] = [];      var peer = false;                   var joiner: u64 = 0;            var joiner_waits = false;
+struct Blob { hash: core::Hash, at: i64, len: i64 }
+var blobs: Blob[>..] = [];            var blob_bytes: u8[>..] = [];       var damage = 0;                 var sent: i64 = 0;
+struct Word { text: u8[..64] = "" }
+var words: Word[>..] = [];            var name: u8[..24] = "";
+extern fn wire_take(out: u8[>..]&) -> i32 = "wire_take";
+extern fn wire_send(kind: i32, bytes: const u8[:]) = "wire_send";
+fn numbers(v: u64) -> u8[>..] { var b: u8[>..] = []; data::raw(v, b); return b; }
+fn receive_all(s: session::Session&) {
+    loop {
+        var b: u8[>..] = [];
+        let kind = wire_take(b);
+        if kind < 0 { break; }
+        if kind == 74 { peer = true; if has_text { wire_send(77, text_now); } }                                               // J: somebody wants to join
+        if kind == 77 { text_now.clear(); text_now.append(b); has_text = true; if double_state == State.Joining { double_state = State.AskMods; } }      // M: the list of mods
+        if kind == 70 { var h: core::Hash[>..] = []; data::unraw(b, h); wants.append(h); }                                    // F: a file is wanted
+        if kind == 79 { var h: core::Hash[>..] = []; data::unraw(b[..32], h); blobs.push(Blob { hash: h[0], at: blob_bytes.len, len: b.len - 32 }); blob_bytes.append(b[32..]); }      // O: here it is
+        if kind == 82 { var v: u64[>..] = []; data::unraw(b, v); joiner = v[0]; joiner_waits = true; }                       // R: the guest has the same mods
+        if kind == 67 { var o: session::Order[>..] = []; if data::unraw(b, o) { session::coming.append(o); } }               // C: a command of the guest
+        if kind == 76 { print("the guest left"); peer = false; joiner_waits = false; session::guest_in = false; while session::people_here.len > 1 { session::people_here.pop(); } }      // L
+        if kind == 83 { let n, _ = parse_int(b[..12]); session::install(b[12..12 + n], b[12 + n..], name); double_state = State.In; print("in from tick ", session::double_tick); }      // S: the world
+        if kind == 84 { session::take_ticks(b); }                                                                             // T: a tick
+        if kind == 87 { var w = Word { .. }; for c in b { w.text.push(c); } words.push(w); }                                  // W: a word of the script
+        if kind == 72 { session::double_role = session::Role.Host; session::people_here.remove_at(0); session::people_here[0].hosting = true; double_state = State.Hosting; print("hosting now"); }      // H
+    }
+    if joiner_waits && joiner == session::have_world && session::waits_for == 0 {                                         // only with the same world hash
+        joiner_waits = false;
+        var head: u8[>..] = [];
+        session::snapshot(head);
+        var all: u8[>..] = [];
+        let n = str(head.len);
+        for _ in 12 - n.len { all.push('0'); }
+        all.append(n);
+        all.append(head);
+        all.append(session::kept_bytes);
+        wire_send(83, all);
+        session::people_here.push(session::person(1, "Ben", false));
+        session::guest_in = true;
+    }
+}
+fn go_away(s: session::Session&) { wire_send(76, ""); double_state = State.Off; has_text = false; blobs.clear(); session::alone(name); }
+'''
+TOGETHER = {
+    'session': (WIRE, {
+        'role': 'return double_role;', 'tick': 'return double_tick;', 'me': 'return core::PlayerId { slot: my_slot };', 'people': 'return people_here[..];',
+        'talk': 'return double_talk[..];', 'orders': 'return open_orders[..];',
+        'submit': 'var o = Order { tick: double_tick, from: core::PlayerId { slot: my_slot }, command: command }; if double_role == Role.Guest { var b: u8[>..] = []; data::raw(o, b); wire_send(67, b); } else { coming.push(o); } return 1;',
+        'submit_world': 'added.push(Order { tick: double_tick, from: core::PlayerId { slot: 255 }, command: command });',
+        'reload': 'have_world = data::world_hash(d);',
+        'keep': 'for &k in sections { if k.name == section { k.at = kept_bytes.len; k.len = bytes.len; kept_bytes.append(bytes); return; } } var k = Section { at: kept_bytes.len, len: bytes.len }; for c in section { k.name.push(c); } sections.push(k); kept_bytes.append(bytes);',
+        'kept': 'for &k in sections { if k.name == section { out.append(kept_bytes[k.at..k.at + k.len]); return true; } } return false;',
+    }),
+    'net': (NET, {
+        'status': 'return Status { state: double_state };', 'poll': 'receive_all(s);',
+        'host_open': 'double_state = State.Hosting; session::double_role = session::Role.Host; return true;',
+        'join': 'double_state = State.Joining; has_text = false; wire_send(74, ""); return true;', 'leave': 'go_away(s);',
+        'set_manifest': 'text_now.clear(); text_now.append(bytes); has_text = true; if peer { wire_send(77, bytes); }',
+        'manifest': 'if !has_text { return false; } out.append(text_now); return true;',
+        'wanted': 'out.append(wants); wants.clear();',
+        'offer': 'sent += bytes.len; print("sent a file"); var b: u8[>..] = []; data::raw(hash, b); b.append(bytes); wire_send(79, b);',
+        'fetch': 'print("fetches a file"); var b: u8[>..] = []; data::raw(hash, b); wire_send(70, b);',
+        'arrived': 'for i in blobs.len { if blobs[i].hash != hash { continue; } let at = out.len; out.append(blob_bytes[blobs[i].at..blobs[i].at + blobs[i].len]); if damage > 0 { damage -= 1; out[at + blobs[i].len / 2] ^= 1; } blobs.remove_at(i); return true; } return false;',
+        'ready': 'print("ready"); wire_send(82, numbers(world_hash));',
+        'refuse': 'print("does not want these mods"); wire_send(76, ""); double_state = State.Off; has_text = false;',
+    }),
+    'ui': PAGES['ui'],
+}
+
 def end_of(text, at, pair):
     depth = 0
     for i in range(at, len(text)):
@@ -186,6 +330,6 @@ def with_doubles(package, text, silent=False, doubles=DOUBLES):
         close = end_of(text, start.end() - 1, '()')
         begin = text.index('{', close)
         text = text[:begin] + '{ ' + body + ' }' + text[end_of(text, begin, '{}'):]
-    more = 'import std;\n' if 'import std;' not in text else ''
+    more = ''.join(f'import {name};\n' for name in ('std', 'data') if f'import {name};' not in text and (name == 'std' or f'{name}::' in extra))
     head, tail = re.split(rf'^namespace {package};$', text, maxsplit=1, flags=re.M)
     return f'{head}{more}namespace {package};{tail}\n{extra}'

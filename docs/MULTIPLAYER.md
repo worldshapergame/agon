@@ -195,7 +195,9 @@ comes from the host.**
    ```
 
    Mods that change the engine get their own warning and are never accepted silently. "Always trust
-   mods from Philipi" can be ticked for normal code mods, not for engine patches.
+   mods from Philipi" can be ticked for normal code mods, not for engine patches. (Not built yet: `net` first has to say for
+   certain who the host is. A name alone is easy to copy.) When every file is already on the device and nothing needs a
+   warning, there is no question.
 4. The guest's game switches to the host's set, compiles what is needed, and joins. When the guest leaves,
    its own pack comes back. Fetched mods are not added to *My mods* unless the guest taps **Keep**.
 

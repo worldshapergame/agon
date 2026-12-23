@@ -419,7 +419,7 @@ fn player_of(id: i32) -> core::PlayerId { return if id == EVERYONE { ALL_PLAYERS
 fn say_order(what: session::Talk, to: core::PlayerId, name: const u8[:], value: f64, at: agon::Pos, text: const u8[:]) -> session::Command {
     var n: u8[..24] = [];
     var t: u8[..120] = [];
-    data::say(n, name);
+    data::say(n, if name.starts_with("#") { name[1..] } else { name });               // names with # belong to the game, see together.goose
     var end = min(text.len, t.cap);
     if end < text.len { while end > 0 && text[end] & 0xc0 == 0x80 { end -= 1; } }      // never half a letter
     data::say(t, text[..end]);

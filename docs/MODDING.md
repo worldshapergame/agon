@@ -752,8 +752,8 @@ choices. One pack is active at a time. **My mods** is the pack you start with.
   for someone who has the mods. **Import** by opening the file, from the share sheet, from the file
   picker, or by dropping it on the window on a PC. Before anything is stored, the import page shows
   the mods, their permissions and what you already have.
-- **A world remembers its pack.** Opening it with another pack active asks once: use the world's pack
-  or the current one. **In multiplayer** the host's pack is used by everyone and your own comes back
+- **A world remembers its pack.** When mods of it are off now, opening the world asks once: use the world's
+  pack or the current one. **In multiplayer** the host's pack is used by everyone and your own comes back
   when you leave.
 
 ```json

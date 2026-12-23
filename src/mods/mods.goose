@@ -23,6 +23,7 @@ import .memory;
 import .turns;
 import .bridge;
 import .pages;
+import .together;
 namespace mods;
 
 root struct Lists { events: host::Event[>..] = [], signals: logic::Signal[>..] = [] }   // of this frame; one, owned by the main program
@@ -35,12 +36,18 @@ var reach: Reach? = null;                                        // state is glo
 fn boot(all: Reach&) -> bool {                                   // installed mods, active pack, data; safe start after a crash
     reach .= all;
     start_all(all.d);
+    note_places(all.d);
     return true;
 }
 fn poll() -> bool {                                              // true: data changed, packages reload
     let all = reach;
     guard all else { return false; }
-    return each_frame(all.d);
+    if switch_now { use_coming(all); }
+    let before = taken;
+    let news = each_frame(all.d);
+    if taken != before { if visiting { check_visit(all); } else { after_take(all); } }
+    if taken != noted { noted = taken; note_places(all.d); }
+    return news;
 }
 fn frame() {                                                     // manager, packs and editor pages, while the page Mods is open
     let all = reach;
@@ -50,6 +57,14 @@ fn frame() {                                                     // manager, pac
 fn sync() {                                                      // in every frame: files from others, questions; serve, ask, fetch, switch (MULTIPLAYER.md §12)
     let all = reach;
     guard all else { return; }
+    together(all);
     come_by_themselves(all);
 }
-fn manifest(out: u8[>..]&) { }                                      // ids, versions, hashes, order, shared settings, choices
+fn manifest(out: u8[>..]&) {                                      // ids, versions, hashes, order, shared settings, choices
+    let all = reach;
+    out.clear();
+    guard all else { return; }
+    if used.id.len == 0 || !sharing && !visiting { make_set(all, used); used.world = hex16(data::world_hash(all.d)); }
+    out.append(set_text(used));
+}
+var noted: u32 = 0;                                               // the state of `changes` whose places are known to the bridge

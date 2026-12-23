@@ -8,6 +8,7 @@ import .library;
 import .order;
 import .packs;
 import .code;
+import .together;
 namespace mods;
 
 let STARTING = "cache/starting";                                  // is there while a start with mods is not proven
@@ -22,6 +23,7 @@ fn start_all(d: data::Store&) {
     first_look();
     empty_bin();
     clean_cache();
+    clean_guests();
     prove_start();
     take_over(d);
     begin_watch();
@@ -75,7 +77,8 @@ fn take_over(d: data::Store&) -> bool {
 fn each_frame(d: data::Store&) -> bool {                          // true: packages read their data again
     if good_frames >= 0 { good_frames += 1; if good_frames >= GOOD { host::storage_remove(STARTING); good_frames = -1; } }
     watch();
-    let news = taken != changes && take_over(d);
+    let news = (taken != changes && may_take() && take_over(d)) || news_waiting;           // with guests here all change in the same tick
+    news_waiting = false;
     code_poll();
     return news;
 }

@@ -17,6 +17,7 @@ struct Installed {
     tags: data::Span = data::Span { .. },                         // of its author and automatic ones, with spaces between
     code: bool = false, shaders: bool = false, patches: bool = false,
     changed: i64 = 0, bytes: i64 = -1,                            // bytes: -1: nobody asked yet
+    guest: bool = false,                                          // it came with a visit to another player's world: only for that world, unless the player keeps it
     problem: u8[..160] = "",                                      // why it cannot be used
 }
 struct Content { name: u8[..16], tag: u8[..16], everyone: bool }
@@ -72,6 +73,11 @@ fn scan() {
     papers.push(data::Node { .. });
     each_entry("mods") { name, folder => if folder { look_at(Place.Own, name, str("mods/", name), ""); } };
     each_entry("store") { name, folder => if !folder && name.ends_with(".agonmod") { open_store(name[..name.len - 8]); } };
+    each_entry("cache/guest") { hash, folder =>
+        var id: u8[..48] = "";
+        if folder && hash.len == 64 && host::storage_time(str("store/", hash, ".agonmod")) == 0 { id = only_folder(str("cache/guest/", hash)); }
+        if id.len > 0 { look_at(Place.Store, id, str("cache/guest/", hash, "/", id), hash); installed[installed.len - 1].guest = true; }
+    };
     each_entry("assets/examples") { name, folder => if folder { look_at(Place.Example, name, str("assets/examples/", name), ""); } };
 }
 fn each_entry<F>(dir: const u8[:]) {                              // F(name, is it a folder); hidden ones are left out
@@ -159,6 +165,7 @@ fn find_mod(id: const u8[:], hash: const u8[:]) -> i32 {
         if m.id != id { continue; }
         if hash.len > 0 { if m.place == Place.Store && m.hash == hash { return i as! i32; } continue; }
         if m.place == Place.Own { return i as! i32; }
+        if m.guest { continue; }
         if found < 0 || m.place == Place.Example || (installed[found].place == Place.Store && newer(m.version, installed[found].version)) { found = i as! i32; }
     }
     return found;

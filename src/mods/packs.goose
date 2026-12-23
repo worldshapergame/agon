@@ -8,6 +8,7 @@ import data;
 import .library;
 import .order;
 import .code;
+import .together;
 namespace mods;
 
 struct Entry { id: u8[..48] = "", version: u8[..16] = "", hash: u8[..64] = "", on: bool = true }     // hash "": the own one or the example, as it is now
@@ -134,7 +135,7 @@ fn open_pack(p: Pack&, file: const u8[:]) -> u8[..160] {
     return read_pack(p, text);
 }
 fn keep_pack(p: const Pack&) -> bool { var text: u8[>..] = []; write_pack(p, text); return host::storage_write(pack_path(p.file), text); }
-fn keep_active() { var text: u8[>..] = []; write_pack(active, text); host::storage_write_later(pack_path(active.file), text); }      // writing takes longer than a frame
+fn keep_active() { if visiting { return; } var text: u8[>..] = []; write_pack(active, text); host::storage_write_later(pack_path(active.file), text); }      // writing takes longer than a frame
 fn pack_changed() { keep_active(); arrange(); changes += 1; }
 
 fn first_look() {                                                 // at the start of the game: everything from the disk
@@ -205,16 +206,20 @@ fn put_entry(p: Pack&, at: i32) {                                 // turned on, 
 }
 fn turn_on(at: i32) {                                             // with everything it needs; the page asked with wants() before
     var more: Want[>..] = [];
+    let away = begin_own();
     wants(at, more);
     for &w in more { if w.at >= 0 { put_entry(active, w.at); used_now(w.id); } }
     put_entry(active, at);
     used_now(installed[at].id);
     forgive(installed[at].id);
     pack_changed();
+    end_own(away);
 }
 fn turn_off(id: const u8[:]) {                                    // its settings stay
+    let away = begin_own();
     let e = entry_of(active, id);
     if e >= 0 { active.entries[e].on = false; pack_changed(); }
+    end_own(away);
 }
 fn take_out(id: const u8[:]) {
     let e = entry_of(active, id);
@@ -228,6 +233,8 @@ fn is_on(id: const u8[:]) -> bool { let e = entry_of(active, id); return e >= 0 
 
 fn chosen_value(id: const u8[:], name: const u8[:]) -> const u8[:] { for &c in active.chosen { if c.id == id && c.name == name { return c.value[..]; } } return ""; }
 fn set_value(id: const u8[:], name: const u8[:], value: const u8[:]) {      // value: JSON; "": what the mod starts with
+    let away = begin_own();
+    if away { for_visit(id, name, value); }
     var i = 0;
     while i < active.chosen.len && !(active.chosen[i].id == id && active.chosen[i].name == name) { i += 1; }
     if i < active.chosen.len { active.chosen.remove_at(i); }
@@ -239,6 +246,7 @@ fn set_value(id: const u8[:], name: const u8[:], value: const u8[:]) {      // v
         active.chosen.insert_at(i, c);
     }
     pack_changed();
+    end_own(away);
 }
 fn choose_winner(field: const u8[:], id: const u8[:], original: bool = false) {               // id "" and original: nobody changes this value; id "": the later one again
     var i = 0;
@@ -262,7 +270,7 @@ fn updates(out: Update[>..]&) {                                   // a pack neve
         let e .= active.entries[i];
         if e.hash.len == 0 { continue; }                          // an own one is always the newest
         var best: i32 = -1;
-        for k in installed.len { let m .= installed[k]; if m.place == Place.Store && m.id == e.id && newer(m.version, if best >= 0 { installed[best].version[..] } else { e.version[..] }) { best = k as! i32; } }
+        for k in installed.len { let m .= installed[k]; if m.place == Place.Store && !m.guest && m.id == e.id && newer(m.version, if best >= 0 { installed[best].version[..] } else { e.version[..] }) { best = k as! i32; } }
         if best >= 0 { out.push(Update { entry: i as! i32, at: best }); }
     }
 }

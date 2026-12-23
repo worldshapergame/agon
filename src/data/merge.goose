@@ -487,21 +487,32 @@ fn same_keys(d: Store&) {
 
 // ── hashes and versions ─────────────────────────────────────────────────────────────────
 
+let NOT_WORLD: u64 = 0xffffffff;
 fn add_number(out: u8[>..]&, x: u64) { for i in 8 { out.push((x >> (i * 8)) as! u8); } }
 fn make_hashes(d: Store&) {
     var world: u8[>..] = [];                                      // what has to be equal for all players
     var screen: u8[>..] = [];
+    var place: u64[>..] = [];                                     // among those that bring something to the world; a language of one player changes nothing for the others
+    var number: u64 = 0;
     for i in d.sources.len {
+        place.push(NOT_WORLD);
         if is_me(d, i as! i32) { continue; }
-        world.append(d.sources[i].id); world.push(0);
         screen.append(d.sources[i].id); screen.push(0);
-        hash_tree(d, i as! i32, "shaders/matter.glsl", world);    // this hook and patches of the world belong to it (docs/MODDING.md §21)
-        hash_tree(d, i as! i32, "patch/", world);
+        var hooks: u8[>..] = [];
+        hash_tree(d, i as! i32, "shaders/matter.glsl", hooks);    // this hook and patches of the world belong to it (docs/MODDING.md §21)
+        hash_tree(d, i as! i32, "patch/", hooks);
+        var brings = i == 0 || hooks.len > 0;
+        for &f in d.files { if f.source == i && f.kind > 0 && d.kinds[f.kind].world { brings = true; } }
+        if !brings { continue; }
+        place[i] = number;
+        number += 1;
+        world.append(d.sources[i].id); world.push(0);
+        world.append(hooks);
     }
     for &s in d.settings {
-        if s.everyone { add_number(world, s.source as! u64); world.append(s.name); world.push(0); format(world, s.value, s.text); world.push(0); }
+        if s.everyone && place[s.source] != NOT_WORLD { add_number(world, place[s.source]); world.append(s.name); world.push(0); format(world, s.value, s.text); world.push(0); }
     }
-    for &c in d.choices { if d.kinds[c.kind].world { add_number(world, c.source as! u64); world.append(c.item); world.push('.'); world.append(c.field); world.push(0); } }
+    for &c in d.choices { if d.kinds[c.kind].world { add_number(world, if c.source < 0 { NOT_WORLD } else { place[c.source] }); world.append(c.item); world.push('.'); world.append(c.field); world.push(0); } }
     for k in 1..max(d.kinds.len, 1) {
         var all: u8[>..] = [];
         for &f in d.files {
