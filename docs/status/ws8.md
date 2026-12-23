@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-23, 20:50 UTC)
+## Handover (read this first; refreshed 2026-12-23, 21:10 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
@@ -46,6 +46,10 @@
      (1.98 s). With 8 s instead of 1.5 the whole test passes. **The unchanged test passes, too, when it runs alone** (57.5 s).
      The test belongs to WS1, so it is not changed here
   4. So all 42 tests have passed on this state, but not all in one run. `nettest.py --short` and `--spoil`: all equal
+- **For WS1, done:** `tests/session/crash` no longer passes or fails by luck. 20 of its 40 kills now come as soon as a part of a save is really in the file. 13 runs one after the
+  other: all passed, 15 to 25 kills each time in the middle of a save (before 1 to 11), and it is faster
+- **Landing:** only with `scripts/land.py` (`docs/WORKSTREAMS.md` §1 rule 12). `2b8154e` came into the base by hand, because the script of that time did not know GitHub;
+  its version and its APK were made by WS1 with 0.0.12
 - **Next, in this order** (each at most an hour, then test, note, push)
   1. Piece D: pieces over the net; the sheets Play together and Join (with WS7), the list of mods itself (with WS2)
 - **To go on:**
@@ -59,7 +63,8 @@
   python3 tools/nettest.py --spoil                      # the control: a guest with a changed world must be noticed
   python3 tools/nettest.py --away                       # the host is killed, another one goes on, the owner comes back; 36 s. These modes may run at the same time
   python3 tools/replay.py --make /tmp/a.agonplay && python3 tools/replay.py /tmp/a.agonplay     # a recording with the real packages
-  python3 scripts/test.py                               # everything: 11 minutes on 2 cores, before every landing
+  python3 scripts/test.py                               # everything: 11 minutes on 2 cores
+  python3 scripts/land.py --check                       # merges the base, tests everything, builds the APK; without --check it also lands. Change no file meanwhile
   freebuff git push freebuff/fef96017860ac1528c913175
   ```
 
