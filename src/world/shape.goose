@@ -211,6 +211,7 @@ struct Seen {                                  // an entry from the corner of a 
     near: i32 = 0, across: i32 = 0,            // the distance that matters around the frame, and the frame itself
 }
 fn steps_in(n: i32) -> i32 { return if n < 0 { 0 } else { 1 << n }; }
+fn shifted(v: i32, n: i32) -> i32 { return if n >= 0 { v << n } else if n < -31 { 0 } else { v >> -n }; }
 fn bits_of(n: i32) -> i32 { var b: i32 = 0; while b < 31 && (1 << b) < n { b += 1; } return b; }       // smallest b with 2^b >= n
 
 // How an entry lies to a frame. False: it changes nothing at places less than `range` cells away from the frame.
@@ -232,7 +233,7 @@ fn see(w: const World&, f: const Frame&, e: i64, range: i32, out: Seen&) -> bool
     out.k = power(unit - 15 - f.level);
     out.thin = if op == ADD || op == PAINT { steps_in(f.detail + 14 - unit) } else { 0 };
     let n = f.level + 15 - unit;
-    out.near = (if n >= 0 { range << n } else { range >> -n }) + 1;
+    out.near = shifted(range, n) + 1;
     out.across = steps_in(n + 3) + 1;
     for k in 0..3 {
         let most = (word_i(w, e + E_HALF + k) >> out.down) + 1 + out.thin + out.near;
@@ -426,19 +427,19 @@ fn link_of(w: const World&, e: i64, s: const Seen&, a: const Pen&, b: const Pen&
     for i in 0..3 {
         let part = u[i] as i64 * t;
         c[i] = from[i] - (part >> 30) as i32;
-        rest[i] = s.rest[i] - ((part & 1073741823) as f32) * PER30 * k;
+        rest[i] = s.rest[i] - ((part & 1073741823)) * PER30 * k;
         v[i] = c[i] * k;
         out.g[1 + i] = v[i] + rest[i];
     }
     let grow = (rb - ra) as i64 * t;
     let r = ra + (grow >> 30) as i32;
-    let r_rest = ((grow & 1073741823) as f32) * PER30 * k;
+    let r_rest = ((grow & 1073741823)) * PER30 * k;
     let r_whole = r * k;
     out.g[0] = (wide(square(c[0]) + square(c[1]) + square(c[2]) - square(r)) * kk
         + (2.0 * ((v[0] * rest[0] + v[1] * rest[1]) + v[2] * rest[2]) + ((rest[0] * rest[0] + rest[1] * rest[1]) + rest[2] * rest[2]))) - r_rest * (2.0 * r_whole + r_rest);
     out.g[4] = r_whole + r_rest;
-    out.g[9] = if rest_long > 0 { -((t as f32) * PER30) } else { 0.0 };                // from here to both ends
-    out.g[10] = if rest_long > 0 { ((1073741824 - t) as f32) * PER30 } else { 0.0 };
+    out.g[9] = if rest_long > 0 { -((t) * PER30) } else { 0.0 };                // from here to both ends
+    out.g[10] = if rest_long > 0 { ((1073741824 - t)) * PER30 } else { 0.0 };
     out.g[11] = (rb - ra) * k;
     out.g[12] = wide(long) * kk;
     out.g[13] = wide(c[0] as i64 * u[0] + c[1] as i64 * u[1] + c[2] as i64 * u[2]) * kk + ((rest[0] * out.g[5] + rest[1] * out.g[6]) + rest[2] * out.g[7]);
@@ -532,7 +533,7 @@ fn shape_distance(i: const Item&, p: const f32[3]&) -> f32 {           // p: fro
 }
 
 // What the world is at a place while its edits are gone through one after the other. The parts of one edit are joined first.
-struct Mix { d: f32 = 0.0, recipe: u32 = 0, part: f32 = 1.0e30, plane: f32 = 0.0 }
+struct Mix { d: f32 = 0.0, recipe: u32 = 0, part: f32 = 1267650600228229401496703205376.0, plane: f32 = 0.0 }
 
 // Two surfaces that meet, joined with a round fillet of radius r. It is exactly as wide as r: farther away nothing changes.
 fn joined(a: f32, b: f32, r: f32) -> f32 {
@@ -550,9 +551,9 @@ fn mix_in(m: Mix&, i: const Item&, p: const f32[3]&) {
     }
     if !i.last { return; }
     let b = m.part;
-    m.part = 1.0e30;
+    m.part = 1267650600228229401496703205376.0;
     if i.op == ADD {
-        if b < m.d { m.recipe = i.recipe; }
+        if b < 0.0 || b < m.d { m.recipe = i.recipe; }                 // the newer one wins where it is; in a fillet the nearer one
         m.d = joined(m.d, b, i.blend);
     } else if i.op == REMOVE {
         m.d = -joined(-m.d, b, i.blend);

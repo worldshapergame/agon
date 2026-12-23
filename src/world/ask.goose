@@ -22,6 +22,7 @@ fn find(w: const World&, f: Frame, out: Near&) {
     out.needs.count = 0;
     out.found.clear();
     gather(w, f, REACH, out.needs, out.found);
+    order_them(out.found);
     for &e in out.found {
         let n = need_of(w, e.at, f.level);
         if n > REACH { needed(out.needs, e.order, n); }
@@ -32,8 +33,8 @@ fn find(w: const World&, f: Frame, out: Near&) {
         for j in 0..out.needs.count { if out.needs.range[j] > most { most = out.needs.range[j]; } }
         out.found.clear();
         gather(w, f, most, out.needs, out.found);
+        order_them(out.found);
     }
-    order_them(out.found);
     make_items(w, f, out.found, out.items);
 }
 // The entries in their order become items. A stroke gives one for every part that is near, and then one that ends it.
@@ -76,5 +77,6 @@ fn reach(w: const World&, n: Near&, at: f32[3]) -> f32, u32 {
     let d, recipe = ground(w, n.frame, n.evens, n.last, at, n.wide, n.parts);
     var m = Mix { d: d, recipe: recipe, .. };
     for &i in n.items { mix_in(m, i, at); }
-    return if m.d > 4.0 { 4.0 } else if m.d < -4.0 { -4.0 } else { m.d }, m.recipe;
+    if m.d >= 4.0 { return 4.0, 0; }
+    return if m.d < -4.0 { -4.0 } else { m.d }, m.recipe;
 }

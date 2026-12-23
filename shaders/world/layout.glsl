@@ -20,6 +20,15 @@ const int W_SMOOTH = 0, W_RIDGE = 1, W_BILLOW = 2, W_VALLEY = 3, W_TERRACE = 4, 
 // struct Cover, 12 words.
 const uint C_RECIPE = 0u, C_DEPTH = 1u, C_ABOVE = 2u, C_BELOW = 3u, C_FLATTER = 4u, C_STEEPER = 5u, C_BANDS = 6u, C_SHARE = 7u, C_RAGGED = 8u, C_PHASE = 9u, C_WORDS = 12u;
 
+// The index of the edits (src/world/index.goose): which grids hold something; 64 parts of the table of cells: places, then sizes.
+const uint W_GRIDS = 9u, W_SEGMENTS = 32u;
+const int W_GRIDS_FROM = -20;                  // grid g has cells of 2^g cells of level 0
+
+// An entry, 32 words, a part of a stroke 64 (src/world/shape.goose).
+const uint E_LO = 0u, E_HI = 3u, E_SUB = 6u, E_ORDER = 9u, E_WHAT = 10u, E_RECIPE = 12u, E_HALF = 13u, E_BLEND = 16u, E_STRENGTH = 17u, E_SIZE = 18u, E_TURN = 22u, E_POINTS = 32u;
+const int W_ADD = 0, W_REMOVE = 1, W_PAINT = 2, W_FLATTEN = 5;
+const int W_BALL = 0, W_BLOCK = 1, W_TUBE = 2, W_RING = 3, W_STROKE = 4, W_LINK = 5, W_PLANE = 6, W_END = 7;           // the last three only in items
+
 float w_f(uint at) { return uintBitsToFloat(w_mem[at]); }
 int w_i(uint at) { return int(w_mem[at]); }
 

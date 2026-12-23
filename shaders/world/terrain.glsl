@@ -179,7 +179,15 @@ struct WColumn {                               // the ground along one upright l
     float rag;                                 // -1 to 1
 };
 
-WColumn w_walk(WorldFrame f, float x, float z, uint upto, bool even) {
+// Only where a wide fillet asks for the distance to ground that is far away: what every layer adds along one upright line, so
+// that small ones can fade out with the distance. From far a landscape is smooth.
+W_STORE bool w_from_far;
+float w_part_rise[24], w_part_x[24], w_part_z[24];             // cells of the frame's level; slopes
+float w_fade(float d, float size) {            // how much shapes of this size still matter at the distance d; both in cells of the frame's level
+    return w_clamp01(2.0 - (d - 4.0) * exact_rcp(size > 8.0 ? size * 0.5 : 4.0));
+}
+
+WColumn w_walk(WorldFrame f, float x, float z, uint upto, bool even, bool keep) {
     float cell = w_power(f.level), per = w_power(-f.level);
     Spot at = f.at;                            // where the lattices are asked: `warp` moves it
     float px = x, pz = z;
@@ -189,7 +197,9 @@ WColumn w_walk(WorldFrame f, float x, float z, uint upto, bool even) {
     float sx = 0.0, sz = 0.0;
     for (uint i = 0u; i < upto; i++) {
         uint l = w_mem[W_AT_LAYERS] + i * L_WORDS;
+        if (keep) { w_part_rise[i] = 0.0; w_part_x[i] = 0.0; w_part_z[i] = 0.0; }
         if (f.detail > w_i(l + L_COARSEST)) continue;
+        float bx0 = sx, bz0 = sz;
         int kind = w_i(l + L_KIND), height = w_i(l + L_HEIGHT);
         float full = w_f(l + L_RISE);
         WShare s = WShare(WSplit(W_ONE, 0.0), 0.0, 0.0);
@@ -285,6 +295,7 @@ WColumn w_walk(WorldFrame f, float x, float z, uint upto, bool even) {
         low = low + v.d * full * per;
         sx = sx + (gx * j0 + gz * j2);
         sz = sz + (gx * j1 + gz * j3);
+        if (keep) { w_part_rise[i] = w_value(v) * full * per; w_part_x[i] = sx - bx0; w_part_z[i] = sz - bz0; }
     }
     uvec2 y = f.at.hi.y >= 1024 ? uvec2(0u, 1024u) : f.at.hi.y < -1024 ? uvec2(0u, 4294966272u) : uvec2(f.at.lo.y, uint(f.at.hi.y));
     return WColumn(w_minus(w_plus(w_left(y, 20), w_long(f.at.sub.y << 5)), high), low, sx, sz, w_root(sx * sx + sz * sz),
@@ -306,7 +317,7 @@ void w_even_out(WorldFrame f) {                // once per frame, before w_colum
         for (int k = 0; k < 4; k++) {
             uvec2 by = w_left(uvec2(1u, 0u), 15 + grid);
             WorldFrame c = WorldFrame(w_moved(wide_one, uvec2[3]((k & 1) != 0 ? by : uvec2(0u), uvec2(0u), (k >> 1) != 0 ? by : uvec2(0u))), f.level, f.detail);
-            WColumn g = w_walk(c, 0.0, 0.0, min(i, w_mem[W_COLUMNS]), false);
+            WColumn g = w_walk(c, 0.0, 0.0, min(i, w_mem[W_COLUMNS]), false, false);
             v[k] = w_left(w_long(int(w_look(table, g.slope, g.high) * 16777216.0)), 22);
         }
         uint u = w_part_of(f.at.lo.x, f.at.sub.x, wide_one.lo.x, wide_one.sub.x, grid);
@@ -318,7 +329,7 @@ void w_even_out(WorldFrame f) {                // once per frame, before w_colum
     }
 }
 WColumn w_column(WorldFrame f, float x, float z) {
-    WColumn c = w_walk(f, x, z, w_mem[W_COLUMNS], true);
+    WColumn c = w_walk(f, x, z, w_mem[W_COLUMNS], true, w_from_far);
     if (f.level <= 5) c.rag = w_value(w_noise(W_RAG, f.at, x, z, f.level).v);
     return c;
 }
@@ -355,9 +366,23 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
     uvec2 whole = c.whole;
     float low = c.low;
     float above = (w_wide(whole) * scale - low) + p.y;         // straight up from the ground
+    float up = c.high + above * cell;          // height of the place in cells of level 0
     float lean = exact_rsq(1.0 + (c.x * c.x + c.z * c.z));     // 1 / steepness
     float gx = c.x, gy = 0.0, gz = c.z;
     float d = above * lean;
+    if (w_from_far && abs(d) > 4.0) {
+        float away = abs(d);
+        for (uint i = 0u; i < w_mem[W_COLUMNS]; i++) {
+            float gone = 1.0 - w_fade(away, w_f(w_mem[W_AT_LAYERS] + i * L_WORDS + L_ACROSS) * per);
+            if (gone <= 0.0) continue;
+            low = low - w_part_rise[i] * gone;
+            gx = gx - w_part_x[i] * gone;
+            gz = gz - w_part_z[i] * gone;
+        }
+        above = (w_wide(whole) * scale - low) + p.y;
+        lean = exact_rsq(1.0 + (gx * gx + gz * gz));
+        d = above * lean;
+    }
     float solid = d;                           // before stones and caves: how deep a place lies in the ground
     bool stone = false;
     recipe = 0u;
@@ -368,7 +393,6 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
         float full = w_f(l + L_RISE);
         float high = full * per;
         if (kind == W_CAVE) {
-            float up = c.high + above * cell;
             if (d >= 4.0 || up > w_f(l + L_BELOW) || up < w_f(l + L_ABOVE)) continue;
             float radius = full * (1.0 + 0.4 * c.rag);
             if (w_mem[l + L_PATCH_BY] != 0u) radius = radius * w_value(w_patch(l, f.at, p.x, p.z, f.level).v);
@@ -379,10 +403,11 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
             float da = w_value(a.v) * exact_rsq(a.x * a.x + a.y * a.y + a.z * a.z + least);
             float db = w_value(b.v) * exact_rsq(b.x * b.x + b.y * b.y + b.z * b.z + least);
             float hole = (w_root(da * da + db * db) - radius) * per * 0.7;
-            if (-hole > d) d = -hole;
+            if (-hole > d) d = d - (hole + d) * (w_from_far && hole > 4.0 ? w_fade(hole, w_f(l + L_ACROSS) * per) : 1.0);
             continue;
         }
-        if (abs(above) - abs(high) >= 24.0) continue;
+        float left = w_from_far ? w_fade(abs(d), w_f(l + L_ACROSS) * per) : 1.0;
+        if (left <= 0.0 || (!w_from_far && abs(d) - abs(high) >= 24.0)) continue;
         WShare s = WShare(WSplit(W_ONE, 0.0), 0.0, 0.0);
         if (w_mem[l + L_PATCH_BY] != 0u) s = w_patch(l, f.at, p.x, p.z, f.level);
         if (w_i(l + L_TABLE) >= 0) {
@@ -392,6 +417,7 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
             float v = w_value(t);
             s = WShare(w_times_split(s.v, t), s.x * v, s.z * v);
         }
+        if (left < 1.0) s = WShare(WSplit(uvec2(0u), w_value(s.v) * left), s.x * left, s.z * left);
         float share = w_value(s.v);
         if (share <= 0.0) continue;
         if (kind == W_ROUGH) {                 // moves the ground up and down, at every place differently: so it can hang over
@@ -436,9 +462,19 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
             if (face > q) q = face;
         }
         q = q * lean * (tall < r ? tall * exact_rcp(r) : 1.0);
-        if (q < d) { d = q; stone = true; recipe = w_mem[l + L_RECIPE]; }
+        if (q >= d) continue;
+        if (q > 0.0) {
+            // A stone knows nothing of the next lattice cell. So its distance turns into that of the ground towards the border.
+            float a = tu < 0.5 ? tu : 1.0 - tu;
+            float b = tv < 0.5 ? tv : 1.0 - tv;
+            float t = w_clamp01(q * exact_rcp((a < b ? a : b) * across + 0.001));
+            q = q + (d - q) * t * t;
+        }
+        d = q;
+        stone = true;
+        recipe = w_mem[l + L_RECIPE];
     }
-    if (!stone) recipe = w_cover(c, solid * cell, c.high + above * cell);
+    if (!stone) recipe = w_cover(c, solid * cell, up);
     return d;
 }
 #endif

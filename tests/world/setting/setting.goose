@@ -9,6 +9,8 @@ import json;
 import os;
 import std;
 import vec;
+import .halves;
+import .random;
 namespace setting;
 
 // ── Style files ─────────────────────────────────────────────────────────────────────────

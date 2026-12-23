@@ -101,7 +101,7 @@ fn offset(corner: const Spot&, cell: const i64[3]&, sub: const i32[3]&, unit: i3
             let steps = parts >> unit;
             if steps >= 1 << 30 || steps < -(1 << 30) { return false; }
             out.whole[k] = steps as i32;
-            out.rest[k] = (parts & ((1 << unit) - 1)) * small;
+            out.rest[k] = wide(parts & ((1 << unit) - 1)) * small;
         } else {
             if parts >= 1 << (30 + unit) || parts < -(1 << (30 + unit)) { return false; }
             out.whole[k] = (parts << -unit) as i32;

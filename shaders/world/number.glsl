@@ -31,6 +31,8 @@ float w_wide(uvec2 v) {
     return high * 65536.0 + float(v.x & 65535u);
 }
 uint w_high(uint a, uint b) { uint hi, lo; umulExtended(a, b, hi, lo); return hi; }
+int w_bits(int n) { return n < 2 ? 0 : findMSB(n - 1) + 1; }                           // smallest b with 2^b >= n
+int w_shifted(int v, int n) { return n >= 0 ? v << n : n < -31 ? 0 : v >> -n; }
 bool w_less(uvec2 a, uvec2 b) { return int(a.y) < int(b.y) || (a.y == b.y && a.x < b.x); }                             // with sign
 uvec2 w_by(uvec2 x, int m) {                   // x * m, the lower 64 bits
     uint hi, lo;
@@ -111,7 +113,7 @@ bool w_offset(Spot corner, uvec3 lo, ivec3 hi, ivec3 sub, int unit, int level, o
             uvec2 steps = w_right(parts, unit);
             near = near && int(steps.y) == int(steps.x) >> 31 && (int(steps.x) >> 30 == 0 || int(steps.x) >> 30 == -1);
             whole[k] = int(steps.x);
-            rest[k] = w_decimal(parts.x & ((1u << unit) - 1u)) * small;
+            rest[k] = w_wide(parts & w_minus(w_left(uvec2(1u, 0u), unit), uvec2(1u, 0u))) * small;
         } else {
             int side = int(parts.x) >> (30 + unit);
             near = near && int(parts.y) == int(parts.x) >> 31 && (side == 0 || side == -1);
