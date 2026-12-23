@@ -1,0 +1,67 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// build: PASS=0,1
+// shaders/render/learn.comp (WS6): remembered light keeps itself up to date.
+//   PASS=0  every place of the table: forget what nobody asks for, and list who looks around in this frame: new ones first
+//   PASS=1  the listed patches: one ray to anywhere above the surface, and one to the sun
+#define AT_GLOSS (AT_IMAGE + 6)
+#define AT_SKY (AT_IMAGE + 7)
+#include "ray.glsl"
+layout(local_size_x = 64) in;
+const uint FORGET = 240u;                      // frames
+const uint COUNTS = 128u;                      // so many looks count; older ones fade
+layout(std430, binding = AT_WORK) buffer Listed { uint listed, unused_[3]; uint list[]; };
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+#if PASS == 0
+    uint key = patch_keys[i >> 2][i & 3u];
+    if (key == 0u) return;
+    uint state = patch_light[i].w, looks_ = (state >> 8) & 1023u, age = (frame.count.x - (state >> 18)) & 16383u;
+    if (age > FORGET) { patch_light[i].w = 0u; patch_keys[i >> 2][i & 3u] = 0u; return; }
+    atomicAdd(patches_asked, 1u);
+    float chance = looks_ == 0u ? 1.0 : (looks_ < 16u ? 2.0 : 1.0) * float(frame.work.x) * 0.8 / float(max(patches_known, 1u));
+    if (random3(uvec3(i, frame.count.z, 5u)).x < chance) {
+        uint at = atomicAdd(listed, 1u);
+        if (at < frame.work.x) list[at] = i;
+    }
+#else
+    if (i == 0u) {
+        patches_known = patches_asked;
+        patches_asked = 0u;
+        Bands sky = bands(0.0);
+        for (uint k = 0u; k < 16u; ++k) { vec3 w = matt_way(fract(spread(k) + random3(uvec3(frame.count.z, 1u, 2u)).xy)); sky += sky_light(vec3(w.x, w.z, w.y)); }
+        open_sky = open_sky + (sky * (1.0 / 16.0) - open_sky) * (frame.count.x == 0u ? 1.0 : 0.05);
+    }
+    bool wanted = i < min(listed, frame.work.x);
+    uint at = wanted ? list[i] : 0u;
+    uvec4 home_ = patch_place[at], kept = patch_light[at];
+    uint a = home_.x, b = home_.y, place = home_.z, state = kept.w;
+    int level = int((b >> 16) & 15u);
+    float size = patch_size(level);
+    // The cube's place, from 16 bits of it and the anchor
+    ivec3 cube = ivec3(a & 0xFFFFu, a >> 16, b & 0xFFFFu), home = frame.anchor.xyz >> (2 + level);
+    ivec3 off = ((cube - home) << 16) >> 16;
+    vec3 low = vec3(((home + off) << (2 + level)) - frame.anchor.xyz) / 16.0;
+    vec3 inside = (vec3(place & 63u, (place >> 6) & 63u, (place >> 12) & 63u) + 0.5) / 64.0, n = unpack_way(place >> 18, 7u);
+    vec3 p = low + inside * size + n * (size / 64.0 + 2.0e-3);
+    uint looks_ = (state >> 8) & 1023u;
+    uvec3 seed = uvec3(at, frame.count.z, 9u);
+    // 16 looks in a row go to all parts of what is above, as those of 4 x 4 quads do
+    vec3 along;
+    float far, counts = aim(n, (looks_ * 7u) & 15u, fract(spread(looks_ >> 4) + random3(uvec3(at, a, b)).xy), along);
+    Bands light = light_along(p, along, 1.0e-3, 0.02, wanted && counts > 0.0, false, false, true, int(home_.w) - 1, seed, far) * counts;
+    // (what lies under water or behind glass has its sun as if that were not there: the rays that read this see much of it at once)
+    bool faces = dot(n, frame.sun.xyz) > 0.0;
+    float sun = open_to(p, frame.sun.xyz, 1.0e-3, wanted && faces ? FAR : 0.0, frame.sun.w, true);
+    if (!wanted) return;
+    if (!faces) sun = 0.0;
+    float part = 1.0 / float(min(looks_ + 1u, COUNTS));
+    Bands old = unpack_bands(kept.xyz);
+    if (looks_ == 0u) old = bands(0.0);
+    vec3 luck = random3(seed + 3u);
+    sun = mix(looks_ == 0u ? 0.0 : float(state & 255u) / 255.0, sun, part);
+    // (goes on counting, so that all parts of what is above keep their turns)
+    patch_light[at] = uvec4(pack_bands(old + (light - old) * part, luck.x), pack_state(sun + luck.y / 255.0, looks_ < 1023u ? looks_ + 1u : 512u, state >> 18));
+#endif
+}

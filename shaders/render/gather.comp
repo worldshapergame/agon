@@ -1,0 +1,115 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Ported from Specter (MIT, Copyright (c) 2026 Specter contributors) — shaders/temporal.slang: the idea, not the lines
+//
+// shaders/render/gather.comp (WS6): joins this frame with the last ones, at the output size. Every frame the rays go through
+// other places of the pixels, so many frames together are sharper than the inner size and hold little noise.
+// One thread does 2 x 2 output pixels: what is around them and how it moved is the same for all four.
+#include "common.glsl"
+#include "random.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = AT_IMAGE + 0) uniform sampler2D far_image;
+layout(binding = AT_IMAGE + 1) uniform mediump sampler2D joined_image;
+layout(binding = AT_IMAGE + 2) uniform sampler2D motion_image;
+layout(binding = AT_IMAGE + 3) uniform sampler2D old_picture;
+layout(binding = AT_IMAGE + 4) uniform sampler2D old_known;
+layout(binding = AT_IMAGE + 5, r11f_g11f_b10f) uniform writeonly image2D picture;
+layout(binding = AT_IMAGE + 6, r16f) uniform writeonly image2D known_image;                   // how much light is gathered here
+
+// Light is compared by how bright it looks: so a glint does not outweigh all around it. (16 bits are enough for this frame's pixels; the
+// old picture needs all 32: what changes little in each frame would be lost.)
+vec3 looks_like(vec3 c) {
+    float y = brightness(c);
+    c *= 1.0 / (1.0 + y);
+    return vec3(1.0 - 1.0 / (1.0 + y), c.r - c.b, c.g - 0.5 * (c.r + c.b));
+}
+mediump vec3 looks_like_16(mediump vec3 c) {
+    mediump float s = 1.0 / (1.0 + dot(c, vec3(0.2627, 0.6780, 0.0593)));
+    c *= s;
+    return vec3(1.0 - s, c.r - c.b, c.g - 0.5 * (c.r + c.b));
+}
+vec3 light_like(vec3 l) {
+    // y = a r + b g + c b;  p = r - b;  q = g - (r + b) / 2
+    float blue = l.x - 0.6017 * l.y - 0.6780 * l.z;
+    return max(vec3(blue + l.y, blue + l.z + 0.5 * l.y, blue), 0.0) / max(1.0 - l.x, 1.0e-3);
+}
+
+void main() {
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy) * 2;
+    if (any(greaterThanEqual(at, frame.size.zw))) return;
+    vec2 size = vec2(frame.size.zw), larger = size / vec2(frame.size.xy), inner = (vec2(at) + 1.0) / larger;      // the middle of the four
+    ivec2 middle = ivec2(floor(inner - frame.jitter.xy)), last = frame.size.xy - 1;        // the pixel whose ray went nearest to there
+    // How much each of 3 x 3 pixels says about each of the four: by how far off its ray went, in output pixels, for columns and rows
+    vec2 off = (vec2(middle) - 0.5 + frame.jitter.xy) * larger - vec2(at) - 0.5;
+    vec3 x = off.x + larger.x * vec3(0.0, 1.0, 2.0), y = off.y + larger.y * vec3(0.0, 1.0, 2.0);
+    mediump vec3 x0 = exp2(-2.3 * x * x), x1 = exp2(-2.3 * (x - 1.0) * (x - 1.0)), y0 = exp2(-2.3 * y * y), y1 = exp2(-2.3 * (y - 1.0) * (y - 1.0));
+    vec4 all_ = vec4(x0.x + x0.y + x0.z, x1.x + x1.y + x1.z, y0.x + y0.y + y0.z, y1.x + y1.y + y1.z) + 1.0e-6;
+    vec4 most = vec4(max(max(x0.x, x0.y), x0.z), max(max(x1.x, x1.y), x1.z), max(max(y0.x, y0.y), y0.z), max(max(y1.x, y1.y), y1.z));
+    x0 /= all_.x; x1 /= all_.y; y0 /= all_.z; y1 /= all_.w;
+    // What is around: its mean and spread, the light right at each of the four, and the nearest thing, whose edge moves with it
+    mediump vec3 sum = vec3(0.0), squares = vec3(0.0), here[4] = vec3[4](vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0));
+    float near = FAR;
+    ivec2 nearest = middle;
+    for (int row = 0; row < 3; ++row) {
+        mediump vec3 left = vec3(0.0), right = vec3(0.0);
+        for (int column = 0; column < 3; ++column) {
+            ivec2 p = clamp(middle + ivec2(column, row) - 1, ivec2(0), last);
+            mediump vec3 c = texelFetch(joined_image, p, 0).rgb;
+            c = looks_like_16(c);
+            if (((row ^ column) & 1) == 0) {                                 // (the middle and the four corners are enough)
+                float d = abs(texelFetch(far_image, p, 0).x);
+                if (d < near) { near = d; nearest = p; }
+            }
+            sum += c; squares += c * c;
+            left += c * x0[column]; right += c * x1[column];
+        }
+        here[0] += left * y0[row]; here[1] += right * y0[row]; here[2] += left * y1[row]; here[3] += right * y1[row];
+    }
+    mediump vec3 mean = sum / 9.0, spread = sqrt(max(squares / 9.0 - mean * mean, 0.0));
+    vec2 motion = texelFetch(motion_image, clamp(nearest, ivec2(0), last), 0).xy, old_at = (vec2(at) + 1.0 + motion) / size;
+    float known = 0.0;
+    vec4 counts = most.xyxy * most.zzww;
+    bool found = frame.count.y > 0u && all(greaterThan(old_at, vec2(0.0))) && all(lessThan(old_at, vec2(1.0)));
+    if (found) known = textureLod(old_known, old_at, 0.0).x;
+    // The old picture between its pixels, by five looks at it (Catmull and Rom's curve; Jimenez, 2016): the same part of a pixel for all four
+    vec2 p = vec2(at) + 0.5 + motion, c = floor(p - 0.5) + 0.5, f = p - c, f2 = f * f, f3 = f2 * f;
+    vec2 w0 = f2 - 0.5 * (f3 + f), w1 = 1.5 * f3 - 2.5 * f2 + 1.0, w3 = 0.5 * (f3 - f2), w2 = 1.0 - w0 - w1 - w3, w12 = w1 + w2;
+    vec4 share = vec4(w12.x * w0.y, w0.x * w12.y, w3.x * w12.y, w12.x * w3.y);
+    float straight = w12.x * w12.y, whole = straight + share.x + share.y + share.z + share.w, stood = dot(motion, motion) < 1.0e-4 ? 1.0 : 0.0;
+    float change = frame.down.w / (frame.ahead.w * whole);
+    vec2 t = (c + w2 / w12) / size, t0 = (c - 1.0) / size, t3 = (c + 2.0) / size, one = 1.0 / size;
+    vec3 most_off = 1.0 / (mix(1.25, 2.0, stood) * spread + 0.02 * mean.x + 1.0e-4);
+    uint luck = even_luck(at);
+    float kept = known;
+    bool few = known < 3.3, edge = spread.x > 0.04;
+    for (int k = 0; k < 4; ++k) {
+        ivec2 o = ivec2(k & 1, k >> 1);
+        vec3 new = here[k], result = new;
+        float count = counts[k];
+        if (few) {                                                          // rare: little is known here: softer, not in steps
+            vec3 soft = looks_like(textureLod(joined_image, ((vec2(at + o) + 0.5) / larger - frame.jitter.xy) / vec2(frame.size.xy), 0.0).rgb);
+            float sharp = clamp(known * 0.3, 0.0, 1.0);
+            result = new = mix(soft, new, sharp);
+            count = mix(0.7, count, sharp);
+        }
+        if (found) {
+            vec2 to = vec2(o) * one;
+            vec3 middle = textureLod(old_picture, t + to, 0.0).rgb, above = textureLod(old_picture, vec2(t.x, t0.y) + to, 0.0).rgb, below = textureLod(old_picture, vec2(t.x, t3.y) + to, 0.0).rgb;
+            vec3 left = textureLod(old_picture, vec2(t0.x, t.y) + to, 0.0).rgb, right = textureLod(old_picture, vec2(t3.x, t.y) + to, 0.0).rgb;
+            vec3 light = max(middle * straight + above * share.x + left * share.y + right * share.z + below * share.w, 0.0);
+            // (at an edge the curve goes below what is dark and above what is bright: held to what was there)
+            if (edge) light = clamp(light, min(middle, min(min(above, below), min(left, right))) * whole, max(middle, max(max(above, below), max(left, right))) * whole);
+            // What cannot be seen anywhere near here now is not kept
+            vec3 off = looks_like(light * change) - mean, far = abs(off) * most_off;
+            float in_reach = 1.0 / max(max(max(far.x, far.y), far.z), 1.0), k_known = known * (0.4 * in_reach + 0.6);
+            // The nearer this frame's ray went to here, the more it counts
+            result = mix(mean + off * in_reach, new, count / (k_known + count));
+            kept = min(kept, k_known);
+        }
+        imageStore(picture, at + o, vec4(dithered(light_like(result), luck + uint(k) * 0x5bd1e995u), 0.0));
+    }
+    float counted = dot(counts, vec4(0.25));
+    known = min(found ? kept + counted : counted, mix(frame.keeps.y, frame.keeps.x, stood));
+    // (kept at the inner size: by the four in whose middle the inner pixel's lies)
+    imageStore(known_image, ivec2(floor(inner)), vec4(known));
+}
