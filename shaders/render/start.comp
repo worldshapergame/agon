@@ -1,0 +1,14 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// shaders/render/start.comp (WS6): how far the eye's rays of 8 x 8 pixels may jump before anything can be hit. One beam as
+// wide as all of them goes ahead (docs/ARCHITECTURE.md §6.3).
+#include "world.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = AT_IMAGE + 7, r32f) uniform writeonly image2D start;
+void main() {
+    ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(tile * 8, frame.size.xy))) return;
+    vec3 way = way_through(vec2(tile * 8) + 4.0);
+    float wide = frame.eye.w * 6.4 / length(way);                        // half the tile's diagonal, and as far as rays may be off
+    imageStore(start, tile, vec4(clear_way(frame.eye.xyz, normalize(way), 0.02, FAR, wide)));
+}

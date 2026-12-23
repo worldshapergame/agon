@@ -1,0 +1,194 @@
+// shaders/matter/layout.glsl (WS4): everything the matter solver keeps on the graphics chip.
+// Plan: docs/plans/ws4-exact-solver-and-levels.md. src/matter/solver.goose has the same sizes and places.
+//
+// The state of the world's matter is the list of particles and nothing else. All other buffers are made new in every
+// tick from that list. No result may depend on a slot, on the order of a list or on a thread number.
+#ifndef AGON_MATTER_LAYOUT
+#define AGON_MATTER_LAYOUT
+#include "../common/bindings.glsl"
+#include "../common/exact.glsl"
+
+const int MOST = 65536;       // particles
+const int POOL = 65536;       // mirror images and shares of one step
+const int BRICKS = 2048;      // bricks of 8 x 8 x 8 cells; brick 0 means "none" and stays empty
+const int TABLE = 8192;       // places in the table that finds a brick
+const int USED = 32768;       // used cells of one step
+const int REGIONS = 256;      // regions with awake matter
+const int LEVELS = 24;        // sizes of cells: level -6 to 17
+const int LOWEST = -6;
+const int RECIPES = 4096;
+
+const float P8 = 0.00390625, P16 = 0.0000152587890625, P20 = 0.00000095367431640625;
+const float P22 = 0.0000002384185791015625, P23 = 0.00000011920928955078125, P24 = 0.000000059604644775390625;
+
+// Rounded to the nearest whole number, halves away from zero. Cutting off would slow everything down (2 % per second).
+int near(float x) { return int(x + (x < 0.0 ? -0.5 : 0.5)); }
+ivec3 near(vec3 v) { return ivec3(near(v.x), near(v.y), near(v.z)); }
+
+// 0: seven per particle. place, volume | motion, heat | gradient row, shape xy | row, shape xz | row, shape yz |
+//    shape xx yy zz, charge | mass, kind, wear, fibre or links
+layout(std430, binding = AT_MATTER + 0) buffer States { ivec4 state[]; };
+// 1: what the grid sees: MOST particles, then three pools of images and shares. Five per entry, decimals as bits:
+//    place in the cell, mass | motion, volume | wish row, next entry | row, heat | row, weight of the heat
+layout(std430, binding = AT_MATTER + 1) buffer Entries { uvec4 entry[]; };
+// 2: per cell: newest entry, number of the used cell. Both carry the number of their step in the upper bits
+layout(std430, binding = AT_MATTER + 2) buffer Lists { uvec2 list[]; };
+// 3: per used cell and node: motion xyz, mass, volume (and heat, its weight in the first step)
+layout(std430, binding = AT_MATTER + 3) buffer Sums { ivec4 sum[]; };
+// 4: per node: motion, share of the cell that is filled. Behind them four temperatures per value
+layout(std430, binding = AT_MATTER + 4) buffer Nodes { vec4 node[]; };
+// 5: per brick BRICK values: a head, then its eight tables of neighbours
+layout(std430, binding = AT_MATTER + 5) buffer Bricks { uvec4 brick[]; };
+// 6: per cell two values: up to three walls and what they are made of
+layout(std430, binding = AT_MATTER + 6) buffer Walls { uvec4 wall[]; };
+// 7: counters, sizes of the next passes, lists and tables of whole numbers
+layout(std430, binding = AT_MATTER + 7) buffer Work { uint work[]; };
+// 8: from the processor: this tick, levels, regions, recipes per level
+layout(std430, binding = AT_MATTER + 8) readonly buffer Rules { uvec4 rule[]; };
+// 9: per particle, only valid inside a tick: cell on its own grid, cell on the coarser grid, share of that, flags
+layout(std430, binding = AT_MATTER + 9) buffer Places { uvec4 at[]; };
+// 10: links between particles, and matter on its way in
+layout(std430, binding = AT_MATTER + 10) buffer Links { ivec4 link[]; };
+// 11: what the processor reads four ticks later
+layout(std430, binding = AT_MATTER + 11) buffer Found { uint found[]; };
+
+layout(push_constant) uniform Push { int tick_, step_, base_, flag_; };
+
+// ---- work[] ----------------------------------------------------------------------------------------------------------
+// Three words per size of a pass: groups, 1, 1.
+const int W_COUNT = 0;        // slots in use, with gaps
+const int W_ALIVE = 1;        // particles
+const int W_FAULT = 2;        // bits: something ran out; see FAULT_
+const int W_LIVE = 4;         // bricks of this and of the last tick: two counters
+const int W_FREE = 6;         // free bricks
+const int W_ROOM = 7;         // 1: enough free slots in this tick for new particles
+const int W_WISH = 8;         // particles that want to split in this tick
+const int W_BEGAN = 9;        // W_COUNT at the beginning of this tick
+const int W_FIRST = 10;       // where the matter that comes in this tick begins
+const int W_BORN = 11;        // gas that fires and boiling gave off in this tick; it becomes particles at the end of the tick
+const int W_HOLES = 12, W_MOVES = 13;                   // closing gaps: free slots, particles that go there
+const int W_USED = 16;        // per step: used cells
+const int W_POOL = 24;        // per step: images and shares
+const int W_BLOCK = 32;       // per step: blocks of nodes
+const int W_ARGS = 48;        // sizes: per particle
+const int W_ARGS_SPREAD = 51, W_ARGS_READY = 54, W_ARGS_BORN = 57, W_ARGS_MOVES = 60;
+const int W_ARGS_CELLS = 64;  // per step
+const int W_ARGS_NODES = 84;  // per step
+const int W_LISTS = 128;
+const int W_CELLS = W_LISTS;                          // three pools of used cells
+const int W_BLOCKS = W_CELLS + 3 * USED;              // blocks of 4 x 4 x 4 nodes to add up
+const int W_STAMP = W_BLOCKS + BRICKS * 8;            // per block: the step it was last listed for
+const int W_LIVES = W_STAMP + BRICKS * 8;             // the bricks of this and of the last tick
+const int W_FREES = W_LIVES + 2 * BRICKS;             // free bricks
+const int W_TABLE = W_FREES + BRICKS;                 // two tables: key + 1, brick, directions that are needed
+const int W_REST = W_TABLE + 2 * TABLE * 3;           // mass that joining left over, per recipe and level
+const int RESTS = 1024;
+const int W_AIR = W_REST + RESTS * LEVELS;               // mass that became air: burned, boiled away, cooled smoke; per recipe and level
+const int W_WORDS = W_AIR + RESTS * LEVELS;
+const int BORN = 32768;       // half of link[]: from here on it holds what was born; before that what the processor sends
+
+const uint FAULT_BRICKS = 1u, FAULT_TABLE = 2u, FAULT_USED = 4u, FAULT_POOL = 8u, FAULT_REGION = 16u, FAULT_FULL = 32u,
+           FAULT_SUM = 64u;
+
+// ---- found[] ---------------------------------------------------------------------------------------------------------
+const int F_HASH = 0;         // two sums over all particles
+const int F_WANT = 4;         // work of a tick once every particle has the size that is wanted there, in 1/512 particle steps
+const int F_LESS = 5;         // the same if the budget number were 6 % smaller: many would split then, all at once
+const int F_LEVELS = 8;       // particles per level
+const int F_FAST = 32;        // fastest motion per level
+const int F_NEED = 64;        // per region: 27 bits, the neighbours that matter could reach before the processor hears of it
+const int F_DOWN = F_NEED + REGIONS;                  // per region: 8 bits, the finer regions that are needed
+const int F_WORDS = F_DOWN + REGIONS;
+
+// ---- rule[] ----------------------------------------------------------------------------------------------------------
+const int R_HEAD = 0;         // tick (2), seed (2) | gravity in m/s2, unit of the sums | 1/unit, budget number, sources, sea
+const int R_SOURCES = 16;     // 64 sources of the wanted size, 2 values each
+const int R_LEVELS = 160;     // LEVELS x 4
+const int R_REGIONS = 256;    // REGIONS x 12
+const int R_RECIPES = R_REGIONS + REGIONS * 12;       // LEVELS x recipes x LAW
+const int LAW = 8;
+float real(uint bits) { return uintBitsToFloat(bits); }
+vec4 real(uvec4 bits) { return uintBitsToFloat(bits); }
+
+// ---- regions and levels ------------------------------------------------------------------------------------------------
+// A region: 27 neighbours, coarser region, its 8 finer ones, level, which half of the coarser one, own origin.
+int region_word(int r, int i) { return int(rule[R_REGIONS + r * 12 + (i >> 2)][i & 3]); }
+int region_near(int r, ivec3 d) { return region_word(r, (d.x + 1) * 9 + (d.y + 1) * 3 + d.z + 1); }   // -1: none
+int region_up(int r) { return region_word(r, 27); }
+int region_down(int r, ivec3 half_) { return region_word(r, 28 + half_.x * 4 + half_.y * 2 + half_.z); }
+int region_level(int r) { return region_word(r, 36); }          // counted from 0, not from LOWEST
+ivec3 region_half(int r) { int h = region_word(r, 37); return ivec3(h >> 2 & 1, h >> 1 & 1, h & 1); }
+vec3 region_origin(int r) { return real(rule[R_REGIONS + r * 12 + 10]).xyz; }   // in cells of level 0 from the origin of the tick
+uvec2 region_key(int r, int axis) { uvec4 k = rule[R_REGIONS + r * 12 + 11]; return axis == 0 ? k.xy : axis == 1 ? k.zw : rule[R_REGIONS + r * 12 + 9].zw; }
+
+struct Level {
+    int every;                // acts in every how many-th of the six steps: 1, 2, 6
+    float cell, speed;        // metres; metres per second that one cell per step means
+    float weight;             // gravity, cells per step squared
+    float to_up;              // motion per step here x to_up = motion per step on the next coarser level
+    float to_up_grad;         // the same for a gradient
+    float stiffer;            // 1 / to_up^2: how much stiffer the coarser level can be
+};
+Level level_of(int l) {
+    uvec4 a = rule[R_LEVELS + l * 4], b = rule[R_LEVELS + l * 4 + 1];
+    return Level(int(a.x), real(a.y), real(a.z), real(a.w), real(b.x), real(b.y), real(b.z));
+}
+
+// ---- bricks ------------------------------------------------------------------------------------------------------------
+// head: key, tick it was last needed, place in the table, walls (0: none near) | fastest, particles, calm ticks, state
+// then for each eighth of the brick the eight bricks around that corner, two in a word
+const int BRICK = 10;
+uint brick_key(int region, ivec3 b) { return uint(region) << 15 | uint(b.x << 10 | b.y << 5 | b.z); }
+// The eight bricks around the corner of the eighth that a cell lies in. Good for everything up to 4 cells away.
+struct Corner { uvec4 near; ivec3 upper; };
+Corner corner_of(int slot, ivec3 cell) {
+    ivec3 e = cell >> 2;      // 0: lower half, 1: upper half
+    return Corner(brick[slot * BRICK + 2 + e.x * 4 + e.y * 2 + e.z], e);
+}
+// The cell of the grid at a place counted from the brick's own first cell, or -1.
+int cell_at(Corner c, ivec3 p) {
+    ivec3 b = (p >> 3) + 1 - c.upper;                   // 0: lower brick of the pair, 1: upper
+    if (any(lessThan(b, ivec3(0))) || any(greaterThan(b, ivec3(1)))) return -1;
+    int i = b.x * 4 + b.y * 2 + b.z;
+    uint two = i < 4 ? (i < 2 ? c.near.x : c.near.y) : i < 6 ? c.near.z : c.near.w, slot = (i & 1) == 0 ? two & 0xffffu : two >> 16;
+    ivec3 l = p & 7;
+    return slot == 0u ? -1 : int(slot) * 512 + l.x * 64 + l.y * 8 + l.z;
+}
+ivec3 cell_local(int cell) { return ivec3(cell >> 6 & 7, cell >> 3 & 7, cell & 7); }
+
+// ---- lists --------------------------------------------------------------------------------------------------------------
+// Upper 14 bits: number of the step, so that lists of old steps count as empty without ever being emptied. Eight numbers
+// per tick: 0 to 5 for the steps, one for the lists of what joins, one that is never used and means "emptied".
+const uint INDEX = 0x3ffffu;  // 18 bits: MOST + 3 POOL entries
+const int JOINING = 6, EMPTIED = 7;
+uint stamp_of(int tick, int which) { return uint((tick * 8 + which) & 0x3fff) << 18; }
+int side() { return tick_ & 1; }                        // which of the two tables of bricks belongs to this tick
+int table_at(int which, int h) { return W_TABLE + (which * TABLE + h) * 3; }
+int first_place(uint key) { return int((key * 2654435769u) >> 19); }
+int find(uint key, int which) {                         // place of a brick in the table, or -1
+    int h = first_place(key);
+    for (int i = 0; i < 128; i++) {
+        uint k = work[table_at(which, h)];
+        if (k == key + 1u) return h;
+        if (k == 0u) return -1;
+        h = (h + 1) & (TABLE - 1);
+    }
+    return -1;
+}
+// The cell of a place in a region, when the place of its brick in the table is known.
+int cell_in(int h, ivec3 cell) {
+    ivec3 l = cell & 7;
+    return int(work[table_at(side(), h) + 1]) * 512 + l.x * 64 + l.y * 8 + l.z;
+}
+
+// ---- particles ----------------------------------------------------------------------------------------------------------
+int recipe_of(int kind) { return kind & 0xffff; }
+int region_of(int kind) { return kind >> 16 & 0xffff; }
+int kind_of(int recipe, int region) { return region << 16 | recipe; }
+vec3 part(ivec3 pos) { return vec3(float(pos.x & 1048575), float(pos.y & 1048575), float(pos.z & 1048575)) * P20; }
+
+// flags in at[].w
+const uint IS_LEVEL = 31u;    // the level, counted from 0
+const uint IS_ALIVE = 32u, IS_SHARED = 64u, IS_UP = 128u, IS_DOWN = 256u, IS_STILL = 512u, IS_GONE = 1024u;
+
+#endif

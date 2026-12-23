@@ -36,6 +36,7 @@ extern fn c_write_texture(tex: const Handle&, data: const u8[:]) = "gfx_write_te
 extern fn c_read_later(buf: const Handle&, offset: u64, bytes: u64) -> u32 = "gfx_read_later";
 extern fn c_read(ticket: u32, out: u8[>..]&, wait: bool) -> bool = "gfx_read";
 extern fn c_frame_begin() = "gfx_frame_begin";
+extern fn c_renewals() -> u32 = "gfx_renewals";
 extern fn c_pass(name: const u8[:]) = "gfx_pass";
 extern fn c_run(p: const Handle&, push: const u8[:], x: u32, y: u32, z: u32) = "gfx_run";
 extern fn c_run_indirect(p: const Handle&, push: const u8[:], args: const Handle&, offset: u64) = "gfx_run_indirect";
@@ -99,6 +100,9 @@ fn read_later(buf: Handle, offset: u64, bytes: u64) -> u32 { return c_read_later
 fn read(ticket: u32, out: u8[>..]&, wait: bool) -> bool { return c_read(ticket, out, wait); }           // false: not there yet; wait: only for a due tick, saving, tests
 
 fn frame_begin() { c_frame_begin(); }          // waits for a free frame slot, starts recording
+// How often the graphics driver gave up and frame_begin opened the chip again (§5.1). Every handle still works then, and what
+// only the processor wrote is there. What shaders calculated is empty, and old tickets of read_later never come.
+fn renewals() -> u32 { return c_renewals(); }
 fn pass(name: const u8[:]) { c_pass(name); }   // names and times what follows
 fn run(p: Handle, push: const u8[:], x: u32, y: u32 = 1, z: u32 = 1) { c_run(p, push, x, y, z); }       // groups
 fn run_indirect(p: Handle, push: const u8[:], args: Handle, offset: u64) { c_run_indirect(p, push, args, offset); }   // the GPU decides how many

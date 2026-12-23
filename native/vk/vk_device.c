@@ -108,6 +108,9 @@ static bool open_instance(void) {
     return true;
 }
 
+static bool again;                                      // opening it once more: one failure is not the end yet
+static void problem(const char *text) { if (again) host_logf(3, "%s", text); else host_problem(text); }
+
 static bool has_extension(VkPhysicalDevice d, const char *name) {
     static VkExtensionProperties list[512];
     uint32_t n = 512;
@@ -169,7 +172,7 @@ static bool open_device(void) {
     VkPhysicalDevice all[16];
     uint32_t count = 16;
     if (!vk_ok(vkEnumeratePhysicalDevices(vk.instance, &count, all), "looking for graphics chips") || count == 0) {
-        host_problem("Vulkan finds no graphics chip on this device.");
+        problem("Vulkan finds no graphics chip on this device.");
         return false;
     }
     const char *asked = SDL_getenv("AGON_GPU");           // part of a name, to choose one by hand
@@ -191,7 +194,7 @@ static bool open_device(void) {
     if (best < 0) {
         char text[900];
         SDL_snprintf(text, sizeof text, "The graphics chip of this device cannot run Agon. %s. A newer graphics driver may bring it.", first_missing);
-        host_problem(text);
+        problem(text);
         return false;
     }
     describe_driver();
@@ -209,10 +212,10 @@ static bool open_device(void) {
         .enabledExtensionCount = n, .ppEnabledExtensionNames = extensions, .pEnabledFeatures = &features,
     };
     if (!vk_ok(vkCreateDevice(vk.physical, &create, NULL, &vk.device), "opening the graphics chip")) {
-        host_problem("The graphics chip could not be opened. Restarting the device, or a newer driver, may help.");
+        problem("The graphics chip could not be opened. Restarting the device, or a newer driver, may help.");
         return false;
     }
-#define LOAD(name) vk##name = (PFN_vk##name)vkGetDeviceProcAddr(vk.device, "vk" #name); if (!vk##name) { host_problem("The graphics driver is incomplete: vk" #name " is missing."); return false; }
+#define LOAD(name) vk##name = (PFN_vk##name)vkGetDeviceProcAddr(vk.device, "vk" #name); if (!vk##name) { problem("The graphics driver is incomplete: vk" #name " is missing."); return false; }
     VK_DEVICE_FUNCTIONS(LOAD)
     if (!vk.headless) { VK_SWAPCHAIN_FUNCTIONS(LOAD) }
 #undef LOAD
@@ -233,6 +236,58 @@ bool gfx_init(bool headless, uint32_t width, uint32_t height, uint32_t turn) {
     return true;
 }
 
+// ── A driver that gave up: it hung, it was updated, the card was pulled ─────────────────
+// Everything on the chip is gone. The device is made again, and all handles keep their meaning. Buffers and textures are
+// empty, except what only the processor wrote. docs/plans/ws1-contracts-boot-and-gpu.md §4.
+
+static uint32_t renewals;
+uint32_t gfx_renewals(void) { return renewals; }
+
+bool device_gone(void) {
+    static int pretend = -1, frames;                    // tests: AGON_LOSE=40 loses it with every 40th frame, AGON_LOSE=name each time that this file appears
+    static const char *file;
+    if (pretend < 0) {
+        const char *text = SDL_getenv("AGON_LOSE");
+        pretend = text ? SDL_atoi(text) : 0;
+        if (text && *text && !pretend) file = text;
+    }
+    if (pretend > 0 && ++frames % pretend == 0) vk.lost = true;
+    if (file && SDL_GetPathInfo(file, NULL) && SDL_RemovePath(file)) vk.lost = true;
+    return vk.lost;
+}
+
+static bool open_again(void) {
+    bool was_exact = vk.exact;
+    pipelines_rest();
+    vkDeviceWaitIdle(vk.device);
+    frames_close();
+    pipelines_close();
+    resources_lose();
+    memory_close();
+    vkDestroyDevice(vk.device, NULL);
+    vk.device = VK_NULL_HANDLE;
+    vk.lost = false;
+    again = true;
+    for (int i = 0; i < 20 && !open_device(); i++) SDL_Delay(250);      // a driver that is being restarted needs a moment
+    again = false;
+    if (!vk.device) return false;
+    vk.exact = vk.exact && was_exact;                   // the shaders were changed for a chip without the promise
+    return resources_open() && pipelines_open() && frames_open() && resources_again() && !vk.lost;
+}
+
+void device_again(void) {
+    static Uint64 lately[6];                            // when it happened
+    Uint64 now = SDL_GetTicks(), sixth = lately[renewals % 6];
+    lately[renewals % 6] = now;
+    bool often = renewals >= 6 && now - sixth < 60000 && !SDL_getenv("AGON_LOSE");
+    host_logf(3, "the graphics driver gave up; opening the chip again (%u)", renewals + 1);
+    renewals++;
+    if (!often && open_again()) { host_logf(1, "the graphics chip works again after %d ms", (int)(SDL_GetTicks() - now)); return; }
+    vk.lost = true;
+    host_problem("The graphics chip stopped working and Agon had to end. Your world is saved up to the last few minutes. Please start Agon again; a newer graphics driver may help.");
+    host_close_app();
+}
+
 bool gfx_is_exact(void) { return vk.exact; }
 void gfx_driver(Out out) { out_text(out, vk.driver); }
 
@@ -248,6 +303,7 @@ void gfx_device_info(DeviceInfo *out) {
 
 void gfx_close(void) {
     if (vk.device) {
+        pipelines_rest();
         vkDeviceWaitIdle(vk.device);
         frames_close();
         pipelines_close();

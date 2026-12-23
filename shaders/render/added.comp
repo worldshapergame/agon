@@ -1,0 +1,17 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// build: PASS=0,1
+// shaders/render/added.comp (WS6): two passes as a mod may put them after "gather", for tests/render/light_test.goose.
+//   PASS=0  one light everywhere    PASS=1  twice the light that is there
+#include "../common/bindings.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = AT_PICTURE + 13, r11f_g11f_b10f) uniform image2D picture;        // where gather has written the picture
+void main() {
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(at, imageSize(picture)))) return;
+#if PASS == 0
+    imageStore(picture, at, vec4(0.25, 0.5, 0.75, 1.0));
+#else
+    imageStore(picture, at, imageLoad(picture, at) * 2.0);
+#endif
+}

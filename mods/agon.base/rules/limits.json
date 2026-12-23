@@ -1,0 +1,11 @@
+// Limits that keep a world playable for everybody in it.
+{
+  "add": {
+    "limits": {
+      "awake_matter": 10000,                // particles that move at the same time: how finely, not how much (ARCHITECTURE §4.7)
+      "players": 8,                         // up to 16
+      "hottest": "1000000 K",               // that one brush may add
+      "area": "0 m",                        // around the start, where people below owner may build; 0: everywhere
+    },
+  },
+}

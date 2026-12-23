@@ -23,6 +23,7 @@ struct Pipeline {
     VkPipeline pipeline;
     SDL_AtomicInt state;                                // 0 waits, 1 ready, 2 failed
     bool dropped;                                       // destroyed while it was still being made
+    bool broken;                                        // the shader itself is wrong: never tried again
     Pool *pools;
     Set *sets;
     int set_count;
@@ -98,12 +99,18 @@ static bool make(Pipeline *p) {
     return fine && vk_ok(r, p->name);
 }
 
-static void really_free(Pipeline *p) {
+void pipeline_lose(Pipeline *p) {                       // the thread is at rest, or has nothing to do with this one
     if (p->pipeline) vkDestroyPipeline(vk.device, p->pipeline, NULL);
     if (p->layout) vkDestroyPipelineLayout(vk.device, p->layout, NULL);
     if (p->set_layout) vkDestroyDescriptorSetLayout(vk.device, p->set_layout, NULL);
     while (p->pools) { Pool *next = p->pools->next; vkDestroyDescriptorPool(vk.device, p->pools->pool, NULL); free(p->pools); p->pools = next; }
-    free(p->sets); free(p->code[0]); free(p->code[1]); free(p);
+    free(p->sets);
+    p->pipeline = VK_NULL_HANDLE; p->layout = VK_NULL_HANDLE; p->set_layout = VK_NULL_HANDLE;
+    p->sets = NULL; p->set_count = 0; p->current = -1;
+}
+static void really_free(Pipeline *p) {
+    pipeline_lose(p);
+    free(p->code[0]); free(p->code[1]); free(p);
 }
 
 static int SDLCALL work(void *nothing) {
@@ -155,6 +162,7 @@ static const char *take_code(Pipeline *p, int i, const uint32_t *code, uint64_t 
 static const char *prepare(Pipeline *p) {
     static char text[200];
     uint32_t buffers = 0, textures = 0, images = 0, push = 0;
+    p->used_count = 0;
     for (int n = 0; n < (int)sizeof p->needs[0].use; n++) {
         uint8_t a = p->needs[0].use[n], b = p->needs[1].use[n];
         if (!a && !b) continue;
@@ -192,6 +200,15 @@ static const char *prepare(Pipeline *p) {
     return NULL;
 }
 
+static void queue(Pipeline *p) {                        // for the thread
+    SDL_LockMutex(mutex);
+    p->next = NULL;
+    Pipeline **at = &first;
+    while (*at) at = &(*at)->next;
+    *at = p;
+    SDL_BroadcastCondition(changed);
+    SDL_UnlockMutex(mutex);
+}
 static void begin(Pipeline *p, const char *problem, Handle *out) {
     if (!problem) problem = prepare(p);
     p->current = -1;
@@ -203,13 +220,16 @@ static void begin(Pipeline *p, const char *problem, Handle *out) {
     *out = thing_new(PIPELINE, &t);
     if (!t) { really_free(p); return; }
     t->pipeline = p;
-    if (problem) return;
-    SDL_LockMutex(mutex);
-    Pipeline **at = &first;
-    while (*at) at = &(*at)->next;
-    *at = p;
-    SDL_BroadcastCondition(changed);
-    SDL_UnlockMutex(mutex);
+    p->broken = problem;
+    if (!problem) queue(p);
+}
+void pipeline_again(Pipeline *p) {                      // on another device than before
+    if (p->broken) return;
+    if (!vk.exact) for (int i = 0; i < 2; i++) if (p->code[i]) p->words[i] = without_rounding(p->code[i], p->words[i]);
+    const char *problem = prepare(p);
+    if (problem) host_logf(3, "shader %s: %s", p->name, problem);
+    SDL_SetAtomicInt(&p->state, problem ? 2 : 0);
+    if (!problem) queue(p);
 }
 
 static const EmbeddedShader *find(Bytes name) {
@@ -329,6 +349,7 @@ static void fill(Pipeline *p, Set *s, const Handle *now) {
             writes[i].pImageInfo = &images[i];
         }
         s->bound[i] = now[i];
+        if (p->needs[0].writes[p->used[i]]) thing_calculated(t);
     }
     vkUpdateDescriptorSets(vk.device, (uint32_t)p->used_count, writes, 0, NULL);
     s->filled = true;
@@ -407,7 +428,8 @@ bool pipelines_open(void) {
     return thread != NULL;
 }
 
-void pipelines_close(void) {
+// The thread finishes what it is making, and ends. Before anything goes that it uses: the device, and the pass of the screen (vk_frame.c).
+void pipelines_rest(void) {
     if (thread) {
         SDL_LockMutex(mutex);
         ending = true;
@@ -415,8 +437,13 @@ void pipelines_close(void) {
         SDL_BroadcastCondition(changed);
         SDL_UnlockMutex(mutex);
         SDL_WaitThread(thread, NULL);
-        thread = NULL;
+        SDL_DestroyMutex(mutex);
+        SDL_DestroyCondition(changed);
+        thread = NULL; mutex = NULL; changed = NULL;
     }
+}
+
+void pipelines_close(void) {
     size_t bytes = 0;
     if (cache && cache_grew && files_folder()[0] && vkGetPipelineCacheData(vk.device, cache, &bytes, NULL) >= 0 && bytes) {
         void *data = malloc(bytes);

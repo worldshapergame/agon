@@ -1,0 +1,188 @@
+# WS1 — Speed on a real phone (`src/gfx/check.goose`, `src/main/check.goose`, `shaders/common/check/`)
+
+Owner: WS1. Began on 2026-12-23 with the first report of a real phone. Goals: `docs/PLAN.md` §5. How the test page works:
+`docs/plans/ws1-check-this-phone.md`. **State: 0.0.13, waits for a report of the phone.**
+
+## 1. What was wrong
+
+The first real phone (Xiaomi 2510ERA8BG, Adreno 810, Vulkan 1.3.284, 1280 x 2772, 120 Hz) ran an early APK. The world was right: all six
+sums as known, so exact calculation holds on a real Adreno. But it was far too slow:
+
+| | on the phone | goal |
+| --- | --- | --- |
+| Matter, one tick (six steps, 25,536 particles) | 78.87 ms | 3.8 ms |
+| Drawing the scene | 23.65 ms | about 2 ms |
+| Letters, boxes, and the picture onto the screen | 1.32 ms | |
+| Time from picture to picture | 100.7 ms, slowest 117.4 | 16.7 ms |
+
+78.87 + 23.65 + 1.32 is the whole 100.7 ms: the processor and the display do not add anything. The causes, with the shaders
+compiled for exactly this chip by Mesa 26.3 (outside of the repository) and with times of each pass:
+
+1. **Every page waited for the test scene.** The scene stands behind all pages, and each picture calculated up to two whole ticks
+   of it and drew it. So the start page ran at the speed of the solver: ten pictures per second.
+2. **Adding up the particles of a cell** followed a chain of particles in memory, once for each of 27 nodes: about 110
+   instructions for each particle and node, in groups of 27 threads that leave more than half of a wave of 64 idle. 60 % of the
+   time of a tick here.
+3. **The nodes** looked at 27 sums each, for all 32,768 nodes, also the empty ones.
+4. **Drawing** wrote every pixel of every ball straight into one picture with an atomic maximum: 4.3 million of them for each
+   picture, most of them for balls that nobody sees, deep inside the water.
+
+Ruled out: registers that spill into memory (none of the passes does), memory speed (15.6 GB a second, more than the goal).
+
+## 2. What it is now
+
+- **The scene behind the pages lives on what is left over:** 30 % of the time between two pictures for matter, 25 % for showing it (5
+  and 4 ms at 60 Hz). The game measures what one step costs on this chip and calculates only as many as fit; one that is larger
+  waits until some pictures have saved up for it. A slow chip shows the scene in slow motion and coarser. The pages never wait. The
+  first times of a step may hold a wait for the driver (2.8 seconds on a virtual phone): they count only until there are three of them.
+- **No page waits for a shader of the scene.** On the first start of a new version a phone compiles them, beside the game. Until they are
+  there the page stands before the evening sky.
+- **The solver scene, arranged for the chips of phones** (`fast.comp`). Same law, same bits, other order of work:
+  - One group of 64 threads takes a block of 4 x 4 x 4 cells and adds up in its own fast memory; only the sums go to the big
+    memory.
+  - The work of a block is cut into lists of at most eight particles of one cell, and sorted: the longest first. A thread waits for the
+    slowest one of its round, so all threads of a round should have about the same to do. With the real cells of this scene the chip
+    was busy for 42 % of the time without it, and is for 65 % with it.
+  - A particle stands in a fixed place of its cell (16 places, then a chain for the rest), in one record of 64 bytes, one line of
+    the cache.
+  - A node takes from its own block and from up to seven more. That are 216 numbers for the 64 nodes of a block, one to eight for each, so
+    the threads share them out evenly.
+  - **Nothing is calculated that nobody reads** (0.0.12): a block without matter ends at once; behind a wall lie only mirror images, and of
+    their three planes of nodes only one or two reach a particle; walls and images cost only the particles that are near one.
+  - **Once in a tick the particles are sorted** (`sort.comp`, 0.0.12): water and solids apart, then by the number of near walls, then by blocks.
+    A group is as slow as its slowest thread, and neighbours read the same nodes.
+  - **A step moves only what the next one needs** (0.0.13). The whole record of a particle is 112 bytes. Now a step reads and writes 16 of them for
+    water (place, kind, mass, heat) and 48 for what remembers a shape, and the sort brings these small records into the order in which they are
+    taken: neighbours in the world are neighbours in memory. The whole records are written once, in the last step before somebody looks (a picture, a hash).
+  - A mirror image at a straight wall is one coordinate from the other side and some turned signs, without the whole formula; only the
+    slope needs that. Factors that are powers of two are multiplied once and not for each node: they never change how a number is
+    rounded.
+  - 19 pauses in a tick instead of 36, no indirect calls and no copies in between.
+  - Three ways to walk over the particles of a cell. Which one is fastest depends on the chip, so the game tries all and keeps
+    the best: *nine nodes* at once, *three nodes* (fewer registers, more waves at once), *not sorted*. All give the same bits.
+- **Drawing without atomics on the picture** (`view.comp`). What lies behind three layers of balls is left out. Each tile of the picture
+  gets a list of its balls, and each pixel takes the nearest one from the list of its tile. Only the part of the screen where matter
+  can be is calculated; the sky around it costs nothing extra (`show.frag`).
+- **An even rhythm.** The setting *Pictures in a second* (60 without a word) had no effect until now, and a display with 120 Hz asked for
+  120. Now each picture stays for a whole number of the display's own (`host::wish_hz`, `keep_rhythm` in `native/platform/window.c`), the
+  wait is before the input is read, and Android 11 and later is told, so that it can slow the display down. Sixty even pictures look
+  calmer than 120 of which some are late, and the phone stays cooler.
+- **The page says what the chip can do** (0.0.12): products and sums in a second, exact and free; sums in the shared memory of a group; reading
+  here and there, and one place after the other. The first report left open why the chip worked off its instructions so slowly. The next
+  one answers that: slow arithmetic, dear exactness, or waiting for memory.
+- **The page *Check this phone*** checks all three ways against the known world and reports the milliseconds of each way, of the
+  first arrangement (from the same moment of the same scene), and of each pass. So the next report from a phone says by itself
+  what helped and what is still slow.
+
+## 3. Numbers
+
+**The start page**, half of the pictures take at most:
+
+| | before | now |
+| --- | --- | --- |
+| Window like a phone (1080 x 2400 pixels, 3 per point), software graphics on 3 processor cores | 167 to 189 ms, 5 pictures a second | 19 to 25 ms, 37 to 45 a second |
+| of it: matter | 131 to 168 ms in each picture | one step of 13 ms in every second or third picture |
+| of it: drawing the scene | 23.1 to 24.7 ms | 4.3 to 4.9 ms, coarser |
+| Virtual phone (Android 16, same size, software graphics on 4 cores) | 255 to 279 ms, 4 a second | 43 to 50 ms, 20 to 22 a second |
+
+**The test page**, where every picture calculates a whole tick (six steps) and nothing is saved up:
+
+| | before | now |
+| --- | --- | --- |
+| Window: matter at full speed, one tick | 62.7 ms | 57 to 64 ms |
+| Window: from picture to picture, half of them (longest) | 100.1 ms (154) | 79.4 ms (128) |
+| Android 16: matter at full speed, one tick | 131 ms at first, 109 in the end | 77 to 85 ms |
+| Android 16: from picture to picture, half of them (longest) | 174 ms (316) | 110 ms (163) |
+| Android 16: drawing the scene | 35.5 ms | 4.3 ms |
+| Android 11, the real APK, its machine code translated | 115.7 ms a tick, 196.7 a picture | 72 to 129 ms a tick, 132 a picture |
+
+The solver in the window, all from the same moment of the same scene: nine nodes 63.1 ms for a tick, three nodes 66.1, not sorted 62.3,
+first arrangement 63.2. On the virtual Android 16: 76.3, 80.5, 75.9, and 106.4 for the first arrangement. **A processor gains little from the new
+order of work, so these numbers do not say what the real phone gains.** What can be said without a phone: Mesa's compiler for the Adreno 810 gives
+
+| | instructions | registers | waves at once |
+| --- | --- | --- | --- |
+| Cells, first arrangement: 27 threads read the same particle | 191 | 12 | 16 |
+| Cells, nine nodes / three nodes / not sorted | 1098 / 841 / 879 | 32 / 19 / 32 | 6 / 10 / 6 |
+| Nodes, first / now (27 rounds / no loop) | 299 / 916 | 9 / 12 | 16 / 16 |
+| Particles, first / now | 2910 / 2525 | 24 / 24 | 8 / 8 |
+| Drawing a ball, first (every pixel an atomic) / list / nearest ball | 179 / 304 / 246 | 12 / 12 / 10 | 16 |
+
+(27 nodes at once would need 48 registers and spill into memory 166 times, so that way was dropped.) With the real contents of the cells
+(tick 40: 44,122 entries in 6,295 cells) the pass over the cells needs 5.0 million instructions of a whole wave for one step in the
+first arrangement, 1.8 without sorting and 1.2 with it. It was 60 % of the time of a tick on the phone.
+
+**0.0.12 against 0.0.11.** What one step costs an Adreno 810, in millions of instructions of a whole wave of 64 threads. Counted, not
+measured: the machine code of Mesa's compiler for this chip, with the real contents of the cells at four moments of the scene.
+
+| | cells | nodes | particles | together |
+| --- | --- | --- | --- | --- |
+| Tick 1 | 0.97, now 0.71 | 0.46, now 0.19 | 0.93, now 0.56 | 2.36, now 1.45 |
+| Tick 40 | 1.46, now 1.08 | 0.46, now 0.20 | 0.97, now 0.65 | 2.90, now 1.93 |
+| Tick 90 | 1.37, now 1.00 | 0.46, now 0.18 | 0.96, now 0.63 | 2.80, now 1.81 |
+| Tick 180 | 1.38, now 0.99 | 0.46, now 0.16 | 0.99, now 0.64 | 2.83, now 1.79 |
+
+A third less. About 1.5 is the floor: so many products, sums and rounded numbers does the law itself ask for (24 for each entry and node, 69 for
+each row of nodes that a particle reads). Less than that needs another law, fewer steps or fewer particles, not another arrangement.
+
+Measured in the window (1080 x 2400, software graphics, the whole page, one after the other):
+
+| | 0.0.11 | 0.0.12 |
+| --- | --- | --- |
+| Matter at full speed, one tick, in four seconds | 57.2, 56.4, 79.5, 69.2 ms | 56.1, 51.3, 52.3, 53.3 ms |
+| Nine nodes / three nodes / not sorted, from the same moment | 59.3 / 66.5 / 61.8 | 52.8 / 62.1 / 54.7 |
+| First arrangement, for comparison | 62.7 | 61.1 |
+| Picture to picture on the page, half (longest) | 86.1 (150) | 74.0 (98) |
+| Picture to picture on the start page, half | 19.8 | 17.0 |
+
+**0.0.13 against 0.0.12: memory.** After the third less of 0.0.12 the arithmetic is near its floor, and the memory comes to the front. Counted from
+the real contents of the cells (`tools/ws1/traffic.py`), what one step moves through the memory of the phone, and how long that takes for the six steps
+of a tick at the 15.6 GB in a second that the phone reported. Nothing else can be faster than this time:
+
+| | a step, before | now | a tick, before | now |
+| --- | --- | --- | --- | --- |
+| Tick 1 | 10.9 MB | 7.8 MB | 4.2 ms | 3.0 ms |
+| Tick 40 | 13.5 MB | 10.3 MB | 5.2 ms | 4.0 ms |
+| Tick 90 | 12.8 MB | 9.6 MB | 4.9 ms | 3.7 ms |
+| Tick 180 | 12.8 MB | 9.6 MB | 4.9 ms | 3.7 ms |
+
+A quarter less. The goal of a tick is 3.8 ms, so before this it was out of reach whatever the chip can calculate. The arithmetic stays the same (the pass over the
+particles has 4 % more instructions, 2,226 instead of 2,144, of which most waves of water skip a part).
+
+Measured in the window, 0.0.12 and 0.0.13 in turns: a tick 79 to 114 ms and 76 to 92, picture to picture on the start page 18.0 to 20.7 and 18.5, on the page 98.7 to 110.7
+and 103.3. **That is no difference:** the arrangement that did not change swung between 60 and 104 ms meanwhile. A processor has large caches and hardly waits for
+this memory. What the phone gains, only the phone can tell; what is certain is the quarter less that it has to move.
+
+**Tried and not taken: no stored mirror images** (`tools/ws1/solver-b.patch`). 36 % of the entries in the cells are mirror images behind straight walls. They
+can be worked out from the particle on the other side, and all 25,536 particles stay the same bit for bit up to tick 180. That takes another 0.2 to 0.8 ms of memory
+from a tick, but the pass over the cells then needs 7 to 19 % more instructions, about as much time again, and its shader is much harder to read. When the
+report of the phone says that memory is the slow part, it is ready.
+
+**What would take a third off the cells: a law that is the same in the mirror.** What an image gives to a node behind the wall is what the particle gives to the node
+in front of it, with turned signs, except for two roundings: the middle weight is `1 - a - c` in one order, and the place of an image at a high wall is
+rounded. With `1 - (a + c)` and places as whole numbers no image would be needed at all: the nodes at a wall add up both sides. That changes the known hashes, so it
+is a question to WS4 (see `docs/status/ws1.md`), not to an arrangement.
+
+## 4. How it is checked
+
+- `tools/ws1/lists_test.goose` and `same.py`: the whole state of all particles at ticks 1, 40, 90 and 180 is the same in two versions, bit for bit, whatever their order in memory.
+
+- `tests/gfx/check_test.goose`: all ways and the first arrangement give the known sums. `tests/gfx/screen_test.goose`: the drawing on
+  screens turned by 0, 90, 180 and 270 degrees. `tests/gfx/lost_test.goose`: the same picture, bit for bit, after a lost driver.
+- `tests/gfx/tiles_test.goose`: each tile of the picture has room for all its balls, on fine and on the coarsest pictures, from the first
+  step to the calm sea. (`lost_test` found that coarse pictures had too little room: which balls were missing was left to chance, and
+  the scene could flicker on slow phones. Now the fullest tile uses 88 % of its room.)
+- `tests/app/shell_test.py`: the setting for 30 pictures a second gives 33 ms from picture to picture. A display with 120 Hz was not there
+  to try; it takes the same way.
+- The page itself in a window of 1080 x 2400 pixels with 3 pixels per point, and on the virtual phone.
+- `AGON_DETAILS=1`, or a phone on a cable (`adb logcat -s agon`): every five seconds a line *speed of the pages*.
+
+## 5. For other workstreams
+
+- **WS4, matter:** the first arrangement is what `docs/ARCHITECTURE.md` §4.4 describes (lists for each cell, one thread for each node),
+  and on this phone it is about 20 times slower than the plan. Please start from `fast.comp`: blocks of cells, sums in the shared
+  memory of the group, sorted lists, fixed places instead of chains. The time in `docs/PLAN.md` §5 (1.5 ms for 60,000 steps of a particle) is not
+  shown to be reachable on this phone; the next report will tell.
+- **WS6, picture:** no atomics on pictures in bulk. Lists for each tile, or march through the field.
+- **All:** measure with `gfx::pass` on a real phone early. Software graphics, here and on the virtual phone, say whether something is
+  right, and hardly how fast it will be: there the three ways and the first one lie close together.

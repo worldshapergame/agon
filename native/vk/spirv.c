@@ -170,13 +170,14 @@ static const char *read(Module *m, ShaderNeeds *needs) {
         case OP_TYPE_SAMPLED_IMAGE: use = USE_TEXTURE; break;
         case OP_TYPE_IMAGE: use = def(m, type)[7] == 2 ? USE_IMAGE : USE_NOTHING; break;
         }
-        if (needs->stage != STAGE_COMPUTE && use != USE_TEXTURE && !m->ids[id].read_only &&
-            !(use == USE_BUFFER && m->ids[type].read_only >= (def(m, type)[0] >> 16) - 2))
+        bool writes = use != USE_TEXTURE && !m->ids[id].read_only && !(use == USE_BUFFER && m->ids[type].read_only >= (def(m, type)[0] >> 16) - 2);
+        if (writes && needs->stage != STAGE_COMPUTE)
             return "vertex and fragment shaders only read: write `readonly buffer` (or `readonly image2D`)";
         if (!use) return "a shader uses a kind of resource that Agon does not have; there are storage buffers, sampler2D or 3D, and storage images";
         if (needs->use[number] && needs->use[number] != use) return "one number is used for two kinds of resources in the same shader";
         if (!needs->use[number]) { needs->buffers += use == USE_BUFFER; needs->textures += use == USE_TEXTURE; needs->images += use == USE_IMAGE; }
         needs->use[number] = (uint8_t)use;
+        needs->writes[number] |= writes;
         if (use != USE_BUFFER) {
             const uint32_t *image = def(m, use == USE_IMAGE ? type : def(m, type)[2]);
             if ((image[0] & 0xffff) != OP_TYPE_IMAGE) return "the shader file is damaged";

@@ -1,0 +1,11 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// shaders/render/read.comp (WS6): the light of an image as numbers, for tests and for photos that keep all of it.
+#include "../common/bindings.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = AT_PICTURE + 8) uniform sampler2D picture;
+layout(std430, binding = AT_PICTURE + 7) writeonly buffer Numbers { vec4 number[]; };
+void main() {
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy), size = textureSize(picture, 0);
+    if (all(lessThan(at, size))) number[at.y * size.x + at.x] = texelFetch(picture, at, 0);
+}

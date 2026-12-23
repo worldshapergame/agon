@@ -1,0 +1,12 @@
+// The body of a player.
+{
+  "add": {
+    "avatar": {
+      "height": "1.8 m",
+      "width": "60 cm",
+      "eyes": "1.65 m",                     // above the ground
+      "sneak_height": "1.2 m",
+      "mass": "75 kg",
+    },
+  },
+}

@@ -1,22 +1,115 @@
 # WS1 — Foundation, GPU Core, Shell & Ship ("Shipwright") — status
 
-Updated: 2026-12-23 (the GPU layer runs)
+## Handover (read this first)
+
+Last update: 2026-12-23 21:00 UTC.
+
+- **Where:** branch `freebuff/90148461568de874739c2f9f` (folder `/workspace/chats/90148461568de874739c2f9f`). It goes on from
+  `freebuff/a5ef43ab8d5a74a400a2e6cd`. `freebuff git push <branch>` works now, so everything is on GitHub: sources, APK, pictures. The shared base is the
+  branch `freebuff-base` **on GitHub**; `scripts/land.py` fetches it, and moves it there. The one in `/workspace/repo.git` is an empty old one
+- **0.0.13, landed when you read this in `freebuff-base`:**
+  - **a quarter less memory traffic in each step of the solver scene**, same numbers bit for bit (`docs/plans/ws1-speed.md` §3): 13.5 MB for a step, now 10.3.
+    At the speed of the phone's memory this alone took 5.2 ms of a tick and takes 4.0 now; the goal is 3.8. Counted, not measured: no real phone had it yet
+  - **a mistake that players could meet is gone:** who closed Agon while it was still making a shader (the first seconds of a new version), or lost the driver then, let that
+    thread work with a pass of the screen that was gone already. With a real driver that can be a crash. `app/shell` found it once by chance; now the thread rests
+    first (`pipelines_rest` in `native/vk/vk_pipeline.c`), and `gfx/close` shows it each time
+  - `scripts/build_android.py --try` and `tools/phone.py`: trying something on a phone no longer replaces the landed APK in the root
+- **0.0.12 is landed** (`fb2735f`, 49 tests). **Exactly this APK** (sha256 `ef7cfc4d…`) ran on the virtual Android 11: first start, the whole check, all six sums of the
+  world and all three of the matter right, no error in the log, pictures in `images/`. It was not on Android 16. In it:
+  - a third less work for a phone in the solver scene, same numbers (`docs/plans/ws1-speed.md` §3); the report says what the chip can do; WS8's session is
+    joined, so the shell opens and saves real worlds
+  - **a mistake that players could meet is gone:** who closed Agon in the first seconds of a new world got "World 1 cannot be opened" for ever. The
+    file had only its head of 16 bytes, for the self-test of the chip ran between making and saving it (3 to 6 s, up to 30 on a busy computer). Now the
+    self-test runs first (0.15 s remain), and a file that was never saved is begun again (`never_saved` in `src/main/game.goose`)
+  - `app/desktop` failed because of the same gap. It and `app/shell`, `app/lost` no longer depend on how busy the computer is. `AGON_LOSE=<file>`: the
+    driver is lost each time that file appears
+  - `scripts/land.py` works with the base on GitHub, and `scripts/build_android.py --next` in a copy that is fresh from there and has no APK
+- **`session/crash` fails by luck** in about every second run (6 of 10), also when nothing is wrong: see the request to WS8 below. Every world file
+  opened as it should. When only this test fails, land again: what failed the last time runs first now, and a landing stops at the first failure
+  (`test.py --stop`), so bad luck costs one minute
+
+**Next, in this order**
+
+1. Look at exactly the APK 0.0.13 on both virtual phones: the real one on Android 11 (`python3 tools/phone.py on android-11`,
+   `python3 tools/ws1/phonecheck11.py Agon-v0.0.13.apk`, `python3 tools/phone.py off`), the whole test on Android 16 (`python3 scripts/test.py --device`).
+   **On this computer a virtual phone takes 5 to 6 minutes to start:** each step out of a virtual machine costs 425 microseconds here (measured), far more than usual. `phone.py`
+   waits 20 minutes now and takes two processor cores (`AGON_PHONE_CORES`), for fewer cores cost fewer such steps
+2. Speed, still the top job, needs the phone's word first: a new report (*Check this phone*, *Share*). Its line *What the chip can do in a second* says what the slow part is.
+   Is it memory: `git apply tools/ws1/solver-b.patch` (another 0.2 to 0.8 ms less). Is it arithmetic: only another law helps (request to WS4 below)
+3. PC packages (`python3 scripts/build_pc.py all`, `tools/ws1/pkg3.py linux`, `… windows`), new pictures into `images/`
+4. Sound step 2 (`docs/plans/ws1-sound.md`)
+
+**To go on:** `cd /workspace/chats/90148461568de874739c2f9f && git status --short && git log --oneline -3 && python3 scripts/test.py gfx/check app/desktop`.
+A landing takes 5 to 11 minutes: `nohup setsid python3 scripts/land.py -m "…" > /tmp/ws1/land.log 2>&1 &`. Do not change files while it runs
+
+**Tools built for this work:** `tools/ws1/README.md` (the page in a window, cost of a shader on the Adreno 810)
+
+**Numbers now.** Real phone: only the early APK, 78.87 ms a tick and 100.7 ms a picture; nothing newer was measured there. Window at phone
+size, software graphics, before 0.0.12 and with it: a tick 57 to 80 ms, now 51 to 56; a picture of the start page 19.8 ms, now 17.0; water, fire and
+solids 18.9 ms, then 15.8. Counted for the chip of the phone: 2.4 to 2.9 million instructions for a step, now 1.5 to 1.9
+
+Updated: 2026-12-23 (milestone M0 reached: phone, Windows and Linux start; the shell is there)
 
 - **State:** running
-- **Plan:** `docs/plans/ws1-contracts-boot-and-gpu.md`
-- **Works and is tested:**
-  - `core`: everything in it
-  - `gfx`: everything in it, without a window, on lavapipe, with Vulkan's own checker switched on
-  - `host`: files, archives, pictures, log
-  - the exact pass; the solver scene of `ws4-solver-prototype.md` gives its known hashes through it
-  - `scripts/`: `contracts`, `fetch_toolchain`, `build_shaders`, `test`, `land`
-- **Written, but never run yet:** window, touch, pen, mouse, keys, gamepad, gyroscope, clipboard, sharing; the picture in a
-  real window
-- **Neutral bodies only:** `app`, `audio`
-- **Missing in `gfx`:** when a driver gives up (device lost, §5.1), Agon says so and ends. Making the device again and going
-  on from the last exact state is still to do
-- **Next:** the page Check this phone, a window, PC builds, APK (M0)
-- **Requests to other workstreams:** none
+- **Plans:** `docs/plans/ws1-contracts-boot-and-gpu.md`, `docs/plans/ws1-check-this-phone.md`, `docs/plans/ws1-shell.md`,
+  `docs/plans/ws1-sound.md` (step 1 of 4 done), `docs/plans/ws1-speed.md`
+- **Works, and was run** (how: "Last verification" below):
+  - `core`, `gfx`, `host` with everything in them, except what the next point lists
+  - The boot into a window on Windows and Linux and into an activity on Android; the frame loop with its fixed step; the
+    swap chain on turned displays, on new sizes, after leaving and returning
+  - The shell (`src/app/`): start screen, quick menu, worlds, new world, renaming, trash, settings, About, all documents as
+    readable text
+  - The page *Check this phone*, with a verdict in words for every result
+  - `Agon-v<version>.apk` (arm64) with all documents and licences inside; for PCs `Agon-v<version>-windows-x64.zip` and
+    `Agon-v<version>-linux-x64.tar.gz` (`python3 scripts/build_pc.py all`, into `build/pc/`). A clean checkout in another folder gives the same APK, byte for byte, in about half a
+    minute (the tools were there already); no name of a folder of the building computer is inside. When a source is broken the
+    build ends with an error and the old APK stays as it was
+  - `scripts/`: `contracts`, `check_docs`, `fetch_toolchain`, `build_shaders`, `build_android`, `build_pc`, `icons`, `test`,
+    `land`; `tools/`: `screenshot`, `phone`, `layout_check`, `bench`
+  - On PCs one Agon runs for each folder: a second start hands over its file or link and ends. The program writes the file
+    types `.agon`, `.agonmod`, `.agonpack` and `agon://` links for this user (`native/platform/desktop.c`)
+- **Written, but never run:** pen, gamepad, gyroscope, haptics, clipboard, picking a file
+- **A real phone ran it:** Xiaomi 2510ERA8BG, Adreno 810, an early APK. The world was right, all six sums (so exact calculation holds on a
+  real Adreno), and it was far too slow: 78.9 ms for a tick, 100.7 ms for a picture. What was done: `docs/plans/ws1-speed.md`. The new
+  state has not been on a real phone yet
+- **Never tried:** a real Windows PC, a real graphics chip of a PC
+- **Sound:** the mixer (`native/audio/mixer.c`) makes the samples of 64 voices and passed its test without a loudspeaker. Nothing
+  uses it yet: `audio::play` and `audio::frame` have neutral bodies, and Agon is silent
+- **When a graphics driver gives up** (§5.1), `gfx` opens the chip again within a moment, and Agon goes on. Run only with a
+  pretended loss (`AGON_LOSE=90`: with every 90th picture; `AGON_LOSE=file`: each time that file appears), never with a driver that really broke
+- **Not in the shell yet:** pictures and the number of edits in the list of worlds, a choice of the language
+- **Next:** a new report from the real phone (*Check this phone*, *Share*); then sound (`docs/plans/ws1-sound.md`, step 2)
+- **Stand-in that works:** `scripts/standin/ui.goose` replaces the neutral text of `ui` as long as `src/ui` is empty. It vanishes by itself
+  with your first file. The one for `session` is gone: WS8's session opens and saves the worlds now
+- **Requests to other workstreams:**
+  - **WS8, `tests/session/crash`:** it asks that at least 4 of its 40 kills hit a save in the middle (line 86, `middle > 3`). How many do is luck: 1 to 6 here,
+    so it failed in 6 of 10 runs without anything wrong, and stopped a landing. Go on until it was hit often enough:
+    `for round: u64 in 1..401 { if round > 40 && middle > 3 { break; } …` and count the rounds for the text. Tried in a copy: 16 of 16 runs passed, after 40 to 65 kills
+  - **WS8, `session::open`:** a file with only its head of 16 bytes is a world that was never saved. The root program looks for that itself now
+    (`never_saved` in `src/main/game.goose`); better `open` says so
+  - **All:** after a lost graphics device the root program calls your `reload`. Make again there what your shaders calculated
+    once (tables, noise, atlases). What you wrote with `write_buffer` or `write_texture` is still there
+  - **WS7, `ui`:** what the pages rely on stands in `docs/plans/ws1-shell.md` §2: a second line in a button, one widget for
+    each visible row of a list, `tr` that returns the key when it has no text, a card with a title has a cross and returns
+    `false` once when it is tapped. The tests find buttons by their text: with `host::log(0, …)` write `buttons:` and one line
+    `text <tab>x y` for each widget whenever they change. Still missing in the contract: a row with a picture, two lines and a
+    second button; a choice of three; which button of a page is the main one
+  - **WS7, `build`:** read Back and Esc yourself once there is something to go back from in the world. Until then the shell
+    opens the quick menu
+  - **WS8, `session`:** a function that goes on from the last snapshot and the orders since then. Until it exists, the root
+    program opens the last saved state after a lost device (`again()` in `src/main/game.goose`). A new world needs its seed
+    and landscape (`app::fresh`). The list of worlds needs name, number of edits and picture of a file without opening it
+  - **WS4, the law at a wall:** two roundings keep a mirror image from being the exact mirror of its particle: the middle weight `1.0 - a - c` (in `weights`; exact would be
+    `1.0 - (a + c)`), and the place of an image at a high wall, which goes through a decimal (exact: whole numbers, `2 * wall - pos`). With both changed, walls along an
+    axis need no images at all: a node at the wall takes the sums of the node on the other side with turned signs. In the solver scene images are 36 % of all entries
+    (`docs/plans/ws1-speed.md` §3). It changes the known hashes, so it is yours to decide, and only worth it if your walls work like that
+  - **WS2, `data`:** the settings write these fields with `data::choose`, also many times while a slider moves:
+    `light/quality {size, rays, rate, show_speed}`, `ui/layout {left_handed, one_hand, invert_orbit, haptics, gyro}`,
+    `sounds/volume {all, effects}`, `profile/player` (`core::Profile`)
+  - **WS2 and WS8:** `HAS_MODS`, `HAS_NET` and `HAS_DATA` in `src/app/app.goose` show the rows for your pages. Tell WS1, or
+    set them when you land the page
+- **Found in the plan:** `session` writes world files, but the table of imports (`ARCHITECTURE.md` §1) does not let it use
+  `host`. WS8 needs that line changed
 - **Blockers:** none
 
 ## How to start as another chat
@@ -43,6 +136,10 @@ Updated: 2026-12-23 (the GPU layer runs)
 - `// build: PASS=0,1,2` in the file makes one variant for each value. Their names are `"matter/step.comp PASS=1"`.
 - `// picture only` leaves out the exact pass. Without it every compute shader is made exact.
 - Vertex and fragment shaders only read: `readonly buffer`. Compute shaders write.
+- A struct that Goose fills or reads too gets its name behind the first line: `struct Mark {  // layout: gfx.CheckMark`, the
+  same for a push block. Every test run then compares where each number lies, with the compiled shader
+  (`python3 tools/layout_check.py --show`). In GLSL a number starts at a multiple of 4 bytes, a `vec2` at a
+  multiple of 8, a `vec3` or `vec4` at a multiple of 16. Goose packs its structs: every field begins where the last one ends.
 - The last pass calls `on_screen(position)` from `shaders/common/screen.glsl`, and `upright(gl_FragCoord.xy)` when it needs the
   pixel: phones build their displays in sideways.
 - A mistake in a call gives a line in the log that names the shader and the number, never a crash.
@@ -56,13 +153,14 @@ Updated: 2026-12-23 (the GPU layer runs)
   push bytes, `headless_width/height/turn`, `screenshot()`, `is_exact()`. Copies place the barrier they need themselves; between
   two shaders you call `barrier()`. What is recorded inside the screen pass runs before its first `draw`. `times` lists the
   screen pass as "screen"
+- `audio`: `Voice` (one sound as a flat record) and `order(kind, voice)`, which hands it to the mixer
 - `gfx.check`: exact self-test, order test, format test, the solver scene, letters and boxes for the page Check this phone
 - `host`: names of tools, mouse buttons, modifier keys and networks as constants; the names of keys stand in
   `src/host/host.goose`. The left mouse button is a pointer like a finger, with `tool` `MOUSE`
 
 ## Last verification
 
-`scripts/test.py`, 7 tests, 12 seconds, all passed:
+2026-12-23. `scripts/test.py`, 16 tests, about a minute, all passed, Vulkan's own checker watching:
 
 | Test | What it shows |
 | --- | --- |
@@ -70,12 +168,43 @@ Updated: 2026-12-23 (the GPU layer runs)
 | `core/exact_pass` | the exact pass on the solver, and 20,000 damaged shaders that are all refused without a crash |
 | `gfx/check` | 262,144 numbers equal on the graphics chip and the processor; order of work and copies; 9 formats flat and deep; solver hashes at ticks 1, 2 and 10 |
 | `gfx/screen` | the same picture on displays turned by 0, 90, 180 and 270 degrees |
+| `gfx/tiles` | every tile of the picture of the scene has room for all its balls, on fine and on the coarsest pictures, from the first step to the calm sea |
+| `gfx/lost` | twelve lost devices in a row, about 20 ms each: contents, picture and hashes afterwards equal, memory does not grow |
+| `gfx/close` | closed 12 times and lost 12 times while a shader was being made: Vulkan's checker has nothing to say |
 | `gfx/misuse` | about 100 wrong calls are refused with a clear line, and the work after them is right |
+| `gfx/layout` | the comparison of structs finds gaps, exchanged fields, other kinds of numbers and other distances, and is silent when both are equal |
 | `host/files` | saving, names that lead outside, damaged and hostile archives, pictures, compression, hash |
 | `host/shapes` | every struct crosses between Goose and C unchanged, both ways |
+| `app/check` | the whole program in a window: the page tapped like a player does, its report compared, the window resized, hidden, photographed, closed; no complaint until the last line |
+| `app/app` | names, dates, trash, `device.txt`, also damaged ones; which page is open after which step |
+| `app/shell` | the shell in a window, used like a player: first start, a world with a typed name, renaming, trash and back, settings, 30 pictures in a second, documents, a dropped world file, a second start that continues the last world |
+| `app/lost` | the graphics driver gives up behind the start screen: the player is told, and the world behind the pages is there again |
+| `audio/mixer` | over the samples: pitch, time, sides, waiting, never outside -1 to 1, exactly silent at the end, damaged records, orders from another thread |
+| `app/desktop` | a second start on the same folder hands over a file, a link or nothing and ends within a second; the file types for this user are written |
 
-The graphics chip here is lavapipe, a driver that calculates in software. No real chip has run any of this yet.
+`scripts/test.py --device`, about two minutes. It turns the phone, changes the size of the screen, goes through the pages, reads
+a document out of the APK, runs the check, shares, leaves, returns, opens a link, goes back to the home screen, starts again
+with the last world, swipes the game away. The pages stand upright each time, and Android notes each end as a normal one.
+Passed on **Android 11 with the real APK** (that system runs programs for phones on a PC chip) and on **Android 16** with the
+same program built for a PC chip.
+
+The graphics driver inside both does not promise equal rounding. Agon says so ("This device plays alone"), although all its
+numbers were right.
+
+By hand: the Windows program in Wine (window with title and icon, the check, full screen, F12, closing; with the shell: a new
+world with a typed name, deleting, documents; a second start, a double click on a world file, an `agon://` link, "Show the
+file") and the unpacked Linux package. Wine does not see file types that belong to one user, so for the double click they
+were copied to where it looks. Real Windows shows both together, says its documentation; nobody has tried it yet. All of
+these give the six known hashes of the solver scene: phone, Windows and Linux programs, three compilers, two versions of the
+software driver.
+
+## Trying things
+
+- `python3 tools/phone.py on android-11` starts a virtual phone with the newest build in about a minute, `do "tap 180 740"`
+  plays, `shot file.png` photographs, `off` ends it. A real phone on the cable comes first.
+- `python3 tools/screenshot.py --wine …` does the same with the Windows program, without `--wine` with the Linux program.
+- `python3 scripts/build_pc.py all` makes both packages. They are not in Git.
 
 ## Screenshots
 
-None yet.
+`images/INDEX.md`: Android 11 and 16, Windows, Linux.

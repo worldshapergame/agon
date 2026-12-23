@@ -1,4 +1,4 @@
-// From docs/plans/ws4-solver-prototype.md, word for word: the reference scene of the self-test (docs/ARCHITECTURE.md §11.9).
+// From docs/plans/ws4-solver-prototype.md, word for word: the reference scene of the self-test (docs/ARCHITECTURE.md §11 rule 9).
 // common.glsl: the small world of the test, once for both sides: a box of 26 cells with a slope in one corner.
 // Cells per side of the grid, and walls.
 const int N = 32, WALLS = 7;

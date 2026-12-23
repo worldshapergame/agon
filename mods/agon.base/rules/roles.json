@@ -1,0 +1,21 @@
+// Who may do what. The number is the lowest role that may: 0 owner, 1 builder, 2 player, 3 watcher (everybody), 4 nobody.
+{
+  "add": {
+    "roles": {
+      "build": 1,                           // sculpt, remove, smooth, shapes, selections, pieces
+      "paint": 1,
+      "matter": 1,                          // pour, take, heat, charge, push
+      "parts": 1,                           // place parts, wires
+      "knobs": 1,
+      "use": 2,                             // buttons, levers, doors
+      "carry": 2,                           // loose pieces
+      "fly": 1,                             // also: move at any speed
+      "materials": 1,                       // change values of a material, save as new
+      "rules": 0,
+      "others": 1,                          // change what somebody else made
+      "pause": 1,
+      "say": 3,                             // pings and messages of mods
+      "people": 0,                          // roles of others, undo what somebody else did
+    },
+  },
+}

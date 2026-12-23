@@ -1,0 +1,6 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// build: KIND=0,1,2,3
+// exact
+// shaders/common/check/rate.comp (WS1): the exact pass goes over it, as over every shader that changes the world. What it does: rate.glsl
+#include "rate.glsl"

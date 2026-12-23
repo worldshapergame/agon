@@ -118,6 +118,11 @@ public class AgonActivity extends SDLActivity {
         activity.runOnUiThread(() -> activity.startActivity(Intent.createChooser(send, null)));
     }
 
+    static void leave() {                                        // Back in the menu: the home screen, and the game stays where it is
+        Activity activity = mSingleton;
+        activity.runOnUiThread(() -> activity.moveTaskToBack(true));
+    }
+
     static void finishGame() {
         Activity activity = mSingleton;
         activity.runOnUiThread(activity::finishAndRemoveTask);

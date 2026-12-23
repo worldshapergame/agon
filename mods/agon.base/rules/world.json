@@ -1,0 +1,15 @@
+// The world everybody shares. All values are what the game starts with; a running world changes them only by command.
+{
+  "add": {
+    "world": {
+      "gravity": "9.81 m/s²",               // downwards; the Moon has 1.62
+      "air_temperature": "20 °C",           // where nothing heats or cools the air
+      "day_length": "20 min",               // from noon to noon; 0: the sun stands still
+      "day_start": 0.35,                    // time of day when a world is new: 0 midnight, 0.5 noon
+      "sea_level": "0 m",                   // above the water level of the terrain style
+      "breaking": 1,                        // 0: solids never crack
+      "loose_falls": 1,                     // 0: what is cut off stays where it is
+      "goes_on": 0,                         // 1: when the owner leaves, the others go on; one of them is the host then
+    },
+  },
+}
