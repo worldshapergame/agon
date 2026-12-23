@@ -1,0 +1,20 @@
+// How players move and what they can reach.
+{
+  "add": {
+    "player": {
+      "walk_speed": "4 m/s",
+      "run_speed": "8 m/s",
+      "sneak_speed": "1.5 m/s",
+      "swim_speed": "3 m/s",
+      "climb_speed": "2 m/s",
+      "fly_speed": "12 m/s",
+      "fly_boost": 5,                       // times, with Shift or the stick pushed to its rim
+      "jump_height": "1.2 m",
+      "step_height": "60 cm",               // walked up without a jump
+      "slope": "50 deg",                    // steeper ground is slid down or climbed
+      "climbs": 1,                          // 0: nobody climbs walls
+      "strength": 1500,                     // newton with which a hand holds something
+      "reach": "5 m",
+    },
+  },
+}

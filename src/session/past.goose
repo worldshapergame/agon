@@ -1,0 +1,70 @@
+// src/session/past.goose (WS8): the orders of the last ticks as bytes: for guests that missed some, for the next host, for replays.
+//
+// Two blocks of 7,200 ticks take turns, so at least two minutes are always there: a broken connection is kept for one, and an
+// autosave comes every minute, so that a recording can start at one. Every
+// 60 ticks a mark says where the players' last poses were, so that reading can begin there.
+import std;
+import core;
+import binary;
+namespace session;
+
+let BLOCK: i64 = 7200;
+let MARK: i64 = 60;
+
+fn forget_past(s: Session&) {
+    s.past.clear();  s.older.clear();  s.lists.clear();  s.older_lists.clear();
+    s.past_first = s.tick + 1;  s.older_first = s.tick + 1;
+    s.trail = Trail { .. };  s.ahead_trail = Trail { .. };
+    for &p in s.crowd { s.trail.at[p.who.slot] = p.at;  s.ahead_trail.at[p.who.slot] = p.at; }
+    s.marks.clear();  s.older_marks.clear();
+}
+fn keep_list(s: Session&, t: i64) {
+    if s.lists.len >= BLOCK {
+        s.older.clear();  s.older.append(s.past);
+        s.older_lists.clear();  s.older_lists.append(s.lists);
+        s.older_marks.clear();  s.older_marks.append(s.marks);
+        s.older_first = s.past_first;
+        s.past.clear();  s.lists.clear();  s.marks.clear();
+        s.past_first = t;
+    }
+    if s.lists.len % MARK == 0 { s.marks.push(s.trail); }
+    s.lists.push(s.past.len);
+    put_list(s.past, s.now, s.trail);
+}
+// The bytes of a tick's list, for net and for replays. False: too old, or not closed yet.
+fn packed(s: const Session&, tick: i64) -> const u8[:], bool {
+    if tick >= s.past_first && tick < s.past_first + s.lists.len { return part(s.past, s.lists, tick - s.past_first), true; }
+    if tick >= s.older_first && tick < s.older_first + s.older_lists.len { return part(s.older, s.older_lists, tick - s.older_first), true; }
+    return s.past[0..0], false;
+}
+fn part(bytes: const u8[:], starts: const i64[:], i: i64) -> const u8[:] { return bytes[starts[i]..if i + 1 < starts.len { starts[i + 1] } else { bytes.len }]; }
+
+// Guest: the list of the next tick as bytes. False: damaged.
+fn take_packed(s: Session&, tick: i64, bytes: const u8[:]) -> bool {
+    if s.role != Role.Guest || tick != s.ahead_to + 1 { return true; }           // known already
+    var list: Order[>..] = [];
+    var r = binary::reader(bytes);
+    if !get_list(r, tick, list, s.ahead_trail) || r.pos != bytes.len { return false; }
+    for &o in list { if !fits(o.command) { return false; } }
+    take_list(s, tick, list);
+    return true;
+}
+
+var listed: Order[>..] = [];                                                    // the answer of list(), until it is asked again
+fn list(s: const Session&, tick: i64) -> const Order[:], bool {                 // host: the closed list of a tick; false: too old, or not closed yet
+    listed.clear();
+    let bytes, there = packed(s, tick);
+    if !there { return listed[..], false; }
+    let new = tick >= s.past_first;
+    let first = if new { s.past_first } else { s.older_first };
+    let mark = (tick - first) / MARK;
+    var trail = if new { s.marks[mark] } else { s.older_marks[mark] };
+    for t in first + mark * MARK..tick + 1 {
+        listed.clear();
+        let one, ok = packed(s, t);
+        var r = binary::reader(one);
+        if !get_list(r, t, listed, trail) { return listed[0..0], false; }
+    }
+    return listed[..], true;
+}
+fn recording(s: const Session&, out: u8[>..]&) { }                              // a snapshot and the orders since then (§12.5)
