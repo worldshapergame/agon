@@ -48,7 +48,7 @@ int law_at(int level, int recipe) { return R_RECIPES + (level * recipes() + reci
 Law law_load(int level, int recipe) {
     int i = law_at(level, recipe);
     vec4 a = real(rule[i]), b = real(rule[i + 1]), c = real(rule[i + 2]), d = real(rule[i + 3]), e = real(rule[i + 4]);
-    return Law(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, c.w, d.x, d.y, d.z, d.w, e.x, e.y, e.z);
+    return Law(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, c.w, d.x, d.y, d.z, d.w, e.x, e.y, e.z, e.w);
 }
 
 // ---- walls --------------------------------------------------------------------------------------------------------------

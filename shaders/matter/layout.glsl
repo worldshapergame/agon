@@ -63,6 +63,8 @@ const int W_LIVE = 4;         // bricks of this and of the last tick: two counte
 const int W_FREE = 6;         // free bricks
 const int W_ROOM = 7;         // 1: enough free slots in this tick for new particles
 const int W_WISH = 8;         // particles that want to split in this tick
+const int W_BEGAN = 9;        // W_COUNT at the beginning of this tick
+const int W_FIRST = 10;       // where the matter that comes in this tick begins
 const int W_USED = 16;        // per step: used cells
 const int W_POOL = 24;        // per step: images and shares
 const int W_BLOCK = 32;       // per step: blocks of nodes
@@ -77,10 +79,20 @@ const int W_STAMP = W_BLOCKS + BRICKS * 8;            // per block: the step it 
 const int W_LIVES = W_STAMP + BRICKS * 8;             // the bricks of this and of the last tick
 const int W_FREES = W_LIVES + 2 * BRICKS;             // free bricks
 const int W_TABLE = W_FREES + BRICKS;                 // two tables: key + 1, brick, directions that are needed
-const int W_WORDS = W_TABLE + 2 * TABLE * 3;
+const int W_REST = W_TABLE + 2 * TABLE * 3;           // mass that joining left over, per recipe and level
+const int RESTS = 1024;
+const int W_WORDS = W_REST + RESTS * LEVELS;
 
 const uint FAULT_BRICKS = 1u, FAULT_TABLE = 2u, FAULT_USED = 4u, FAULT_POOL = 8u, FAULT_REGION = 16u, FAULT_FULL = 32u,
            FAULT_SUM = 64u;
+
+// ---- found[] ---------------------------------------------------------------------------------------------------------
+const int F_HASH = 0;         // two sums over all particles
+const int F_LEVELS = 8;       // particles per level
+const int F_FAST = 32;        // fastest motion per level
+const int F_NEED = 64;        // per region: 27 bits, the neighbours that matter could reach before the processor hears of it
+const int F_DOWN = F_NEED + REGIONS;                  // per region: 8 bits, the finer regions that are needed
+const int F_WORDS = F_DOWN + REGIONS;
 
 // ---- rule[] ----------------------------------------------------------------------------------------------------------
 const int R_HEAD = 0;         // tick (2), seed (2) | gravity in m/s2, unit of the sums | 1/unit, budget number, sources, sea
@@ -139,9 +151,29 @@ int cell_at(Corner c, ivec3 p) {
 ivec3 cell_local(int cell) { return ivec3(cell >> 6 & 7, cell >> 3 & 7, cell & 7); }
 
 // ---- lists --------------------------------------------------------------------------------------------------------------
-// Upper 14 bits: number of the step, so that lists of old steps count as empty without ever being emptied.
+// Upper 14 bits: number of the step, so that lists of old steps count as empty without ever being emptied. Eight numbers
+// per tick: 0 to 5 for the steps, one for the lists of what joins, one that is never used and means "emptied".
 const uint INDEX = 0x3ffffu;  // 18 bits: MOST + 3 POOL entries
-uint stamp_of(int tick, int step_number) { return uint(((tick * 6 + step_number) & 0x3fff) + 0) << 18; }
+const int JOINING = 6, EMPTIED = 7;
+uint stamp_of(int tick, int which) { return uint((tick * 8 + which) & 0x3fff) << 18; }
+int side() { return tick_ & 1; }                        // which of the two tables of bricks belongs to this tick
+int table_at(int which, int h) { return W_TABLE + (which * TABLE + h) * 3; }
+int first_place(uint key) { return int((key * 2654435769u) >> 19); }
+int find(uint key, int which) {                         // place of a brick in the table, or -1
+    int h = first_place(key);
+    for (int i = 0; i < 128; i++) {
+        uint k = work[table_at(which, h)];
+        if (k == key + 1u) return h;
+        if (k == 0u) return -1;
+        h = (h + 1) & (TABLE - 1);
+    }
+    return -1;
+}
+// The cell of a place in a region, when the place of its brick in the table is known.
+int cell_in(int h, ivec3 cell) {
+    ivec3 l = cell & 7;
+    return int(work[table_at(side(), h) + 1]) * 512 + l.x * 64 + l.y * 8 + l.z;
+}
 
 // ---- particles ----------------------------------------------------------------------------------------------------------
 int recipe_of(int kind) { return kind & 0xffff; }
@@ -151,6 +183,6 @@ vec3 part(ivec3 pos) { return vec3(float(pos.x & 1048575), float(pos.y & 1048575
 
 // flags in at[].w
 const uint IS_LEVEL = 31u;    // the level, counted from 0
-const uint IS_ALIVE = 32u, IS_SHARED = 64u, IS_UP = 128u, IS_DOWN = 256u, IS_STILL = 512u;
+const uint IS_ALIVE = 32u, IS_SHARED = 64u, IS_UP = 128u, IS_DOWN = 256u, IS_STILL = 512u, IS_GONE = 1024u;
 
 #endif

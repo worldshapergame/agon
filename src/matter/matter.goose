@@ -1,10 +1,12 @@
-// The contract of `matter` (docs/ARCHITECTURE.md §2 to §10) with bodies that return neutral values.
-// An unfinished body never calls abort: that would hide mistakes in every caller.
+// src/matter/matter.goose (WS4): the contract of docs/ARCHITECTURE.md §10.2. How it works inside: solver.goose, recipes.goose.
 import vec;
 import core;
 import data;
 import solid;
 import world;
+import .solver;
+import .recipes;
+import .scenes;
 namespace matter;
 
 let no_materialrecipe = MaterialRecipe { .. };
@@ -41,7 +43,16 @@ struct MaterialRecipe {
     absorption: f32[8] = [0.0; 8], scatter: f32[8] = [0.0; 8], anisotropy_g: f32 = 0.0,
 }
 
-root struct Matter { awake: i32 = 0 /* private: recipes, buffers, levels, parked particles, mirror */ }
+root struct Matter {
+    awake: i32 = 0,                            // particles that are awake, four ticks ago
+    // private from here
+    gpu: Solver = Solver { .. }, going_on: Late1[16] = [Late1 { .. }; 16], last: Work = Work { .. }, fault: u32 = 0,
+    recipes: MaterialRecipe[>..] = [], recipes_new: bool = true,
+    areas: Area[>..] = [], areas_new: bool = true, origin: core::CellPos = core::CellPos { .. },
+    births: i32[>..] = [], shapes: world::Edit[>..] = [], ground_new: bool = true,
+    eyes: Eye[>..] = [], sources: Source[>..] = [], finest: f32 = 1.0, budget: f32 = 1.0,
+    gravity: f64 = 9.81, seed: u64 = 0, now: i64 = 0,
+}
 enum BrushKind { Pour, Take, Turn, Heat, Charge, Push, Pull }
 struct Brush {                                                   // one action on matter, whole numbers
     kind: BrushKind = BrushKind.Pour, at: core::FinePos = core::FinePos { .. },
@@ -70,7 +81,7 @@ struct Sample {
     pressure: f32 = 0.0, speed: float3 = float3 { 0.0, 0.0, 0.0 },
 }
 
-fn create(m: Matter&, most_awake: i32) { }                          // sizes the buffers for this device
+fn create(m: Matter&, most_awake: i32) { if !m.gpu.open { solver_open(m); } }          // sizes the buffers for this device
 fn reload(m: Matter&, d: const data::Store&) { }                    // matter/ recipes
 fn recipe(m: const Matter&, id: u32) -> const MaterialRecipe& { return no_materialrecipe; }
 fn find(m: const Matter&, name: const u8[:]) -> u32, bool { return 0, false; }
