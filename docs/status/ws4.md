@@ -2,25 +2,79 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 16:33 UTC
+Updated: 2026-12-23 16:58 UTC
 
-- **Done and run:** the whole solver on the chip (`shaders/matter/*.comp`, driven by `src/matter/solver.goose`): water, rubber,
-  sand, wood, stone, gas in one box; bending, staying bent, cracking, breaking, fatigue, softening; heat, fire with char, boiling;
-  splitting and joining over the size levels; mass equal to the unit. Tests in `tests/matter/`: reference, solids, falls, sizes,
-  fire, wet
-- **Next, in this order:** 1. hashes on a second driver (SwiftShader), page "Check this phone" (WS1) calls `matter::check`;
-  2. test `cost` with water, fire and solids at once, stack use of `step.comp PASS=3`, budget number that also counts bricks;
-  3. test `water` (keeps its level, rises, spills); 4. base materials, contract functions, pictures;
-  5. `python3 scripts/land.py -m "WS4: exact matter solver"`
+- **Done and run:** the whole solver on the chip (`shaders/matter/*.comp`, driven by `src/matter/solver.goose`): water, rubber, sand,
+  wood, stone and gas in one box; bending, staying bent, cracking, breaking, tiring, softening; heat, fire with char, boiling; splitting
+  and joining over the size levels; one budget number; mass equal to the unit. Nine tests in `tests/matter/`, all with asserts.
+  21 base materials in `mods/agon.base/matter/`
+- **Next, in this order:** 1. page "Check this phone" calls `matter::check` (WS1, see Requests): the proof on a real phone; 2. rest and
+  sleep, so that still matter costs nothing; 3. the sea below the sea line; 4. `law_bond` for WS5; 5. links (cloth, rope); 6. brushes,
+  `write`/`read`, readings, events; 7. materials from WS8's data layer (`matter::reload`)
 - **Resume:** `cd /workspace/chats/e03de48a209090c1c3fb042b && git log --oneline -3 && git status --short && python3 scripts/test.py --show matter`
 - **Bring work to GitHub:** `python3 /workspace/homes/e03de48a209090c1c3fb042b/ws4/push.py` after each commit (own branch
   `freebuff/e03de48a209090c1c3fb042b`; `freebuff git push` says this chat has no connected repository)
 
 ## State
 
-- **State:** running
-- **Plan:** `docs/plans/ws4-exact-solver-and-levels.md`
-- **Needs:** exact distance of WS3 for walls (a short list of shapes until then)
-- **Gives to others:** `matter`, `MaterialRecipe`, `law.glsl`, `layout.glsl`, the kind `matter`, `hook_matter`
-- **Requests to other workstreams:** none yet
+- **State:** solver works, not in the game yet
+- **Plan:** `docs/plans/ws4-exact-solver-and-levels.md`; section 0 says what differs and what is missing
+- **Gives to others:** `matter` (`create`, `step`, `late`, `hash`, `find`, `recipe`, `new_recipe` work; the rest is still neutral),
+  `law.glsl`, `layout.glsl`
+- **Needs:** exact distance of WS3 for walls (`shaders/matter/walls.glsl` has a short list of shapes until then); data layer of WS8
 - **Blockers:** none
+
+## What the tests show
+
+Software graphics chip (lavapipe) on 4 processor cores; the milliseconds are real, but of this machine, not of a phone.
+
+| Test | What was measured | Result | ms per tick here |
+| --- | --- | --- | --- |
+| `reference` | hash of all particles after 1, 10, 40 ticks in 3 scenes; again with the particles in another order | the 9 known numbers, both times | 24 to 104 |
+| `water` | basin of 25 cm; + half; low edge; block built in | surface 24.9 cm; 37.7 (right: 37.5), drops up to 101 cm; spills, stops one cell above the edge; 34.0 (right: 33.3) | 92 |
+| `fire` | 10 s: wood beside glowing stone; without heat; buried in sand; without fuel | 53 bits of char and still spreading; none; 2 and going out; none | 73 |
+| `wet` | burning boards, water after 2.5 s, dry twin; water on hot stone | 10 new char under water, 71 without; water never above 373.5 K, leaves as steam | 73 |
+| `solids` | 9 beams | elastic sags 8.16 cm (textbook 8.62) and goes back; yielding stays bent 4.1 cm; brittle breaks at the root; along the fibre holds, across breaks; tires after 0.9 s; half molten bends almost twice as far | 120 |
+| `falls` | stone 6 cm and 5 m, rubber 1 m, sand | cracks at the bottom only; shatters; jumps back to 41 cm; heap | 59 |
+| `sizes` | the same wave with cells from 4 mm to 1 m; two sizes side by side | same time in units of its fall (1.15 to 1.32); no unit of mass lost | |
+| `budget` | 48,384 particles poured in, limit 4,000 | settles at 4,730 larger ones, 59 % of the allowed work, 0 units of mass lost | 44 |
+| `cost` | everything at once, 15,500 particles / 3,900 particles | see below | 102 / 41 |
+
+**The same numbers everywhere.** All nine hashes are equal on two graphics drivers that share no code for this: lavapipe (LLVM)
+and SwiftShader (Subzero), both on x86-64. Not proven yet: an ARM processor, a real phone chip.
+
+| Scene | after 1 tick | 10 ticks | 40 ticks |
+| --- | --- | --- | --- |
+| 0 water, rubber, sand | `0bcf92816e3db143` | `f17a3fd93256127e` | `22ca4bc3c30f0e8f` |
+| 1 fire, steam, beam | `d93588abd8336fa3` | `9cbe2e7852b50a7c` | `d33beb191f8e0587` |
+| 2 three sizes of cells | `5c96783c79ac2bf7` | `6278328d9d737b61` | `f9823cdd817ac093` |
+
+**Cost on a phone: a calculation, not a measurement.** Work is counted exactly in the running solver; accesses to memory per thread
+come from Arm's offline compiler (Mali-G715, 7 cores at 890 MHz), inside loops counted by hand. The upper figure is for threads
+that never share a line of memory, the lower one for neighbours that do. The limit is 1.5 ms per frame.
+
+| Scene | particles | ms per tick, calculated |
+| --- | --- | --- |
+| water alone | 8,192 | 0.8 to 2.0 |
+| fire alone | 2,017 | 0.2 to 0.5 |
+| solids alone | 4,304 | 0.4 to 1.0 |
+| all at once | 15,542 | 1.5 to 3.8 |
+| all at once, smaller | about 4,000 | 0.5 to 1.2, worst tick 1.48 |
+
+So about 4,000 particles of 3 cm surely fit, 10,000 fit only if the lower figure is the true one. `limits.awake_matter` has to come from
+a time that the phone itself measures.
+
+## Requests to other workstreams
+
+- **WS1:** page "Check this phone" should call `matter::check(scene, 40)` for `scene` in `0..matter::SCENES` and show the number beside the
+  known one (table above). It takes about a second on a phone. That is the proof that phone and PC compute the same matter
+- **WS3:** `ground_at(p)` with exact distance and recipe, only `+ - *`; then `shaders/matter/walls.glsl` goes away
+- **WS5:** solid blocks have to look like walls to matter (distance and speed), and give back the push; `law_ask`/`law_keep` in
+  `law.glsl` already work for a bond, `law_bond` will only wrap them
+- **WS8:** `mods/agon.base/matter/*.json` uses `like`, units in text, and `"burns_to": [["ember", 0.25], ["smoke", 0.75]]` (recipe, share)
+
+## What the documents say differently
+
+- ARCHITECTURE §4.7: borders between sizes by mirror images do not keep the pressure; shares of both grids do (plan §2)
+- ARCHITECTURE §4.7, table: level 2 needs 3 steps per tick, not 2
+- `ws4-solver-prototype.md`: cutting decimals off loses 2 % of all motion per second; rounding does not

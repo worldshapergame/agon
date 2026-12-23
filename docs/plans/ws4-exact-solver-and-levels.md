@@ -4,6 +4,35 @@ Owner: WS4 (Alchemist). Written before the code, 2026-12-23. The design is `docs
 file says how WS4 builds its part, what other packages can call, and how each piece is checked. It starts from
 `ws4-solver-prototype.md`. "Level" always means a size of cells (§4.7), not a map.
 
+## 0. What was built, and where it differs from this plan
+
+State: 2026-12-23. The solver runs whole on the graphics chip; numbers of every test are in `docs/status/ws4.md`.
+
+**Built as planned:** state and exact rule (§3), one law (§4), size levels with shares, joining and splitting (§5), the tick (§6),
+heat, fire, boiling (§7). **Not built yet:** rest and sleep, the sea below the sea line, links for cloth and rope, `law_bond` for WS5,
+brushes, `write`/`read`, readings and events, reading the materials from the data files, the empty `hook_matter`.
+
+What turned out different while building, and why:
+
+| Point | Now |
+| --- | --- |
+| Mirror images at walls | up to 2.0 cells away, and only while the thing comes nearer or presses. The extra weight in images only for liquids: it lifted solids off the floor and made them shake |
+| Friction at walls | from pressure, or at least the particle's own support. The stretch along the wall is scaled with it: else the shape remembers a stretch that never happened, and grows for ever |
+| Cracks | limit = crack - help x (volume - 1); what the load is over the limit opens the crack; the rest of the limit shrinks with it, so the stretch gathers in one place and the crack runs |
+| Held matter | highest bit of `wear`. It says it fills 48 cells; every node it touches stands still |
+| Grains | volume follows the measured one only when pressed too close: else the pressure that friction needs leaks away |
+| Gas | keeps its own motion beside heavy matter and is pushed out where it is full; 5 % drag per step |
+| Heat | first step of a tick. Exchange through surfaces 60 times faster than in nature ("a second shows a minute"): a design choice, could become a world rule |
+| Fire | chance from place and time: (T - ignition)/150 K x air (emptiest neighbouring node) x heat around it. What burned becomes the recipe of `burns_to` for good; the rest is counted as air, to the unit |
+| New particles on the chip | wait in the second half of `link[]` and become particles at the end of the tick; gaps are closed every 32 ticks |
+| Budget number | follows the work that is left when every particle has the size that is wanted there, not the work of now (that overshot tenfold), and goes down only if the work with a 6 % smaller number still fits (else everything near the eye splits at once, again and again). Both are counted exactly, 4 ticks old |
+
+**Known limits.** (1) A layer thinner than one cell builds up no pressure: water stands up to a cell above an edge (6 cm on level 0)
+and does not enter gaps narrower than two cells. (2) Matter on one grid shares its motion: a stone made of particles sinks slowly in water.
+Stones are WS5's blocks, which the water sees as walls. (3) Particle solids are soft; what is brittle crumbles to grains instead
+of breaking into pieces, for the same reason. (4) While much is poured in at once the work is above the limit for about half a second.
+(5) A closed pocket does not use up its air.
+
 ## 1. What this delivers
 
 | Piece | Where |
