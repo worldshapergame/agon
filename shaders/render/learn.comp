@@ -8,10 +8,9 @@
 #define AT_SKY (AT_IMAGE + 7)
 #include "ray.glsl"
 layout(local_size_x = 64) in;
-const uint LOOKS = 4096u;                      // per frame
 const uint FORGET = 240u;                      // frames
 const uint COUNTS = 128u;                      // so many looks count; older ones fade
-layout(std430, binding = AT_WORK) buffer Listed { uint listed, unused_[3]; uint list[LOOKS]; };
+layout(std430, binding = AT_WORK) buffer Listed { uint listed, unused_[3]; uint list[]; };
 
 void main() {
     uint i = gl_GlobalInvocationID.x;
@@ -21,10 +20,10 @@ void main() {
     uint state = patch_light[i].w, looks_ = (state >> 8) & 1023u, age = (frame.count.x - (state >> 18)) & 16383u;
     if (age > FORGET) { patch_light[i].w = 0u; patch_keys[i >> 2][i & 3u] = 0u; return; }
     atomicAdd(patches_asked, 1u);
-    float chance = looks_ == 0u ? 1.0 : (looks_ < 16u ? 2.0 : 1.0) * float(LOOKS) * 0.8 / float(max(patches_known, 1u));
+    float chance = looks_ == 0u ? 1.0 : (looks_ < 16u ? 2.0 : 1.0) * float(frame.work.x) * 0.8 / float(max(patches_known, 1u));
     if (random3(uvec3(i, frame.count.z, 5u)).x < chance) {
         uint at = atomicAdd(listed, 1u);
-        if (at < LOOKS) list[at] = i;
+        if (at < frame.work.x) list[at] = i;
     }
 #else
     if (i == 0u) {
@@ -34,7 +33,7 @@ void main() {
         for (uint k = 0u; k < 16u; ++k) { vec3 w = matt_way(fract(spread(k) + random3(uvec3(frame.count.z, 1u, 2u)).xy)); sky += sky_light(vec3(w.x, w.z, w.y)); }
         open_sky = open_sky + (sky * (1.0 / 16.0) - open_sky) * (frame.count.x == 0u ? 1.0 : 0.05);
     }
-    bool wanted = i < min(listed, LOOKS);
+    bool wanted = i < min(listed, frame.work.x);
     uint at = wanted ? list[i] : 0u;
     uvec4 home_ = patch_place[at], kept = patch_light[at];
     uint a = home_.x, b = home_.y, place = home_.z, state = kept.w;

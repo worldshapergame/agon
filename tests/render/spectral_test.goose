@@ -66,7 +66,7 @@ fn main() {
     done("rough faces");
     // An eye that comes from the sun into the shade, then into a dark room
     var e = render::Eye { .. };
-    let speeds = render::EyeSpeeds { .. };
+    let speeds = render::Sight { .. };
     let each = (render::METER_BRIGHTEST - render::METER_DARKEST) / (render::METER_STEPS - 2.0);
     fn step(cd: f32, each: f32) -> i64 { return clamp(floor((log2(cd) - render::METER_DARKEST) / each + 1.0) as i64, 0, 127); }
     for row in specter::EYE {

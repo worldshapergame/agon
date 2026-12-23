@@ -16,6 +16,7 @@ import .optics;
 import .sky;
 import .looks;
 import .display;
+import .light;
 import .stand_in;
 namespace render;
 
@@ -28,6 +29,7 @@ struct FrameFacts {
     jitter: f32[4], size: i32[4], anchor: i32[4], count: u32[4],
     sun: f32[4], sunlight: Bands, sun_above: Bands, air: Bands, haze: Bands, ozone: Bands,
     air_facts: f32[4], haze_wide: f32[4], sun_across: f32[4], sun_along: f32[4],
+    keeps: f32[4], work: u32[4],
 }
 
 struct Pass { name: u8[..24] = "", after: u8[..24] = "", pipeline: gfx::Handle = gfx::Handle { .. }, groups: bool = false }     // groups: a mod's own, over the whole picture
@@ -35,13 +37,10 @@ struct Pass { name: u8[..24] = "", after: u8[..24] = "", pipeline: gfx::Handle =
 root struct Renderer {
     frame: i64 = 0,
     // the data kind `light`
-    sky: Sky = Sky { .. }, sun: Sun = Sun { .. }, eye_speeds: EyeSpeeds = EyeSpeeds { .. },
-    look: ScreenLook = ScreenLook { .. },
+    sky: Sky = Sky { .. }, sun: Sun = Sun { .. }, sight: Sight = Sight { .. }, look: ScreenLook = ScreenLook { .. }, quality: Quality = Quality { .. },
     fixed_exposure: f32 = 0.0,                         // above 0: this, and no eye that adapts (per cd/m2)
-    scale: f32 = 0.5,                                  // inner size, as a share of the output
-    gathered: i32 = 8,                                 // so many frames count in the picture
     // sizes and images
-    outer: i32[2] = [0; 2], inner: i32[2] = [0; 2],
+    window: i32[2] = [0; 2], outer: i32[2] = [0; 2], inner: i32[2] = [0; 2],
     quads: gfx::Handle = gfx::Handle { .. },
     far: gfx::Handle = gfx::Handle { .. }, surface: gfx::Handle = gfx::Handle { .. }, tint: gfx::Handle = gfx::Handle { .. },
     motion: gfx::Handle = gfx::Handle { .. }, bounce: gfx::Handle = gfx::Handle { .. }, joined: gfx::Handle = gfx::Handle { .. },
@@ -91,12 +90,12 @@ fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
     add_own(r, "meter", gfx::compute("render/tone.comp PASS=1"));
     add_own(r, "tone", gfx::compute("render/tone.comp PASS=0"));
     add_own(r, "final", gfx::graphics("render/final.vert", "render/final.frag"));
-    r.facts = gfx::buffer(16 * 13 + 32 * 5 + 64);
+    r.facts = gfx::buffer(16 * 15 + 32 * 5 + 64);
     r.looks = gfx::buffer(128 * (MOST_LOOKS + 1) as u64);
     r.bodies = gfx::buffer(16 + 32 * 32 + 32 * 256);
     r.orders = gfx::buffer(32 * (16 * 32 * 4 + 32 * 2));
     r.memory = gfx::buffer(16 + 32 + 131072 * 36);
-    r.listed = gfx::buffer(16 + 4096 * 4);
+    r.listed = gfx::buffer(16 + MOST_LEARNS as u64 * 4);
     r.cells = gfx::buffer(16 + 131072 * 36);
     r.tiles = gfx::buffer(16 + 384 * 32 + 24576 * 4);
     r.cube = gfx::texture(gfx::TextureInfo { width: 32, height: 32, depth: 32 });
@@ -121,12 +120,13 @@ fn half_of(v: f32) -> u16 {
 
 fn resize(r: Renderer&, pixel_w: i32, pixel_h: i32) {
     if pixel_w <= 0 || pixel_h <= 0 { return; }
-    // More than 1080 pixels on the short side are not seen on a phone (docs/ARCHITECTURE.md §7.1)
-    let part = min(1.0, 1080.0 / min(pixel_w, pixel_h));
+    r.window = [pixel_w, pixel_h];
+    // More pixels than these are not seen on a phone (docs/ARCHITECTURE.md §7.1)
+    let part = min(1.0, (max(r.quality.short_side, 16) as f64) / min(pixel_w, pixel_h));
     let w = max(16, round(pixel_w * part) as i32);
     let h = max(16, round(pixel_h * part) as i32);
-    let iw = clamp(ceil(w * r.scale / 2.0) as i32 * 2, 16, max(w, 16));              // even: four pixels share a ray for bounced light
-    let ih = clamp(ceil(h * r.scale / 2.0) as i32 * 2, 16, max(h, 16));
+    let iw = clamp(ceil(w * r.quality.scale / 2.0) as i32 * 2, 16, max(w, 16));              // even: four pixels share a ray for bounced light
+    let ih = clamp(ceil(h * r.quality.scale / 2.0) as i32 * 2, 16, max(h, 16));
     if r.outer == [w, h] && r.inner == [iw, ih] { return; }
     if r.outer[0] > 0 {
         for t in [r.quads, r.far, r.surface, r.tint, r.motion, r.bounce, r.settled[0], r.settled[1], r.settled_facts[0], r.settled_facts[1], r.joined, r.start, r.picture[0], r.picture[1], r.known[0], r.known[1], r.turned] { gfx::destroy(t); }
@@ -165,12 +165,23 @@ fn look_around(r: Renderer&, dt: f32) {
         r.metered.pop();
         var counts: u32[1024] = [0; 1024];
         for i in 0..METERED { counts[i] = binary::u32le(bytes, i * 4); }
-        see(r.eye, counts, r.unseen, r.eye_speeds);
+        see(r.eye, counts, r.unseen, r.sight);
         r.unseen = 0.0;
     }
 }
 
-fn reload(r: Renderer&, d: const data::Store&) { r.air_made = false; r.sky_made = false; }
+// What the base game, the mods and the player want of the picture
+fn reload(r: Renderer&, d: const data::Store&) {
+    read_light(d, "sky", r.sky);
+    read_light(d, "sun", r.sun);
+    read_light(d, "eye", r.sight);
+    read_light(d, "look", r.look);
+    read_light(d, "quality", r.quality);
+    r.air_made = false;
+    r.sky_made = false;
+    r.cube_for = [0.0; 4];
+    resize(r, r.window[0], r.window[1]);
+}
 fn lamp(r: Renderer&, at: float3, color: u32, lumens: f32) { }
 fn use_pipeline(r: Renderer&, pass: const u8[:], pipeline: gfx::Handle) {
     let i = find_pass(r, pass);
@@ -209,7 +220,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     let light = sunlight(r.sky, r.sun, sun_to.y);
     look_around(r, dt);
     // Exposure: what light is multiplied by; in the shaders 1 is 1,000 candela per square metre
-    let exposed = (if r.fixed_exposure > 0.0 { r.fixed_exposure } else { exposure(r.eye) }) * 1000.0;
+    let exposed = (if r.fixed_exposure > 0.0 { r.fixed_exposure } else { exposure(r.eye) * exp2(r.sight.exposure) }) * 1000.0;
     let n = r.frame % 32 + 1;
     let jitter = [halton(n, 2) - 0.5, halton(n, 3) - 0.5];
     if r.frame == r.began { r.last_view = view; r.last_exposure = exposed; r.last_jitter = jitter; }
@@ -218,6 +229,10 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     let moved = core::metres(r.last_view.anchor, view.anchor);
     let air = air_of(r.sky);
     let wide_air = color_of(air.air + air.haze);
+    let q = r.quality;
+    let learns = clamp(q.learns, 1, MOST_LEARNS) as u32;
+    let searches = clamp(q.searches, 1, 24576) as u32;
+    let paths = max(q.paths, 0) as u32;
     let across = normalize(cross(if abs(sun_to.y) < 0.9 { float3 { 0.0, 1.0, 0.0 } } else { float3 { 1.0, 0.0, 0.0 } }, sun_to));
     var facts: FrameFacts[1] = [FrameFacts {
         eye: four(view.position, 2.0 * tan(view.fov_y_rad / 2.0) / r.inner[1]), right: four(now.right, fract(r.seconds / 3600.0) as f32 * 3600.0),
@@ -230,6 +245,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
         air_facts: [r.sky.haze_forward, r.sky.haze_keeps, r.sky.ground, 1.0 - r.sky.haze_forward * r.sky.haze_keeps],
         haze_wide: [wide_air.x / 1000.0, wide_air.y / 1000.0, wide_air.z / 1000.0, r.sky.haze_height / 1000.0],
         sun_across: four(across, 0.0), sun_along: four(cross(sun_to, across), 0.0),
+        keeps: [q.still_frames, q.moving_frames, q.bounce_frames, q.caustic_frames], work: [learns, searches, paths, max(q.caustic_moving_frames, 1.0) as! u32],
     }];
     gfx::write_buffer(r.facts, 0, bytes_of(facts));
     if r.stand_in_changed { let all = [r.stand_in]; gfx::write_buffer(r.bodies, 0, bytes_of(all)); r.stand_in_changed = false; }
@@ -278,7 +294,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     gfx::put(39, r.listed);
     gfx::run(begin_pass(r, "learn 0"), nothing, 131072 / 64);
     gfx::barrier();
-    gfx::run(begin_pass(r, "learn 1"), nothing, 4096 / 64);
+    gfx::run(begin_pass(r, "learn 1"), nothing, (learns + 63) / 64);
     gfx::barrier();
     put_images([r.quads, none, r.tint, r.bounce, r.settled[1 - new], r.settled_facts[1 - new], r.settled[new], r.settled_facts[new]]);
     gfx::run(begin_pass(r, "filter"), nothing, qw8, qh8);
@@ -287,7 +303,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     put_images([none, none, none, none, none, none, r.gloss]);
     gfx::run(begin_pass(r, "caustics 0"), nothing, 384 / 64);
     gfx::barrier();
-    gfx::run(begin_pass(r, "caustics 1"), nothing, (2048 + 8192) / 64);
+    gfx::run(begin_pass(r, "caustics 1"), nothing, (searches + paths + 63) / 64);
     gfx::barrier();
     gfx::run(begin_pass(r, "caustics 2"), nothing, 131072 / 64);
     gfx::barrier();

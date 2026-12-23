@@ -18,8 +18,9 @@ let METER_BRIGHTEST: f32 = 20.0;                       // ... the last all that 
 let METERED: i64 = 1024;
 let METER_SHADES: f32 = 256.0;
 
-struct EyeSpeeds {                                     // seconds until most of it is used to more light, and to less
-    nerves: f32[2] = [1.5, 3.0],                       // really it is minutes to all of the dark
+struct Sight {                                         // light/: `eye`
+    exposure: f32 = 0.0,                               // brighter than the eye wants it, as powers of two
+    nerves: f32[2] = [1.5, 3.0],                       // seconds until most of it is used to more light, and to less: really it is minutes to all of the dark
     pupil: f32[2] = [1.0, 3.0],
 }
 
@@ -75,7 +76,7 @@ fn mean_level(counts: const u32[:], from: f64, to: f64) -> f32, bool {      // h
 }
 
 // The eye sees this much of each brightness for so many seconds
-fn see(e: Eye&, counts: const u32[:], seconds: f32, speeds: const EyeSpeeds&) {
+fn see(e: Eye&, counts: const u32[:], seconds: f32, speeds: const Sight&) {
     let bright = counts[0..METER_STEPS];
     let lit = counts[METER_STEPS..2 * METER_STEPS];
     var all = 0.0;
@@ -138,12 +139,10 @@ fn eye_white(e: const Eye&) -> float3 {                // the colour of the ligh
 // ── How it looks ────────────────────────────────────────────────────────────────────────
 // Colours are told as CIE's model CAM16 has it (Li and others, 2017; CIE 248:2022): there with what a viewer in the scene is
 // used to, and back with what a viewer at the screen is used to.
-let ROOM_DARK: i32 = 0;
-let ROOM_DIM: i32 = 1;                                 // less light than what the screen shows: the usual room at home
-let ROOM_AVERAGE: i32 = 2;                             // as bright as what is on the screen, or brighter: outdoors
-struct ScreenLook {                                    // of the data kind `light`
+enum Room { Dark, Dim, Daylight }                      // light around a screen: none; less than what it shows, as at home; as much, or more
+struct ScreenLook {                                    // light/: `look`
     screen: f32 = 250.0,                               // how bright the screen's white is, cd/m2
-    room: i32 = 1,                                     // the light around it: 0 dark, 1 dim, 2 as bright as the screen
+    room: Room = Room.Dim,                             // where it is looked at
     saturation: f32 = 1.0,                             // 1: as the model says
     lively: f32 = 0.12,                                // by so much middling colours are more colourful than that, as Specter shows them
     knee: f32 = 70.0,                                  // lightness from here on is rolled into the screen's white
@@ -182,9 +181,9 @@ let ROD_GAINS: Matrix = [[0.09378048, 0.385905, 0.11402973], [0.03016228, 0.4876
 
 struct Viewer { lit: f32, bright: f32, power: f32, white: f32, tint: f32, pale: f32, surround: f32, lit_root: f32 }
 struct Viewing { gains: f32[3], v: Viewer }
-fn viewing(adapting: f32, room: i32) -> Viewing {      // of one used to daylight white, all the way, in light of so many cd/m2
-    let c: f32 = if room == ROOM_DARK { 0.525 } else if room == ROOM_DIM { 0.59 } else { 0.69 };
-    let nc: f32 = if room == ROOM_DARK { 0.8 } else if room == ROOM_DIM { 0.9 } else { 1.0 };
+fn viewing(adapting: f32, room: Room) -> Viewing {      // of one used to daylight white, all the way, in light of so many cd/m2
+    let c: f32 = if room == Room.Dark { 0.525 } else if room == Room.Dim { 0.59 } else { 0.69 };
+    let nc: f32 = if room == Room.Dark { 0.8 } else if room == Room.Dim { 0.9 } else { 1.0 };
     let k = 1.0 / (5.0 * adapting + 1.0);
     let k4 = k * k * k * k;
     let lit = 0.2 * k4 * (5.0 * adapting) + 0.1 * (1.0 - k4) * (1.0 - k4) * raised(5.0 * adapting, 1.0 / 3.0);
@@ -236,7 +235,7 @@ fn showing(color: float3, white: f32, look: const ScreenLook&) -> Showing {
     // The white as it looks with that; as much of its colour as the eye gets used to becomes daylight's
     let xyz = rows_times(TO_XYZ, seen);
     let light = max(xyz[1], 1.0e-12);
-    let scene = viewing(adapting, ROOM_AVERAGE);
+    let scene = viewing(adapting, Room.Daylight);
     let degree = clamp(1.0 - exp((-adapting - 42.0) / 92.0) / 3.6, 0.0, 1.0);
     let toward = rows_times(CONES, D65);
     let from = rows_times(CONES, [xyz[0] * 100.0 / light, 100.0, xyz[2] * 100.0 / light]);

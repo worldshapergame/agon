@@ -108,7 +108,7 @@ void main() {
         imageStore(picture, at + o, vec4(dithered(light_like(result), luck + uint(k) * 0x5bd1e995u), 0.0));
     }
     float counted = dot(counts, vec4(0.25));
-    known = min(found ? kept + counted : counted, mix(4.0, 16.0, stood));
+    known = min(found ? kept + counted : counted, mix(frame.keeps.y, frame.keeps.x, stood));
     // (kept at the inner size: by the four in whose middle the inner pixel's lies)
     imageStore(known_image, ivec2(floor(inner)), vec4(known));
 }

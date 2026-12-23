@@ -17,11 +17,9 @@
 layout(local_size_x = 64) in;
 
 const int TILES = 384;                         // 6 sizes of 8 x 8; the smallest are 1 m wide; each has 8 x 8 squares
-const uint SQUARES = 24576u, LOOKS = 2048u, PATHS = 8192u;
-const uint ROUND = SQUARES / LOOKS;            // so many frames until every square was looked at
+const uint SQUARES = 24576u;
 const float MOST_PATHS = 96.0;                 // for one square
 const float HIGH = 200.0;                      // metres above the eye, towards the sun, where rays begin
-const float KEEPS = 96.0, KEEPS_MOVING = 4.0;  // so many frames count; and where the light changes
 layout(std430, binding = AT_TILES) buffer Tiles {
     uint squares_many, tiles_unused[3];
     ivec4 tile_at[TILES];                      // which place it stands for; how large it is, plus one
@@ -29,6 +27,7 @@ layout(std430, binding = AT_TILES) buffer Tiles {
     uint square_list[SQUARES];
 };
 
+uint round_() { return (SQUARES + frame.work.y - 1u) / frame.work.y; }       // so many frames until every square was looked at
 int size_of(ivec2 tile, int level, ivec2 middle) { return any(lessThan(tile, middle - 4)) || any(greaterThan(tile, middle + 3)) ? -1 : level; }
 ivec2 middle_of(int level) { return ivec2(floor(vec2(dot(frame.eye.xyz, frame.sun_across.xyz) + frame.sun_across.w, dot(frame.eye.xyz, frame.sun_along.xyz) + frame.sun_along.w) * exp2(-float(level)) + 0.5)); }
 int slot_of(ivec2 tile, int level) { return level * 64 + (tile.y & 7) * 8 + (tile.x & 7); }
@@ -48,7 +47,7 @@ void main() {
     if (i >= TILES) return;
     ivec2 middle = middle_of(level), first = middle - 4, tile = first + ((ivec2(i & 7, (i >> 3) & 7) - first) & 7);
     if (tile_at[i].xyz != ivec3(tile, level + 1)) { tile_at[i] = ivec4(tile, level + 1, 0); tile_marks[i] = uvec4(0u); }
-    else if (frame.count.x % ROUND == 0u) tile_marks[i] = uvec4(0u, 0u, tile_marks[i].xy);
+    else if (frame.count.x % round_() == 0u) tile_marks[i] = uvec4(0u, 0u, tile_marks[i].xy);
     // Ten rows of ten squares: this tile's and one around it
     uint rows[10];
     for (int k = 0; k < 10; ++k) rows[k] = 0u;
@@ -109,15 +108,15 @@ bool changes_at(vec3 p, vec3 n) {
 
 void main() {
     uint id = gl_GlobalInvocationID.x, many = min(squares_many, SQUARES);
-    bool looks_ = id < LOOKS;
-    float paths = min(float(PATHS) / max(float(many), 1.0), MOST_PATHS);      // for each square of the list
-    uint i = looks_ ? id : id - LOOKS;
+    bool looks_ = id < frame.work.y;
+    float paths = min(float(frame.work.z) / max(float(many), 1.0), MOST_PATHS);      // for each square of the list
+    uint i = looks_ ? id : id - frame.work.y, turn = (frame.count.x % round_()) * frame.work.y + i;
     vec3 frames_luck = random3(uvec3(frame.count.x, 11u, 5u)), luck = random3(uvec3(id, frame.count.x, 6u));
-    bool wanted = looks_ || float(i) < paths * float(many) - frames_luck.x;
-    uint square = looks_ ? (frame.count.x % ROUND) * LOOKS + i : square_list[min(uint((float(i) + frames_luck.x) / paths), max(many, 1u) - 1u)];
+    bool wanted = looks_ ? turn < SQUARES : float(i) < paths * float(many) - frames_luck.x;
+    uint square = looks_ ? min(turn, SQUARES - 1u) : square_list[min(uint((float(i) + frames_luck.x) / paths), max(many, 1u) - 1u)];
     int slot = int(square >> 6), level = slot >> 6;
     float wide = exp2(float(level) - 3.0);                                    // of the square
-    vec2 inside = looks_ ? luck.xy : fract(spread((i + frame.count.x * PATHS) & 0xFFFFFFu) + random3(uvec3(square, 7u, 8u)).xy);
+    vec2 inside = looks_ ? luck.xy : fract(spread((i + frame.count.x * frame.work.z) & 0xFFFFFFu) + random3(uvec3(square, 7u, 8u)).xy);
     vec2 q = (vec2(tile_at[slot].xy * 8 + ivec2(square & 7u, (square >> 3) & 7u)) + inside) * wide;
     if (tile_at[slot].z == 0) wanted = false;
     // From somewhere on the sun's disc
@@ -230,7 +229,7 @@ void main() {
         else if ((frame.count.x & 3u) == 0u && x > 0u) x -= 1u;
         lately |= x << (4 * k);
     }
-    float frames = min(more.y + 1.0, (lately >> 12) != 0u ? KEEPS_MOVING : KEEPS);
+    float frames = min(more.y + 1.0, (lately >> 12) != 0u ? float(frame.work.w) : frame.keeps.w);
     light += (new - light) / frames;
     light = clamp(light, -6.0e4, 6.0e4);
     cell_light[i] = uvec4(packHalf2x16(light.xy), packHalf2x16(vec2(light.z, frames)), lately | (old.z & 0xFFFF0000u), floatBitsToUint(quick));

@@ -15,7 +15,6 @@ layout(binding = AT_IMAGE + 4) uniform sampler2D old_light;
 layout(binding = AT_IMAGE + 5) uniform usampler2D old_facts;                 // how far (as in the word of a quad), way out of the surface (10), how many frames (6)
 layout(binding = AT_IMAGE + 6, r11f_g11f_b10f) uniform writeonly image2D new_light;
 layout(binding = AT_IMAGE + 7, r32ui) uniform writeonly uimage2D new_facts;
-const float MOST = 31.5;                       // so many frames count
 
 // For four that lie side by side the chips hand over the texels in this order: left below, right below, right above, left above
 const vec4 ORDER_X = vec4(0.0, 1.0, 1.0, 0.0), ORDER_Y = vec4(1.0, 1.0, 0.0, 0.0);
@@ -55,11 +54,11 @@ void main() {
         old = counted > 0.02 ? old / counted : vec4(0.0);
         old.rgb *= frame.down.w / frame.ahead.w;
     }
-    float most = MOST;
+    float most = min(frame.keeps.z, 31.5);                                   // (the image has six bits for it, in halves)
     if (gloss) {                                                             // what is mirrored moves on its own when the eye does
         vec3 moved = frame.eye.xyz - frame.old_eye.xyz;
         float turned_by = length(cross(moved, straight)) / dot(straight, straight);
-        most = clamp(0.5 * rough * rough / max(turned_by, 1.0e-6), 2.0, MOST);
+        most = clamp(0.5 * rough * rough / max(turned_by, 1.0e-6), 2.0, most);
     }
     old.a = min(old.a, most);
     if (old.a < 4.0) {                                                       // rare: something that comes into sight

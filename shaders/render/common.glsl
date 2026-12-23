@@ -38,6 +38,8 @@ layout(std430, binding = AT_FRAME) readonly buffer FrameFacts {
     vec4 air_facts;                    // how far forward haze scatters, how much of what it meets, what the ground gives back, how dense haze counts for light scattered more than once
     vec4 haze_wide;                    // what a metre of air and haze at the ground takes, red, green, blue; w: how high haze goes, km
     vec4 sun_across, sun_along;        // two ways that span a plane facing the sun; w: where the anchor is on it
+    vec4 keeps;                        // so many frames count: in a picture that stands still; where it moves; in bounced light; in caustics
+    uvec4 work;                        // in each frame: places that look anew at the light around them; looks for clear things and mirrors; paths of sunlight; and so many frames count where caustics change
 } frame;
 
 // The way of the eye's ray through a place of the inner picture, in pixels; not of length 1 (its part ahead is)
