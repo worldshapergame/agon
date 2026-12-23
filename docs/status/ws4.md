@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 18:16 UTC. **This branch is in the middle of piece a) the sea. Do not merge it into `freebuff-base` yet.**
+Updated: 2026-12-23 18:18 UTC. **This branch is in the middle of piece a) the sea. Do not merge it into `freebuff-base` yet.**
 
 - **Done, tested and in the local `freebuff-base`** (`3de38c4`, 24 tests passed): the whole solver (`shaders/matter/*.comp`,
   `src/matter/solver.goose`), nine tests with asserts, 21 base materials. The tables below are from that state
@@ -38,11 +38,19 @@ Updated: 2026-12-23 18:16 UTC. **This branch is in the middle of piece a) the se
 **Commands**
 
 ```
-git fetch https://github.com/worldshapergame/agon freebuff/e03de48a209090c1c3fb042b    # this work, from any chat
+# in another chat, on its own branch: first the shared base, then this work (checked: merges without conflicts)
+git fetch https://github.com/worldshapergame/agon freebuff-base && git merge FETCH_HEAD
+git fetch https://github.com/worldshapergame/agon freebuff/e03de48a209090c1c3fb042b && git merge FETCH_HEAD
+git apply docs/status/ws4-modding.patch
+# then
 python3 scripts/test.py --show matter/sea matter/water                                  # 40 s each
 python3 scripts/test.py --show matter                                                   # all of matter
 python3 scripts/land.py                                                                 # only when all of them pass
 ```
+
+**Take both branches from GitHub, not this one alone:** the push tool leaves out what GitHub's `freebuff-base` has already, so WS6's drawing files are
+older on this branch. **After merging, two files define the item `world`:** WS8's `rules/world.json` (new in GitHub's base) and `rules/matter.json`
+from here. Keep WS8's file, move the line `heat_speed` with its comment there, delete `rules/matter.json`.
 
 **Not on GitHub:** two files are too large for the way from this chat. `Agon-v0.0.3.apk` (the user brings it), and `docs/MODDING.md`: its change (4 lines
 added, 2 removed, about heat and cooling) lies in `docs/status/ws4-modding.patch`. In a copy from GitHub: `git apply docs/status/ws4-modding.patch`,
