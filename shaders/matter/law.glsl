@@ -1,0 +1,172 @@
+// shaders/matter/law.glsl (WS4): the one law. What a bit of matter asks its surroundings to do, and what it keeps.
+// docs/ARCHITECTURE.md §4.3. Used by awake particles here and by the bonds of solids in shaders/solid (WS5).
+//
+// Strict 32-bit decimals: only + - *, comparisons and bit casts, each rounded on its own, in the written order.
+// All numbers are in cells and steps of the level. There is no list of materials and no list of break types: water,
+// rubber, sand, iron and glass differ only in the numbers of struct Law, which come from the recipe (matter::resolve).
+#ifndef AGON_MATTER_LAW
+#define AGON_MATTER_LAW
+#include "../common/exact.glsl"
+
+struct Mat { vec3 a, b, c; };                           // three rows
+struct Sym { vec3 d, o; };                              // xx yy zz, then xy xz yz
+
+struct Law {
+    float room;               // cells that a unit of mass fills at rest
+    float shape;              // how much of a wrong shape one step takes back
+    float press;              // the push for every share of volume that is missing
+    float flow;               // share of the shear motion that one step takes away
+    float yield_, grow;       // most stretch it can carry before it stays bent; more of it for every share of pressure
+    float pull;               // largest volume: 1 when it cannot pull together
+    float slip;               // friction at walls
+    float crack, open;        // stretch where it begins to crack; how fast the crack opens from there
+    float tire;               // what every load leaves behind
+    float help;               // how much pressure helps against cracking
+    float split;              // 1: no strength across the fibre
+    float tough;              // damage for each bit of lasting stretch
+    float melt, melt_range;   // temperature where melting begins; 1 / its width
+    float expand;             // growth for every kelvin above 293.15 K
+    float boil, gas;          // above this temperature it is a gas; cells that a unit of mass then fills for every kelvin
+};
+
+const float THIRD = 0.33333334;
+const float FOLLOW = 0.05;    // how fast the remembered volume of loose matter follows the measured one
+const float DAMP = 0.33333334;// takes ringing out of the volume
+const float AIR = 0.0096;     // 8 x density of air, relative to water: what everything is lighter by
+const float CALM = 0.3, CALM_BELOW = 10000.0;           // slow liquid is thicker: below 1/100 cell per step (1 / its square)
+
+float mean(Mat m) { return (m.a.x + m.b.y + m.c.z) * THIRD; }
+Mat plus(Mat m, float s) { m.a.x = m.a.x + s; m.b.y = m.b.y + s; m.c.z = m.c.z + s; return m; }
+Mat scaled(Mat m, float s) { m.a = s * m.a; m.b = s * m.b; m.c = s * m.c; return m; }
+Sym shifted(Sym s, float by) { s.d = vec3(s.d.x + by, s.d.y + by, s.d.z + by); return s; }
+float size2_of(Sym e) { return exact_dot(e.d, e.d) + 2.0 * exact_dot(e.o, e.o); }
+
+// (1 + G) b (1 + G)^T, divided by its mean stretch: how the shape looks after this motion.
+Sym stretched(Mat G, Sym b) {
+    G = plus(G, 1.0);
+    vec3 x = vec3(b.d.x, b.o.x, b.o.y), y = vec3(b.o.x, b.d.y, b.o.z), z = vec3(b.o.y, b.o.z, b.d.z);
+    vec3 p = G.a.x * x + G.a.y * y + G.a.z * z, q = G.b.x * x + G.b.y * y + G.b.z * z, r = G.c.x * x + G.c.y * y + G.c.z * z;
+    Sym o;
+    o.d = vec3(exact_dot(p, G.a), exact_dot(q, G.b), exact_dot(r, G.c));
+    o.o = vec3(exact_dot(p, G.b), exact_dot(p, G.c), exact_dot(q, G.c));
+    float t = (o.d.x + o.d.y + o.d.z) * THIRD;
+    t = exact_rcp(t < 0.0625 ? 0.0625 : t);
+    o.d = t * o.d; o.o = t * o.o;
+    return o;
+}
+// Product of two symmetric matrices that commute.
+Sym times(Sym a, Sym b) {
+    vec3 a0 = vec3(a.d.x, a.o.x, a.o.y), a1 = vec3(a.o.x, a.d.y, a.o.z), a2 = vec3(a.o.y, a.o.z, a.d.z);
+    vec3 b0 = vec3(b.d.x, b.o.x, b.o.y), b1 = vec3(b.o.x, b.d.y, b.o.z), b2 = vec3(b.o.y, b.o.z, b.d.z);
+    Sym r;
+    r.d = vec3(exact_dot(a0, b0), exact_dot(a1, b1), exact_dot(a2, b2));
+    r.o = vec3(exact_dot(a0, b1), exact_dot(a0, b2), exact_dot(a1, b2));
+    return r;
+}
+// One step toward the inverse square root: 1.5 - 0.5 k.
+Sym toward(Sym k) { return Sym(vec3(1.5 - 0.5 * k.d.x, 1.5 - 0.5 * k.d.y, 1.5 - 0.5 * k.d.z), -0.5 * k.o); }
+
+// ---- the numbers at this temperature and with this damage ------------------------------------------------------------
+float melted(Law l, float heat) {
+    float t = (heat - l.melt) * l.melt_range;
+    return t < 0.0 ? 0.0 : t > 1.0 ? 1.0 : t;
+}
+// Heat takes the shape away until only a liquid is left. A liquid pushes harder: it has no shape to hold it together.
+// Above the boiling point only its volume is left, and that follows the temperature.
+Law law_warm(Law l, float heat) {
+    float t = melted(l, heat), cold = 1.0 - t;
+    l.room = l.room * (1.0 + l.expand * (heat - 293.15));
+    l.shape = l.shape * cold; l.yield_ = l.yield_ * cold; l.crack = l.crack * (1.0 - 0.75 * t);
+    if (t >= 1.0) { l.press = 3.0; l.pull = 1.0; l.slip = 0.0; }
+    if (heat >= l.boil) { l.room = l.gas * heat; l.shape = 0.0; l.press = 1.0; l.pull = 1.0; l.slip = 0.0; l.flow = 0.02; }
+    return l;
+}
+// Weight, less what the air around it weighs. Hot gas rises.
+float law_weight(Law l, float J) { return (l.shape == 0.0 ? J : 1.0) * (1.0 - AIR * l.room); }
+
+// ---- before the grid: what this bit asks for ------------------------------------------------------------------------
+// slow: square of its own motion. The answer replaces the gradient of the motion that it hands to the grid.
+Mat law_ask(Mat G, Sym b, float J, float damage, Law l, float slow) {
+    Mat D = G;
+    float push = l.press * (exact_rcp(J) - 1.0);
+    if (push < 0.0) push = push * (1.0 - damage);       // a crack cannot pull
+    push = push - DAMP * (G.a.x + G.b.y + G.c.z);
+    if (l.shape > 0.0) {
+        // Y becomes 1 / square root of the shape after this motion: what would undo the shear. Two steps are enough.
+        Sym B = stretched(G, b), Y = toward(B);
+        Y = shifted(times(Y, toward(times(B, times(Y, Y)))), -1.0);
+        Mat F = plus(G, 1.0), R;
+        R.a = Y.d.x * F.a + Y.o.x * F.b + Y.o.y * F.c;
+        R.b = Y.o.x * F.a + Y.d.y * F.b + Y.o.z * F.c;
+        R.c = Y.o.y * F.a + Y.o.z * F.b + Y.d.z * F.c;
+        R = plus(R, -mean(R));
+        D.a = D.a + l.shape * R.a; D.b = D.b + l.shape * R.b; D.c = D.c + l.shape * R.c;
+    }
+    float f = l.flow;
+    if (l.shape == 0.0) { float s = 1.0 - slow * CALM_BELOW; if (s > 0.0) f = f + CALM * s; }
+    if (f > 0.0) {
+        if (f > 1.0) f = 1.0;
+        float s = mean(D), h = 0.5 * f, xy = h * (D.a.y + D.b.x), xz = h * (D.a.z + D.c.x), yz = h * (D.b.z + D.c.y);
+        D.a = vec3(D.a.x - f * (D.a.x - s), D.a.y - xy, D.a.z - xz);
+        D.b = vec3(D.b.x - xy, D.b.y - f * (D.b.y - s), D.b.z - yz);
+        D.c = vec3(D.c.x - xz, D.c.y - yz, D.c.z - f * (D.c.z - s));
+    }
+    return plus(D, push);
+}
+
+// ---- after the grid: what stays of the motion that really happened -------------------------------------------------------
+struct Kept { Sym b; float J, damage; };
+// fill: how full its surroundings are, measured on the grid. fibre: direction of the fibre, length 1.
+Kept law_keep(Mat G, Kept k, float fill, vec3 fibre, Law l) {
+    float grown = 1.0 + (G.a.x + G.b.y + G.c.z);
+    bool loose = l.pull <= 1.0 || k.damage >= 1.0;
+    k.J = k.J * grown;
+    if (loose) {
+        k.J = k.J + FOLLOW * (grown * exact_rcp(fill < 0.0625 ? 0.0625 : fill) - k.J);
+        if (k.J > 1.0) k.J = 1.0;
+    }
+    if (k.J > l.pull) k.J = l.pull;
+    if (k.J < 0.25) k.J = 0.25;
+    if (l.shape == 0.0) { k.b = Sym(vec3(1.0), vec3(0.0)); k.damage = 0.0; return k; }
+
+    Sym e = shifted(stretched(G, k.b), -1.0);
+    float size2 = size2_of(e), pressed = k.J < 1.0 ? exact_rcp(k.J) - 1.0 : 0.0, load2 = size2;
+    if (l.split > 0.0) {
+        // Along the fibre it is strong. The rest of the stretch counts more, so cracks run along the fibre.
+        vec3 t = vec3(e.d.x * fibre.x + e.o.x * fibre.y + e.o.y * fibre.z, e.o.x * fibre.x + e.d.y * fibre.y + e.o.z * fibre.z,
+                      e.o.y * fibre.x + e.o.z * fibre.y + e.d.z * fibre.z);
+        float along = exact_dot(t, fibre), a2 = 1.5 * along * along, rest = size2 - a2;
+        if (rest > 0.0) load2 = a2 + rest * l.split;
+    }
+    float size = size2 > 1.0e-12 ? size2 * exact_rsq(size2) : 0.0, load = load2 == size2 ? size : load2 * exact_rsq(load2);
+    float drive = load + l.help * (k.J - 1.0);          // pressure closes cracks, pulling apart opens them
+    float gone = (drive - l.crack) * l.open;
+    if (gone > k.damage) k.damage = gone;
+    if (l.tire > 0.0 && drive > 0.5 * l.crack) {
+        float before2 = size2_of(shifted(k.b, -1.0)), before = before2 > 1.0e-12 ? before2 * exact_rsq(before2) : 0.0;
+        if (size > before) k.damage = k.damage + l.tire * (size - before);
+    }
+    float most = l.yield_;
+    if (k.damage > 0.0) {
+        if (k.damage > 1.0) k.damage = 1.0;
+        float left = l.crack * (1.0 - k.damage);
+        if (left < most) most = left;
+    }
+    most = most + l.grow * pressed;
+    if (most > 1.4) most = 1.4;
+    if (size > most) {                                  // what is over the limit stays as lasting deformation
+        float s = most * exact_rcp(size);
+        e.d = s * e.d; e.o = s * e.o;
+        k.damage = k.damage + l.tough * (size - most);
+        if (k.damage > 1.0) k.damage = 1.0;
+    }
+    k.b = shifted(e, 1.0);
+    return k;
+}
+// The fibre turns with the matter.
+vec3 law_fibre(Mat G, vec3 f) {
+    f = vec3(f.x + exact_dot(G.a, f), f.y + exact_dot(G.b, f), f.z + exact_dot(G.c, f));
+    return exact_rsq(exact_dot(f, f) + 1.0e-12) * f;
+}
+
+#endif
