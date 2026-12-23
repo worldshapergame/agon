@@ -21,7 +21,7 @@ const uint SQUARES = 24576u, LOOKS = 2048u, PATHS = 8192u;
 const uint ROUND = SQUARES / LOOKS;            // so many frames until every square was looked at
 const float MOST_PATHS = 96.0;                 // for one square
 const float HIGH = 200.0;                      // metres above the eye, towards the sun, where rays begin
-const float KEEPS = 32.0, KEEPS_MOVING = 4.0;  // so many frames count
+const float KEEPS = 96.0, KEEPS_MOVING = 4.0;  // so many frames count; and where the light changes
 layout(std430, binding = AT_TILES) buffer Tiles {
     uint squares_many, tiles_unused[3];
     ivec4 tile_at[TILES];                      // which place it stands for; how large it is, plus one
@@ -98,6 +98,13 @@ void land(vec3 p, vec3 n, vec3 light, int kind, float luck, uint kinds, bool mak
             if (slot != NO_CELL) add(slot, light * (abs(n[axis]) * each_), luck, kinds);
         }
     }
+}
+
+// Whether the light around here is another than it was: a largest cell sees that first, as most paths come there
+bool changes_at(vec3 p, vec3 n) {
+    int axis = n.x * n.x > 0.33 ? 0 : n.y * n.y > 0.33 ? 1 : 2, power = cell_power(distance(p, frame.eye.xyz));
+    uint slot = find_cell(cell_key(cell_at(p, power + 4), axis, n[axis] < 0.0, ALL_LIGHT, power, 0));
+    return slot != NO_CELL && (cell_light[slot].z & 0xF000u) != 0u;
 }
 
 void main() {
@@ -187,7 +194,7 @@ void main() {
         colors[g] = parted ? color_of(some) * 4.0 : white;
     }
     const float COURSE[4] = float[4](0.0164, 0.0073, -0.0020, -0.0078);      // of WINDOW_COURSE, for two wavelengths each
-    uint kinds = 1u << kind | (moving ? 8u : 0u);
+    uint kinds = 1u << kind | (moving || changes_at(p, n) ? 8u : 0u);
     for (int j = 0; j < points; ++j) {
         vec3 l = random3(uvec3(id, frame.count.x, 40u + uint(j)));
         ivec2 at = ivec2(j % side, j / side);
@@ -208,7 +215,14 @@ void main() {
     cell_sum[i] = ivec4(0);
     if (((frame.count.x - (old.z >> 16)) & 0xFFFFu) > 90u) { cell_light[i] = uvec4(0u); cell_keys[i >> 2][i & 3u] = 0u; return; }     // nobody needs it
     atomicAdd(cells_counted, 1u);
-    // How lately light came by each kind of path, and by one that moves: 15 is now, one less every fourth frame
+    vec3 new = vec3(sum.xyz) / LIGHT_STEPS;
+    vec2 more = unpackHalf2x16(old.y);
+    vec3 light = vec3(unpackHalf2x16(old.x), more.x);
+    // The mean of the last few frames beside that of many: where they are far apart, the light has changed
+    float quick = uintBitsToFloat(old.w), slow = brightness(light);
+    quick += (brightness(new) - quick) * 0.15;
+    if (more.y > 24.0 && abs(quick - slow) > 0.6 * max(quick, slow) + 0.02) sum.w |= 8;
+    // How lately light came by each kind of path, and changed: 15 is now, one less every fourth frame
     uint lately = 0u;
     for (int k = 0; k < 4; ++k) {
         uint x = (old.z >> (4 * k)) & 15u;
@@ -216,11 +230,9 @@ void main() {
         else if ((frame.count.x & 3u) == 0u && x > 0u) x -= 1u;
         lately |= x << (4 * k);
     }
-    vec2 more = unpackHalf2x16(old.y);
-    vec3 light = vec3(unpackHalf2x16(old.x), more.x);
     float frames = min(more.y + 1.0, (lately >> 12) != 0u ? KEEPS_MOVING : KEEPS);
-    light += (vec3(sum.xyz) / LIGHT_STEPS - light) / frames;
+    light += (new - light) / frames;
     light = clamp(light, -6.0e4, 6.0e4);
-    cell_light[i] = uvec4(packHalf2x16(light.xy), packHalf2x16(vec2(light.z, frames)), lately | (old.z & 0xFFFF0000u), 0u);
+    cell_light[i] = uvec4(packHalf2x16(light.xy), packHalf2x16(vec2(light.z, frames)), lately | (old.z & 0xFFFF0000u), floatBitsToUint(quick));
 }
 #endif

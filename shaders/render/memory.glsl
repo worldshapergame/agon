@@ -42,12 +42,7 @@ Patch patch_of(vec3 p, vec3 n, vec3 luck) {
     k.cube = cube_of(p, n, k);
     return k;
 }
-uint key_of(Patch k) {
-    uvec3 m = uvec3(k.cube) * uvec3(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu);
-    uint h = (m.x ^ m.y ^ m.z) + uint(k.level) * 0x9e3779b9u + k.side * 0x7f4a7c15u;
-    h = (h ^ (h >> 16)) * 0x85ebca6bu; h = (h ^ (h >> 13)) * 0xc2b2ae35u;
-    return max(h ^ (h >> 16), 1u);
-}
+uint key_of(Patch k) { return key_from(uvec3(k.cube), uint(k.level) * 8u + k.side); }
 uint bucket_of(uint key) { return ((key * 0x2545f491u) >> 18) % (PATCHES / 8u) * 2u; }
 
 // Which of eight keys is this one, or NO_PATCH

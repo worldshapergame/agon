@@ -126,7 +126,7 @@ void main() {
             Remembered r = remembered(s.p, s.n, uvec3(pixel, frame.count.z), false);
             around = color_of(r.light) * frame.down.w;
         }
-        if (!gloss) around += caustic_light(s.p, s.n, luck * 0x9E3779B1u) * (frame.down.w / PI);
+        if (!gloss) around += caustic_light(s.p, s.n, uint(pixel.y * frame.size.x + pixel.x)) * (frame.down.w / PI);
         light = color_of(sent) * frame.down.w + around * color_of(gloss || (k.face.x > 0.0 && k.body.z >= 0.5) ? face + matt : matt);
         if (needs == NEEDS_BOTH) {
             // What a smooth coat mirrors, straight from the rays of the nearest quads of that colour of the chess board

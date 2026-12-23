@@ -16,6 +16,15 @@ uint hashed(uint x) {                      // one number from one (murmur3's end
     x = (x ^ (x >> 13)) * 0xc2b2ae35u;
     return x ^ (x >> 16);
 }
+// One number from four, for tables: other places nearly never get the same (each goes in after the one before it is mixed)
+uint key_from(uvec3 at, uint what) {
+    uint h = at.x * 0x8da6b343u;
+    h = (h ^ (h >> 15) ^ at.y) * 0xd8163841u;
+    h = (h ^ (h >> 14) ^ at.z) * 0xcb1ab31fu;
+    h = (h ^ (h >> 15) ^ what) * 0x9e3779b1u;
+    h = (h ^ (h >> 13)) * 0xc2b2ae35u;
+    return max(h ^ (h >> 16), 1u);
+}
 vec3 random3(uvec3 seed) { return vec3(mixed(seed) >> 8) * (1.0 / 16777216.0); }
 // Light as an image of 11, 11 and 10 bits can hold it, rounded up or down by luck. Without it, an average over many frames never
 // gets where it should: the steps towards it are smaller than what the image can tell apart, blue above all.
