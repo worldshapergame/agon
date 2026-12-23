@@ -7,6 +7,7 @@ import world;
 import .solver;
 import .recipes;
 import .scenes;
+import .sea;
 namespace matter;
 
 let no_materialrecipe = MaterialRecipe { .. };
@@ -43,6 +44,29 @@ struct MaterialRecipe {
     absorption: f32[8] = [0.0; 8], scatter: f32[8] = [0.0; 8], anisotropy_g: f32 = 0.0,
 }
 
+// What matter has to know of the item "world" in the data folder rules/: mods/agon.base/rules/matter.json. The defaults are
+// those of the base game. A mod changes them there; a running world changes them with set_rules (the command Rule).
+struct Rules {
+    gravity: f64 = 9.81, air_temperature: f64 = 293.15,          // m/s2, downward; K, of still air
+    // Heat runs so many times faster than in nature, so that fires and melting happen at playing speed. Everything about heat has
+    // this one factor, so things also cool so many times faster: with two different ones no fire would ever go out, or none would start.
+    heat_speed: f64 = 60.0,
+    // The endless sea: everything below this height that is not ground (m; far below everything: there is none). Its swell: height from
+    // trough to crest and length (m), where it runs to (degrees, from +x to +z). Its warmth (K).
+    sea_level: f64 = -1.0e9, sea_waves: f64 = 0.0, sea_wave_length: f64 = 24.0, sea_wave_direction: f64 = 0.0, sea_temperature: f64 = 288.15,
+}
+fn describe(r: const Rules&, field: const u8[:]) -> data::Field {
+    if field == "gravity" { return data::Field { unit: data::Unit.MetrePerSecond2, lo: -100.0, hi: 1000.0, group: "World", help: "How hard everything is pulled down" }; }
+    if field == "air_temperature" { return data::Field { unit: data::Unit.Kelvin, lo: 1.0, hi: 10000.0, group: "World", help: "Warmth of still air" }; }
+    if field == "heat_speed" { return data::Field { lo: 0.0, hi: 1000.0, log_scale: true, group: "World", help: "Fires, melting and cooling are so many times faster than in nature" }; }
+    if field == "sea_level" { return data::Field { unit: data::Unit.Metre, group: "Sea", help: "Everything below is sea that never drains" }; }
+    if field == "sea_waves" { return data::Field { unit: data::Unit.Metre, lo: 0.0, hi: 100.0, group: "Sea", help: "Height of its waves, from trough to crest" }; }
+    if field == "sea_wave_length" { return data::Field { unit: data::Unit.Metre, lo: 0.1, hi: 10000.0, log_scale: true, group: "Sea", help: "From one crest to the next" }; }
+    if field == "sea_wave_direction" { return data::Field { unit: data::Unit.Degree, lo: -360.0, hi: 360.0, group: "Sea", help: "Where the waves run to, from +x towards +z" }; }
+    if field == "sea_temperature" { return data::Field { unit: data::Unit.Kelvin, lo: 1.0, hi: 10000.0, group: "Sea", help: "Warmth of its water" }; }
+    return data::Field { .. };
+}
+
 root struct Matter {
     awake: i32 = 0,                            // particles that are awake, four ticks ago
     // private from here
@@ -52,7 +76,8 @@ root struct Matter {
     births: i32[>..] = [], shapes: world::Edit[>..] = [], ground_new: bool = true,
     eyes: Eye[>..] = [], sources: Source[>..] = [], finest: f32 = 1.0, budget: f32 = 1.0,
     limit: i32 = 0 /* particle steps per tick, 0: none */, loads: Load[16] = [Load { .. }; 16], begun: bool = false,
-    gravity: f64 = 9.81, air: f32 = 293.15 /* temperature of still air */, seed: u64 = 0, now: i64 = 0,
+    rules: Rules = Rules { .. }, seed: u64 = 0, now: i64 = 0,
+    windows: Window[>..] = [], swell: f64 = 0.0 /* m, follows the rule sea_waves slowly */,
 }
 enum BrushKind { Pour, Take, Turn, Heat, Charge, Push, Pull }
 struct Brush {                                                   // one action on matter, whole numbers
@@ -83,7 +108,11 @@ struct Sample {
 }
 
 fn create(m: Matter&, most_awake: i32) { if !m.gpu.open { solver_open(m); } }          // sizes the buffers for this device
-fn reload(m: Matter&, d: const data::Store&) { }                    // matter/ recipes
+fn reload(m: Matter&, d: const data::Store&) {                      // matter/ recipes, and what rules/ says about matter
+    var rows: data::Row<Rules>[>..] = [];
+    if data::table(d, "rules", rows) { for &row in rows { if row.name == "world" { set_rules(m, row.value); } } }
+}
+fn set_rules(m: Matter&, r: Rules) { m.rules = r;  m.recipes_new = true; }                     // [session] from the next tick on
 fn recipe(m: const Matter&, id: u32) -> const MaterialRecipe& { return if id < m.recipes.len as u32 { m.recipes[id] } else { no_materialrecipe }; }
 fn find(m: const Matter&, name: const u8[:]) -> u32, bool {
     for i in 0..m.recipes.len { if m.recipes[i].name == name { return i as u32, true; } }
