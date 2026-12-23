@@ -1,6 +1,6 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-23, after the piece "mods as Windows code". Updated after every piece.
+Updated: 2026-12-23, after the piece "what is on the device". Updated after every piece.
 
 - **State:** running. Branch `freebuff/2bb7d87818c7409148ab1168`
 - **Plans:** `docs/plans/ws2-data-layer-and-on-device-compile.md`, `docs/plans/ws2-manager-packs-and-bridge.md`
@@ -13,7 +13,10 @@ Updated: 2026-12-23, after the piece "mods as Windows code". Updated after every
 | Mods compile on the device: `native/mod/`, `mods/sdk/agon.goose` | `python3 tests/mods/unit_test.py` | 8 of 8, 3.7 s. 20 mods: `agonc` 188 ms, TinyCC and start 19 ms, one frame 0.045 ms |
 | The same as Windows code (Wine) | `python3 tests/mods/unit_test.py windows` | 10 of 10, 11.4 s. Recursion without end stopped after 5 to 15 ms, about 157,000 calls deep; stack 16 MB, 64 KB kept free |
 | The same as arm64 Android code (emulated processor) | `QEMU=<path>/qemu-aarch64-static python3 tests/mods/unit_test.py android` | 10 of 10, 58.6 s |
-| Contracts | `python3 scripts/contracts.py check` | passed before `src/mods/library.goose` existed |
+| What is on the device, `src/mods/library.goose`: installed mods with automatic tags, copies, sharing, importing, bin, versions | `python3 scripts/test.py mods/library` | passed, 32 s (almost all of it compiling). 229 mods: reading them 6.0 ms, hashes of all their files 10.8 ms |
+| Contracts | `python3 scripts/contracts.py check` | passed: 8 packages, 10 stand-ins |
+
+`python3 scripts/test.py mods` runs the contracts, `mods/library` and `mods/unit` together: 35 s.
 
 Sizes: `libagonc.so` 4,089,512 bytes, `libagonmod.so` (arm64) 512,368, `agonc.exe` 4,146,688, `agonmod.dll` 610,304.
 
@@ -21,19 +24,17 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 
 ## Half done
 
-- `src/mods/library.goose` (installed mods, store, import, export, bin): written, **never compiled**.
-- `src/mods/mods.goose`: only the block of the contract with neutral bodies.
+- `src/mods/mods.goose`: only the block of the contract with neutral bodies. The game does not use the library yet.
 
 ## Next, each about an hour
 
-1. `library.goose` compiled, with `tests/mods/library_test.goose`
-2. `order.goose` and `packs.goose` with a test
-3. `search.goose` with a test
-4. `code.goose`, `memory.goose`, `bridge.goose` with the 52 `mx_*` and `tests/mods/bridge_test.py`
-5. `pages.goose` (manager, packs, settings) with `tests/mods/pages_test.py`
-6. `together.goose` (`sync`, `manifest`)
-7. `scripts/check_moddable.py`, JSON schemas, templates
-8. The whole game with real mods
+1. `order.goose` and `packs.goose` with `tests/mods/packs_test.goose`
+2. `search.goose` with a test
+3. `code.goose`, `memory.goose`, `bridge.goose` with the 52 `mx_*` and `tests/mods/bridge_test.py`
+4. `pages.goose` (manager, packs, settings) with `tests/mods/pages_test.py`
+5. `together.goose` (`sync`, `manifest`)
+6. `scripts/check_moddable.py`, JSON schemas, templates
+7. The whole game with real mods
 
 ## Not built
 
