@@ -60,17 +60,19 @@ fn fibre_of(d: f32[3]) -> i32 {
 
 // All particles as they are now. Waits for the graphics chip: only for tests and pictures.
 fn look(m: Matter&, out: Bit[>..]&, words: i32[>..]&) {
-    let head = gfx::read_later(m.gpu.work, 0, 256);
-    var bytes: u8[>..] = [];
-    assert(gfx::read(head, bytes, true));
-    let count = word(bytes, W_COUNT) as i32;
     out.clear();
     words.clear();
-    if count == 0 { return; }
-    let all = gfx::read_later(m.gpu.state, 0, count as u64 * 112);
-    bytes.clear();
-    assert(gfx::read(all, bytes, true));
-    for i in 0..count as i64 * WORDS { words.push(word(bytes, i) as! i32); }
+    var count: i32 = 0;
+    for part: i32 in 0..2 {                    // the list of particles, and behind it those that sleep
+        var bytes: u8[>..] = [];
+        assert(gfx::read(gfx::read_later(m.gpu.work, (if part == 0 { W_COUNT } else { W_SLEEP + 1 }) as u64 * 4, 4), bytes, true));
+        let some = word(bytes, 0) as i32;
+        if some == 0 { continue; }
+        bytes.clear();
+        assert(gfx::read(gfx::read_later(m.gpu.state, part as u64 * MOST as u64 * 112, some as u64 * 112), bytes, true));
+        for i in 0..some as i64 * WORDS { words.push(word(bytes, i) as! i32); }
+        count += some;
+    }
     for i in 0..count {
         let s = i as i64 * WORDS;
         if words[s + 24] <= 0 { continue; }
@@ -103,6 +105,7 @@ fn ground_box(m: Matter&, lo: f64[3], hi: f64[3], recipe: u32 = 0, op: world::Ed
     m.shapes.push(e);
     m.recipes_new = true;
     m.ground_new = true;
+    stir(m, [lo[0] * 16.0, lo[1] * 16.0, lo[2] * 16.0], [hi[0] * 16.0, hi[1] * 16.0, hi[2] * 16.0]);
 }
 
 // ── Recipes of the tests and reference scenes ──────────────────────────────────────────────────────────
@@ -215,7 +218,7 @@ fn check_in(m: Matter&, scene: i32, ticks: i32, mixed: bool) -> Work {
 // ── For the page "Check this phone" ─────────────────────────────────────────────────────────────
 
 // The hash that every device must get from check(scene, 40). Proven on two graphics drivers: docs/status/ws4.md.
-fn check_known(scene: i32) -> u64 { return if scene == 0 { 0xaecb63e8768caf10 } else if scene == 1 { 0x504d3461f94171bc } else { 0x66c5cd5a82febe25 }; }
+fn check_known(scene: i32) -> u64 { return if scene == 0 { 0x925bfee7c7cd9ba7 } else if scene == 1 { 0xefc4230f8993be8c } else { 0x6c7633b6b8649e4a }; }
 // What matter really costs on this device: water, fire and solids at once, about 3,800 particles. Call cost_start once, then
 // cost_run(m, 8, 8), cost_run(m, 16, 8) and so on, and measure the time around each: divided by 8 it is the time of one tick.
 fn cost_start(m: Matter&) {

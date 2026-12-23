@@ -72,9 +72,13 @@ fn main() {
                 b.fast += sqrt(bit.speed[0] * bit.speed[0] + fall * fall + bit.speed[2] * bit.speed[2]);
             }
             b.middle = b.middle / b.inside;  b.fast = b.fast / b.inside;
-            b.level = 0.0;  var n = 0;
-            for h in top { b.level += h;  n += 1; }
-            b.level = b.level / n + 1.0 / 64.0;                                       // the surface lies a quarter of a cell above the highest middle
+            for c in 1..12 * 6 {                                                      // from low to high
+                let h = top[c];  var k = c;
+                while k > 0 && top[k - 1] > h { top[k] = top[k - 1];  k -= 1; }
+                top[k] = h;
+            }
+            b.level = (top[35] + top[36]) * 0.5 + 1.0 / 64.0;                         // the column in the middle: a few drops that lie on the rim,
+                                                                                      // 40 cm higher, must not count. The surface lies a quarter of a cell above the middle of a drop
         }
         if t == 0 || t == 19 || t == 59 || t == 129 || t == ticks - 1 {
             print("tick ", t + 1, "  mass ", mass, " (", mass - first, " units off)");
@@ -83,8 +87,10 @@ fn main() {
     }
     print(ticks, " ticks in ", host::now_ms() - start, " ms");
     matter::solver_close(m);
-    assert(abs(all[0].level - 0.25) < 0.01 && all[0].outside == 0);                   // the level stays
+    assert(abs(all[0].level - 0.25) < 0.01 && all[0].inside == 24 * 8 * 12);          // the level stays, no drop is missing (one from the block's splash may lie beside it)
     assert(abs(all[1].level - 0.375) < 0.015 && all[1].high > 0.5);                   // splashes, and rises by what came in
     assert(all[2].outside > 80 && all[2].level < 0.3125 + 0.0625);                    // spills over the edge, down to the last cell
-    assert(abs(all[3].level - 0.3333) < 0.02);                                        // the block takes a third of the basin: the water rises by 8.3 cm
+    let right = (0.1875 * all[3].inside / 2304.0 + 0.0625) / 0.75;                    // what splashed out is missing; the block takes a third of the basin
+    print("with the block the water should stand ", right * 100.0, " cm high; it stands ", all[3].level * 100.0, " cm high");
+    assert(all[3].inside > 2050 && abs(all[3].level - right) < 0.02);                 // it rises by 8.3 cm if nothing is lost
 }

@@ -70,4 +70,48 @@ hard (the ditch hardly gains, waves lose a metre on the beach), one image less b
 
 ## 2. Rest
 
-See the section added when it is built.
+**What does not move costs nothing.** Each particle counts how long nothing has moved around it. After about a second its count is full.
+Then it is in one of two states:
+
+| State | When | What it costs |
+| --- | --- | --- |
+| held | something awake is in the same brick (8 x 8 x 8 cells) or in one beside it | it stays exactly where it is, but still presses on others: it enters the grid, nothing more |
+| asleep | nothing awake is that near | **nothing**: it lies behind the list of particles, and no pass of a tick touches it |
+
+When nothing at all is awake and nobody changed anything, the processor skips the whole tick.
+
+**What wakes it.** Something near it moves; something near it changes its warmth by more than 0.01 K in a tick, or cracks; new matter appears beside it;
+somebody digs or builds there (`stir`, a box); a rule changes (everything wakes); a window of the sea opens or closes; or somebody comes so near or goes so
+far away that its cells should have another size.
+
+**What counts as moving** (`shaders/matter/rest.glsl`): one particle alone faster than 1.5 cells per second, or all particles of a brick together
+faster than 0.12 cells per second in one direction. There are two limits because water at rest still trembles a little, every drop another way, while honey creeps: slower, but
+all of it the same way. What has been calm for a quarter of a second settles: friction takes away what still trembles.
+
+**Exact, and why.** The count lies in the particle (5 bits of `wear`; the age has 10 bits now). What a particle does depends only on the counts around it, never on where
+it is stored. So it does not matter if somebody stays in the list longer than needed. But whoever is needed must be back **before** the steps of a tick
+begin, or the water beside it would fall into a hole. The order in a tick:
+
+1. what sleeps where something was changed comes back (only when something was changed)
+2. every particle in the list marks its brick: here is somebody, awake or not, moving or not
+3. each brick with somebody awake calls back what sleeps in it and around it, also across sizes of cells
+4. the steps; who is held only enters the grid
+5. in every eighth tick whole bricks fall asleep, if nothing around them is awake
+
+The hash of all sleepers is kept as a sum, so the hash of everything is right in every tick and still costs nothing for them. What sleeps still counts for the size of the cells
+(`budget_follow`): otherwise everything would become fine again as soon as it rests, wake up, become coarse, and so on for ever.
+
+**Checked by** `rest_test.goose` (work and time before and after; one story three times: as it is, in another order, and with nobody ever leaving the list; the same hash every ten
+ticks) and `wake_test.goose` (an eye that moves across two sizes of cells; a wave into a sleeping bay, as fast and as high as into one that never sleeps).
+
+**Learned.** 1. The two tables of bricks took turns by even and odd ticks. When whole ticks are skipped, that goes wrong, and only on waking up. The solver now counts the
+ticks it really calculated (`run_`). 2. The last tick before all sleep must still be calculated: it takes the last tremble out.
+
+**Known limits**
+
+- What creeps more slowly than 0.12 cells per second stops: 0.8 cm/s with cells of 6 cm, 6 cm/s with cells of 50 cm. Thick honey freezes early
+- Water that a storm has stirred does not come to rest on a slope: a current of 0.2 to 0.4 m/s runs up along the ground for ever and back on top. It comes from the squashed
+  layer at the ground (handover, "What will show"). So a sea that nobody touched sleeps; one with a beach after a storm does not yet
+- A heap of sand in the open creeps apart for more than twelve seconds (up to 6 cm/s) and gets too flat. In a tray it sleeps after a second and a half. The fault is in the law for
+  loose grains, not in rest
+- When a player joins, all devices have to put their sleepers back into the list in the same tick, before the state is sent

@@ -28,11 +28,18 @@ let W_AIR: i32 = W_REST + 1024 * 24;           // mass that became air, per reci
 let W_SEA: i32 = W_AIR + 1024 * 24;            // the account of the sea: four words per level
 let W_WINDOW: i32 = W_SEA + 24 * 4;            // the cells of its windows
 let WINDOW_CELLS: i32 = 65536;
-let W_WORDS: i32 = W_WINDOW + WINDOW_CELLS + 64;       // behind them: what each open side holds too much
-let F_WANT: i32 = 4;  let F_LESS: i32 = 5;  let F_LEVELS: i32 = 8;  let F_FAST: i32 = 32;  let F_NEED: i32 = 64;  let F_DOWN: i32 = 320;  let F_WORDS: i32 = 576;
+let W_STIR: i32 = W_WINDOW + WINDOW_CELLS + 64;        // between them: what each open side holds too much
+let BEDS: i32 = 2048;                          // sleeping bricks: shaders/matter/rest.glsl
+let W_SLEEP: i32 = W_STIR + 8192 * 4;
+let W_SLOTS: i32 = W_SLEEP + 32;
+let W_BED_FREE: i32 = W_SLOTS + 2 * 65536;
+let W_WORDS: i32 = W_BED_FREE + 2048 + 5 * 2048 + 3 * 8192 + 2 * 256;
+let W_ARGS_LOAD: u64 = 104;   let W_ARGS_BACK: u64 = 107;   let W_ARGS_AGAIN: u64 = 110;   let W_ARGS_BEDS: u64 = 113;   let W_ARGS_KEYS: u64 = 116;
+let F_WANT: i32 = 4;  let F_LESS: i32 = 5;  let F_LEVELS: i32 = 8;  let F_FAST: i32 = 32;  let F_NEED: i32 = 64;  let F_DOWN: i32 = 320;  let F_AWAKE: i32 = 576;  let F_HELD: i32 = 600;  let F_ASLEEP: i32 = 624;  let F_WORDS: i32 = 632;
 let R_REGIONS: i32 = 256;
 let R_SEA: i32 = 3328;                         // 256 + 12 for each region
-let R_RECIPES: i32 = 3392;                     // eight windows of the sea, 8 each
+let R_STIRS: i32 = 3392;                       // eight windows of the sea, 8 each
+let R_RECIPES: i32 = 3408;                     // eight boxes in which everything wakes, 2 each
 
 let GOING_ON: i32 = 16;                        // ticks whose results may still be on their way
 
@@ -43,22 +50,25 @@ struct Solver {                                // handles; all other state of a 
     walls: gfx::Handle = gfx::Handle { .. }, work: gfx::Handle = gfx::Handle { .. }, rules: gfx::Handle = gfx::Handle { .. },
     places: gfx::Handle = gfx::Handle { .. }, links: gfx::Handle = gfx::Handle { .. }, found: gfx::Handle = gfx::Handle { .. },
     begin: gfx::Handle[4] = [gfx::Handle { .. }; 4], finish: gfx::Handle = gfx::Handle { .. },
-    brick: gfx::Handle[4] = [gfx::Handle { .. }; 4], change: gfx::Handle[6] = [gfx::Handle { .. }; 6],
+    brick: gfx::Handle[5] = [gfx::Handle { .. }; 5], rest: gfx::Handle[4] = [gfx::Handle { .. }; 4], change: gfx::Handle[6] = [gfx::Handle { .. }; 6],
     step: gfx::Handle[10] = [gfx::Handle { .. }; 10],              // 2 x pass + 1 when it carries heat; 8 and 9: pass 3 near the sea
     sea: gfx::Handle[3] = [gfx::Handle { .. }; 3],
     recipes_most: i32 = 0,
 }
-struct Push { tick: i32 = 0, step: i32 = 0, base: i32 = 0, flag: i32 = 0 }
+struct Push { tick: i32 = 0, step: i32 = 0, run: i32 = 0, flag: i32 = 0 }
 struct Area { key: core::RegionKey = core::RegionKey { .. }, last: i64 = -1 }          // a region with awake matter; last: tick it was needed, -1: free
 struct Eye { at: core::CellPos = core::CellPos { .. }, look: f32[3] = [0.0, 0.0, -1.0] }          // cells of level 0
 struct Source { at: core::CellPos = core::CellPos { .. }, size: f32 = 0.0 }            // something large happens here: cells of this size, in cells of level 0
-struct Late1 { tick: i64 = -1, found: u32 = 0, work: u32 = 0 }                         // results on their way
+struct Late1 { tick: i64 = -1, found: u32 = 0, work: u32 = 0, hash: bool = false, still: bool = false }        // results on their way; still: nothing was awake, so nothing was calculated
+struct Stir { lo: f64[3] = [0.0; 3], hi: f64[3] = [0.0; 3] }   // a box in which something was changed: what rests there wakes. Cells of level 0
 struct Work {                                  // what one tick cost, exact
     tick: i64 = -1, particles: i32 = 0, steps: i32 = 0, slots: i32 = 0, bricks: i32 = 0, cells: i32 = 0, blocks: i32 = 0, images: i32 = 0, born: i32 = 0, faults: u32 = 0,
     level: i32[24] = [0; 24], fast: f32[24] = [0.0; 24], hash: u64 = 0,
+    // Of the particles so many are awake, stand still but carry others, and sleep: these cost nothing. steps: only of those that are awake
+    awake: i32 = 0, held: i32 = 0, asleep: i32 = 0, held_steps: i32 = 0, hashed: bool = false,
 }
 
-struct Load { tick: i64 = -1, share: i32 = 0 /* of what may be used, 1024: all of it */, less: i32 = 0 /* the same with a smaller budget number */, particles: i32 = 0, hash: u64 = 0 }
+struct Load { tick: i64 = -1, share: i32 = 0 /* of what may be used, 1024: all of it */, less: i32 = 0 /* the same with a smaller budget number */, particles: i32 = 0, awake: i32 = -1, asleep: i32 = -1, hash: u64 = 0 }
 
 fn solver_open(m: Matter&) {
     let g .= m.gpu;
@@ -80,6 +90,11 @@ fn solver_open(m: Matter&) {
     g.brick[1] = gfx::compute("matter/bricks.comp PASS=1", push);
     g.brick[2] = gfx::compute("matter/bricks.comp PASS=2", push);
     g.brick[3] = gfx::compute("matter/bricks.comp PASS=3", push);
+    g.brick[4] = gfx::compute("matter/bricks.comp PASS=4", push);
+    g.rest[0] = gfx::compute("matter/rest.comp PASS=0", push);
+    g.rest[1] = gfx::compute("matter/rest.comp PASS=1", push);
+    g.rest[2] = gfx::compute("matter/rest.comp PASS=2", push);
+    g.rest[3] = gfx::compute("matter/rest.comp PASS=3", push);
     g.change[0] = gfx::compute("matter/change.comp PASS=0", push);
     g.change[1] = gfx::compute("matter/change.comp PASS=1", push);
     g.change[2] = gfx::compute("matter/change.comp PASS=2", push);
@@ -109,13 +124,21 @@ fn solver_empty(m: Matter&) {                  // no matter at all; every brick 
     words.clear();
     for i in W_BLOCKS..W_FREES { words.push(0); }                  // blocks, their steps, the bricks of the last ticks
     for i in 0..BRICKS { words.push(if i < BRICKS - 1 { i as u32 + 1 } else { 0 }); }
-    for i in W_TABLE..W_WORDS { words.push(0); }                   // both tables, mass that joining left over
+    for i in W_TABLE..W_SLEEP { words.push(0); }                   // both tables, mass that joining left over
+    for i in 0..32 { words.push(if i == 0 { MOST as u32 } else if i == 2 { BEDS as u32 } else { 0 }); }       // nobody sleeps
+    for i in 0..MOST { words.push((MOST - 1 - i) as u32); }        // free places: the first one is given away first
+    for i in 0..MOST { words.push(0); }
+    for i in 0..BEDS { words.push(i as u32); }
+    for i in W_BED_FREE + BEDS..W_WORDS { words.push(0); }
     gfx::write_buffer(m.gpu.work, W_BLOCKS as u64 * 4, bytes_of(words));
     m.areas.clear();
     m.areas_new = true;
     m.births.clear();
     m.windows.clear();
-    for i in 0..GOING_ON { m.going_on[i] = Late1 { .. }; }
+    m.stirs.clear();
+    m.changed = -1;  m.quiet = -1;
+    m.last = Work { .. };
+    for i in 0..GOING_ON { m.going_on[i] = Late1 { .. };  m.loads[i] = Load { .. }; }
 }
 fn solver_close(m: Matter&) {
     if !m.gpu.open { return; }
@@ -124,6 +147,7 @@ fn solver_close(m: Matter&) {
     for h in g.brick { gfx::destroy(h); }
     for h in g.change { gfx::destroy(h); }
     for h in g.begin { gfx::destroy(h); }
+    for h in g.rest { gfx::destroy(h); }
     for h in g.sea { gfx::destroy(h); }
     for i in 1..10 { gfx::destroy(g.step[i]); }
     m.gpu = Solver { .. };
@@ -225,7 +249,7 @@ fn rules_write(m: Matter&, tick: i64) {
     push_long(w, m.seed as! i64);
     push_real(w, 0.0);  push_real(w, -m.rules.gravity as f32);  push_real(w, 0.0);  push_real(w, 4194304.0);
     push_real(w, 0.0000002384185791015625);  push_real(w, m.budget);  w.push(0);  w.push(0);
-    w.push(count as u32);  w.push(m.eyes.len as u32);  w.push(m.sources.len as u32);  w.push(0);
+    w.push(count as u32);  w.push(m.eyes.len as u32);  w.push(m.sources.len as u32);  w.push(m.stirs.len as u32);
     w.push(m.shapes.len as u32);  w.push((R_RECIPES + LEVELS * count * 8) as u32);  push_real(w, m.rules.air_temperature as f32);  w.push(m.windows.len as u32);
     while w.len < 64 { w.push(0); }
     for e in m.eyes {
@@ -245,6 +269,14 @@ fn rules_write(m: Matter&, tick: i64) {
         for k in 0..8 { w.push(0); }
     }
     gfx::write_buffer(g.rules, 0, bytes_of(w));
+    if m.stirs.len > 0 {
+        var boxes: u32[>..] = [];
+        for s in m.stirs {
+            push_real(boxes, (s.lo[0] - m.origin.x) as f32);  push_real(boxes, (s.lo[1] - m.origin.y) as f32);  push_real(boxes, (s.lo[2] - m.origin.z) as f32);  boxes.push(0);
+            push_real(boxes, (s.hi[0] - m.origin.x) as f32);  push_real(boxes, (s.hi[1] - m.origin.y) as f32);  push_real(boxes, (s.hi[2] - m.origin.z) as f32);  boxes.push(0);
+        }
+        gfx::write_buffer(g.rules, R_STIRS as u64 * 16, bytes_of(boxes));
+    }
     if m.windows.len > 0 { sea_write(m, tick); }
 }
 fn shape_words(m: const Matter&, e: world::Edit, out: u32[>..]&) {          // shaders/matter/walls.glsl
@@ -288,8 +320,48 @@ fn budget_follow(m: Matter&, tick: i64) {
 
 // ── One tick ────────────────────────────────────────────────────────────────────────────
 
+// ── Rest: shaders/matter/rest.glsl ──────────────────────────────────────────────────────
+
+let BED_TIME: i64 = 8;                         // in every so many-th tick those who rest may fall asleep
+// Something changes in this box from outside: dug away, built, poured, a window of the sea. What rests in it or beside it wakes.
+fn stir(m: Matter&, lo: f64[3], hi: f64[3]) {
+    if m.stirs.len < 8 { m.stirs.push(Stir { lo: lo, hi: hi });  return; }
+    for a in 0..3 { m.stirs[7].lo[a] = least(m.stirs[7].lo[a], lo[a]);  m.stirs[7].hi[a] = most(m.stirs[7].hi[a], hi[a]); }
+}
+fn stir_all(m: Matter&) { m.stirs.clear();  stir(m, [-1.0e12; 3], [1.0e12; 3]); }
+// Did anybody change something since the last tick that matter at rest could feel? true: also where somebody looks from, for the size of cells.
+fn rest_follow(m: Matter&, tick: i64) -> bool {
+    let r .= m.rules;
+    let rules: f64[8] = [r.gravity, r.air_temperature, r.heat_speed, r.sea_level, r.sea_waves, r.sea_wave_length, r.sea_wave_direction, r.sea_temperature];
+    if rules != m.rules_were { m.rules_were = rules;  stir_all(m); }                  // that is everybody
+    for w in m.windows { if w.doing != Doing.Open { let h = cell_of_level(w.level) * 16.0;  stir(m, [w.lo[0] * h, w.lo[1] * h, w.lo[2] * h], [(w.lo[0] + w.size[0]) * h, 1.0e12, (w.lo[2] + w.size[2]) * h]); } }
+    var looks: f64[>..] = [m.budget, m.finest];
+    for e in m.eyes { looks.append([e.at.x, e.at.y, e.at.z, e.look[0], e.look[1], e.look[2]]); }
+    for s in m.sources { looks.append([s.at.x, s.at.y, s.at.z, s.size]); }
+    let other = looks != m.looked;
+    if other { m.looked = copy(looks); }
+    if m.stirs.len > 0 || m.births.len > 0 || other || m.recipes_new || m.ground_new { m.changed = tick; }
+    return m.stirs.len > 0 || other;
+}
+// Nothing was awake in a whole tick that is known, and nothing came since: then this tick changes nothing, and nothing has to be calculated.
+fn rest_whole(m: Matter&, tick: i64, hash: bool) -> bool {
+    if !m.rests || !m.sleeps || m.quiet < 0 || m.last.tick <= m.quiet || m.last.tick < m.changed || (hash && !m.last.hashed) { return false; }
+    for &a in m.areas { if a.last >= 0 { a.last += 1; } }
+    m.going_on[tick % GOING_ON] = Late1 { tick: tick, still: true };
+    return true;
+}
+// Can anybody be asleep now? Only if somebody was four ticks ago, or it was time to go to bed since.
+fn rest_any(m: Matter&, tick: i64) -> bool {
+    for t in tick - 4..tick { if t % BED_TIME == BED_TIME - 1 { return true; } }
+    let one = m.loads[(tick + 12) % 16];
+    return one.tick != tick - 4 || one.asleep != 0;
+}
+
 fn groups_of(count: i32) -> u32 { return (count as u32 + 63) / 64; }
 fn tick_run(m: Matter&, tick: i64, hash: bool) {
+    let looks = rest_follow(m, tick);
+    swell_follow(m);
+    if rest_whole(m, tick, hash) { return; }
     areas_forget(m, tick);
     sea_need(m, tick);
     rules_write(m, tick);
@@ -297,9 +369,13 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     let g .= m.gpu;
     let came = m.births.len as i32 / WORDS;
     if came > 0 { gfx::write_buffer(g.links, 0, bytes_of(m.births)); m.births.clear(); }
-    let flag: i32 = (if m.ground_new { 1 } else { 0 }) + (if hash { 4 } else { 0 }) + (if m.windows.len > 0 { 8 } else { 0 });
+    let flag: i32 = (if m.ground_new { 1 } else { 0 }) + (if hash { 4 } else { 0 }) + (if m.windows.len > 0 { 8 } else { 0 })
+        + (if looks { 16 } else { 0 }) + (if m.rests && m.sleeps && tick % BED_TIME == BED_TIME - 1 { 32 } else { 0 }) + (if m.rests { 128 } else { 0 });
+    let sleepers = rest_any(m, tick);
+    m.stirs.clear();
     m.ground_new = false;
-    var push = Push { tick: tick as i32, step: came, base: 0, flag: flag };
+    m.runs += 1;
+    var push = Push { tick: tick as i32, step: came, run: m.runs, flag: flag };
     gfx::pass("matter: ready");
     if tick % 32 == 31 {                       // close the gaps
         gfx::run(g.begin[2], gfx::flat(push), 1);
@@ -315,10 +391,26 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     gfx::barrier();
     if came > 0 { gfx::run(g.change[0], gfx::flat(push), groups_of(came)); gfx::barrier(); }
     push.step = 0;
+    if sleepers && looks {                     // who sleeps where something was changed comes back first
+        gfx::run(g.brick[4], gfx::flat(push), groups_of(BEDS));
+        gfx::barrier();
+        gfx::run_indirect(g.rest[0], gfx::flat(push), g.work, W_ARGS_LOAD * 4);
+        gfx::barrier();
+    }
     gfx::run_indirect(g.brick[0], gfx::flat(push), g.work, W_ARGS * 4);
     gfx::barrier();
     gfx::run_indirect(g.brick[1], gfx::flat(push), g.work, W_ARGS_SPREAD * 4);
     gfx::barrier();
+    if sleepers {                              // then who sleeps beside somebody awake
+        push.flag = flag + 64;
+        gfx::run_indirect(g.rest[0], gfx::flat(push), g.work, W_ARGS_LOAD * 4);
+        gfx::barrier();
+        gfx::run_indirect(g.brick[0], gfx::flat(push), g.work, W_ARGS_BACK * 4);
+        gfx::barrier();
+        gfx::run_indirect(g.brick[1], gfx::flat(push), g.work, W_ARGS_AGAIN * 4);
+        gfx::barrier();
+        push.flag = flag;
+    }
     gfx::run_indirect(g.brick[2], gfx::flat(push), g.work, W_ARGS_READY * 4);
     gfx::run(g.brick[3], gfx::flat(push), TABLE as u32 * 3 / 256);
     gfx::barrier();
@@ -350,16 +442,28 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     sea_fill(m, push);
     gfx::run_indirect(g.change[3], gfx::flat(push), g.work, W_ARGS_BORN * 4);
     gfx::barrier();
+    if (flag & 32) != 0 {
+        for k in 1..4 {
+            gfx::run_indirect(g.rest[k], gfx::flat(push), g.work, (if k == 1 { W_ARGS } else if k == 2 { W_ARGS_BEDS } else { W_ARGS_KEYS }) * 4);
+            gfx::barrier();
+        }
+    }
     gfx::run(g.begin[1], gfx::flat(push), 1);
     gfx::barrier();
     gfx::run_indirect(g.finish, gfx::flat(push), g.work, W_ARGS * 4);
-    m.going_on[tick % GOING_ON] = Late1 { tick: tick, found: gfx::read_later(g.found, 0, F_WORDS as u64 * 4), work: gfx::read_later(g.work, 0, 256) };
+    m.going_on[tick % GOING_ON] = Late1 { tick: tick, found: gfx::read_later(g.found, 0, F_WORDS as u64 * 4), work: gfx::read_later(g.work, 0, 256), hash: hash };
 }
 fn word(bytes: const u8[:], i: i64) -> u32 { return bytes[i * 4] | (bytes[i * 4 + 1] as u32) << 8 | (bytes[i * 4 + 2] as u32) << 16 | (bytes[i * 4 + 3] as u32) << 24; }
 // The results of an earlier tick. false: still on the way, or never asked for.
 fn tick_result(m: Matter&, tick: i64, wait: bool, out: Work&) -> bool {
     if tick < 0 || m.going_on[tick % GOING_ON].tick != tick { return false; }
     let on = m.going_on[tick % GOING_ON];
+    if on.still {                              // like the tick before it, but it cost nothing
+        out = Work { tick: tick, particles: m.last.particles, level: m.last.level, hash: m.last.hash, asleep: m.last.particles, hashed: m.last.hashed };
+        m.going_on[tick % GOING_ON].tick = -1;
+        m.loads[tick % 16] = Load { tick: tick, share: m.last_share, less: m.last_less, particles: out.particles, awake: 0, asleep: out.asleep, hash: out.hash };
+        return true;
+    }
     var found: u8[>..] = [];
     var work: u8[>..] = [];
     if !gfx::read(on.found, found, wait) || !gfx::read(on.work, work, wait) { return false; }
@@ -378,12 +482,21 @@ fn tick_result(m: Matter&, tick: i64, wait: bool, out: Work&) -> bool {
         out.level[i] = word(found, F_LEVELS + i) as i32;
         out.fast[i] = word(found, F_FAST + i) / 16777216.0;
         out.particles += out.level[i];
-        out.steps += out.level[i] * steps_of(i + LOWEST);
+        let awake = word(found, F_AWAKE + i) as i32;
+        let held = word(found, F_HELD + i) as i32;
+        out.awake += awake;  out.held += held;
+        out.steps += awake * steps_of(i + LOWEST);  out.held_steps += held * steps_of(i + LOWEST);
     }
+    out.asleep = word(found, F_ASLEEP) as i32;
+    out.hashed = on.hash;
     out.hash = word(found, 0) | (word(found, 1) as u64) << 32;
     var less = full;
     if m.limit > 0 { less = larger(full, word(found, F_LESS) as i64 * 2 / m.limit);  full = larger(full, word(found, F_WANT) as i64 * 2 / m.limit); }
-    m.loads[tick % 16] = Load { tick: tick, share: full as! i32, less: less as! i32, particles: out.particles, hash: out.hash };
+    m.loads[tick % 16] = Load { tick: tick, share: full as! i32, less: less as! i32, particles: out.particles, awake: out.awake, asleep: out.asleep, hash: out.hash };
+    if tick > m.last.tick {
+        if out.awake != 0 { m.quiet = -1; } else if m.quiet < 0 { m.quiet = tick; }
+        m.last = out;  m.last_share = full as! i32;  m.last_less = less as! i32;
+    }
     m.fault = m.fault | out.faults;
     let now = tick + GOING_ON;                 // regions stay for a second after they were last needed
     let have = m.areas.len;

@@ -13,9 +13,9 @@ import std;
 fn main() {
     assert(gfx::init(true));
     let ticks: i32[3] = [1, 10, 40];
-    let known: u64[9] = [0x1e6917a99148646d, 0x3813827683bdc77a, 0xaecb63e8768caf10,
-        0x5ecc321025c8fa52, 0x4f1f1cc73078a8e6, 0x504d3461f94171bc,
-        0xa3353c5b08c88560, 0x270aff773b88440c, 0x66c5cd5a82febe25];
+    let known: u64[9] = [0x8215c98132f17bde, 0x63b46bf5210dc885, 0x925bfee7c7cd9ba7,
+        0x3cec9ab3c27847c5, 0x8812f63cd72eceb5, 0xefc4230f8993be8c,
+        0xf03055454c4fe56c, 0x67fa5f657f9c2e6e, 0x6c7633b6b8649e4a];
     var driver: u8[>..] = [];
     gfx::driver(driver);
     print("driver: ", driver);

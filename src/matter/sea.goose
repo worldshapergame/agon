@@ -37,8 +37,8 @@ fn sea_need(m: Matter&, tick: i64) {           // the regions around every windo
         area_around(m, key, 0x7ffffff, 0xff, tick + 8);
     }
 }
+fn swell_follow(m: Matter&) { if m.windows.len > 0 { m.swell = m.swell + (m.rules.sea_waves - m.swell) * 0.01; } }          // grows and calms down within a few seconds
 fn sea_write(m: Matter&, tick: i64) {          // what sea.glsl knows of each window
-    m.swell = m.swell + (m.rules.sea_waves - m.swell) * 0.01;      // grows and calms down within a few seconds
     var out: u32[>..] = [];
     var first: i32 = 0;
     let along = core::exact_cos(m.rules.sea_wave_direction * 0.017453292519943295);

@@ -25,7 +25,8 @@ const float P22 = 0.0000002384185791015625, P23 = 0.00000011920928955078125, P24
 int near(float x) { return int(x + (x < 0.0 ? -0.5 : 0.5)); }
 ivec3 near(vec3 v) { return ivec3(near(v.x), near(v.y), near(v.z)); }
 
-// 0: seven per particle. place, volume | motion, heat | gradient row, shape xy | row, shape xz | row, shape yz |
+// 0: seven per particle: first MOST particles that this tick calculates, then MOST that sleep (rest.glsl).
+//    One particle: place, volume | motion, heat | gradient row, shape xy | row, shape xz | row, shape yz |
 //    shape xx yy zz, charge | mass, kind, wear, fibre or links
 layout(std430, binding = AT_MATTER + 0) buffer States { ivec4 state[]; };
 // 1: what the grid sees: MOST particles, then three pools of images and shares. Five per entry, decimals as bits:
@@ -52,7 +53,7 @@ layout(std430, binding = AT_MATTER + 10) buffer Links { ivec4 link[]; };
 // 11: what the processor reads four ticks later
 layout(std430, binding = AT_MATTER + 11) buffer Found { uint found[]; };
 
-layout(push_constant) uniform Push { int tick_, step_, base_, flag_; };
+layout(push_constant) uniform Push { int tick_, step_, run_, flag_; };
 
 // ---- work[] ----------------------------------------------------------------------------------------------------------
 // Three words per size of a pass: groups, 1, 1.
@@ -74,6 +75,7 @@ const int W_ARGS = 48;        // sizes: per particle
 const int W_ARGS_SPREAD = 51, W_ARGS_READY = 54, W_ARGS_BORN = 57, W_ARGS_MOVES = 60;
 const int W_ARGS_CELLS = 64;  // per step
 const int W_ARGS_NODES = 84;  // per step
+const int W_ARGS_LOAD = 104, W_ARGS_BACK = 107, W_ARGS_AGAIN = 110, W_ARGS_BEDS = 113, W_ARGS_KEYS = 116;      // rest.glsl
 const int W_LISTS = 128;
 const int W_CELLS = W_LISTS;                          // three pools of used cells
 const int W_BLOCKS = W_CELLS + 3 * USED;              // blocks of 4 x 4 x 4 nodes to add up
@@ -89,7 +91,19 @@ const int W_WINDOW = W_SEA + LEVELS * 4;              // per cell of a window: w
 const int WINDOW_CELLS = 65536;
 const int W_FLOW = W_WINDOW + WINDOW_CELLS;           // per window and side: how much too much water its edge holds, and how much belongs there (1/16 particle)
 const int FLOWS = 8 * 8;
-const int W_WORDS = W_FLOW + FLOWS;
+// Matter at rest: rest.glsl
+const int BEDS = 2048;        // sleeping bricks
+const int BED_TABLE = 8192;
+const int W_STIR = W_FLOW + FLOWS;                    // per place in the table of bricks: motion of its slow particles added up (3), how many. 0 outside of marking
+const int W_SLEEP = W_STIR + TABLE * 4;               // 32 words of its own: S_
+const int W_SLOTS = W_SLEEP + 32;                     // free places for sleepers
+const int W_BED_OF = W_SLOTS + MOST;                  // per sleeper: number of its bed + 1, 0: free place
+const int W_BED_FREE = W_BED_OF + MOST;               // free beds
+const int W_BEDS = W_BED_FREE + BEDS;                 // per sleeping brick: key + 1, particles, tick in which it was called, its share of F_WANT and of F_LESS
+const int BED = 5;
+const int W_BED_TABLE = W_BEDS + BEDS * BED;            // finds a bed: key + 1, bed + 1, which of the eight finer bricks inside sleep
+const int W_REGION = W_BED_TABLE + BED_TABLE * 3;     // per region: the neighbours that its sleepers need, how many sleepers
+const int W_WORDS = W_REGION + REGIONS * 2;
 const int BORN = 32768;       // half of link[]: from here on it holds what was born; before that what the processor sends
 
 const uint FAULT_BRICKS = 1u, FAULT_TABLE = 2u, FAULT_USED = 4u, FAULT_POOL = 8u, FAULT_REGION = 16u, FAULT_FULL = 32u,
@@ -103,7 +117,10 @@ const int F_LEVELS = 8;       // particles per level
 const int F_FAST = 32;        // fastest motion per level
 const int F_NEED = 64;        // per region: 27 bits, the neighbours that matter could reach before the processor hears of it
 const int F_DOWN = F_NEED + REGIONS;                  // per region: 8 bits, the finer regions that are needed
-const int F_WORDS = F_DOWN + REGIONS;
+const int F_AWAKE = F_DOWN + REGIONS;                 // per level: particles that are awake; and those that are held: they stay where they are but carry others
+const int F_HELD = F_AWAKE + LEVELS;
+const int F_ASLEEP = F_HELD + LEVELS;                 // particles that sleep
+const int F_WORDS = F_ASLEEP + 8;
 
 // ---- rule[] ----------------------------------------------------------------------------------------------------------
 const int R_HEAD = 0;         // tick (2), seed (2) | gravity in m/s2, unit of the sums | 1/unit, budget number | recipes, eyes, actions | shapes, first, air, windows
@@ -111,7 +128,8 @@ const int R_SOURCES = 16;     // 64 sources of the wanted size, 2 values each
 const int R_LEVELS = 160;     // LEVELS x 4
 const int R_REGIONS = 256;    // REGIONS x 12
 const int R_SEA = R_REGIONS + REGIONS * 12;           // windows of the sea, 8 x 8: sea.glsl
-const int R_RECIPES = R_SEA + 64;                     // LEVELS x recipes x LAW
+const int R_STIRS = R_SEA + 64;                       // up to eight boxes in which something was changed: everything in there wakes. Lowest corner, highest corner
+const int R_RECIPES = R_STIRS + 16;                     // LEVELS x recipes x LAW
 const int LAW = 8;
 float real(uint bits) { return uintBitsToFloat(bits); }
 vec4 real(uvec4 bits) { return uintBitsToFloat(bits); }
@@ -141,7 +159,7 @@ Level level_of(int l) {
 }
 
 // ---- bricks ------------------------------------------------------------------------------------------------------------
-// head: key, tick it was last needed, place in the table, walls (0: none near) | fastest, particles, calm ticks, state
+// head: key, tick it was last needed, place in the table, walls (0: none near) | what goes on around it (AROUND_), bed + 1 of those who fall asleep, -, is new
 // then for each eighth of the brick the eight bricks around that corner, two in a word
 const int BRICK = 10;
 uint brick_key(int region, ivec3 b) { return uint(region) << 15 | uint(b.x << 10 | b.y << 5 | b.z); }
@@ -167,8 +185,8 @@ ivec3 cell_local(int cell) { return ivec3(cell >> 6 & 7, cell >> 3 & 7, cell & 7
 // per tick: 0 to 5 for the steps, one for the lists of what joins, one that is never used and means "emptied".
 const uint INDEX = 0x3ffffu;  // 18 bits: MOST + 3 POOL entries
 const int JOINING = 6, EMPTIED = 7;
-uint stamp_of(int tick, int which) { return uint((tick * 8 + which) & 0x3fff) << 18; }
-int side() { return tick_ & 1; }                        // which of the two tables of bricks belongs to this tick
+uint stamp_of(int run, int which) { return uint((run * 8 + which) & 0x3fff) << 18; }
+int side() { return run_ & 1; }                         // which of the two tables of bricks belongs to this tick
 int table_at(int which, int h) { return W_TABLE + (which * TABLE + h) * 3; }
 int first_place(uint key) { return int((key * 2654435769u) >> 19); }
 int find(uint key, int which) {                         // place of a brick in the table, or -1
@@ -187,8 +205,10 @@ int cell_in(int h, ivec3 cell) {
     return int(work[table_at(side(), h) + 1]) * 512 + l.x * 64 + l.y * 8 + l.z;
 }
 
-// flag_: 1 the ground changed, 4 the hash is wanted, 8 there are windows of the sea; from 256 on: number of the window that a pass is for
-const int HAS_SEA = 8;
+// run_: number of the tick, counting only those that were calculated: when nothing is awake there is nothing to do.
+// flag_: 1 the ground changed, 4 the hash is wanted, 8 there are windows of the sea, 16 something may wake sleepers from outside, 32 who may, falls
+// asleep in this tick, 64 second round for those that were just called back, 128 matter may rest; from 256 on: number of the window that a pass is for
+const int HAS_SEA = 8, HAS_STIRS = 16, TO_BED = 32, CALLED = 64, RESTS_ON = 128;
 
 // ---- particles ----------------------------------------------------------------------------------------------------------
 int recipe_of(int kind) { return kind & 0xffff; }
@@ -196,7 +216,9 @@ int region_of(int kind) { return kind >> 16 & 0xffff; }
 int kind_of(int recipe, int region) { return region << 16 | recipe; }
 vec3 part(ivec3 pos) { return vec3(float(pos.x & 1048575), float(pos.y & 1048575), float(pos.z & 1048575)) * P20; }
 
-// flags in at[].w
+// flags in at[].w; above them, for a held particle, what it counts in F_WANT (15 bits), and whether it counts as split in F_LESS
+const int COSTS_AT = 11;
+const uint SPLITS_SOON = 1u << 26;
 const uint IS_LEVEL = 31u;    // the level, counted from 0
 const uint IS_ALIVE = 32u, IS_SHARED = 64u, IS_UP = 128u, IS_DOWN = 256u, IS_STILL = 512u, IS_GONE = 1024u;
 

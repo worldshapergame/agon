@@ -93,6 +93,9 @@ void main() {
     if (d != ivec3(0)) region = region_near(region, d);
     if (region < 0) { atomicOr(work[W_FAULT], FAULT_REGION); return; }
     q -= d * 256;
+#if PASS != 0
+    if (brick_rests(brick_key(region, q >> 3))) return;     // who sleeps was not counted, so it would look empty here. But nothing is missing
+#endif
 
 #if PASS == 0
     int h = find(brick_key(region, q >> 3), side());

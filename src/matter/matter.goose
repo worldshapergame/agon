@@ -22,7 +22,7 @@ struct Particle {         // awake matter: whole numbers only (§2.3), equal on 
     charge: i32,
     mass: i32,            // 16+16, relative to water in one particle
     kind: u32,            // recipe (16 bits) | region: its place in the list of awake regions (16 bits)
-    wear: u32,            // damage (16 bits) | age in ticks (16 bits)
+    wear: u32,            // damage (16 bits) | age in ticks (10 bits) | how long it has been calm here (5 bits) | held in place (1 bit)
 }                         // 27 words = 108 bytes; about 40 bytes when compressed for saving and sending
 
 struct Share { recipe: u32 = 0, share: f32 = 0.0 }
@@ -77,6 +77,8 @@ root struct Matter {
     eyes: Eye[>..] = [], sources: Source[>..] = [], finest: f32 = 1.0, budget: f32 = 1.0,
     limit: i32 = 0 /* particle steps per tick, 0: none */, loads: Load[16] = [Load { .. }; 16], begun: bool = false,
     rules: Rules = Rules { .. }, seed: u64 = 0, now: i64 = 0,
+    rests: bool = true /* false: nothing ever rests */, sleeps: bool = true /* false: it is held but stays in the list; for tests, the result is the same */, stirs: Stir[>..] = [], runs: i32 = 0 /* ticks that were calculated */, changed: i64 = -1 /* tick of the last command that matter at rest feels */, quiet: i64 = -1 /* since this tick nothing is awake; -1: something is */,
+    looked: f64[>..] = [], rules_were: f64[8] = [0.0; 8], last_share: i32 = 0, last_less: i32 = 0,
     windows: Window[>..] = [], swell: f64 = 0.0 /* m, follows the rule sea_waves slowly */,
 }
 enum BrushKind { Pour, Take, Turn, Heat, Charge, Push, Pull }
@@ -112,7 +114,7 @@ fn reload(m: Matter&, d: const data::Store&) {                      // matter/ r
     var rows: data::Row<Rules>[>..] = [];
     if data::table(d, "rules", rows) { for &row in rows { if row.name == "world" { set_rules(m, row.value); } } }
 }
-fn set_rules(m: Matter&, r: Rules) { m.rules = r;  m.recipes_new = true; }                     // [session] from the next tick on
+fn set_rules(m: Matter&, r: Rules) { m.rules = r;  m.recipes_new = true;  stir_all(m); }                     // [session] from the next tick on
 fn recipe(m: const Matter&, id: u32) -> const MaterialRecipe& { return if id < m.recipes.len as u32 { m.recipes[id] } else { no_materialrecipe }; }
 fn find(m: const Matter&, name: const u8[:]) -> u32, bool {
     for i in 0..m.recipes.len { if m.recipes[i].name == name { return i as u32, true; } }
@@ -126,6 +128,7 @@ fn new_recipe(m: Matter&, like: u32, name: const u8[:]) -> u32 {    // [session]
     r.name = name;
     m.recipes.push(r);
     m.recipes_new = true;
+    stir_all(m);
     return m.recipes.len as u32 - 1;
 }
 fn set_value(m: Matter&, recipe: u32, field: u16, value: f64) { }   // [session] SI value; every device rounds it alike
@@ -133,7 +136,7 @@ fn late(m: Matter&, tick: i64, out: Late&) -> bool {
     if !m.begun || tick < 4 { return true; }
     var work = Work { .. };
     let there = m.loads[(tick - 4) % 16].tick == tick - 4 || tick_result(m, tick - 4, false, work);
-    m.awake = m.loads[(tick - 4) % 16].particles;
+    m.awake = m.loads[(tick - 4) % 16].awake;
     return there;
 }              // [session] what the GPU found out in tick - LATE; false: still on the way
 fn step(m: Matter&, w: const world::World&, tick: i64, acts: const Acts&, senses: const Sense[:], most_awake: i32) {     // [session] six steps of 1/360 s, solids too

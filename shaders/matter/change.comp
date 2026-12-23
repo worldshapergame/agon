@@ -13,7 +13,7 @@ layout(local_size_x = 64) in;
 void main() {
     int i = int(gl_GlobalInvocationID.x);
     if (i >= step_) return;
-    int to = (int(work[W_FIRST]) + i + base_) * 7;
+    int to = (int(work[W_FIRST]) + i) * 7;
     if (int(work[W_FIRST]) + i >= MOST) return;
     for (int k = 0; k < 7; k++) state[to + k] = link[i * 7 + k];
 }
@@ -23,7 +23,7 @@ void main() {
 void main() {
     int i = int(gl_GlobalInvocationID.x), to = int(work[W_COUNT]) + i;
     if (i >= min(int(work[W_BORN]), BORN) || to >= MOST) return;
-    for (int k = 0; k < 7; k++) state[(to + base_) * 7 + k] = link[(BORN + i) * 7 + k];
+    for (int k = 0; k < 7; k++) state[to * 7 + k] = link[(BORN + i) * 7 + k];
 }
 #endif
 
@@ -33,7 +33,7 @@ void main() {
 void main() {
     int i = int(gl_GlobalInvocationID.x), n = int(work[W_ALIVE]);
     if (i >= int(work[W_COUNT])) return;
-    bool lives = state[(i + base_) * 7 + 6].x > 0;
+    bool lives = state[i * 7 + 6].x > 0;
     if (i < n && !lives) at[int(atomicAdd(work[W_HOLES], 1u))].x = uint(i);
     if (i >= n && lives) { int q = int(atomicAdd(work[W_MOVES], 1u)); at[q].y = uint(i); atomicMax(work[W_ARGS_MOVES], uint(q >> 6) + 1u); }
 }
@@ -42,7 +42,7 @@ void main() {
 void main() {
     int i = int(gl_GlobalInvocationID.x);
     if (i >= int(work[W_MOVES])) return;
-    int from = (int(at[i].y) + base_) * 7, to = (int(at[i].x) + base_) * 7;
+    int from = int(at[i].y) * 7, to = int(at[i].x) * 7;
     for (int k = 0; k < 7; k++) state[to + k] = state[from + k];
     state[from + 6].x = 0;
 }
@@ -54,11 +54,11 @@ void main() {
     if (i >= int(work[W_BEGAN])) return;
     uvec4 place = at[i];
     if ((place.w & IS_UP) == 0u) return;
-    int cell = cell_in(int(place.x), state[(i + base_) * 7].xyz >> 20);
-    uint stamp = stamp_of(tick_, JOINING), old = atomicExchange(list[cell].x, stamp | uint(i));
+    int cell = cell_in(int(place.x), state[i * 7].xyz >> 20);
+    uint stamp = stamp_of(run_, JOINING), old = atomicExchange(list[cell].x, stamp | uint(i));
     entry[i * 5 + 2].w = (old & ~INDEX) == stamp ? old & INDEX : INDEX;
     // Does the account of its recipe and level hold mass? Then the next one that joins rounds up. Nobody writes it now.
-    int account = W_REST + (recipe_of(state[(i + base_) * 7 + 6].y) & (RESTS - 1)) * LEVELS + int(place.w & IS_LEVEL);
+    int account = W_REST + (recipe_of(state[i * 7 + 6].y) & (RESTS - 1)) * LEVELS + int(place.w & IS_LEVEL);
     at[i].z = int(work[account]) >= 0 ? 1u : 0u;
 }
 #endif
@@ -66,15 +66,15 @@ void main() {
 #if PASS == 2
 const float S28 = 268435456.0, P28 = 0.0000000037252902984619140625, S26 = 67108864.0, P26 = 0.00000001490116119384765625;
 void join(int i, uvec4 place) {
-    int recipe = recipe_of(state[(i + base_) * 7 + 6].y);
-    int cell = cell_in(int(place.x), state[(i + base_) * 7].xyz >> 20), total = 0, charge = 0;
+    int recipe = recipe_of(state[i * 7 + 6].y);
+    int cell = cell_in(int(place.x), state[i * 7].xyz >> 20), total = 0, charge = 0;
     uint first = list[cell].x & INDEX;
     // The smallest slot carries the result. Which one that is decides only where it is stored.
     for (uint j = first; j != INDEX; j = entry[int(j) * 5 + 2].w) {
-        ivec4 g = state[(int(j) + base_) * 7 + 6];
+        ivec4 g = state[int(j) * 7 + 6];
         if (recipe_of(g.y) != recipe) continue;
         if (int(j) < i) { at[i].w = IS_GONE; return; }
-        total += g.x; charge += state[(int(j) + base_) * 7 + 5].w;
+        total += g.x; charge += state[int(j) * 7 + 5].w;
     }
     float per = exact_rcp(float(total));
     ivec3 f = ivec3(0), v = ivec3(0), ga = ivec3(0), gb = ivec3(0), gc = ivec3(0), d = ivec3(0), o = ivec3(0), t = ivec3(0);

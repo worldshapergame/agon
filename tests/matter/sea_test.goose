@@ -12,8 +12,8 @@ import matter from "../../src/matter";
 import bay;
 import std;
 
-fn show(t: i64, s: const bay::State&, work: const matter::Work&) {
-    print("tick ", t, ": ", s.count, " particles, surface ", (s.level * 1000.0) as! i64, " mm, uneven ", (s.uneven * 1000.0) as! i64, " mm, speed ", (s.speed * 100.0) as! i64, " cm/s, on the beach ", (s.land * 1000.0) as! i64, " l up to x ", (s.shore * 100.0) as! i64, " cm, cliff up to ", (s.high * 100.0) as! i64, " cm, sea gave ", s.gave / 65536, " took ", s.took / 65536, ", off by ", s.mass + s.air - s.gave + s.took, " units, images ", work.images, " bricks ", work.bricks);
+fn show(t: i64, s: const bay::State&, work: const matter::Work&, ms: f64) {
+    print("tick ", t, ": ", s.count, " particles, surface ", (s.level * 1000.0) as! i64, " mm, uneven ", (s.uneven * 1000.0) as! i64, " mm, speed ", (s.speed * 100.0) as! i64, " cm/s, on the beach ", (s.land * 1000.0) as! i64, " l up to x ", (s.shore * 100.0) as! i64, " cm, cliff up to ", (s.high * 100.0) as! i64, " cm, sea gave ", s.gave / 65536, " took ", s.took / 65536, ", off by ", s.mass + s.air - s.gave + s.took, " units; awake ", work.awake, ", held ", work.held, ", asleep ", work.asleep, ", ", ms, " ms per tick");
 }
 fn main() {
     assert(gfx::init(true));
@@ -25,16 +25,20 @@ fn main() {
     let start = host::now_ms();
     let storm: i64 = 60;  let calm: i64 = 600;  let ticks: i64 = 1320;
     var still = bay::State { .. };  var last = bay::State { .. };
+    var ms: f64 = 0.0;  var skipped: f64 = 0.0;
     var land: f64 = 0.0;  var shore: f64 = 0.0;  var high: f64 = 0.0;  var back: f64 = 100.0;
     for t: i64 in 0..ticks {
         if t == storm { m.rules.sea_waves = 1.2; }
         if t == calm { m.rules.sea_waves = 0.0; }
+        let began = host::now_ms();
         let work = matter::tick_whole(m, t, false);
+        ms += (host::now_ms() - began) / 60.0;
+        if t >= storm && t < calm { skipped += work.asleep as f64 / work.particles / (calm - storm); }
         assert(work.faults == 0);
         if t % 12 != 11 { continue; }
         last = bay::look(m, bits);
         assert(last.mass + last.air == last.gave - last.took);                        // no water is lost, and none appears
-        if t % 60 == 59 { show(t + 1, last, work); }
+        if t % 60 == 59 { show(t + 1, last, work, ms);  ms = 0.0; }
         if t == storm - 1 { still = last; }
         if t > storm && t < calm + 180 {       // the last waves are still on their way when the wind has gone
             land = matter::most(land, last.land);  high = matter::most(high, last.high);
@@ -44,6 +48,7 @@ fn main() {
     }
     print("waves ran up to x = ", shore, " m and back to ", back, " m, at most ", land * 1000.0, " l on the beach, drops at the cliff up to ", high, " m");
     print("before ", still.mass / 65536, " particles of water at ", still.level * 100.0, " cm, now ", last.mass / 65536, " at ", last.level * 100.0, " cm");
+    print("in the storm ", skipped * 100.0, " % of the particles sleep");
     print(ticks, " ticks in ", host::now_ms() - start, " ms");
     matter::solver_close(m);
     assert(abs(still.level) < 0.03 && still.uneven < 0.05 && still.speed < 0.08);     // the still sea is flat, at its line, and rests

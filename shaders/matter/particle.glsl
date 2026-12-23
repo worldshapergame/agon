@@ -1,7 +1,7 @@
 // shaders/matter/particle.glsl (WS4): one particle as decimals, its numbers of the law, and how it enters the grid.
 #ifndef AGON_MATTER_PARTICLE
 #define AGON_MATTER_PARTICLE
-#include "layout.glsl"
+#include "rest.glsl"
 #include "law.glsl"
 
 // ---- a particle as decimals -------------------------------------------------------------------------------------------
@@ -11,7 +11,7 @@ struct Bit {
     int charge;
 };
 Bit bit_load(int i) {
-    int s = (i + base_) * 7;
+    int s = i * 7;
     ivec4 a = state[s], b = state[s + 1], c = state[s + 2], d = state[s + 3], e = state[s + 4], f = state[s + 5], g = state[s + 6];
     Bit o;
     o.pos = a.xyz; o.J = float(a.w) * P22; o.v = vec3(b.xyz) * P24; o.heat = float(b.w) * P8;
@@ -24,7 +24,7 @@ float within(float x, float most) { return x < -most ? -most : x > most ? most :
 int whole(float x, float most, float unit) { return near(within(x, most) * unit); }
 ivec3 whole(vec3 v, float most, float unit) { return ivec3(whole(v.x, most, unit), whole(v.y, most, unit), whole(v.z, most, unit)); }
 void bit_store(int i, Bit o) {
-    int s = (i + base_) * 7;
+    int s = i * 7;
     state[s] = ivec4(o.pos, whole(o.J, 3.9, 4194304.0));
     state[s + 1] = ivec4(whole(o.v, 0.99, 16777216.0), whole(o.heat, 65535.0, 256.0));
     state[s + 2] = ivec4(whole(o.G.a, 1.9, 8388608.0), whole(o.b.o.x, 3.9, 4194304.0));
@@ -35,7 +35,6 @@ void bit_store(int i, Bit o) {
 }
 float damage_of(int wear) { return float(wear & 0xffff) * P16; }
 int wear_of(float damage, int before) { return whole(damage, 0.99999, 65536.0) | (before & 0xffff0000); }
-int age_of(int wear) { return wear >> 16 & 0x7fff; }    // ticks, stops at 32767
 bool held(int wear) { return wear < 0; }                // the highest bit: held in place by something else; it carries but never moves
 // The fibre lies in three times 10 bits.
 vec3 fibre_of(int extra) {
@@ -132,7 +131,7 @@ void put(int j, Seen s, Corner c, int target) {
     ivec3 cell = ivec3(floor_of(s.p.x), floor_of(s.p.y), floor_of(s.p.z));
     int i = cell_at(c, cell);
     if (i < 0) return;
-    uint stamp = stamp_of(tick_, target), old = atomicExchange(list[i].x, stamp | uint(j)), next = INDEX;
+    uint stamp = stamp_of(run_, target), old = atomicExchange(list[i].x, stamp | uint(j)), next = INDEX;
     if ((old & ~INDEX) == stamp) next = old & INDEX;
     else {
         int q = int(atomicAdd(work[W_USED + target], 1u));

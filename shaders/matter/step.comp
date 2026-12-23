@@ -34,15 +34,34 @@ void main() {
     int i = int(gl_GlobalInvocationID.x);
     if (i >= int(work[W_COUNT])) return;
     uvec4 place = at[i];
-    if ((place.w & IS_GONE) != 0u) state[(i + base_) * 7 + 6].x = 0;    // joined another one; its place is free now
+    if ((place.w & IS_GONE) != 0u) state[i * 7 + 6].x = 0;    // joined another one; its place is free now
     if ((place.w & IS_ALIVE) == 0u) return;
     if ((place.w & IS_SHARED) == 0u) place.z = 0u;
     Bit o = bit_load(i);
     place.x = uint(cell_in(int(place.x), o.pos >> 20));
-    if ((place.w & IS_SHARED) != 0u) place.y = uint(cell_in(int(place.y), (o.pos + region_half(region_of(o.kind)) * 268435456) >> 21));
+    uint around = brick[int(place.x >> 9) * BRICK + 1].x;
+    if ((place.w & IS_SHARED) != 0u) {
+        place.y = uint(cell_in(int(place.y), (o.pos + region_half(region_of(o.kind)) * 268435456) >> 21));
+        around |= brick[int(place.y >> 9) * BRICK + 1].x;
+    }
     at[i] = place;
-    int level = int(place.w & IS_LEVEL);
-    announce(i, o, place, law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16), level, level_of(level), 0);
+    int level = int(place.w & IS_LEVEL), s = i * 7;
+    Level here = level_of(level);
+    Law l = law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16);
+    if ((flag_ & RESTS_ON) != 0) {                      // how long has it been calm here? (rest.glsl) It counts from the next tick on
+        int calm = (around & AROUND_MOVES) != 0u ? 1 : min(calm_of(o.wear) + (tick_ & 1), CALM_FULL);
+        o.wear = with_calm(o.wear, calm);
+        if (o.wear != state[s + 6].z) state[s + 6].z = o.wear;
+    }
+    if ((place.w & IS_STILL) != 0u) {                   // it stands still, with nothing but the weight of the next step in its motion
+        o.v = vec3(0.0, -here.weight * law_weight(l, o.J), 0.0);
+        o.G.a = vec3(0.0); o.G.b = vec3(0.0); o.G.c = vec3(0.0);
+        ivec3 v = whole(o.v, 0.99, 16777216.0);
+        if (state[s + 1].xyz != v || state[s + 2].xyz != ivec3(0) || state[s + 3].xyz != ivec3(0) || state[s + 4].xyz != ivec3(0)) {
+            state[s + 1].xyz = v; state[s + 2].xyz = ivec3(0); state[s + 3].xyz = ivec3(0); state[s + 4].xyz = ivec3(0);
+        }
+    }
+    announce(i, o, place, l, level, here, 0);
 }
 #endif
 
@@ -109,7 +128,7 @@ void main() {
     int block = int(work[W_BLOCKS + g]), slot = block >> 3;
     ivec3 l = ivec3(block >> 2 & 1, block >> 1 & 1, block & 1) * 4 + ivec3(gl_LocalInvocationID.zyx);      // z runs fastest in memory
     Corner c = corner_of(slot, l);
-    uint now = stamp_of(tick_, step_);
+    uint now = stamp_of(run_, step_);
     ivec4 m = ivec4(0);
     ivec3 r = ivec3(0);
     bool still_ = false;
@@ -272,6 +291,7 @@ void warm_up(int i, inout Bit o, int level, Law l, float warm, float low, vec4 a
     bool dries = gas ? (t - air < 40.0 && chance < 0.01) || age_of(o.wear) > 900 : o.mass < 64 && l.shape == 0.0;
     if (gas && l.boil > 0.0 && t < l.boil) dries = true;
     if (dries) { atomicAdd(work[account(level, recipe)], uint(o.mass)); o.mass = 0; }
+    if (d > WARMS || d < -WARMS) o.wear = with_calm(o.wear, 0);
     o.heat = t;
 }
 #endif
@@ -318,16 +338,23 @@ void main() {
     int level = int(place.w & IS_LEVEL);
     Level here = level_of(level);
     if (step_ % here.every != 0) return;
+    if ((place.w & IS_STILL) != 0u) {                   // it is held: it only carries the others
+        int next = step_ + here.every;
+        if (next >= 6) return;
+        Bit o = bit_load(i);
+        announce(i, o, place, law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16), level, here, next);
+        return;
+    }
     // First everything from the grid, then the particle itself: so the chip has to hold only one of them at a time.
     float a = real(place.z);
     bool shared_ = (place.w & IS_SHARED) != 0u, up_acts = shared_ && step_ % level_of(level + 1).every == 0;
     int cell = int(place.x);
-    ivec3 from = state[(i + base_) * 7].xyz, half_ = ivec3(0);
+    ivec3 from = state[i * 7].xyz, half_ = ivec3(0);
     vec3 f = part(from);
     Near g, g2;
     if (a < 1.0) g = gather(cell, f, corner_of(cell >> 9, cell_local(cell)));
     if (shared_) {
-        half_ = region_half(region_of(state[(i + base_) * 7 + 6].y)) * 268435456;
+        half_ = region_half(region_of(state[i * 7 + 6].y)) * 268435456;
         if (up_acts) {
             ivec3 p = from + half_;
             vec3 f2 = vec3(float(p.x & 2097151), float(p.y & 2097151), float(p.z & 2097151)) * 0.000000476837158203125;
@@ -367,6 +394,8 @@ void main() {
 #if SEA == 1
     sea_leads(v, recipe_of(o.kind), region_of(o.kind), level, here.cell * 16.0, vec3(from >> 20) + f, float(step_ / here.every));
 #endif
+    // Calm for a while: what still trembles here settles. A force of 1/30 of the weight is enough to get past this and be awake again.
+    if (calm_of(o.wear) >= SETTLES) { v = (1.0 - SETTLING) * v; G = scaled(G, 1.0 - SETTLING); }
     if (held(o.wear)) v = vec3(0.0);
     else if (brick_has_walls(cell)) {
         Planes w = walls_of(cell);
@@ -393,7 +422,9 @@ void main() {
     if (held(o.wear)) { o.v = vec3(0.0); o.G.a = vec3(0.0); o.G.b = vec3(0.0); o.G.c = vec3(0.0); }     // keeps its shape
     else {
         Kept k = law_keep(G, Kept(o.b, o.J, damage_of(o.wear)), fill, fibre, l);
-        o.b = k.b; o.J = k.J; o.G = G; o.wear = wear_of(k.damage, o.wear);
+        int wear = wear_of(k.damage, o.wear);
+        if (((wear ^ o.wear) & 0xffff) != 0) wear = with_calm(wear, 0);                // it cracks: that is not rest
+        o.b = k.b; o.J = k.J; o.G = G; o.wear = wear;
         o.v = vec3(v.x, v.y - here.weight * law_weight(l, o.J), v.z);
     }
 #if HEAT == 1
