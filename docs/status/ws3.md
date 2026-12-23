@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 20:55 UTC. Everything is committed; nothing runs in the background.
+Updated: 2026-12-23 21:11 UTC. Everything is committed; nothing runs in the background.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -20,36 +20,39 @@ Updated: 2026-12-23 20:55 UTC. Everything is committed; nothing runs in the back
 - **Building:** what is added or removed is right in the very next frame, from 40 cm to 900 m away. Before, small things in open air came 2 to 3
   frames late, and one small ball made thousands of pages that nobody needed (now 65 to 200).
 - **No holes** while running, turning fast, flying at 320 m/s, rising to 200 km in 25 frames, or in the first frame after a jump of up to 1,000,000 km.
-- **Tests with assertions** for pages: `world/rays`, `world/rays_edits` (every pixel's ray against the exact one), `world/pages` (does every ready page
-  tell the truth, 12 views), `world/live` (moving and building). All pass, 20:46 UTC.
+- **Tests with assertions** for pages: `world/rays`, `world/rays_edits` (every pixel's ray against the exact one), `world/pages` and `world/pages_edits`
+  (does every ready page tell the truth, 12 views), `world/live` (moving), `world/building`. `scripts/test.py world`: all pass.
 
 **Not good yet**
 
-- **Straight creases in the landscape**, seen by zooming in. `where` tables are interpolated in straight lines between the corners of
-  2^grid cells (`even_out` in terrain.goose, `w_even_out` in terrain.glsl); exact pictures hide it (`for_pictures` turns it off).
 - **Far away:** white gravel is missing, borders of materials are jagged by 1 or 2 pixels, rims of ditches 200 m away have teeth of 1 to 3 pixels, thin
   overhangs are cut off. Cells are about as wide as a pixel there.
 - 2 km and 20 km: some thousand requests found no brick while the sharpness adapted. Not looked at while moving.
-- **Not run in this chat:** the whole suite (`scripts/test.py`), the APK, any phone.
+- **Not run in this chat:** the tests of the other packages, the APK, any phone.
+
+**Found out: the "straight creases" were not in the ground.** They came from my test pictures: `view.comp` measured how much sky is open in cells, so
+one saw where pages of another level begin. It counts in widths of a pixel now, and the steps are gone. Smooth steps (3t² - 2t³) between the
+corners of the wide cells in `even_out` were tried and thrown away: the corners lie so close together that straight lines are better. With smooth steps the ground
+became a fine staircase and the pictures got less like the exact ones (3.2 to 4.3 of 255). Do not try that again. Fine dashes along the borders
+of pages came from slopes that asked a free page next door; all four places of a slope now lie in one page (also cheaper: 2.65 instead of 3.89 cycles).
 
 **Next, in this order**
 
-1. The creases: smooth steps (3t² - 2t³) instead of straight lines, in terrain.goose and terrain.glsl alike; then `halves`, `halves_edits`, `truth`, pictures.
-2. Clear matter in pages (plan `ws3-pages.md` §5): water and glass as bricks of their own.
-3. Sharpness when bricks run short, while moving. Previews. Fewer lists (4,096 take 16 MB, at most 1,350 were in use).
-4. The whole suite, then land with `scripts/land.py` (push first; afterwards go back to the commit before the APK).
-5. Grab, storage (step 5), pieces (4), travel (6).
+1. Clear matter in pages (plan `ws3-pages.md` §5): water and glass as bricks of their own.
+2. Sharpness when bricks run short, while moving. Previews. Fewer lists (4,096 take 16 MB, at most 1,350 were in use).
+3. The whole suite, then land with `scripts/land.py` (push first; afterwards go back to the commit before the APK).
+4. Grab, storage (step 5), pieces (4), travel (6).
 
 **Tools** (this computer has 2 cores: run two things at a time, not more)
 
-- Build tests: `python3 tests/world/tools/build.py rays rays_edits pages live view look`. Run one: `TEST=live AGON_ONLY=edits THREADS=1
-  tests/world/tools/look.sh /tmp/x.png x 280`. Parts (`AGON_ONLY`): live: moves, rise, jumps, edits; pages: land, all, edits; rays: ditch, land, poles.
+- Build tests: `python3 tests/world/tools/build.py rays rays_edits pages pages_edits live building view look`. Run one: `TEST=live AGON_ONLY=moves THREADS=1
+  tests/world/tools/look.sh /tmp/x.png x 280`. Parts (`AGON_ONLY`): live: moves, rise, jumps; pages: land, all; rays: ditch, land, poles.
   `halves`, `halves_edits`, `smooth`, `ask`, `truth`, `index`, `memory`: `tests/world/tools/quick.sh world/halves`. **Read what they print: the exit code of
   both scripts is 0 even when a test fails.**
 - Pictures: `tests/world/tools/look.sh out.png "hills 1 0 0 60 40 -6 60 1200 540"` (exact) and
   `TEST=view tests/world/tools/look.sh out.png "hills 1 0 0 60 40 -6 60 1200 540 8" 580 > out.txt` (pages, 8 frames); `compare.py exact.png pages.png`,
   `zoom.py out.png a.png b.png x y w h times`, `cost.py out.txt` (milliseconds by Arm's compiler). `AGON_PART=2..5`: one part of the light;
-  `AGON_RAY="x y"`: the steps of one ray; `AGON_DEAR=1` with rays: the dearest one to the sun; `AGON_STEPS=1` with live edits: the ray that has to meet the ball.
+  `AGON_RAY="x y"`: the steps of one ray; `AGON_DEAR=1` with rays: the dearest one to the sun; `AGON_STEPS=1` with building: the ray that has to meet the ball.
 - Arm's compiler lies in /tmp and is gone after a restore: `curl -L https://artifacts.tools.arm.com/arm-performance-studio/2026.7/Arm_Performance_Studio_2026.7_linux_x86-64.tgz`
   (862 MB, free), unpack only its folder `mali_offline_compiler` below `/tmp/agon-tools/arm/`.
 - **Known limits** and the plan against them: `docs/plans/ws3-exact-edits-terrain-regions.md` §10.

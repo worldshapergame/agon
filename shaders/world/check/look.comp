@@ -37,7 +37,7 @@ void main() {
         int l;
         if (stage == 0 || stage == 3) { way = (stage == 0 ? dir : to_sun) * t; l = min(level_at(t) + coarser + climb, 31); }
         else if (stage == 1) { way = CORNER[i] * cell * 0.7; l = level; }
-        else { way = n * cell * w_power(i + 1) * 1.6; l = level + i + 1; }
+        else { way = n * max(hit_t * angle, cell) * w_power(i + 1) * 1.6; l = level + i + 1; }
         uint recipe;
         float d = ask(along(stage == 0 || stage == 3 ? from : hit, way), l, recipe);
         if (stage == 0 || stage == 3) {
@@ -63,7 +63,7 @@ void main() {
             n += CORNER[i++] * d;
             if (i == 4) { n = normalize(n); stage = 2; i = 0; }
         } else {                               // how much sky is covered nearby
-            open *= clamp(0.35 + 0.65 * d / 1.6, 0.35, 1.0);
+            open *= clamp(0.35 + 0.65 * d * cell / (max(hit_t * angle, cell) * 1.6), 0.35, 1.0);            // in widths of a pixel: cells get wider in steps, and one would see these
             if (++i < 3) continue;
             lit = max(dot(n, to_sun), 0.0);
             if (lit <= 0.0) break;

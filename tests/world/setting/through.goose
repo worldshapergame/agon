@@ -229,3 +229,13 @@ fn census() {
     }
     print("  in use: lists ", used[0], ", seen lately ", used[2], "; bricks ", used[1], ", seen lately ", used[3]);
 }
+// Asks for the pages of a view, and compares places in them with the exact world. For world/pages and world/pages_edits.
+var pages_wrong: i64 = 0;
+fn look_and_check(name: const u8[:], w: world::World&, at: core::FinePos, turn: f64, tilt: f64) {
+    let c = eye(at, turn, tilt, 60.0, 112, 72);
+    var seen = Seen { .. };
+    let v = view_of(at, c, 700);
+    show(w, v, c, 14, seen);
+    print("  ", name, ":");
+    pages_wrong += check_pages(w, next(), 1500, false);
+}

@@ -11,6 +11,7 @@ import std;
 import vec;
 import .halves;
 import .land;
+import .moving;
 import .random;
 import .rays;
 import .through;

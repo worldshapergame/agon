@@ -522,20 +522,14 @@ vec3 t_normal(vec3 q, float width, uint inside) {
     float d;
     uint what;
     if (t_near(q, width, 1.0e30, inside, false, d, what) != P_HERE) return vec3(0.0);
-    TraceIn here = t_in;                       // the finest level that is there; all four places are taken from it
-    float e = max(width * 0.5, 0.6 * here.cell);
+    // The finest level that is there. All four places are moved into its page if one would lie beside it, by half a cell at most: the pages next to
+    // it can be free, and then know only roughly how far the surface is.
+    TraceIn here = t_in;
+    float e = max(width * 0.5, 0.6 * here.cell) / here.size;
+    vec3 middle = clamp(here.at, vec3(min(e, 0.5)), vec3(max(1.0 - e, 0.5)));
     const vec3 CORNER[4] = vec3[4](vec3(1, -1, -1), vec3(-1, -1, 1), vec3(-1, 1, -1), vec3(1, 1, 1));
     vec3 n = vec3(0.0);
-    for (int i = 0; i < 4; i++) {
-        vec3 at = here.at + CORNER[i] * (e / here.size);
-        if (any(lessThan(at, vec3(0.0))) || any(greaterThan(at, vec3(1.0)))) {
-            uint kind = t_look(q + CORNER[i] * e, here.level, T_ASK);                         // in the page next to it
-            if (kind == P_HERE || kind == P_FREE) { n += CORNER[i] * t_far(kind, inside, false, what); continue; }
-        }
-        t_in = here;
-        n += CORNER[i] * (t_value(clamp(at, 0.0, 1.0), inside, false, what) * here.cell);
-    }
-    t_in = here;
+    for (int i = 0; i < 4; i++) n += CORNER[i] * t_value(clamp(middle + CORNER[i] * e, 0.0, 1.0), inside, false, what);
     float long_ = dot(n, n);
     return long_ > 0.0 ? n / sqrt(long_) : vec3(0.0);
 }

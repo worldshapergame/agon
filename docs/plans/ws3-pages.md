@@ -60,7 +60,7 @@ Everything runs on the chip. The processor gives the camera, and the boxes of ne
 **Limits per frame** (data, phone): 256 blocks, 1,000 pages. What does not fit waits; the picture is coarser there meanwhile.
 
 **Edits first.** A block or page in the box of an edit is done in the same frame, before the picture. So a stroke is visible in the next
-frame, from close to the eye up to far away, on the ground and in open air (`world/live`). Three rules keep that cheap and right:
+frame, from close to the eye up to far away, on the ground and in open air (`world/building`). Three rules keep that cheap and right:
 
 - Only the pages in the box are made at once (`P_AT_ONCE_IN` in `pages.glsl`, up to three boxes for a level and frame). The other pages of
   their blocks wait for a ray. Before that rule one small ball made thousands of pages at once, now 65 to 200.
@@ -131,9 +131,9 @@ All on lavapipe with the validation layer on.
 
 | Test | Proves |
 | --- | --- |
-| `world/pages` | **done**, 12 views. Places in ready pages have the distance of the exact world (to what 9³ samples can show) and its recipe; no page or block that is called free has matter in it, for all kinds of layers and random edits, on all levels |
+| `world/pages`, `world/pages_edits` | **done**, 12 views. Places in ready pages have the distance of the exact world (to what 9³ samples can show) and its recipe; no page or block that is called free has matter in it, for all kinds of layers and random edits, on all levels |
 | `world/rays`, `world/rays_edits` | **done.** Every pixel of 14 small pictures (landscape from 5 cm to 5 km, thin poles, random edits of 1 cm to 1.9 km) is also asked with `world::ray_from`: no ray goes through matter, ends too early or finds nothing where something is; the sun is seen where it should be; no picture costs more than a limit |
-| `world/live` | **done.** An eye that runs, turns, flies at 320 m/s, rises to 200 km in 25 frames and jumps up to 1,000,000 km: some rays of every frame are compared with the exact world: never sky where matter is. Balls 0.4 to 900 m away are there in the next frame after they are added, and gone in the next one after they are removed. Hardly anything is made when nothing moves |
+| `world/live`, `world/building` | **done.** An eye that runs, turns, flies at 320 m/s, rises to 200 km in 25 frames and jumps up to 1,000,000 km: some rays of every frame are compared with the exact world: never sky where matter is. Balls 0.4 to 900 m away are there in the next frame after they are added, and gone in the next one after they are removed. Hardly anything is made when nothing moves |
 | pictures | the same views through pages and straight from the exact world, looked at side by side |
 
 **Cost.** `world/view` counts looks and samples at the size of the phone (1200 × 540), also how long 16 rays that run together wait for the
@@ -141,13 +141,13 @@ longest. `tests/world/tools/cost.py` asks Arm's compiler (2026.7, Mali-G715) for
 
 | Eye above the ground | Looks: eye, sun | Samples of the eye | Eye and sun together |
 | --- | --- | --- | --- |
-| 1.7 m | 7.2, 4.7 (before plates: 43.9, 86.8) | 7.4 (38.6) | 2.7 ms |
-| 60 m | 9.0, 6.2 | 10.0 | 3.3 ms |
+| 1.7 m | 7.3, 5.1 (before plates: 43.9, 86.8) | 7.8 (38.6) | 2.8 ms |
+| 60 m | 9.1, 6.1 | 10.3 | 3.4 ms |
 | 300 m | 7.6, 6.7 | 10.0 | 3.1 ms |
 | 2 km | 8.8, 4.3 | 15.2 | 3.1 ms |
 | 20 km | 5.1, 2.3 | 14.6 | 2.1 ms |
 
-Not in it: one beam for 8 × 8 pixels (about half a look per pixel), normals (3.5 cycles each), bounce rays. docs/PLAN.md §5.1 counts 2.3 to 3.4 ms for all
+Not in it: one beam for 8 × 8 pixels (about half a look per pixel), normals (2.65 cycles each), bounce rays. docs/PLAN.md §5.1 counts 2.3 to 3.4 ms for all
 rays, 4.5 ms with cache misses. **These are counts, not measurements: no phone has been tried.** `bake.comp` got slower with plates and dust; how
 much on the phone is not known.
 
