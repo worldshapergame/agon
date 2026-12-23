@@ -1,0 +1,9 @@
+{
+  "add": {
+    "hills": {
+      "name": "Hills",
+      "layers": [{ "noise": "smooth", "size": "300 m", "height": "40 m" }],
+      "covers": [{ "material": "soil", "depth": "1 m" }],
+    },
+  },
+}

@@ -2,7 +2,7 @@
 
 Compiles mods the way the phone does (Goose text, to C, to machine code in memory) and tries to break the
 game with bad ones. The plan it belongs to is
-[ws2-run-mods-on-the-phone.md](../../../docs/plans/ws2-run-mods-on-the-phone.md).
+[ws2-data-layer-and-on-device-compile.md](../../../docs/plans/ws2-data-layer-and-on-device-compile.md).
 
 This is a test of the method, written before the mod API was available. It is not the game's mod library, and
 the functions its mods call (`game_say`, `game_heat`, `game_cells`) are not the real API.

@@ -1,0 +1,17 @@
+// mods/philipi.honey/parts/pump.json
+{
+  "add": {
+    "honey_pump": {
+      "name": "Honey pump",
+      "shape": [
+        { "tube": { "radius": "20 cm", "length": "40 cm" }, "material": "iron" },
+      ],
+      "pins": { "power": "in" },
+      "knobs": { "rate": { "min": 0, "max": 5, "start": 1, "unit": "L/s" } },
+      "draws": "24 W",
+      "does": [                           // runs everywhere at once, needs no code and no network
+        { "spring": { "material": "honey", "litres_per_second": "= rate * power / 12" }, "at": "top" },
+      ],
+    },
+  },
+}
