@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 22:13 UTC. Everything is committed; nothing runs in the background.
+Updated: 2026-12-23 22:31 UTC. Everything is committed; nothing runs in the background.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -23,14 +23,18 @@ Updated: 2026-12-23 22:13 UTC. Everything is committed; nothing runs in the back
 - **Clear matter (water, glass, ice):** rays go through it and find what is in it and behind it, from things of 2 cm to lakes of 2 km: 0 of 34,560
   rays wrong. It costs nothing where there is none. How to use it: `ws3-pages.md` §4; an example: `shaders/world/check/clear.comp`. Two flaws the
   new test found on the way are gone: a ray that nearly touched ice saw thin sheets of it, and a brick could belong to two pages when bricks ran short.
+- **Sharp while moving:** at the phone's size and limits a picture on the way is nearly the one after standing still (0.04 to 1.2 of 255 apart; the
+  most at 320 m/s). Cells stay about two pixels wide. Lists: 2,048 instead of 4,096 (8 MB less); if they ever run short, cells get wider as with bricks.
 - **Tests with assertions** for pages: `world/rays`, `world/rays_edits` (every pixel's ray against the exact one), `world/pages` and `world/pages_edits`
-  (does every ready page tell the truth, 12 views), `world/live` (moving), `world/building`, `world/clear` (water and glass). `scripts/test.py world`: all pass.
+  (does every ready page tell the truth, 12 views), `world/live` (moving), `world/building`, `world/clear` (water and glass),
+  `world/sharp` (sharpness while moving). `scripts/test.py world`: all pass.
 
 **Not good yet**
 
 - **Far away:** white gravel is missing, borders of materials are jagged by 1 or 2 pixels, rims of ditches 200 m away have teeth of 1 to 3 pixels, thin
   overhangs are cut off. Cells are about as wide as a pixel there.
-- 2 km and 20 km: some thousand requests found no brick while the sharpness adapted. Not looked at while moving.
+- Very wide soft shadows (a ball 10 m up) have faint steps where a page ends: how near a ray to the sun passes something is known only in pages it enters.
+- 2 km: in the first frames after a jump about 1,300 to 1,900 pages find no brick, so they are one level coarser until the sharpness has adapted (10 frames).
 - **Not run in this chat:** the tests of the other packages, the APK, any phone.
 
 **Found out: the "straight creases" were not in the ground.** They came from my test pictures: `view.comp` measured how much sky is open in cells, so
@@ -41,14 +45,14 @@ of pages came from slopes that asked a free page next door; all four places of a
 
 **Next, in this order**
 
-1. Sharpness when bricks run short, while moving. Previews. Fewer lists (4,096 take 16 MB, at most 1,350 were in use).
-2. The whole suite, then land with `scripts/land.py` (push first; afterwards go back to the commit before the APK).
+1. The whole suite of all packages, then land with `scripts/land.py` (push first; afterwards go back to the commit before the APK).
+2. Previews of strokes (`ws3-pages.md` §7), faint steps in wide shadows.
 3. Grab, storage (step 5), pieces (4), travel (6).
 
 **Tools** (this computer has 4 cores now, 2 before the last restart: run three or four things at a time, not more)
 
-- Build tests: `python3 tests/world/tools/build.py rays rays_edits pages pages_edits live building clear view look`. Run one: `TEST=live AGON_ONLY=moves THREADS=1
-  tests/world/tools/look.sh /tmp/x.png x 280`. Parts (`AGON_ONLY`): live: moves, rise, jumps; pages: land, all; rays: ditch, land, poles; clear: tank, random, short.
+- Build tests: `python3 tests/world/tools/build.py rays rays_edits pages pages_edits live building clear sharp view look`. Run one: `TEST=live AGON_ONLY=moves THREADS=1
+  tests/world/tools/look.sh /tmp/x.png x 280`. Parts (`AGON_ONLY`): live: moves, rise, jumps; pages: land, all; rays: ditch, land, poles; clear: tank, random, short; sharp: turn, fly, high, balls, run, space.
   `KEEP=folder` before `look.sh` keeps every picture a test makes.
   `halves`, `halves_edits`, `smooth`, `ask`, `truth`, `index`, `memory`: `tests/world/tools/quick.sh world/halves`. **Read what they print: the exit code of
   both scripts is 0 even when a test fails.**

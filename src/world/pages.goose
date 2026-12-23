@@ -13,7 +13,7 @@ import .shape;
 namespace world;
 
 struct Limits {                                // these are the numbers of a phone; a PC takes four times as much
-    bricks: i32 = 32768, lists: i32 = 4096,    // ready pages (2 KB each), and lists of the pages of a block (4 KB each)
+    bricks: i32 = 32768, lists: i32 = 2048,    // ready pages (2 KB each), and lists of the pages of a block (4 KB each)
     pages: i32 = 1000, blocks: i32 = 256,      // so much is made in a frame; what does not fit waits, and the picture is coarser there meanwhile
 }
 
@@ -36,7 +36,7 @@ root struct Pages {
     sweep: gfx::Handle[3] = [gfx::Handle { .. }; 3],
     blocks: gfx::Handle = gfx::Handle { .. }, bake: gfx::Handle = gfx::Handle { .. }, ask: gfx::Handle = gfx::Handle { .. },
     frame: u32 = 0, world: u32 = 0, version: u32 = 0, clears: i64 = -1,
-    sharp: f32 = 2.0, finest_sharp: f32 = 1.4, swept: u32 = 0,       // sharp: P_SHARP in pages.glsl; it changes by itself, see `listen`; swept: the frame in which bricks were last counted
+    sharp: f32 = 2.0, finest_sharp: f32 = 1.4, swept: u32[2] = [0; 2],       // sharp: P_SHARP in pages.glsl; it changes by itself, see `listen`; swept: how many bricks and lists were seen lately when they were last counted
     windows: Window[32] = [Window { .. }; 32],
     tickets: u32[..8] = [], counts: u32[8] = [0; 8], done: Statistics = Statistics { .. },
 }
@@ -364,12 +364,15 @@ fn listen() {                                  // how much was done, a few frame
         remove_at(pages.tickets, 0);
         var now: u32[8] = [0; 8];
         for i in 0..8 { now[i] = binary::u32le(bytes, (P_COUNTS - P_SPARE + i) * 4); }
-        // As sharp as the bricks allow: coarser at once when they run short, slowly finer again when there is room.
-        let missing = now[4] - pages.counts[4];
-        let live = binary::u32le(bytes, 20);   // seen lately, when they were last counted
-        let room = pages.limits.bricks as f32;
-        if missing > 0 || live > room * 0.85 && live != pages.swept { pages.sharp = pages.sharp * 1.01; }
-        else if live < room * 0.7 || live == pages.swept { pages.sharp = pages.sharp * 0.999; }
+        // As sharp as the bricks and lists allow: coarser at once when they run short, slowly finer again when there is room.
+        let missing = now[4] - pages.counts[4] + (now[5] - pages.counts[5]);
+        let live = [binary::u32le(bytes, 20), binary::u32le(bytes, 52)];               // bricks and lists seen lately, when they were last counted
+        let again = live[0] == pages.swept[0] && live[1] == pages.swept[1];            // not counted since the last frame
+        let one = live[0] as f32 / pages.limits.bricks;
+        let two = live[1] as f32 / pages.limits.lists;
+        let full = if one > two { one } else { two };
+        if missing > 0 || full > 0.85 && !again { pages.sharp = pages.sharp * 1.01; }
+        else if full < 0.7 || again { pages.sharp = pages.sharp * 0.999; }
         pages.swept = live;
         if pages.sharp < pages.finest_sharp { pages.sharp = pages.finest_sharp; }
         if pages.sharp > 8.0 { pages.sharp = 8.0; }

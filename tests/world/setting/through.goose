@@ -46,6 +46,18 @@ fn open_view(pixels: i64) {
     to_lines = gfx::buffer((64 + (pixels / 512 + 64) * 64 * 257 * 4) as u64);
 }
 // One frame of the game: pages, then the picture, whose rays ask for the pages of the next frame. The last one is read.
+// A frame that nobody looks at, only for the pages it makes: much quicker.
+fn go_on(w: world::World&, v: const core::View&, camera: const Camera&) {
+    open_view(camera.width as i64 * camera.height);
+    let zeroes: u8[64] = [0; 64];
+    var thin = camera;
+    thin.first_row = -1;
+    gfx::frame_begin();
+    gfx::write_buffer(to_lines, 0, zeroes);
+    world::prepare_frame(w, v, core::PieceId { .. });
+    look_through(thin);
+    gfx::frame_end();
+}
 fn show(w: world::World&, v: const core::View&, camera: const Camera&, frames: i64, out: Seen&) {
     let pixels = camera.width as i64 * camera.height;
     open_view(pixels);

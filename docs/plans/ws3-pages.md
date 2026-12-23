@@ -24,7 +24,7 @@ One buffer (`AT_WORLD + 1`, `shaders/world/pages.glsl`) and one 3D texture `R16f
 | --- | --- | --- |
 | head | 1,024 words | sizes, frame number, the eye's free ball, queues with the numbers for indirect work, per level where its window lies |
 | windows | 32 × 32³ words | for every level a cube of 32³ blocks (a block: 8³ pages) around the eye: one word per block |
-| lists | 4,096 × 1,024 words | two words per page (its state; its plate or its dust), only for blocks with a surface that somebody looked at. In use: 350 to 1,350, so fewer would do |
+| lists | 2,048 × 1,024 words | two words per page (its state; its plate or its dust), only for blocks with a surface that somebody looked at. At most 1,092 were seen lately in any test, also with 6,000 balls in the air |
 | records | 32,768 × 64 words | per baked page: 4 recipes, 2 bits for each of 9³ places, who owns it, when it was last seen, bricks of clear matter, room for heat |
 | clear | 2,048 words | one bit per recipe: light goes through it |
 | pool | 288³ texels | 32,768 bricks of 9³ distances in cells, −4 to 4 |
@@ -81,7 +81,7 @@ out to have no surface gives its brick back.
 **After a jump** (start, teleport) all windows are empty. Then `ask.comp` sends one ray per 8 × 8 pixels through the picture and the
 passes run, a few times over, before the first picture. So not even the first frame has holes.
 
-**When the pool gets full**, all cells get a little larger in small steps (`P_SHARP`, `listen` in `pages.goose`): the whole picture gets a
+**When bricks or lists run short**, all cells get a little larger in small steps (`P_SHARP`, `listen` in `pages.goose`): the whole picture gets a
 little coarser instead of some places flickering. It goes back by itself. A ray takes cells of 0.5 to 1 times this number, in widths of a
 pixel. It is at least 1.4; 2.0 looks nearly like the exact picture and needs 27,000 bricks from 1.7 m, 1.4 would need 43,700.
 
@@ -146,6 +146,7 @@ All on lavapipe with the validation layer on.
 | `world/rays`, `world/rays_edits` | **done.** Every pixel of 14 small pictures (landscape from 5 cm to 5 km, thin poles, random edits of 1 cm to 1.9 km) is also asked with `world::ray_from`: no ray goes through matter, ends too early or finds nothing where something is; the sun is seen where it should be; no picture costs more than a limit |
 | `world/live`, `world/building` | **done.** An eye that runs, turns, flies at 320 m/s, rises to 200 km in 25 frames and jumps up to 1,000,000 km: some rays of every frame are compared with the exact world: never sky where matter is. Balls 0.4 to 900 m away are there in the next frame after they are added, and gone in the next one after they are removed. Hardly anything is made when nothing moves |
 | `world/clear` | **done.** Rays that go on through water, glass and ice: a glass tank with a stone, a bubble and ice in it, from outside and from in the water, and four heaps of 36 balls and blocks of 2 cm to 2 km. The ray of one pixel in nine is compared with what the shapes themselves say, all along its way. Then with a pool 21 times smaller than on a phone, on a flight: no brick may belong to two pages |
+| `world/sharp` | **done.** At the size and with the limits of the phone: the last picture on the way is compared with the same one after standing still. Turning 120° a second: 0.3 of 255 apart, 1.7 % of the pixels had to do with cells two or more levels coarser. 320 m/s at 90 m: 1.2 and 0.1 %. At 2 km: 0.04 and 0.1 %. Running among 6,000 balls: 0.3 and 1.3 %. Cells stay about two pixels wide (at most 2.25) |
 | pictures | the same views through pages and straight from the exact world, looked at side by side |
 
 **Cost.** `world/view` counts looks and samples at the size of the phone (1200 × 540), also how long 16 rays that run together wait for the
