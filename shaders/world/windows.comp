@@ -7,7 +7,7 @@
 #include "pages.glsl"
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 layout(push_constant) uniform Push {
-    ivec4 lowest;                              // the first of these blocks, counted from the anchor's; the level
+    ivec4 lowest;                              // the first of these blocks, counted from the eye's; the level
     ivec4 size;                                // how many; 1: do it in this frame
     vec4 lo, hi;                               // MODE 1: the box, in blocks from `lowest`
 };
@@ -37,7 +37,9 @@ void main() {
             if (all(lessThan(corner, hi.xyz + ROUND)) && all(greaterThan(corner + 0.125, lo.xyz - ROUND))) p_mem[p] = page | P_STALE;
             else if ((page & P_KIND) == P_FREE) {
                 float far = length(max(max(lo.xyz - middle, middle - hi.xyz), 0.0)) * 64.0;
-                if (far < p_free_cells(page)) p_mem[p] = (page & ~511u) | uint(far * 8.0);
+                if (far < p_page_sure(page)) page = (page & ~(31u << 9)) | (uint(far) << 9);
+                if (far < p_page_far(page)) page = (page & ~511u) | uint(far * 8.0);
+                p_mem[p] = page;
             }
         }
     }

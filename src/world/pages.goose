@@ -35,7 +35,7 @@ root struct Pages {
     plan: gfx::Handle = gfx::Handle { .. }, come: gfx::Handle = gfx::Handle { .. }, touch: gfx::Handle = gfx::Handle { .. },
     sweep: gfx::Handle[3] = [gfx::Handle { .. }; 3],
     blocks: gfx::Handle = gfx::Handle { .. }, bake: gfx::Handle = gfx::Handle { .. }, ask: gfx::Handle = gfx::Handle { .. },
-    frame: u32 = 0, world: u32 = 0, version: u32 = 0, clears: i64 = -1,
+    frame: u32 = 0, world: u32 = 0, version: u32 = 0, clears: i64 = -1, sharp: f32 = 1.4,       // sharp: as P_SHARP in pages.glsl
     windows: Window[32] = [Window { .. }; 32],
     tickets: u32[..8] = [], counts: u32[8] = [0; 8], done: Statistics = Statistics { .. },
 }
@@ -140,7 +140,6 @@ fn make_pages(w: World&, view: const core::View&) {
     if !pages.ready { open_pages(); }
     pages.frame += 1;
     let eye = spot_of(core::cell_of(view.position, view.anchor));
-    let anchor = spot_of(core::FinePos { cell: view.anchor, .. });
     let free = far(w, eye) * 0.0625;
     let ball = if free > 0.0 { free * 0.6 } else { 0.0 };
     let first = level_for(ball / 1.7320508);
@@ -150,29 +149,29 @@ fn make_pages(w: World&, view: const core::View&) {
     pages.version = w.version;
 
     // Words that change in every frame: the head, and where the windows lie.
-    var head: u32[12] = [0; 12];
+    var head: u32[13] = [0; 13];
     head[0] = pages.frame;
     gfx::write_buffer(pages.memory, 0, bytes_of(head[0..1]));
     let most: f32 = 15.0;                      // a window reaches 16 blocks from its middle, and the eye is up to half a block beside that
-    let facts = [most, 0.0, view.position.x, view.position.y, view.position.z, ball as f32];
-    for i in 0..6 { head[6 + i] = binary::bits_of_f32(facts[i]); }
+    let facts = [most, 0.0, view.position.x, view.position.y, view.position.z, ball as f32, pages.sharp];
+    for i in 0..7 { head[6 + i] = binary::bits_of_f32(facts[i]); }
     head[7] = first as! u32;
-    gfx::write_buffer(pages.memory, 24, bytes_of(head[6..12]));
+    gfx::write_buffer(pages.memory, 24, bytes_of(head[6..13]));
     write_clear(w);
     var levels: u32[512] = [0; 512];
     var come: Area[..128] = [];
     var jump = fresh;
-    var a: i64[3] = [0; 3];                    // the anchor's block
+    var a: i64[3] = [0; 3];                    // the eye's block: on the chip, blocks count from it
     for i in 0..32 {
         let g = i as i32 + P_TO_WORLD + 6;     // a block is as wide as a cell of the grid g
         let at = i * 16;
         var low: i64[3] = [0; 3];
         for k in 0..3 {
-            a[k] = grid_cell(anchor, k, g);
-            low[k] = wrapping(grid_cell(eye, k, g), (if part_of(eye, k, g) >= 0.5 { 1 } else { 0 }) - 16);
+            a[k] = grid_cell(eye, k, g);
+            low[k] = wrapping(a[k], (if part_of(eye, k, g) >= 0.5 { 1 } else { 0 }) - 16);
             levels[at + k] = a[k] as! u32;
             levels[at + 8 + k] = (a[k] >> 32) as! u32;
-            levels[at + 4 + k] = binary::bits_of_f32(part_of(anchor, k, g) as f32);
+            levels[at + 4 + k] = binary::bits_of_f32(part_of(eye, k, g) as f32);
             levels[at + 12 + k] = (wrapping(low[k], -a[k])) as! u32;
         }
         levels[at + 3] = binary::bits_of_f32(power(-(i as i32) + 10));                 // blocks per metre
@@ -203,7 +202,7 @@ fn make_pages(w: World&, view: const core::View&) {
     gfx::barrier();
     for &c in come { run_area(pages.come, c); }
     gfx::barrier();
-    tell_edits(w, first, anchor);
+    tell_edits(w, first, eye);
     gfx::barrier();
     sweep();
     work();
@@ -229,7 +228,7 @@ fn work() {
 }
 // After a jump nothing is known: rays look around and ask, and what they ask for is made, a few times over, before the first picture.
 struct Glance { right: f32[4] = [0.0; 4], up: f32[4] = [0.0; 4], ahead: f32[4] = [0.0; 4] }
-let ROUNDS: i64 = 10;
+let ROUNDS: i64 = 12;
 fn look_around(view: const core::View&) {
     let half = sqrt((1.0 - core::exact_cos(view.fov_y_rad)) / (1.0 + core::exact_cos(view.fov_y_rad)));                // tan of half the angle
     let f = view.forward;
@@ -237,7 +236,8 @@ fn look_around(view: const core::View&) {
     let r: f32[3] = [f.y * u.z - f.z * u.y, f.z * u.x - f.x * u.z, f.x * u.y - f.y * u.x];
     let tall = half as! f32;
     let wide = tall * 2.2;                     // as wide as any screen
-    var g = Glance { right: [r[0] * wide, r[1] * wide, r[2] * wide, 0.0], up: [u.x * tall, u.y * tall, u.z * tall, 0.0], ahead: [f.x, f.y, f.z, tall / 600.0] };
+    var g = Glance { right: [r[0] * wide, r[1] * wide, r[2] * wide, 0.0], up: [u.x * tall, u.y * tall, u.z * tall, 0.0], ahead: [f.x, f.y, f.z, tall / 270.0] };
+    allow(4);                                  // nobody sees a frame that takes longer now
     for i in 0..ROUNDS {
         g.up[3] = i as f32;
         gfx::run(pages.ask, gfx::flat(g), 30, 20);
@@ -247,8 +247,15 @@ fn look_around(view: const core::View&) {
         sweep();
         work();
     }
+    allow(1);
 }
-fn tell_edits(w: World&, first: i32, anchor: const Spot&) {
+fn allow(times: i32) {                         // so many times the usual work in one go
+    for i in 0..4 {
+        let most = [((if i & 1 == 0 { pages.limits.blocks } else { pages.limits.pages }) * times) as! u32];
+        gfx::write_buffer(pages.memory, ((P_QUEUES + i * 8 + 7) * 4) as u64, bytes_of(most));
+    }
+}
+fn tell_edits(w: World&, first: i32, eye: const Spot&) {
     if w.touched.len == 0 { return; }
     let all = w.touched.len > MOST_TOUCHED;
     let from_level = first as i64;
@@ -279,7 +286,7 @@ fn tell_edits(w: World&, first: i32, anchor: const Spot&) {
                 let from = clamped(floor_of(b.lo[k] - 4.5), 0, 32);
                 let to = clamped(floor_of(b.hi[k] + 5.5), 0, 32);
                 count = count * (b.hi[k] - b.lo[k] + 1.0);
-                b.lowest[k] = wrapping(low[k] + from, -grid_cell(anchor, k, g)) as! i32;
+                b.lowest[k] = wrapping(low[k] + from, -grid_cell(eye, k, g)) as! i32;
                 b.size[k] = to - from;
                 b.lo[k] = b.lo[k] - from as f32;
                 b.hi[k] = b.hi[k] - from as f32;

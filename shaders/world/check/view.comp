@@ -2,10 +2,11 @@
 #extension GL_GOOGLE_include_directive : require
 // picture only
 // shaders/world/check/view.comp (WS3): the same picture as look.comp, but through pages, as the renderer sees the world.
+#define TRACE_COUNT
 #include "../trace.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 #include "shade.glsl"
-layout(std430, binding = AT_WORLD + 14) writeonly buffer Hits { vec4 hit[]; };         // metres to the surface or -1, recipe, level, 0
+layout(std430, binding = AT_WORLD + 14) writeonly buffer Hits { vec4 hit[]; };         // metres to the surface or -1, recipe, level, how often it looked + 1024 x what its light cost
 
 void main() {
     ivec2 at = ivec2(gl_GlobalInvocationID.xy) + ivec2(0, first_row);
@@ -13,20 +14,21 @@ void main() {
     vec3 to_sun = normalize(vec3(sun[0], sun[1], sun[2])), dir = way_of(at), eye = vec3(p_f(P_EYE), p_f(P_EYE + 1u), p_f(P_EYE + 2u)), n = vec3(0.0, 1.0, 0.0);
     TraceMet met;
     bool there = trace_find(eye, dir, 0.0, 1.0e9, angle, 0u, met);
+    int looks = t_looks, samples = t_samples;
     float lit = 0.0, shade = 0.0, open = 1.0, width_ = angle * met.far, cell = 0.0;
     int level = -1;
     if (there) {
         level = t_in.level;
         cell = t_in.cell;
         vec3 p = eye + dir * (met.far + met.left);
-        n = trace_normal(p, width_, 0u);
+        n = trace_normal(eye, dir, met.far + met.left, width_, 0u);
         for (int i = 0; i < 3; i++) {          // how much sky is covered nearby
             float e = cell * float(2 << i) * 1.6;
-            open *= clamp(0.35 + 0.65 * t_distance(p + n * e, e, 0u, false) / e, 0.35, 1.0);
+            open *= clamp(0.35 + 0.65 * trace_distance(p + n * e, e, 0u) / e, 0.35, 1.0);
         }
         lit = max(dot(n, to_sun), 0.0);
         if (lit > 0.0) shade = trace_open(p + n * cell * 1.5, to_sun, cell, 20000.0, 0.005, false);
     }
-    hit[at.y * width + at.x] = vec4(there ? met.far : -1.0, float(met.recipe), float(level), 0.0);
+    hit[at.y * width + at.x] = vec4(there ? met.far : -1.0, there ? float(met.recipe) : t_ended, float(level), float(looks + samples) + 1024.0 * float(t_looks + t_samples - looks - samples));
     pixel[at.y * width + at.x] = shaded(dir, to_sun, there ? met.far * 16.0 : 0.0, met.recipe, n, lit, shade, open);
 }

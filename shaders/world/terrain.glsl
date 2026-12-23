@@ -147,9 +147,43 @@ WNoise3 w_noise3(uint l, Spot at, vec3 p, int level) {
         su * fa - sv * fb, sw * up, su * fb + sv * fa);
 }
 
+#ifdef WORLD_PICTURE
+// Doubt: w_ground says how far the ground is if it goes on as steep as it is at one place. How far can it leave that slope within
+// a reach around the place? From what every layer does right there: how large its noise is, how steep, how much of it there is. A page
+// is free only if that is not enough to bring the ground into it. Two reaches at once. No part of the exact answer.
+vec2 w_away = vec2(0.0);                       // cells of level 0; 0: nobody wants to know
+vec2 w_doubt;                                  // the answer of w_ground: cells of the frame's level
+vec2 w_column_doubt, w_column_away;            // the same from the layers of a column, in cells of level 0; the reach as `warp` leaves it
+vec2 w_share_moves, w_share_bends;             // how much the share of a layer can change within the reach, and how far it can leave its slope
+
+float w_length(float x, float y, float z) { return sqrt(x * x + y * y + z * z); }
+// A noise within the reach. along: how much it changes with its slope; bends: how far it can leave that slope.
+void w_swing(float per, float slope, vec2 away, out vec2 along, out vec2 bends) {      // per: lattice cells in one cell of level 0
+    vec2 s = away * per;
+    along = slope * away;
+    bends = min(4.0 * s * s, 2.0 + along);
+}
+vec2 w_soft_f(vec2 t) { t = clamp(t, 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+void w_share_swing(uint l, WNoise n) {
+    float sharp = w_f(l + L_PATCH_SHARP);
+    vec2 along, bends;
+    w_swing(w_length(w_f(l + L_OTHER + N_FA), w_f(l + L_OTHER + N_FB), 0.0), w_length(n.x, n.z, 0.0), w_column_away, along, bends);
+    vec2 t = vec2((w_value(n.v) - float(w_i(l + L_PATCH_FROM)) * 0.000000000931322574615478515625) * sharp), c = min(along + bends, 2.0) * sharp, s = w_soft_f(t);
+    w_share_moves = max(w_soft_f(t + c) - s, s - w_soft_f(t - c));
+    w_share_bends = min(w_share_moves + 1.5 * sharp * along, 3.0 * c * c + 1.5 * sharp * bends);
+    w_share_bends = mix(w_share_bends, vec2(0.0), greaterThan(vec2(1.0e-6), w_share_moves));
+}
+void w_share_by(float is, float share, vec2 by) {              // `where`: it is `is` here and can change by `by`
+    w_share_bends = w_share_bends * is + (share + w_share_moves) * by;
+    w_share_moves = w_share_moves * is + (share + w_share_moves) * by;
+}
+#endif
 struct WShare { WSplit v; float x, z; };       // how much of a layer is there: `patch` and `where`
 WShare w_patch(uint l, Spot at, float x, float z, int level) {
     WNoise n = w_noise(l + L_OTHER, at, x, z, level);
+#ifdef WORLD_PICTURE
+    if (w_away.x > 0.0) w_share_swing(l, n);
+#endif
     WSplit t;
     bool inside = w_held(w_right(w_by(w_minus(n.v.q, w_left(w_long(w_i(l + L_PATCH_FROM)), 16)), w_i(l + L_PATCH_BY)), 8), n.v.d * w_f(l + L_PATCH_SHARP), t);
     float steep;
@@ -169,6 +203,12 @@ float w_look(int table, float slope, float high) {
     float v1 = w_f(at + 17u) + b * (w_f(at + 18u) - w_f(at + 17u));
     return v0 + a * (v1 - v0);
 }
+#ifdef WORLD_PICTURE
+vec2 w_look_away(int table, float slope, float high, vec2 turns, float is) {           // turns: how much the slope can change
+    return vec2(max(abs(w_look(table, slope + turns.x, high) - is), abs(w_look(table, max(slope - turns.x, 0.0), high) - is)),
+        max(abs(w_look(table, slope + turns.y, high) - is), abs(w_look(table, max(slope - turns.y, 0.0), high) - is)));
+}
+#endif
 struct WEven { uvec2 q; float x, z, xz; };     // the value of `where` at the corner of the frame; change per cell of the frame's level
 W_STORE WEven w_evens[24];
 
@@ -195,10 +235,19 @@ WColumn w_walk(WorldFrame f, float x, float z, uint upto, bool even, bool keep) 
     uvec2 high = uvec2(0u);                    // height of the ground: 1/2^20 cell,
     float low = 0.0;                           // and cells of the frame's level
     float sx = 0.0, sz = 0.0;
+#ifdef WORLD_PICTURE
+    bool ask = even && w_away.x > 0.0;
+    vec2 doubt = vec2(0.0), warped = vec2(0.0), along = vec2(0.0), bends = vec2(0.0);
+    w_column_away = w_away;
+#endif
     for (uint i = 0u; i < upto; i++) {
         uint l = w_mem[W_AT_LAYERS] + i * L_WORDS;
         if (keep) { w_part_rise[i] = 0.0; w_part_x[i] = 0.0; w_part_z[i] = 0.0; }
         if (f.detail > w_i(l + L_COARSEST)) continue;
+#ifdef WORLD_PICTURE
+        w_share_moves = vec2(0.0);
+        w_share_bends = vec2(0.0);
+#endif
         float bx0 = sx, bz0 = sz;
         int kind = w_i(l + L_KIND), height = w_i(l + L_HEIGHT);
         float full = w_f(l + L_RISE);
@@ -209,11 +258,21 @@ WColumn w_walk(WorldFrame f, float x, float z, uint upto, bool even, bool keep) 
             if (even && f.level + 3 <= w_i(l + L_GRID)) t = WSplit(w_evens[i].q, x * w_evens[i].x + (z * w_evens[i].z + x * z * w_evens[i].xz));
             else t.d = w_look(w_i(l + L_TABLE), w_root(sx * sx + sz * sz), w_wide(high) * 0.00000095367431640625 + low * cell);
             float v = w_value(t);
+#ifdef WORLD_PICTURE
+            if (ask) w_share_by(v, w_value(s.v), even && f.level + 3 <= w_i(l + L_GRID) ? 1.25 * (abs(w_evens[i].x) + abs(w_evens[i].z)) * w_away * per
+                : w_look_away(w_i(l + L_TABLE), w_root(sx * sx + sz * sz), w_wide(high) * 0.00000095367431640625 + low * cell, 2.0 * doubt / w_away, v));
+#endif
             s = WShare(w_times_split(s.v, t), s.x * v, s.z * v);
         }
         float share = w_value(s.v);
+#ifdef WORLD_PICTURE
+        if (ask && share <= 0.0) doubt += w_share_moves * abs(full);
+#endif
         if (share <= 0.0) continue;
         WNoise n = w_noise(l + L_MAIN, at, px, pz, f.level);
+#ifdef WORLD_PICTURE
+        if (ask) w_swing(1.0 / w_f(l + L_ACROSS), w_length(n.x, n.z, 0.0), w_column_away, along, bends);
+#endif
         if (kind == W_WARP) {
             WNoise m = w_noise(l + L_OTHER, at, px, pz, f.level);
             WSplit nv = w_times_split(n.v, s.v), mv = w_times_split(m.v, s.v);
@@ -231,6 +290,13 @@ WColumn w_walk(WorldFrame f, float x, float z, uint upto, bool even, bool keep) 
             float k2 = bx * j0 + bz * j2;
             float k3 = bx * j1 + bz * j3;
             j0 = k0; j1 = k1; j2 = k2; j3 = k3;
+#ifdef WORLD_PICTURE
+            if (ask) {                         // what comes after it sees a reach that is squeezed or stretched
+                float all = j0 * j0 + j1 * j1 + j2 * j2 + j3 * j3, area = j0 * j3 - j1 * j2;
+                warped += abs(rise) * bends;
+                w_column_away = w_away * sqrt(0.5 * (all + sqrt(max(all * all - 4.0 * area * area, 0.0)))) * (1.0 + 2.0 * warped / w_away);
+            }
+#endif
             continue;
         }
         WSplit v = n.v;
@@ -265,6 +331,14 @@ WColumn w_walk(WorldFrame f, float x, float z, uint upto, bool even, bool keep) 
                 v = WSplit(uvec2(0u), r - e * e * (3.0 - 2.0 * e));
                 turn = 6.0 * e * (1.0 - e) * sharp - 1.0;
             }
+#ifdef WORLD_PICTURE
+            if (ask) {
+                vec2 moves = (w_root(sx * sx + sz * sz) * w_away + doubt + 0.5 * abs(full) * min(along + bends, 2.0)) * w_f(l + L_DOWN);          // in steps
+                float in_step = w_wide(w_minus(t, w_by(W_ONE, j))) * W_PER46 + way;
+                bvec2 flat_ = lessThan(moves, vec2(min(in_step, 1.0 - w_f(l + L_WIDTH) - in_step)));          // no edge of a step is within reach
+                doubt = mix(doubt + min(vec2(1.0), moves * 1.5 / w_f(l + L_WIDTH)) * abs(full) * share, doubt * max(1.0 - share, 0.0), flat_) + w_share_moves * abs(full);
+            }
+#endif
             sx = sx + sx * turn * share;
             sz = sz + sz * turn * share;
             turn = turn * 0.5;
@@ -290,6 +364,20 @@ WColumn w_walk(WorldFrame f, float x, float z, uint upto, bool even, bool keep) 
         float had = w_value(v);
         float gx = (turn * n.x * share + had * s.x) * full;
         float gz = (turn * n.z * share + had * s.z) * full;
+#ifdef WORLD_PICTURE
+        if (ask && kind != W_TERRACE) {
+            float m = abs(w_value(n.v));
+            vec2 c = min(along + bends, 2.0), over = max(c - m, 0.0);              // over: so far beyond the crease of a ridge
+            along *= abs(turn);
+            if (kind == W_RIDGE) bends = min(2.0 * (1.0 - m) * bends + c * c + 4.0 * over, 1.0 + along);
+            else if (kind == W_BILLOW) bends = min(bends + 2.0 * over, 1.0 + along);
+            else if (kind == W_VALLEY) {
+                float w = w_f(l + L_WIDTH);
+                bends = mix(min(1.5 * bends / w + 3.0 * c * c / (w * w), 1.0 + along), vec2(0.0), lessThan(c, vec2(m - w)));
+            }
+            doubt += abs(full) * (share * bends + abs(had) * w_share_bends + w_share_moves * (along + bends));
+        }
+#endif
         v = w_times_split(v, s.v);
         high = w_plus(high, w_times_height(v.q, height));
         low = low + v.d * full * per;
@@ -297,6 +385,9 @@ WColumn w_walk(WorldFrame f, float x, float z, uint upto, bool even, bool keep) 
         sz = sz + (gx * j1 + gz * j3);
         if (keep) { w_part_rise[i] = w_value(v) * full * per; w_part_x[i] = sx - bx0; w_part_z[i] = sz - bz0; }
     }
+#ifdef WORLD_PICTURE
+    if (ask) w_column_doubt = doubt + warped * 1.5 * w_root(sx * sx + sz * sz);
+#endif
     uvec2 y = f.at.hi.y >= 1024 ? uvec2(0u, 1024u) : f.at.hi.y < -1024 ? uvec2(0u, 4294966272u) : uvec2(f.at.lo.y, uint(f.at.hi.y));
     return WColumn(w_minus(w_plus(w_left(y, 20), w_long(f.at.sub.y << 5)), high), low, sx, sz, w_root(sx * sx + sz * sz),
         w_wide(high) * 0.00000095367431640625 + low * cell, 0.0);
@@ -386,6 +477,10 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
     float solid = d;                           // before stones and caves: how deep a place lies in the ground
     bool stone = false;
     recipe = 0u;
+#ifdef WORLD_PICTURE
+    vec2 doubt = w_column_doubt, behind = vec2(0.0), along, bends;             // cells of level 0; behind: stones and caves that were not looked at
+    w_column_away = w_away;                    // `warp` does not move what follows
+#endif
     for (uint i = w_mem[W_COLUMNS]; i < w_mem[W_LAYERS]; i++) {
         uint l = w_mem[W_AT_LAYERS] + i * L_WORDS;
         if (f.detail > w_i(l + L_COARSEST)) continue;
@@ -393,11 +488,23 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
         float full = w_f(l + L_RISE);
         float high = full * per;
         if (kind == W_CAVE) {
-            if (d >= 4.0 || up > w_f(l + L_BELOW) || up < w_f(l + L_ABOVE)) continue;
+            bool off = up > w_f(l + L_BELOW) || up < w_f(l + L_ABOVE);
+#ifdef WORLD_PICTURE
+            w_share_moves = vec2(0.0);
+            if (w_away.x > 0.0 && off && (up < w_f(l + L_BELOW) + w_away.y || up > w_f(l + L_ABOVE) - w_away.y)) behind = vec2(1.0e9);
+#endif
+            if (d >= 4.0 || off) continue;
             float radius = full * (1.0 + 0.4 * c.rag);
             if (w_mem[l + L_PATCH_BY] != 0u) radius = radius * w_value(w_patch(l, f.at, p.x, p.z, f.level).v);
             WNoise3 a = w_noise3(l + L_MAIN, f.at, p, f.level);
             WNoise3 b = w_noise3(l + L_OTHER, f.at, p, f.level);
+#ifdef WORLD_PICTURE
+            if (w_away.x > 0.0) {              // a cave runs where both noises are 0: can that be within reach?
+                vec2 far = w_away + full * 1.4, sa = far * w_length(w_f(l + L_MAIN + N_FA), w_f(l + L_MAIN + N_FB), 0.0), sb = far * w_length(w_f(l + L_OTHER + N_FA), w_f(l + L_OTHER + N_FB), 0.0);
+                bvec2 can = lessThan(vec2(abs(w_value(a.v))), w_length(a.x, a.y, a.z) * far + 4.0 * sa * sa), too = lessThan(vec2(abs(w_value(b.v))), w_length(b.x, b.y, b.z) * far + 4.0 * sb * sb);
+                for (int k = 0; k < 2; k++) if (can[k] && too[k] && radius + w_share_moves[k] * full * 1.4 > 0.0) behind[k] = 1.0e9;
+            }
+#endif
             float fa = w_f(l + L_MAIN + N_FA), fb = w_f(l + L_MAIN + N_FB);
             float least = 0.04 * (fa * fa + fb * fb);
             float da = w_value(a.v) * exact_rsq(a.x * a.x + a.y * a.y + a.z * a.z + least);
@@ -409,20 +516,40 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
         float left = w_from_far ? w_fade(abs(d), w_f(l + L_ACROSS) * per) : 1.0;
         if (left <= 0.0 || (!w_from_far && abs(d) - abs(high) >= 24.0)) continue;
         WShare s = WShare(WSplit(W_ONE, 0.0), 0.0, 0.0);
+#ifdef WORLD_PICTURE
+        w_share_moves = vec2(0.0);
+        w_share_bends = vec2(0.0);
+#endif
         if (w_mem[l + L_PATCH_BY] != 0u) s = w_patch(l, f.at, p.x, p.z, f.level);
         if (w_i(l + L_TABLE) >= 0) {
             WSplit t = WSplit(uvec2(0u), 0.0);
             if (f.level + 3 <= w_i(l + L_GRID)) t = WSplit(w_evens[i].q, p.x * w_evens[i].x + (p.z * w_evens[i].z + p.x * p.z * w_evens[i].xz));
             else t.d = w_look(w_i(l + L_TABLE), c.slope, c.high);
             float v = w_value(t);
+#ifdef WORLD_PICTURE
+            if (w_away.x > 0.0) w_share_by(v, w_value(s.v), f.level + 3 <= w_i(l + L_GRID) ? 1.25 * (abs(w_evens[i].x) + abs(w_evens[i].z)) * w_away * per
+                : w_look_away(w_i(l + L_TABLE), c.slope, c.high, 2.0 * w_column_doubt / w_away, v));
+#endif
             s = WShare(w_times_split(s.v, t), s.x * v, s.z * v);
         }
         if (left < 1.0) s = WShare(WSplit(uvec2(0u), w_value(s.v) * left), s.x * left, s.z * left);
         float share = w_value(s.v);
+#ifdef WORLD_PICTURE
+        if (w_away.x > 0.0) {
+            if (kind == W_ROUGH) { if (share <= 0.0) doubt += w_share_moves * abs(full); }
+            else for (int k = 0; k < 2; k++) if (share + w_share_moves[k] > 0.0 && w_f(l + L_ACROSS) < 2.2 * w_away[k]) behind[k] = max(behind[k], abs(full));             // stones next to a place are known, those behind them are not
+        }
+#endif
         if (share <= 0.0) continue;
         if (kind == W_ROUGH) {                 // moves the ground up and down, at every place differently: so it can hang over
             WNoise3 n = w_noise3(l + L_MAIN, f.at, p, f.level);
             float had = w_value(n.v);
+#ifdef WORLD_PICTURE
+            if (w_away.x > 0.0) {
+                w_swing(1.0 / w_f(l + L_ACROSS), w_length(n.x, n.y, n.z), w_away, along, bends);
+                doubt += abs(full) * (share * bends + abs(had) * w_share_bends + w_share_moves * min(along + bends, 2.0));
+            }
+#endif
             WSplit v = w_times_split(n.v, s.v);
             whole = w_minus(whole, w_times_height(v.q, w_i(l + L_HEIGHT)));
             low = low + v.d * high;
@@ -479,33 +606,10 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
         recipe = w_mem[l + L_RECIPE];
     }
     if (!stone) recipe = w_cover(c, solid * cell, up);
+#ifdef WORLD_PICTURE
+    w_doubt = (doubt * lean + behind) * per;
+#endif
     return d;
 }
 
-#ifdef WORLD_PICTURE
-// How far the ground can rise or fall beside its slope, at most, within `away` of a place; both in cells of level 0. w_ground follows the
-// slope at one place; this is what it cannot know. From the size and height of every layer that counts at `detail`.
-float w_bulge(int detail, float away) {
-    float sum = 0.0, bent = 1.0, steep = 0.0;  // bent: how much `warp` squeezes the layers after it; steep: how steep the layers so far can get
-    for (uint i = 0u; i < w_mem[W_LAYERS]; i++) {
-        uint l = w_mem[W_AT_LAYERS] + i * L_WORDS;
-        if (detail > w_i(l + L_COARSEST)) continue;
-        int kind = w_i(l + L_KIND);
-        float high = abs(w_f(l + L_RISE)), s = away * bent / w_f(l + L_ACROSS), tilt = high * bent / w_f(l + L_ACROSS);
-        if (kind == W_CAVE) { sum += min(3.0 * s * away, away); continue; }
-        if (kind == W_STONES) { if (w_f(l + L_ACROSS) < 2.2 * away) sum += high; continue; }           // the stones next to a place are known, those behind them are not
-        if (kind == W_WARP) { bent *= 1.0 + 2.0 * tilt; continue; }
-        if (kind == W_TERRACE) {               // the slope of everything before it becomes steps
-            float k = 1.5 / w_f(l + L_WIDTH);
-            sum += min(high, away * steep * k);
-            steep *= 1.0 + k;
-            continue;
-        }
-        float k = kind == W_RIDGE ? 2.0 : kind == W_VALLEY ? 1.5 / w_f(l + L_WIDTH) : 1.0;
-        sum += high * min(kind == W_SMOOTH || kind == W_ROUGH ? 2.0 : 1.0, k * (kind == W_SMOOTH || kind == W_ROUGH ? 4.0 * s * s : 4.0 * s));
-        steep += 2.0 * k * tilt;
-    }
-    return sum;
-}
-#endif
 #endif

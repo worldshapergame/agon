@@ -12,6 +12,7 @@ shared uint k_at, k_word, k_block, k_brick;
 shared int k_low, k_high;                      // the least and the largest distance, 1/4096 cell
 shared uint k_names[8], k_votes[8], k_map[8];  // recipes near the surface, how often they came, which of the four they became
 shared uint k_kinds[46];                       // 2 bits for every place
+shared uint k_places[729];                     // the distance, 1/4096 cell + 32768; which of the 8 names it has << 16, 8: none
 shared float k_middle[7];                      // distances in the middle of the page and one cell to each side
 shared uint k_stuff;                           // what the middle is made of
 
@@ -47,7 +48,6 @@ void main() {
         first = false;
     } while (world_more());
     float v[9];
-    uint mine = 0u, last = 0u;                 // which of the 8 names every place has: 4 bits each, 8: none
     for (int y = 0; y < 9; y++) {
         v[y] = clamp(m[y].d, -W_REACH, W_REACH) / m[y].steep;
         atomicMin(k_low, int(v[y] * 4096.0));
@@ -57,7 +57,7 @@ void main() {
             uint there = atomicCompSwap(k_names[i], P_NONE, m[y].recipe);
             if (there == P_NONE || there == m[y].recipe) { atomicAdd(k_votes[i], 1u); name = i; break; }
         }
-        if (y < 8) mine |= name << (4 * y); else last = name;
+        k_places[g.x + uint(y) * 9u + g.y * 81u] = uint(int(v[y] * 4096.0) + 32768) | (name << 16);
         ivec3 off = ivec3(g.x, y, g.y) - 4;
         int far = abs(off.x) + abs(off.y) + abs(off.z);
         if (far == 0) { k_middle[0] = v[y]; k_stuff = m[y].recipe; }
@@ -81,7 +81,11 @@ void main() {
                 k_votes[best] = 0u;
             }
         } else if (near) p_mem[k_at] = k_word & ~P_ASKED;      // none left: the next frame tries again
-        else if (k_low >= 6144) p_mem[k_at] = p_free_page(k_middle[0], vec3(k_middle[2] - k_middle[1], k_middle[4] - k_middle[3], k_middle[6] - k_middle[5]));
+        else if (k_low >= 6144) {              // free: nothing is known beyond its border, so a ray leaps no farther than that
+            uint says = p_free_page(k_middle[0], 4.0, vec3(k_middle[2] - k_middle[1], k_middle[4] - k_middle[3], k_middle[6] - k_middle[5]));
+            if ((k_word & P_KIND) == P_NOTHING && (k_word & P_REST) != 0u && k_middle[0] >= 3.9) says = P_FREE | (k_word & P_REST & ~(31u << 9)) | (4u << 9);
+            p_mem[k_at] = says;
+        }
         else p_mem[k_at] = P_SOLID | (k_stuff & P_REST);
     }
     memoryBarrierShared();
@@ -91,7 +95,19 @@ void main() {
     ivec3 corner = ivec3(k_brick & mask, (k_brick >> wide) & mask, k_brick >> (2u * wide)) * 9;
     for (int y = 0; y < 9; y++) {
         imageStore(pool, corner + ivec3(g.x, y, g.y), vec4(v[y]));
-        uint name = y < 8 ? (mine >> (4 * y)) & 15u : last, i = g.x + uint(y) * 9u + g.y * 81u;
+        // What a ray meets is what lies on the outside, and that can be thinner than a cell. So a place in matter takes the recipe of the
+        // place next to it that lies farthest out.
+        uint i = g.x + uint(y) * 9u + g.y * 81u, name = (k_places[i] >> 16) & 15u;
+        if (v[y] < 0.0) {
+            uint best = k_places[i] & 65535u;
+            for (int n = 0; n < 6; n++) {
+                ivec3 to = ivec3(g.x, y, g.y);
+                to[n >> 1] += (n & 1) * 2 - 1;
+                if (any(lessThan(to, ivec3(0))) || any(greaterThan(to, ivec3(8)))) continue;
+                uint there = k_places[to.x + to.y * 9 + to.z * 81];
+                if ((there & 65535u) > best && (there >> 16) < 8u) { best = there & 65535u; name = there >> 16; }
+            }
+        }
         if (name < 8u) atomicOr(k_kinds[i >> 4], k_map[name] << ((i & 15u) * 2u));
     }
     memoryBarrierShared();

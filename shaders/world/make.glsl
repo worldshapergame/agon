@@ -18,7 +18,7 @@ PBlock p_block_of(uint word_at) {
     int e = b.level + 6;                       // a block is 2^e cells of level 0 wide
     for (int k = 0; k < 3; k++) {
         uint lowest = p_mem[l + V_LOWEST + uint(k)];
-        int from = int(lowest) + int((ring[k] - p_mem[l + uint(k)] - lowest) & 31u);           // counted from the anchor's block
+        int from = int(lowest) + int((ring[k] - p_mem[l + uint(k)] - lowest) & 31u);           // counted from the eye's block
         uvec2 c = w_plus(uvec2(p_mem[l + uint(k)], p_mem[l + V_BLOCK_HI + uint(k)]), w_long(from)), w = e >= 0 ? w_left(c, e) : w_right(c, -e);
         b.corner.lo[k] = w.x;
         b.corner.hi[k] = int(w.y);

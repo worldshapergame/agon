@@ -1,0 +1,133 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// picture only
+// shaders/world/check/pages.comp (WS3): does what pages say agree with the exact world? Every group takes one page or block that is ready,
+// at random, and looks at 64 places in it, or in the ball that it calls free. tests/world/setting/through.goose reads the counts.
+#include "../make.glsl"
+#include "../trace.glsl"
+layout(local_size_x = 64) in;
+layout(push_constant) uniform Push { uint seed; };
+layout(std430, binding = AT_WORLD + 14) buffer Found { uint found[512]; uint wrongs, spare[3]; vec4 wrong[]; };       // 16 counts per level
+
+const int BAKED = 0, FREE_PAGE = 5, SOLID_PAGE = 8, FREE_BLOCK = 11, SOLID_BLOCK = 13;
+shared int c_kind, c_index;                    // -1: nothing here
+shared uint c_word;
+shared Spot c_middle;
+shared WorldFrame c_frame;
+shared float c_radius;                         // cells
+
+uint dice = 0u;
+uint rnd() { dice += 0x9e3779b9u; return exact_calm(dice); }
+float part() { return float(rnd() >> 8) / 16777216.0; }
+uvec2 parts(float cells, int level) {          // cells of a level as 1/32768 cells of level 0
+    float big = floor(cells * 256.0);
+    int e = level + 7;
+    return e >= 0 ? w_left(w_long(int(big)), e) : w_long(int(floor(cells * w_power(level + 15))));
+}
+void note(int what, float said, float is, vec3 p) {
+    atomicAdd(found[c_index * 16 + what], 1u);
+    uint i = atomicAdd(wrongs, 1u);
+    if (i < 64u) { wrong[i * 2u] = vec4(c_index, what, said, is); wrong[i * 2u + 1u] = vec4(p, uintBitsToFloat(c_word)); }
+}
+
+void main() {
+    uint me = gl_LocalInvocationIndex;
+    dice = seed * 7919u + gl_WorkGroupID.x * 977u;
+    t_setup();
+    if (me == 0u) {
+        c_kind = -1;
+        uint way = gl_WorkGroupID.x & 3u, block = 0u, page = 512u;
+        if (way < 2u) {                        // a page that has a brick
+            uint n = rnd() % p_mem[P_BRICKS], owner = p_mem[p_mem[P_AT_RECORDS] + n * R_WORDS + R_OWNER];
+            if (owner >= P_AT_LISTS && owner < p_mem[P_AT_OWNERS] && (p_mem[owner] & (P_KIND | P_NUMBER)) == (P_HERE | n)) {
+                uint list = (owner - P_AT_LISTS) >> 9;
+                block = p_mem[p_mem[P_AT_OWNERS] + list * 2u];
+                page = owner & 511u;
+                if ((p_mem[block] & (P_KIND | P_NUMBER)) != (P_HERE | list)) block = 0u;
+            }
+        } else if (way == 2u) {                // any page of a list
+            uint n = rnd() % p_mem[P_LISTS];
+            block = p_mem[p_mem[P_AT_OWNERS] + n * 2u];
+            page = rnd() & 511u;
+            if (block < P_WINDOWS || (p_mem[block] & (P_KIND | P_NUMBER)) != (P_HERE | n)) block = 0u;
+        } else {
+            uint first = p_mem[P_FIRST];
+            block = P_WINDOWS + ((first + rnd() % (32u - first)) << 15) + (rnd() & 32767u);
+        }
+        if (block != 0u) {
+            uint word = p_mem[block], kind = word & P_KIND;
+            PBlock b = p_block_of(block);
+            Spot corner = b.corner;
+            float wide = 64.0;
+            if (kind == P_HERE) {
+                if (page == 512u) page = rnd() & 511u;
+                word = p_mem[p_page_word(word & P_NUMBER, ivec3(page & 7u, (page >> 3) & 7u, page >> 6))];
+                kind = word & P_KIND;
+                corner = w_moved(corner, uvec2[3](w_left(uvec2((page & 7u) * 8u, 0u), b.level + 15), w_left(uvec2(((page >> 3) & 7u) * 8u, 0u), b.level + 15), w_left(uvec2((page >> 6) * 8u, 0u), b.level + 15)));
+                wide = 8.0;
+            }
+            c_index = b.index;
+            c_word = word;
+            c_kind = kind == P_NOTHING || (word & P_STALE) != 0u ? -1 : wide == 8.0 ? (kind == P_HERE ? BAKED : kind == P_FREE ? FREE_PAGE : SOLID_PAGE) : kind == P_FREE ? FREE_BLOCK : SOLID_BLOCK;
+            uvec2 h = parts(wide * 0.5, b.level);
+            c_middle = w_moved(corner, uvec2[3](h, h, h));
+            c_radius = kind != P_FREE ? 0.0 : wide == 8.0 ? p_page_sure(word) : p_free_blocks(word) * 64.0;
+            c_frame = WorldFrame(corner, b.level, b.level);
+            if (c_kind >= 0 && c_kind != BAKED && c_kind != SOLID_PAGE) {
+                vec3 v = vec3(part(), part(), part()) * 2.0 - 1.0;
+                v *= kind == P_FREE && (rnd() & 1u) == 0u ? c_radius * pow(part(), 0.33) / max(length(v), 0.001) : wide * 0.499;
+                c_frame = w_frame_of(w_moved(c_middle, uvec2[3](parts(v.x, b.level), parts(v.y, b.level), parts(v.z, b.level))), b.level, b.level);
+            }
+        }
+    }
+    memoryBarrierShared();
+    barrier();
+    if (c_kind < 0) return;
+    dice += me * 0x51ed270bu + 77u;
+    vec3 p = vec3(part(), part(), part()) * 8.0;
+    bool corner = c_kind == BAKED && (me & 1u) == 0u;
+    if (corner) p = floor(p + 0.5);
+    world_find(c_frame);
+    WMix m;
+    bool first = true;
+    do {
+        world_ready();
+        if (first) m = world_start(p);
+        first = false;
+        world_apply(m, p);
+    } while (world_more());
+    vec3 off = p - w_way(c_frame, c_middle);   // clamped where the middle is far away, so for blocks another way:
+    int level = c_index + P_TO_WORLD;
+    for (int k = 0; k < 3; k++) {
+        uvec2 d = w_minus(w_plus(w_left(uvec2(c_frame.at.lo[k], uint(c_frame.at.hi[k])), 15), w_long(c_frame.at.sub[k])), w_plus(w_left(uvec2(c_middle.lo[k], uint(c_middle.hi[k])), 15), w_long(c_middle.sub[k])));
+        off[k] = w_wide(d) * w_power(-15 - level) + p[k];
+    }
+    float d = clamp(m.d, -4.0, 4.0), v = d / m.steep;
+    uint base = uint(c_index) * 16u;
+    if (c_kind == BAKED) {
+        uint n = c_word & P_NUMBER;
+        float is = t_brick(n, p / 8.0);
+        atomicAdd(found[base], 1u);
+        if (corner) {
+            if (abs(is - v) > 0.004) note(1, is, v, off);
+            else if (v >= 0.0 && v < 1.5 && t_kind_at(n, p / 8.0) != m.recipe) note(4, float(t_kind_at(n, p / 8.0)), float(m.recipe), off);
+        } else if (abs(v) < 1.0) {
+            atomicMax(found[base + 3u], uint(abs(is - v) * 1000.0));
+            if (abs(is - v) > 0.3) note(2, is, v, off);
+        }
+        return;
+    }
+    if (c_kind == SOLID_PAGE || c_kind == SOLID_BLOCK) {
+        atomicAdd(found[base + uint(c_kind)], 1u);
+        if (d >= 0.0) { note(c_kind + 1, 0.0, d, off); if (c_kind == SOLID_PAGE) atomicMax(found[base + 10u], uint(d * 1000.0)); }
+        return;
+    }
+    bool inside = all(lessThanEqual(abs(off), vec3(c_kind == FREE_PAGE ? 4.0 : 32.0)));
+    if (!inside && length(off) > c_radius) return;
+    atomicAdd(found[base + uint(c_kind)], 1u);
+    if (d < 0.0) { note(c_kind + 1, c_radius, d, off); if (c_kind == FREE_PAGE) atomicMax(found[base + 7u], uint(-d * 1000.0)); return; }
+    if (c_kind == FREE_PAGE && inside) {       // the distance that rays read there: not much more than what is true
+        float says = p_page_far(c_word) + dot(p_page_away(c_word), off);
+        if (says > d + 0.5 && d < 3.99) note(15, says, d, off);
+    }
+}

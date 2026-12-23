@@ -1,0 +1,180 @@
+// tests/world/setting/through.goose (WS3): the world through pages, as the renderer sees it: pictures, what their rays met, and
+// whether pages that are ready agree with the exact world.
+import binary;
+import core;
+import gfx;
+import vec;
+import world;
+namespace setting;
+
+root struct Seen { rgba: u8[>..] = [], far: f32[>..] = [], recipe: f32[>..] = [], level: i32[>..] = [], looks: f64 = 0.0, light: f64 = 0.0, most: i64 = 0 }        // per pixel; far: metres, -1: nothing; looks: how often a ray looked, light: and for its light
+
+// The view of a camera at a place; the anchor lies `off` cells beside it, as in the game after the player walked a while.
+fn view_of(at: core::FinePos, c: const Camera&, off: i64) -> core::View {
+    var v = core::View { .. };
+    v.anchor = core::CellPos { x: at.cell.x - off, y: at.cell.y + off / 3, z: at.cell.z + off / 2 };
+    v.position = core::metres(at, v.anchor);
+    v.forward = float3 { c.ahead[0], c.ahead[1], c.ahead[2] };
+    v.up = float3 { c.up[0], c.up[1], c.up[2] };
+    v.fov_y_rad = (2.0 * atan(c.angle as f64 * c.height * 0.5)) as f32;
+    return v;
+}
+fn atan(x: f64) -> f64 {                       // only for the angle of a view
+    var a = 0.0;
+    for i in 0..60 { let t = core::exact_sin(a) / core::exact_cos(a); a = a - (t - x) / (1.0 + t * t); }
+    return a;
+}
+
+var eye_at: gfx::Handle = gfx::Handle { .. };
+var to_picture: gfx::Handle = gfx::Handle { .. };
+var to_hits: gfx::Handle = gfx::Handle { .. };
+var room: i64 = 0;
+fn open_view(pixels: i64) {
+    if pixels <= room { return; }
+    if room > 0 { gfx::destroy(eye_at); gfx::destroy(to_picture); gfx::destroy(to_hits); }
+    room = pixels;
+    eye_at = gfx::buffer(512);
+    to_picture = gfx::buffer((pixels * 4) as u64);
+    to_hits = gfx::buffer((pixels * 16) as u64);
+}
+// One frame of the game: pages, then the picture, whose rays ask for the pages of the next frame. The last one is read.
+fn show(w: world::World&, v: const core::View&, camera: const Camera&, frames: i64, out: Seen&) {
+    let pixels = camera.width as i64 * camera.height;
+    open_view(pixels);
+    var a: u32 = 0;
+    var b: u32 = 0;
+    for i in 0..frames {
+        gfx::frame_begin();
+        world::prepare_frame(w, v, core::PieceId { .. });
+        look_through(camera);
+        if i == frames - 1 {
+            gfx::barrier();
+            a = gfx::read_later(to_picture, 0, (pixels * 4) as u64);
+            b = gfx::read_later(to_hits, 0, (pixels * 16) as u64);
+        }
+        gfx::frame_end();
+    }
+    out.rgba.clear();
+    assert(gfx::read(a, out.rgba, true));
+    var bytes: u8[>..] = [];
+    assert(gfx::read(b, bytes, true));
+    out.far.clear();
+    out.recipe.clear();
+    out.level.clear();
+    var looks = 0;
+    var light = 0;
+    out.most = 0;
+    for i in 0..pixels {
+        let cost = binary::f32_of_bits(binary::u32le(bytes, i * 16 + 12)) as! i64;
+        looks += cost % 1024;
+        light += cost / 1024;
+        if cost % 1024 > out.most { out.most = cost % 1024; }
+        out.far.push(binary::f32_of_bits(binary::u32le(bytes, i * 16)));
+        out.recipe.push(binary::f32_of_bits(binary::u32le(bytes, i * 16 + 4)));
+        out.level.push(binary::f32_of_bits(binary::u32le(bytes, i * 16 + 8)) as! i32);
+    }
+    out.looks = looks as f64 / pixels;
+    out.light = light as f64 / pixels;
+}
+fn look_through(camera: const Camera&) {
+    let one = [camera];
+    gfx::put(gfx::AT_WORLD + 12, eye_at);
+    gfx::put(gfx::AT_WORLD + 13, to_picture);
+    gfx::put(gfx::AT_WORLD + 14, to_hits);
+    gfx::write_buffer(eye_at, 0, bytes_of(one));
+    gfx::pass("view");
+    gfx::run(gfx::compute("world/check/view.comp"), [], ((camera.width + 7) / 8) as u32, ((camera.height + 7) / 8) as u32);
+}
+
+// ── Do pages say the truth? ─────────────────────────────────────────────────────────────
+
+let WHAT: u8[..40][16] = ["places in baked pages", "corners that differ", "between corners > 0.3 cells off", "largest difference there, 1/1000", "wrong recipe at a corner",
+    "places in free pages", "matter there", "how deep, 1/1000", "places in solid pages", "air there", "how far, 1/1000", "places in free blocks", "matter there", "places in solid blocks", "air there", "free page says too much"];
+var found_at: gfx::Handle = gfx::Handle { .. };
+var checking = false;
+// Returns how many places are wrong: matter in what is called free, air in what is called solid, corners with another value.
+fn check_pages(w: world::World&, seed: u32, groups: u32, show_levels: bool) -> i64 {
+    if !checking { found_at = gfx::buffer(512 * 4 + 16 + 64 * 32); checking = true; }
+    let zeroes: u8[516 * 4] = [0; 516 * 4];
+    gfx::put(gfx::AT_WORLD + 14, found_at);
+    gfx::frame_begin();
+    world::feed(w);
+    gfx::write_buffer(found_at, 0, zeroes);
+    let one = [seed];
+    gfx::run(gfx::compute("world/check/pages.comp", 4), bytes_of(one), groups);
+    gfx::barrier();
+    let ticket = gfx::read_later(found_at, 0, 512 * 4 + 16 + 64 * 32);
+    gfx::frame_end();
+    var got: u8[>..] = [];
+    assert(gfx::read(ticket, got, true));
+    var sum: i64[16] = [0; 16];
+    for level in 0..32 { for k in 0..16 {
+        let n = binary::u32le(got, (level * 16 + k) * 4) as i64;
+        if k == 3 || k == 7 || k == 10 { if n > sum[k] { sum[k] = n; } } else { sum[k] += n; }
+    } }
+    if show_levels {
+        for level in 0..32 {
+            var any = false;
+            for k in 0..16 { if binary::u32le(got, (level * 16 + k) * 4) > 0 { any = true; } }
+            if !any { continue; }
+            print("    level ", level, ":");
+            for k in 0..16 { let n = binary::u32le(got, (level * 16 + k) * 4); if n > 0 { print("        ", n, " ", WHAT[k]); } }
+        }
+    }
+    print("  baked ", sum[0], ": corners off ", sum[1], ", recipes off ", sum[4], ", between ", sum[2], " (most ", sum[3], "/1000); free pages ", sum[5], ": matter ", sum[6], " (", sum[7], "/1000), too much ", sum[15],
+        "; solid pages ", sum[8], ": air ", sum[9], " (", sum[10], "/1000); free blocks ", sum[11], ": matter ", sum[12], "; solid blocks ", sum[13], ": air ", sum[14]);
+    let wrong = sum[1] + sum[6] + sum[9] + sum[12] + sum[14];
+    var shown: i64[16] = [0; 16];
+    for i in 0..64 {
+        if i >= binary::u32le(got, 2048) as i64 { break; }
+        let at = 2064 + i * 32;
+        let what = binary::f32_of_bits(binary::u32le(got, at + 4)) as! i64;
+        if what < 0 || what > 15 || shown[what] >= 3 || what == 2 { continue; }
+        shown[what] += 1;
+        print("      level ", binary::f32_of_bits(binary::u32le(got, at)), " ", WHAT[what], ": says ", binary::f32_of_bits(binary::u32le(got, at + 8)), " is ", binary::f32_of_bits(binary::u32le(got, at + 12)),
+            " at ", binary::f32_of_bits(binary::u32le(got, at + 16)), " ", binary::f32_of_bits(binary::u32le(got, at + 20)), " ", binary::f32_of_bits(binary::u32le(got, at + 24)), " word ", binary::u32le(got, at + 28));
+    }
+    return wrong;
+}
+
+// ── What is in the windows ──────────────────────────────────────────────────────────────
+
+fn words_of(from: gfx::Handle, at: i64, count: i64, out: u8[>..]&) {
+    gfx::frame_begin();
+    let ticket = gfx::read_later(from, (at * 4) as u64, (count * 4) as u64);
+    gfx::frame_end();
+    assert(gfx::read(ticket, out, true));
+}
+fn census() {
+    var windows: u8[>..] = [];
+    var lists: u8[>..] = [];
+    var head: u8[>..] = [];
+    words_of(world::pages.memory, 0, 1024, head);
+    words_of(world::pages.memory, 3072, 32 * 32768, windows);
+    words_of(world::pages.memory, 1051648, world::pages.limits.lists as i64 * 512, lists);
+    print("  asked for: blocks ", binary::u32le(head, 36 * 4) - binary::u32le(head, 35 * 4), ", pages ", binary::u32le(head, 44 * 4) - binary::u32le(head, 43 * 4),
+        "; ready: bricks ", binary::u32le(head, 80 * 4), " taken ", binary::u32le(head, 81 * 4), ", lists ", binary::u32le(head, 88 * 4), " taken ", binary::u32le(head, 89 * 4),
+        "; missing: bricks ", binary::u32le(head, 104 * 4), ", lists ", binary::u32le(head, 105 * 4));
+    for level in 0..32 {
+        var b: i64[6] = [0; 6];                // nothing, free, solid, list, waiting, stale
+        var p: i64[6] = [0; 6];
+        for i in 0..32768 {
+            let word = binary::u32le(windows, (level * 32768 + i) * 4);
+            let kind = (word >> 28) & 3;
+            b[kind] += 1;
+            if word >> 31 != 0 { b[4] += 1; }
+            if (word >> 30) & 1 != 0 { b[5] += 1; }
+            if kind != 3 { continue; }
+            let list = word & 0xffffff;
+            for k in 0..512 {
+                let page = binary::u32le(lists, (list * 512 + k) * 4);
+                p[(page >> 28) & 3] += 1;
+                if page >> 31 != 0 { p[4] += 1; }
+                if (page >> 30) & 1 != 0 { p[5] += 1; }
+            }
+        }
+        if b[0] == 32768 && b[4] == 0 || level > 17 && b[4] + p[4] < 9 { continue; }
+        print("    level ", level, ": blocks: free ", b[1], ", solid ", b[2], ", with a list ", b[3], ", waiting ", b[4], ", stale ", b[5],
+            "; pages: unknown ", p[0], ", free ", p[1], ", solid ", p[2], ", baked ", p[3], ", waiting ", p[4], ", stale ", p[5]);
+    }
+}

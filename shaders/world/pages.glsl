@@ -25,6 +25,7 @@ const uint P_POOL = 5u;                        // the pool is 2^this bricks wide
 const uint P_REACH = 6u;                       // decimal: a level is used up to so many of its blocks away from the eye
 const uint P_FIRST = 7u;                       // the finest level that is kept: finer ones would lie in the free ball
 const uint P_EYE = 8u, P_BALL = 11u;           // metres from the anchor; metres around the eye without any matter
+const uint P_SHARP = 12u;                      // decimal: a ray takes cells of up to 1 / P_SHARP of its width at least, and at most twice that; larger when bricks run short
 // Words of the chip.
 const uint P_QUEUES = 32u;                     // 4 queues of 8 words, then two sets of numbers for indirect work
 const uint Q_BLOCKS = 0u, Q_PAGES = 1u;        // asked for by rays
@@ -37,8 +38,8 @@ const uint P_COUNTS = 100u;                    // for statistics: work done in t
 const uint P_AGES = 128u;                      // 2 x 64 words: how many bricks and lists were last seen so many frames ago
 const uint P_LEVEL = 256u, P_LEVEL_WORDS = 16u;                // per level:
 const uint V_BLOCK_LO = 0u, V_SCALE = 3u, V_PART = 4u, V_CELL = 7u, V_BLOCK_HI = 8u, V_LOWEST = 12u;
-//   the block of the anchor, counted in the world, lower halves; blocks per metre; where in its block the anchor lies, 0 to 1; metres per
-//   cell; upper halves; the lowest block of the window, counted from the anchor's block
+//   the block of the eye, counted in the world, lower halves; blocks per metre; where in its block the eye lies, 0 to 1; metres per
+//   cell; upper halves; the lowest block of the window, counted from the eye's block
 
 const uint P_CLEAR = 1024u;                    // 2,048 words: a bit for every recipe that light goes through
 const uint P_WINDOWS = 3072u;                  // P_LEVELS x 32 x 32 x 32 words
@@ -49,7 +50,7 @@ const uint P_ASKED = 0x80000000u;              // it waits in a queue
 const uint P_STALE = 0x40000000u;              // an edit changed it: good to look at until the new one is there
 const uint P_KIND = 0x30000000u;
 const uint P_NOTHING = 0u;                     // nobody knows yet
-const uint P_FREE = 0x10000000u;               // a block: how far the next matter is from its middle, in 1/16 block; a page: how far, in 1/8 cell (9 bits), and which way it gets farther (2 x 9 bits)
+const uint P_FREE = 0x10000000u;               // a block: up to where from its middle nothing can be, in 1/16 block; a page: that in cells (5 bits), and for soft shadows how far it is, in 1/8 cell (9 bits), and which way it gets farther (2 x 7 bits)
 const uint P_SOLID = 0x20000000u;              // all matter: its recipe
 const uint P_HERE = 0x30000000u;               // a block: its list; a page: its brick, and in bits 24 and 25 how many more for clear matter
 const uint P_REST = 0x0fffffffu, P_NUMBER = 0x00ffffffu;
@@ -63,7 +64,7 @@ float p_f(uint at) { return uintBitsToFloat(p_mem[at]); }
 int p_i(uint at) { return int(p_mem[at]); }
 bool p_is_clear(uint recipe) { return recipe < 65536u && ((p_mem[P_CLEAR + (recipe >> 5)] >> (recipe & 31u)) & 1u) != 0u; }
 
-uint p_block_word(int level, ivec3 block) {    // block: counted from the anchor's block
+uint p_block_word(int level, ivec3 block) {    // block: counted from the eye's block
     uint l = P_LEVEL + uint(level) * P_LEVEL_WORDS;
     uvec3 c = (uvec3(block) + uvec3(p_mem[l], p_mem[l + 1u], p_mem[l + 2u])) & 31u;
     return P_WINDOWS + ((((uint(level) << 5) | c.z) << 5 | c.y) << 5 | c.x);
@@ -72,10 +73,12 @@ uint p_page_word(uint list, ivec3 page) { return P_AT_LISTS + (list << 9) + uint
 
 // Notes that somebody needs this. `word`: what it said.
 void p_ask(uint at, uint word, uint queue) {
-    if ((word & P_ASKED) != 0u || atomicCompSwap(p_mem[at], word, word | P_ASKED) != word) return;     // another one was faster
-    uint q = P_QUEUES + queue * 8u, i = atomicAdd(p_mem[q + Q_TAIL], 1u);
+    uint q = P_QUEUES + queue * 8u;
+    if ((word & P_ASKED) != 0u || p_mem[q + Q_TAIL] - p_mem[q + Q_HEAD] > p_mem[q + Q_ROOM]) return;   // it waits already; the queue is full: again in the next frame
+    if (atomicCompSwap(p_mem[at], word, word | P_ASKED) != word) return;               // another one was faster
+    uint i = atomicAdd(p_mem[q + Q_TAIL], 1u);
     if (i - p_mem[q + Q_HEAD] <= p_mem[q + Q_ROOM]) p_mem[p_mem[q + Q_AT] + (i & p_mem[q + Q_ROOM])] = at;
-    else p_mem[at] = word;                     // no room: again in the next frame
+    else p_mem[at] = word;
 }
 
 // For work that still belongs to this frame: the number of groups grows with it.
@@ -87,22 +90,24 @@ void p_ask_now(uint at, uint word, uint queue) {
     atomicMax(p_mem[q + Q_GROUPS], min(n + 1u, p_mem[q + Q_MOST]));
 }
 
-// A direction in 2 x 9 bits, on the faces of an octahedron.
+// A direction in 2 x 7 bits, on the faces of an octahedron.
 uint p_pack(vec3 n) {
     n /= abs(n.x) + abs(n.y) + abs(n.z) + 1.0e-9;
     vec2 p = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(n.xy, vec2(0.0)));
-    uvec2 q = uvec2(round((p * 0.5 + 0.5) * 510.0));
-    return q.x | (q.y << 9);
+    uvec2 q = uvec2(round((p * 0.5 + 0.5) * 126.0));
+    return q.x | (q.y << 7);
 }
 vec3 p_unpack(uint v) {
-    vec2 p = vec2(v & 511u, (v >> 9) & 511u) / 255.0 - 1.0;
+    vec2 p = vec2(v & 127u, (v >> 7) & 127u) / 63.0 - 1.0;
     vec3 n = vec3(p, 1.0 - abs(p.x) - abs(p.y));
     float t = max(-n.z, 0.0);
     n.xy += mix(vec2(t), vec2(-t), greaterThanEqual(n.xy, vec2(0.0)));
     return normalize(n);
 }
-uint p_free_page(float cells, vec3 away) { return P_FREE | min(uint(max(cells, 0.0) * 8.0), 511u) | (p_pack(away) << 9); }
+uint p_free_page(float far, float sure, vec3 away) { return P_FREE | min(uint(max(far, 0.0) * 8.0), 511u) | (min(uint(max(sure, 0.0)), 31u) << 9) | (p_pack(away) << 14); }
 uint p_free_block(float blocks) { return P_FREE | min(uint(max(blocks, 0.0) * 16.0), 255u); }
-float p_free_cells(uint word) { return float(word & 511u) * 0.125; }
+float p_page_far(uint word) { return float(word & 511u) * 0.125; }     // cells to the next surface from the middle of a free page
+float p_page_sure(uint word) { return float((word >> 9) & 31u); }      // so far from its middle nothing can be, at least
+vec3 p_page_away(uint word) { return p_unpack(word >> 14); }
 float p_free_blocks(uint word) { return float(word & 255u) * 0.0625; }
 #endif
