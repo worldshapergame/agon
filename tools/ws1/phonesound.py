@@ -22,10 +22,10 @@ def until(want, seconds, text):
     return time.time()
 
 
-p.stop(); p.start(); p.find('Start', 60); time.sleep(2)
+p.stop(); p.start(); time.sleep(9)
 assert not players(), players()
 print('nothing is open before the first touch', flush=True)
-p.tap('Start'); until(True, 5, 'after a tap')
+p.tap('Continue' if 'Continue' in p.buttons() else 'Start'); until(True, 5, 'after a tap')
 p.leave(); until(False, 5, 'behind another app')
 p.enter(); time.sleep(3)
 assert not players(), 'opened again without a sound'
