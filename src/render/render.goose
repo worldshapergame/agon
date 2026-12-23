@@ -244,6 +244,8 @@ fn own_time(r: const Renderer&) -> f32 {
 fn put_images(images: const gfx::Handle[:]) { for t, i in images { if t.generation != 0 { gfx::put(40 + i as u32, t); } } }
 
 fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: const logic::Circuit&, view: const core::View&, dt: f32) -> Stats {
+    let wide, high = gfx::surface_size();
+    if wide as i32 != r.window[0] || high as i32 != r.window[1] { resize(r, wide as i32, high as i32); }     // the window has another shape now
     r.seconds += dt;
     let sun_to = sun_way(r.sun);
     let light = sunlight(r.sky, r.sun, sun_to.y);

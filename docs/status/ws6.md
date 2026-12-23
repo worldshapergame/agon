@@ -1,6 +1,6 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-23, 17:00 UTC)
+## Handover (read this first; refreshed 2026-12-23, 17:03 UTC)
 
 - **Branch:** `freebuff/d4560a5ba9518a96c2095639`, here and on GitHub under the same name, with the same commit ids
 - **Done and tested**
@@ -10,7 +10,8 @@
   - Caustics with parted colours; light under water; mirrors and glass stay sharp while walking
   - Display as Specter's: CAM16 as a colour cube, a light meter, an eye that adapts
   - The kind `light`: `mods/agon.base/light/{sky,eye,quality}.json`, `src/render/light.goose`, `render::reload`
-  - `add_pass`, `use_pipeline`; `Stats` tells the chip's milliseconds of every frame
+  - `add_pass`, `use_pipeline`; `Stats` tells the chip's milliseconds of every frame; the picture follows the window's size by itself
+  - Seen in the real program in a real window, in a copy in which the page Check this phone is closed (`ws6-tools/app-trial/`)
 - **Results**
   - Beside the full truth, median colour difference (CIEDE2000; about 1 can just be seen): `noon` 0.51, `evening` 1.70, `optics` 0.44;
     light 1.000, 0.951, 0.990
@@ -42,8 +43,9 @@ Updated: 2026-12-23
 - **State:** running; first light, shadows and caustics stand, on a stand-in for the world
 - **Plan:** `docs/plans/ws6-spectral-core-and-first-light.md`
 - **Gives to others:** `render`, the finished picture and its times, the kind `light`, passes for mods
-- **Screenshots:** in `images/`, names with `light-`: glass, gold and gem; evening sky; water with caustics
-- **Never run yet:** on a phone, and inside the running app: the app opens on the page Check this phone and does not show the picture
+- **Screenshots:** in `images/`, names with `light-`: glass, gold and gem; evening sky; water with caustics; the real program; WS3's land
+- **Never run yet:** on a phone. In the real program only as a trial on a PC: it opens on the page Check this phone and shows the
+  picture only when that page is closed, and closing it ends the program
 
 **What does not look right yet**
 
@@ -57,7 +59,8 @@ Updated: 2026-12-23
 
 **Requests to other workstreams**
 
-- **WS1:** let the app show the picture, and its passes' times (`gfx::times`) on the phone
+- **WS1:** let the app show the picture when the page Check this phone is closed, and its passes' times (`gfx::times`) on the phone.
+  Nobody calls `render::resize`; `frame` now looks at `gfx::surface_size()` itself, so nothing is left to do there
 - **WS2:** a reader for one item by its name (`data::item`) in the contract: the items of `light` have different fields
 - **WS3:** `trace.glsl` that finds the next *other* recipe inside clear matter, says what lies at a point, and tells what moves
 - **WS4:** in `MaterialRecipe`: how strongly colours part, thin films, and whether a thing is clear; how a water surface moves
