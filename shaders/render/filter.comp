@@ -1,0 +1,24 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// shaders/render/filter.comp (WS6): the light of one surface is averaged among neighbours, joined with the surface's
+// colour, and brought to the eye through the air.
+#define AT_GLOSS (AT_IMAGE + 6)
+#define AT_SKY (AT_IMAGE + 7)
+#include "surface.glsl"
+#include "sky.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = AT_IMAGE + 4) uniform sampler2D direct_image;
+layout(binding = AT_IMAGE + 5, r11f_g11f_b10f) uniform writeonly image2D joined_image;
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, frame.size.xy))) return;
+    Surface s = surface_of(pixel);
+    vec3 light = texelFetch(direct_image, pixel, 0).rgb;
+    if (s.look != NO_LOOK) {
+        Bands above = sky_light(vec3(s.n.x, abs(s.n.y), s.n.z));
+        light += color_of(above) * tint_of(pixel) * (0.5 + 0.5 * s.n.y) * frame.down.w;
+        vec3 flat_ = normalize(vec3(s.along.x, 0.002, s.along.z));
+        light = through_air(light, color_of(sky_light(flat_)) * frame.down.w, s.far);
+    }
+    imageStore(joined_image, pixel, vec4(light, 0.0));
+}

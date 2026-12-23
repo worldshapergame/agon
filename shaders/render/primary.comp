@@ -1,0 +1,82 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// shaders/render/primary.comp (WS6): the eye's ray of every pixel. It goes through what is clear and on from smooth metal, so
+// the pixel's surface is what is really seen there; what glass and metal took on the way is in its colour. What the
+// first clear face mirrors is looked for by light.comp.
+#define AT_GLOSS (AT_IMAGE + 6)
+#include "world.glsl"
+#include "optics.glsl"
+#include "turned.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = AT_IMAGE + 0, r32f) uniform writeonly image2D far_image;          // how far; below 0: not straight; FAR: only sky
+layout(binding = AT_IMAGE + 1, r32ui) uniform writeonly uimage2D surface_image;
+layout(binding = AT_IMAGE + 2, rgba8) uniform writeonly image2D tint_image;        // the surface's colour, as square roots
+layout(binding = AT_IMAGE + 3, rg16f) uniform writeonly image2D motion_image;      // how far this was from here in the last picture, in output pixels
+layout(binding = AT_IMAGE + 7) uniform sampler2D start;
+
+const int FACES = 9;           // more than so many are not followed
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, frame.size.xy))) return;
+    vec2 place = ray_place(pixel);
+    vec3 through = way_through(place), along = normalize(through), from = frame.eye.xyz, straight = along;
+    float wide = frame.eye.w / length(through), begin = texelFetch(start, pixel / 8, 0).x, all = 0.0, first = 0.0;
+    vec3 first_out = vec3(0.0, 1.0, 0.0), n = vec3(0.0, 1.0, 0.0), p = from;
+    Bands took = bands(1.0);
+    uint look = NO_LOOK;
+    int inside = NOTHING, face = 0;
+    for (; face < FACES; ++face) {
+        Met met;
+        if (!find(from, along, begin, FAR, wide, inside, met)) { all += FAR; break; }
+        all += met.far;
+        p = from + along * met.far;
+        n = normal_of(met, p);
+        uint here = look_at(met);
+        Look k = looks[here];
+        if (inside != NOTHING) took = times(took, fading(looks[look_at(Met(0.0, inside))].more * met.far));
+        bool clear = is_clear(k), mirror = is_mirror(k);
+        if (!clear && !mirror) { look = here; break; }
+        vec3 out_ = n;
+        if (dot(n, along) > 0.0) n = -n;
+        float cosine = -dot(n, along);
+        if (mirror) {
+            took = times(took, given_back(k, cosine));
+            along = reflect(along, n);
+        } else {
+            bool leaves = inside == met.what;
+            float eta = leaves ? 1.0 / k.body.x : k.body.x, on, back = dielectric(cosine, eta, on);
+            if (face == 0) { first = met.far; first_out = out_; }
+            if (on <= 0.0 || (leaves && back > 0.5)) along = reflect(along, n);
+            else {
+                took = took * (1.0 - back);
+                along = normalize(along / eta + n * (cosine / eta - on));
+                inside = leaves ? NOTHING : met.what;
+            }
+        }
+        from = p;
+        begin = 2.0e-4 + 1.0e-5 * all;
+        begin /= max(abs(dot(along, n)), 0.05);              // (so far that it is off the face it starts on)
+    }
+    bool straight_on = face == 0;
+    bool sky = look == NO_LOOK;
+    vec3 tint = color_of(took);
+    if (!sky) tint = color_of(times(took, looks[look].give));
+    if (face == FACES) { sky = true; all = FAR; tint = vec3(0.0); }
+    all = min(all, FAR);
+    if (!straight_on) {
+        Turned t;
+        t.x = p.x; t.y = p.y; t.z = p.z;
+        t.way = pack_way(along, 16u);
+        t.first = first;
+        t.first_way = pack_way(first_out, 16u);
+        turned_pixels[pixel.y * frame.size.x + pixel.x] = t;
+    }
+    if (!sky && dot(n, along) > 0.0) n = -n;
+    imageStore(far_image, pixel, vec4(straight_on ? all : -all));
+    imageStore(surface_image, pixel, uvec4(pack_surface(n, look)));
+    imageStore(tint_image, pixel, vec4(sqrt(clamp(tint, 0.0, 1.0)), 1.0));
+    vec2 old = old_place(frame.eye.xyz + straight * min(all, 1.0e6));
+    vec2 now = place / vec2(frame.size.xy);
+    imageStore(motion_image, pixel, vec4((old - now) * vec2(frame.size.zw), 0.0, 0.0));
+}

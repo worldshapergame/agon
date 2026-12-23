@@ -1,0 +1,59 @@
+// src/render/looks.goose (WS6): recipes as light sees them. A recipe says what a material is; a Look holds the few numbers
+// shaders/render/optics.glsl needs of it, worked out once when recipes change.
+import vec;
+import std;
+import math;
+import matter;
+import .spectral;
+import .optics;
+namespace render;
+
+struct Look {                                          // the same fields as in shaders/render/optics.glsl
+    give: Bands = NONE,                                // matt: what comes back of each wavelength; metal: the same of light falling straight on it
+    more: Bands = NONE,                                // metal: how much less than Schlick's curve near the edge; clear: what a metre takes
+    index: f32 = 1.0, parts: f32 = 0.0, rough: f32 = 1.0, metal: f32 = 0.0,
+    straight: f32 = 0.0, hoffman: f32 = 0.0, besides: f32 = 0.0, clear: f32 = 0.0,
+    glow: Bands = NONE,                                // 1,000 cd/m2
+}
+let MOST_LOOKS: i64 = 4095;                            // docs/ARCHITECTURE.md §4.2: up to 4,096 recipes; the last number says "sky"
+
+fn face(k: Look&, index: f32, rough: f32) {
+    k.index = index;
+    k.rough = clamp(rough, 0.0, 1.0);
+    k.straight = straight_of(index);
+    let h, o = clear_parts(k.straight);
+    k.hoffman = h;
+    k.besides = o;
+}
+fn look_matt(color: float3) -> Look { return Look { give: surface_bands(color) }; }                 // like chalk: the same from everywhere, no shine
+fn look_polished(color: float3, index: f32, rough: f32) -> Look { var k = look_matt(color); face(k, index, rough); return k; }
+fn look_metal(m: const Metal&, rough: f32) -> Look { return Look { give: metal_back(m, 1.0), more: metal_drop(m), rough: rough, metal: 1.0 }; }
+fn look_metal_like(color: float3, rough: f32) -> Look {
+    let all = color.x + color.y + color.z;
+    if all <= 0.0 { return Look { rough: rough, metal: 1.0 }; }
+    return Look { give: metal_like(color), more: metal_like_drop(color / all, clamp(all, 0.75, 3.0)), rough: rough, metal: 1.0 };
+}
+fn look_clear(m: const Clear&) -> Look {
+    var k = Look { give: ONES, more: m.takes, parts: parts_of(m.n), clear: 1.0 };
+    face(k, m.n[4], 0.0);
+    return k;
+}
+
+// Below this, what a recipe takes and scatters on a metre lets light through a thing one holds in a hand: it is drawn as
+// clear. (No field of the recipe says so; the plan, §2, asks WS4 for one.)
+let SEEN_THROUGH: f32 = 100.0;
+
+fn look_of(r: const matter::MaterialRecipe&) -> Look {
+    let color = float3 { r.albedo[0], r.albedo[1], r.albedo[2] };
+    if max(r.absorption + r.scatter) < SEEN_THROUGH && r.metalness <= 0.0 {
+        var k = Look { give: ONES, more: r.absorption + r.scatter, parts: 1.0, clear: 1.0 };
+        face(k, r.ior, r.roughness);
+        return k;
+    }
+    var k = if r.metalness >= 0.5 { look_metal_like(color, r.roughness) } else { look_polished(color, r.ior, r.roughness) };
+    if max(r.reflectance) > 0.0 { k.give = r.reflectance; }
+    k.metal = r.metalness;
+    // What it glows with at 20 degrees, in 1,000 cd/m2 (hot matter's light comes with WS4's temperatures)
+    k.glow = k.give * (r.ambient_emissivity / 1000.0);
+    return k;
+}

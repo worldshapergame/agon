@@ -14,10 +14,14 @@ struct Eye { at: double3, to: double3, tall: f64 }     // `tall`: degrees from t
 
 var eye = Eye { double3 { 0.0, 1.6, 5.0 }, double3 { 0.0, 0.5, 0.0 }, 40.0 };
 
+// Only the sun's place is set, and its light not worked out: enough for writing a scene down
+var only_places = false;
+
 fn sun_at(degrees_up: f64, degrees_around: f64) {
     let up = radians(degrees_up);
     let turn = radians(degrees_around);
-    air::prepare(double3 { cos(up) * cos(turn), sin(up), cos(up) * sin(turn) }, true);
+    let way = double3 { cos(up) * cos(turn), sin(up), cos(up) * sin(turn) };
+    if only_places { air::sun_way = way; } else { air::prepare(way, true); }
 }
 
 fn ground(matter: i32) {
@@ -95,6 +99,35 @@ fn open_ground(up: f64, away: f64) {
     shapes::add_ball(matter::metal(tables::SILVER_N, tables::SILVER_K, 0.0), look * 7.5 + double3 { 0.0, 1.0, 0.0 }, 1.0);
     let at = double3 { 0.0, 1.7, 0.0 };
     eye = Eye { at, at + look * 10.0 + double3 { 0.0, 1.9, 0.0 }, 58.0 };
+}
+
+// The scene as text, for the game's own renderer to show the same (tests/render/scene.goose reads it)
+fn write_down(out: u8[>..]&) {
+    fn row(out: u8[>..]&, i: i32) { for nm in [417.5, 437.0, 463.5, 500.5, 542.5, 586.5, 620.0, 660.0] { format(out, " ", matter::row(i, nm)); } }
+    let s = air::sun_way;
+    format(out, "eye ", eye.at.x, " ", eye.at.y, " ", eye.at.z, " ", eye.to.x, " ", eye.to.y, " ", eye.to.z, " ", eye.tall, "\n");
+    format(out, "sun ", s.x, " ", s.y, " ", s.z, "\n");
+    for m in matter::matters {
+        if m.kind == matter::MATT { format(out, "matt ", m.color.x, " ", m.color.y, " ", m.color.z); }
+        else {
+            if m.kind == matter::METAL { format(out, "metal ", m.rough); } else { format(out, "clear"); }
+            row(out, m.first);
+            row(out, m.first + 1);
+        }
+        format(out, "\n");
+    }
+    for b in shapes::bodies {
+        for i in b.first..b.first + b.count {
+            let p = shapes::parts[i];
+            if p.kind == shapes::HALF { format(out, "half ", p.way.x, " ", p.way.y, " ", p.way.z, " "); }
+            else { format(out, if p.kind == shapes::BALL { "ball " } else { "bar " }); }
+            format(out, p.at.x, " ", p.at.y, " ", p.at.z);
+            if p.kind == shapes::BAR { format(out, " ", p.way.x, " ", p.way.y, " ", p.way.z); }
+            if p.kind != shapes::HALF { format(out, " ", p.r); }
+            format(out, "\n");
+        }
+        format(out, "body ", b.matter, " ", b.middle.x, " ", b.middle.y, " ", b.middle.z, " ", b.reach, "\n");
+    }
 }
 
 fn build(name: const u8[:]) -> bool {

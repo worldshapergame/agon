@@ -1,6 +1,7 @@
 // Draws what the light in a scene really is, slowly. The plan is docs/plans/ws6-truth-pictures.md.
 //
 //     truth picture <scene> <width> <height> <seconds> <file.pfm> [<seed>]     XYZ in candela per square metre
+//     truth scene <scene> <file>                                               the scene as text, for the game's renderer
 //     truth check                                                              against numbers known without any renderer
 
 import std;
@@ -89,10 +90,17 @@ fn main() {
     let a = args();
     if (a.len == 7 || a.len == 8) && a[1] == "picture" {
         picture(a[2], number(a[3]) as i32, number(a[4]) as i32, number(a[5]), a[6], if a.len == 8 { number(a[7]) as u64 } else { 0 });
+    } else if a.len == 4 && a[1] == "scene" {
+        scenes::only_places = true;
+        guard scenes::build(a[2]) else { print("no such scene: ", a[2]); exit(2); }
+        var text: u8[>..] = [];
+        format(text, "// ", a[2], ", written by tests/render/truth/truth.goose\n");
+        scenes::write_down(text);
+        guard write_file(a[3], text) else { print("cannot write ", a[3]); exit(2); }
     } else if a.len == 2 && a[1] == "check" {
         exit(if checks::run() { 0 } else { 1 });
     } else {
-        print("truth picture <scene> <width> <height> <seconds> <file.pfm> [<seed>], or truth check");
+        print("truth picture <scene> <width> <height> <seconds> <file.pfm> [<seed>], truth scene <scene> <file>, or truth check");
         exit(2);
     }
 }

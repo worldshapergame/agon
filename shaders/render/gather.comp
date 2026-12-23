@@ -1,0 +1,77 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Ported from Specter (MIT, Copyright (c) 2026 Specter contributors) — shaders/temporal.slang: the idea, not the lines
+//
+// shaders/render/gather.comp (WS6): joins this frame with the last ones, at the output size. Every frame the rays go through
+// other places of the pixels, so many frames together are sharper than the inner size and hold little noise.
+#include "common.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = AT_IMAGE + 0) uniform sampler2D far_image;
+layout(binding = AT_IMAGE + 1) uniform sampler2D joined_image;
+layout(binding = AT_IMAGE + 2) uniform sampler2D motion_image;
+layout(binding = AT_IMAGE + 3) uniform sampler2D old_picture;
+layout(binding = AT_IMAGE + 4) uniform sampler2D old_known;
+layout(binding = AT_IMAGE + 5, r11f_g11f_b10f) uniform writeonly image2D picture;
+layout(binding = AT_IMAGE + 6, r16f) uniform writeonly image2D known_image;                   // how much light is gathered here, in frames
+
+// Light is compared by how bright it looks: so a glint does not outweigh all around it
+vec3 looks_like(vec3 c) { c = c / (1.0 + brightness(c)); return vec3(brightness(c), c.r - c.b, c.g - 0.5 * (c.r + c.b)); }
+vec3 light_like(vec3 l) {
+    // y = a r + b g + c b;  p = r - b;  q = g - (r + b) / 2
+    float blue = l.x - 0.2627 * l.y - 0.6780 * (l.z + 0.5 * l.y);
+    vec3 c = vec3(blue + l.y, blue + l.z + 0.5 * l.y, blue);
+    return max(c, 0.0) / max(1.0 - l.x, 1.0e-3);
+}
+
+// The old picture between its pixels, by five looks at it (Catmull and Rom's curve; Jimenez, 2016)
+vec3 old_at(vec2 uv) {
+    vec2 size = vec2(frame.size.zw), p = uv * size, c = floor(p - 0.5) + 0.5, f = p - c, f2 = f * f, f3 = f2 * f;
+    vec2 w0 = f2 - 0.5 * (f3 + f), w1 = 1.5 * f3 - 2.5 * f2 + 1.0, w3 = 0.5 * (f3 - f2), w2 = 1.0 - w0 - w1 - w3, w12 = w1 + w2;
+    vec2 t0 = (c - 1.0) / size, t12 = (c + w2 / w12) / size, t3 = (c + 2.0) / size;
+    vec4 sum = vec4(textureLod(old_picture, vec2(t12.x, t0.y), 0.0).rgb, 1.0) * (w12.x * w0.y) + vec4(textureLod(old_picture, vec2(t0.x, t12.y), 0.0).rgb, 1.0) * (w0.x * w12.y)
+             + vec4(textureLod(old_picture, t12, 0.0).rgb, 1.0) * (w12.x * w12.y) + vec4(textureLod(old_picture, vec2(t3.x, t12.y), 0.0).rgb, 1.0) * (w3.x * w12.y)
+             + vec4(textureLod(old_picture, vec2(t12.x, t3.y), 0.0).rgb, 1.0) * (w12.x * w3.y);
+    return max(sum.rgb / sum.a, 0.0);
+}
+
+void main() {
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(at, frame.size.zw))) return;
+    vec2 uv = (vec2(at) + 0.5) / vec2(frame.size.zw), inner = uv * vec2(frame.size.xy);
+    ivec2 middle = ivec2(floor(inner - frame.jitter.xy)), last = frame.size.xy - 1;     // the pixel whose ray went nearest to here
+    // What is around: its mean and spread, the light right here, and the nearest thing, whose edge moves with it
+    vec3 sum = vec3(0.0), squares = vec3(0.0), here = vec3(0.0);
+    float weight = 0.0, near = FAR, most = 0.0;
+    ivec2 nearest = clamp(middle, ivec2(0), last);
+    for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) {
+        ivec2 p = clamp(middle + ivec2(x, y), ivec2(0), last);
+        vec3 c = looks_like(texelFetch(joined_image, p, 0).rgb);
+        float d = abs(texelFetch(far_image, p, 0).x);
+        if (d < near) { near = d; nearest = p; }
+        vec2 off = vec2(middle + ivec2(x, y)) + 0.5 + frame.jitter.xy - inner;
+        float w = exp(-dot(off, off) * 2.6);
+        sum += c; squares += c * c;
+        here += c * w; weight += w; most = max(most, w);
+    }
+    here /= weight;
+    vec3 mean = sum / 9.0, spread = sqrt(max(squares / 9.0 - mean * mean, 0.0));
+    vec2 old_uv = uv + texelFetch(motion_image, nearest, 0).xy / vec2(frame.size.zw);
+    float known = 0.0;
+    vec3 result = here;
+    if (frame.count.y > 0u && all(greaterThan(old_uv, vec2(0.0))) && all(lessThan(old_uv, vec2(1.0)))) {
+        known = textureLod(old_known, old_uv, 0.0).x;
+        vec3 old = looks_like(old_at(old_uv) * (frame.down.w / frame.ahead.w));
+        // What cannot be seen anywhere near here now is not kept
+        vec3 most_off = 1.25 * spread + 0.02 * mean.x + 1.0e-4, off = old - mean;
+        float too_far = max(max(abs(off.x) / most_off.x, abs(off.y) / most_off.y), abs(off.z) / most_off.z);
+        if (too_far > 1.0) { old = mean + off / too_far; known *= mix(0.6, 1.0, 1.0 / too_far); }
+        // The nearer this frame's ray went to here, the more it counts
+        float counts = most * most, all_ = known + counts;
+        result = mix(old, here, counts / all_);
+        known = min(all_, 8.0);
+    } else known = 1.0;
+    imageStore(picture, at, vec4(light_like(result), 0.0));
+    // (kept at the inner size: by the output pixel in whose middle the inner one's lies)
+    ivec2 mine = ivec2(floor(inner));
+    if (all(equal(at, ivec2((vec2(mine) + 0.5) * vec2(frame.size.zw) / vec2(frame.size.xy))))) imageStore(known_image, mine, vec4(known));
+}

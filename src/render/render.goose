@@ -1,6 +1,9 @@
-// The contract of `render` (docs/ARCHITECTURE.md §2 to §10) with bodies that return neutral values.
-// An unfinished body never calls abort: that would hide mistakes in every caller.
+// src/render/render.goose (WS6): the picture. Light is followed from the eye through the world on the graphics chip, by eight
+// wavelengths, and gathered over the last frames. Contract: docs/ARCHITECTURE.md §10.4; what each pass does: §7.1 and
+// docs/plans/ws6-spectral-core-and-first-light.md.
 import vec;
+import std;
+import math;
 import core;
 import data;
 import gfx;
@@ -9,17 +12,228 @@ import matter;
 import world;
 import .spectral;
 import .optics;
+import .sky;
+import .looks;
 import .display;
+import .stand_in;
 namespace render;
 
-root struct Renderer { frame: i64 = 0 /* private: targets, pipelines, passes, history, inner size */ }
 struct Stats { gpu_ms: f32 = 0.0, scale: f32 = 1.0, samples: f32 = 0.0 }
 
-fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool { return true; }
-fn resize(r: Renderer&, pixel_w: i32, pixel_h: i32) { }
-fn reload(r: Renderer&, d: const data::Store&) { }                  // light/: look and quality
-fn lamp(r: Renderer&, at: float3, color: u32, lumens: f32) { }      // from a mod's screen code; this frame only
-fn use_pipeline(r: Renderer&, pass: const u8[:], pipeline: gfx::Handle) { }   // a mod's version of a pass (§7.4)
-fn add_pass(r: Renderer&, name: const u8[:], after: const u8[:], pipeline: gfx::Handle) { }
-fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: const logic::Circuit&, view: const core::View&,
-         dt: f32) -> Stats { return Stats { .. }; }                                      // ends with the finished picture in the screen pass
+// What is true for a whole frame, as shaders/render/common.glsl has it
+struct FrameFacts {
+    eye: f32[4], right: f32[4], down: f32[4], ahead: f32[4],
+    old_eye: f32[4], old_right: f32[4], old_down: f32[4], old_ahead: f32[4],
+    jitter: f32[4], size: i32[4], count: u32[4],
+    sun: f32[4], sunlight: Bands, sun_above: Bands, air: Bands, haze: Bands, ozone: Bands,
+    air_facts: f32[4], haze_wide: f32[4],
+}
+
+struct Pass { name: u8[..24] = "", after: u8[..24] = "", pipeline: gfx::Handle = gfx::Handle { .. }, groups: bool = false }     // groups: a mod's own, over the whole picture
+
+root struct Renderer {
+    frame: i64 = 0,
+    // the data kind `light`
+    sky: Sky = Sky { .. }, sun: Sun = Sun { .. }, eye_speeds: EyeSpeeds = EyeSpeeds { .. },
+    fixed_exposure: f32 = 0.0,                         // above 0: this, and no eye that adapts (per cd/m2)
+    scale: f32 = 0.5,                                  // inner size, as a share of the output
+    gathered: i32 = 8,                                 // so many frames count in the picture
+    // sizes and images
+    outer: i32[2] = [0; 2], inner: i32[2] = [0; 2],
+    far: gfx::Handle = gfx::Handle { .. }, surface: gfx::Handle = gfx::Handle { .. }, tint: gfx::Handle = gfx::Handle { .. },
+    motion: gfx::Handle = gfx::Handle { .. }, direct: gfx::Handle = gfx::Handle { .. }, joined: gfx::Handle = gfx::Handle { .. },
+    start: gfx::Handle = gfx::Handle { .. },
+    picture: gfx::Handle[2] = [gfx::Handle { .. }; 2], known: gfx::Handle[2] = [gfx::Handle { .. }; 2],
+    gloss: gfx::Handle = gfx::Handle { .. }, sky_table: gfx::Handle = gfx::Handle { .. },
+    facts: gfx::Handle = gfx::Handle { .. }, looks: gfx::Handle = gfx::Handle { .. }, bodies: gfx::Handle = gfx::Handle { .. },
+    turned: gfx::Handle = gfx::Handle { .. }, orders: gfx::Handle = gfx::Handle { .. },
+    passes: Pass[..48] = [],
+    // what the last frame was like
+    began: i64 = 0,                                    // the frame since which pictures are gathered
+    last_view: core::View = core::View { .. }, last_exposure: f32 = 0.0, last_jitter: f32[2] = [0.0; 2],
+    air_made: bool = false, sky_made: bool = false,    // the tables of the sky are up to date
+    seconds: f64 = 0.0,
+    eye: Eye = Eye { .. },
+    stand_in: StandIn = StandIn { .. }, stand_in_changed: bool = true,
+    look_list: Look[..64] = [], looks_changed: bool = true,
+}
+
+let PASSES: u8[..24][] = ["sky 0", "sky 1", "sky 2", "start", "primary", "light", "filter", "gather", "final"];
+
+fn find_pass(r: const Renderer&, name: const u8[:]) -> i64 {
+    for p, i in r.passes { if p.name == name { return i; } }
+    return -1;
+}
+fn add_own(r: Renderer&, name: const u8[:], pipeline: gfx::Handle) { r.passes.push(Pass { name: name, pipeline: pipeline }); }
+
+fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
+    add_own(r, "sky 0", gfx::compute("render/sky.comp PASS=0"));
+    add_own(r, "sky 1", gfx::compute("render/sky.comp PASS=1", 4));
+    add_own(r, "sky 2", gfx::compute("render/sky.comp PASS=2"));
+    add_own(r, "start", gfx::compute("render/start.comp"));
+    add_own(r, "primary", gfx::compute("render/primary.comp"));
+    add_own(r, "light", gfx::compute("render/light.comp PASS=0"));
+    add_own(r, "filter", gfx::compute("render/filter.comp"));
+    add_own(r, "gather", gfx::compute("render/gather.comp"));
+    add_own(r, "final", gfx::graphics("render/final.vert", "render/final.frag"));
+    r.facts = gfx::buffer(16 * 9 + 16 * 2 + 16 + 32 * 5 + 32);
+    r.looks = gfx::buffer(128 * (MOST_LOOKS + 1) as u64);
+    r.bodies = gfx::buffer(16 + 32 * 32 + 32 * 256);
+    r.orders = gfx::buffer(32 * (16 * 32 * 4 + 32 * 2));
+    r.sky_table = gfx::texture(gfx::TextureInfo { width: 24, height: 48 * 4 });
+    r.gloss = gfx::texture(gfx::TextureInfo { width: GLOSS_STEPS as u32, height: GLOSS_STEPS as u32 });
+    var table: u16[4 * 32 * 32] = [0; 4 * 32 * 32];
+    for row in 0..GLOSS_STEPS { for column in 0..GLOSS_STEPS { for v, k in gloss_entry(row, column) { table[(row * GLOSS_STEPS + column) * 4 + k] = half_of(v); } } }
+    gfx::write_texture(r.gloss, bytes_of(table));
+    resize(r, pixel_w, pixel_h);
+    return true;
+}
+
+// The nearest number of 16 bits, for one from 0 to 60,000
+fn half_of(v: f32) -> u16 {
+    if v < 6.1e-5 { return round(max(v, 0.0) * 16777216.0) as u16; }
+    let power = floor(log2(v));
+    let steps = round(v / exp2(power) * 1024.0) as i64;              // 1,024 to 2,048
+    return ((power as i64 + 14) * 1024 + steps) as u16;
+}
+
+fn resize(r: Renderer&, pixel_w: i32, pixel_h: i32) {
+    if pixel_w <= 0 || pixel_h <= 0 { return; }
+    // More than 1080 pixels on the short side are not seen on a phone (docs/ARCHITECTURE.md §7.1)
+    let part = min(1.0, 1080.0 / min(pixel_w, pixel_h));
+    let w = max(16, round(pixel_w * part) as i32);
+    let h = max(16, round(pixel_h * part) as i32);
+    let iw = clamp(ceil(w * r.scale) as i32, 16, w);
+    let ih = clamp(ceil(h * r.scale) as i32, 16, h);
+    if r.outer == [w, h] && r.inner == [iw, ih] { return; }
+    if r.outer[0] > 0 {
+        for t in [r.far, r.surface, r.tint, r.motion, r.direct, r.joined, r.start, r.picture[0], r.picture[1], r.known[0], r.known[1], r.turned] { gfx::destroy(t); }
+    }
+    r.outer = [w, h];
+    r.inner = [iw, ih];
+    fn image(size: i32[2], format: gfx::Format) -> gfx::Handle { return gfx::texture(gfx::TextureInfo { width: size[0] as u32, height: size[1] as u32, format: format }); }
+    r.far = image(r.inner, gfx::Format.R32f);
+    r.surface = image(r.inner, gfx::Format.R32ui);
+    r.tint = image(r.inner, gfx::Format.Rgba8);
+    r.motion = image(r.inner, gfx::Format.Rg16f);
+    r.direct = image(r.inner, gfx::Format.Rg11b10f);
+    r.joined = image(r.inner, gfx::Format.Rg11b10f);
+    r.start = image([(iw + 7) / 8, (ih + 7) / 8], gfx::Format.R32f);
+    for i in 0..2 {
+        r.picture[i] = image(r.outer, gfx::Format.Rg11b10f);
+        r.known[i] = image(r.inner, gfx::Format.R16f);
+    }
+    r.turned = gfx::buffer(iw as u64 * ih as u64 * 24);
+    r.began = r.frame;
+}
+
+fn reload(r: Renderer&, d: const data::Store&) { r.air_made = false; r.sky_made = false; }
+fn lamp(r: Renderer&, at: float3, color: u32, lumens: f32) { }
+fn use_pipeline(r: Renderer&, pass: const u8[:], pipeline: gfx::Handle) {
+    let i = find_pass(r, pass);
+    if i >= 0 { r.passes[i].pipeline = pipeline; }
+}
+fn add_pass(r: Renderer&, name: const u8[:], after: const u8[:], pipeline: gfx::Handle) {
+    if find_pass(r, name) >= 0 || r.passes.len >= 48 { return; }
+    r.passes.push(Pass { name: name, after: after, pipeline: pipeline, groups: true });
+}
+
+// Halton's points: they fill a square evenly, however many are taken
+fn halton(i: i64, base: i64) -> f32 {
+    var left = i;
+    var part = 1.0;
+    var sum = 0.0;
+    while left > 0 { part /= base; sum += part * (left % base); left /= base; }
+    return sum as f32;
+}
+
+struct Axes { ahead: float3, right: float3, down: float3 }
+fn axes_of(view: const core::View&, w: i32, h: i32) -> Axes {
+    let tall = tan(view.fov_y_rad / 2.0);
+    let ahead = normalize(view.forward);
+    let right = normalize(cross(ahead, view.up));
+    let up = cross(right, ahead);
+    return Axes { ahead, right * (tall * w / h), -up * tall };
+}
+fn four(v: float3, w: f32) -> f32[4] { return [v.x, v.y, v.z, w]; }
+
+fn begin_pass(r: const Renderer&, name: const u8[:]) -> gfx::Handle { gfx::pass(name); return r.passes[find_pass(r, name)].pipeline; }
+fn put_images(images: const gfx::Handle[:]) { for t, i in images { if t.generation != 0 { gfx::put(40 + i as u32, t); } } }
+
+fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: const logic::Circuit&, view: const core::View&, dt: f32) -> Stats {
+    r.seconds += dt;
+    let sun_to = sun_way(r.sun);
+    let light = sunlight(r.sky, r.sun, sun_to.y);
+    // Exposure: what light is multiplied by; in the shaders 1 is 1,000 candela per square metre
+    let exposed = (if r.fixed_exposure > 0.0 { r.fixed_exposure } else { exposure(r.eye) }) * 1000.0;
+    let n = r.frame % 32 + 1;
+    let jitter = [halton(n, 2) - 0.5, halton(n, 3) - 0.5];
+    if r.frame == r.began { r.last_view = view; r.last_exposure = exposed; r.last_jitter = jitter; }
+    let now = axes_of(view, r.outer[0], r.outer[1]);
+    let old = axes_of(r.last_view, r.outer[0], r.outer[1]);
+    let moved = core::metres(r.last_view.anchor, view.anchor);
+    let air = air_of(r.sky);
+    let wide_air = color_of(air.air + air.haze);
+    var facts: FrameFacts[1] = [FrameFacts {
+        eye: four(view.position, 2.0 * tan(view.fov_y_rad / 2.0) / r.inner[1]), right: four(now.right, fract(r.seconds / 3600.0) as f32 * 3600.0),
+        down: four(now.down, exposed), ahead: four(now.ahead, r.last_exposure),
+        old_eye: four(r.last_view.position + moved, 0.0), old_right: four(old.right, 0.0), old_down: four(old.down, 0.0), old_ahead: four(old.ahead, 0.0),
+        jitter: [jitter[0], jitter[1], r.last_jitter[0], r.last_jitter[1]], size: [r.inner[0], r.inner[1], r.outer[0], r.outer[1]],
+        count: [r.frame as! u32, (r.frame - r.began) as! u32, (r.frame * 2654435769) as! u32, r.look_list.len as u32],
+        sun: four(sun_to, radians(r.sky.sun_size) / 2.0), sunlight: light, sun_above: sun_above(r.sun), air: air.air, haze: air.haze, ozone: air.ozone,
+        air_facts: [r.sky.haze_forward, r.sky.haze_keeps, r.sky.ground, 1.0 - r.sky.haze_forward * r.sky.haze_keeps],
+        haze_wide: [wide_air.x / 1000.0, wide_air.y / 1000.0, wide_air.z / 1000.0, r.sky.haze_height / 1000.0],
+    }];
+    gfx::write_buffer(r.facts, 0, bytes_of(facts));
+    if r.stand_in_changed { let all = [r.stand_in]; gfx::write_buffer(r.bodies, 0, bytes_of(all)); r.stand_in_changed = false; }
+    if r.looks_changed && r.look_list.len > 0 { gfx::write_buffer(r.looks, 0, bytes_of(r.look_list)); r.looks_changed = false; }
+    gfx::put(32, r.facts);
+    gfx::put(33, r.looks);
+    gfx::put(34, r.bodies);
+    gfx::put(36, r.turned);
+    gfx::put(39, r.orders);
+
+    let none = gfx::Handle { .. };
+    let nothing: u8[] = [];
+    let iw8 = (r.inner[0] as u32 + 7) / 8;
+    let ih8 = (r.inner[1] as u32 + 7) / 8;
+    if !r.air_made {                                                          // the air changed: how light goes about in it
+        gfx::run(begin_pass(r, "sky 0"), nothing, 8, 4);
+        gfx::barrier();
+        let pass = begin_pass(r, "sky 1");
+        for order in 0..6 { let push = [order as u32]; gfx::run(pass, bytes_of(push), 8, 4); gfx::barrier(); }
+        r.air_made = true;
+        r.sky_made = false;
+    }
+    if !r.sky_made {                                                          // the sun moved, or that: the sky as it looks from here
+        gfx::put(40, r.sky_table);
+        gfx::run(begin_pass(r, "sky 2"), nothing, 6, 12);
+        gfx::barrier();
+        r.sky_made = true;
+    }
+    put_images([none, none, none, none, none, none, none, r.start]);
+    gfx::run(begin_pass(r, "start"), nothing, (iw8 + 7) / 8, (ih8 + 7) / 8);
+    gfx::barrier();
+    put_images([r.far, r.surface, r.tint, r.motion, none, none, r.gloss, r.start]);
+    gfx::run(begin_pass(r, "primary"), nothing, iw8, ih8);
+    gfx::barrier();
+    put_images([r.far, r.surface, r.tint, none, r.direct, none, r.gloss, r.sky_table]);
+    gfx::run(begin_pass(r, "light"), nothing, iw8, ih8);
+    gfx::barrier();
+    put_images([r.far, r.surface, r.tint, none, r.direct, r.joined, r.gloss, r.sky_table]);
+    gfx::run(begin_pass(r, "filter"), nothing, iw8, ih8);
+    gfx::barrier();
+    let new = r.frame & 1;
+    put_images([r.far, r.joined, r.motion, r.picture[1 - new], r.known[1 - new], r.picture[new], r.known[new]]);
+    gfx::run(begin_pass(r, "gather"), nothing, (r.outer[0] as u32 + 7) / 8, (r.outer[1] as u32 + 7) / 8);
+    gfx::barrier();
+    gfx::screen_begin();
+    put_images([r.picture[new]]);
+    gfx::draw(begin_pass(r, "final"), nothing, 3);
+
+    r.last_view = view;
+    r.last_exposure = exposed;
+    r.last_jitter = jitter;
+    r.frame += 1;
+    return Stats { scale: r.inner[1] as f32 / r.outer[1] };
+}

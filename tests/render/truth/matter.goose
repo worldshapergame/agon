@@ -13,31 +13,32 @@ let CLEAR = 2;
 // Below this roughness a metal is a perfect mirror
 let SMOOTH = 0.02;
 
-// `first` and the row after it: for matt, what it gives back; for metal n and k; for clear n and what a metre takes
-struct Matter { kind: i32, first: i32, rough: f64 }
+// `first` and the row after it: for matt, what it gives back; for metal n and k; for clear n and what a metre takes.
+// `color`: what a matt one was made to look like
+struct Matter { kind: i32, first: i32, rough: f64, color: double3 }
 
 var rows: f64[tables::COUNT][>..] = [];
 var matters: Matter[>..] = [];
 
 fn row(i: i32, nm: f64) -> f64 { air::at(rows[i], nm) }
 
-fn add(kind: i32, a: const f64[:], b: const f64[:], rough: f64) -> i32 {
+fn add(kind: i32, a: const f64[:], b: const f64[:], rough: f64, color: double3) -> i32 {
     let first = rows.len as i32;
     for t in [a, b] {
         var copied = [0.0; tables::COUNT];
         for i in tables::COUNT { copied[i] = t[i]; }
         rows.push(copied);
     }
-    matters.push(Matter { kind, first, rough });
+    matters.push(Matter { kind, first, rough, color });
     return (matters.len - 1) as i32;
 }
 
-fn metal(n: const f64[:], k: const f64[:], rough: f64) -> i32 { add(METAL, n, k, rough) }
-fn clear(n: const f64[:], takes: const f64[:]) -> i32 { add(CLEAR, n, takes, 0.0) }
+fn metal(n: const f64[:], k: const f64[:], rough: f64) -> i32 { add(METAL, n, k, rough, double3_0) }
+fn clear(n: const f64[:], takes: const f64[:]) -> i32 { add(CLEAR, n, takes, 0.0, double3_0) }
 
 fn matt_even(share: f64) -> i32 {
     let same = [share; tables::COUNT];
-    return add(MATT, same, same, 0.0);
+    return add(MATT, same, same, 0.0, double3 { share, share, share });
 }
 
 fn smooth_at(c: double3, i: i64) -> f64 {
@@ -86,7 +87,7 @@ fn matt(red: f64, green: f64, blue: f64) -> i32 {
     }
     var made = [0.0; tables::COUNT];
     for i in tables::COUNT { made[i] = smooth_at(c, i); }
-    return add(MATT, made, made, 0.0);
+    return add(MATT, made, made, 0.0, wanted);
 }
 
 // How much light a boundary between two clear bodies sends back, whatever its polarization, and the cosine on the other

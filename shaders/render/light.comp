@@ -1,0 +1,34 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// build: PASS=0
+// shaders/render/light.comp (WS6): the light on what the eye's rays have found.
+//   PASS=0  every pixel: the sun, by one ray without luck; the sky where nothing is; what glows by itself
+#define AT_GLOSS (AT_IMAGE + 6)
+#define AT_SKY (AT_IMAGE + 7)
+#include "world.glsl"
+#include "surface.glsl"
+#include "sky.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = AT_IMAGE + 4, r11f_g11f_b10f) uniform writeonly image2D direct_image;
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, frame.size.xy))) return;
+    Surface s = surface_of(pixel);
+    Look k = looks[min(s.look, frame.count.w - 1u)];
+    bool sky = s.look == NO_LOOK, turned;
+    float up = dot(s.n, frame.sun.xyz);
+    bool lit = !sky && up > 0.0 && most_of(frame.sunlight) > 0.0;
+    float seen = open_to(s.p + s.n * s.off, frame.sun.xyz, 1.0e-3, lit ? FAR : 0.0, frame.sun.w, turned);
+    vec3 light;
+    if (sky) {
+        light = color_of(sky_light(s.along) + sun_disc(s.along));
+        if (s.turned) light *= tint_of(pixel);
+    } else {
+        Bands sent = k.glow;
+        if (lit && seen > 0.0) sent += times(frame.sunlight * (seen * up), matt_of(k, -dot(s.n, s.along)) * (1.0 / PI) + gloss_from(k, s.n, -s.along, frame.sun.xyz, frame.sun.w));
+        light = color_of(sent);
+        if (s.turned) light *= tint_of(pixel) / max(color_of(k.give), 0.004);
+    }
+    imageStore(direct_image, pixel, vec4(min(max(light, 0.0) * frame.down.w, 6.0e4), 0.0));
+}
