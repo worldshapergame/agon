@@ -1,0 +1,82 @@
+// The scenes the truth is drawn of. Metres, y up.
+namespace scenes;
+
+import std;
+import math;
+import vec;
+import tables;
+import air;
+import matter;
+import shapes;
+import light;
+
+struct Eye { at: double3, to: double3, tall: f64 }     // `tall`: degrees from the picture's top to its bottom
+
+var eye = Eye { double3 { 0.0, 1.6, 5.0 }, double3 { 0.0, 0.5, 0.0 }, 40.0 };
+
+fn sun_at(degrees_up: f64, degrees_around: f64) {
+    let up = radians(degrees_up);
+    let turn = radians(degrees_around);
+    air::prepare(double3 { cos(up) * cos(turn), sin(up), cos(up) * sin(turn) });
+}
+
+fn ground(matter: i32) {
+    shapes::half(double3 { 0.0, 1.0, 0.0 }, double3 { 0.0, 0.0, 0.0 });
+    shapes::body(matter, double3 { 0.0, 0.0, 0.0 }, -1.0);
+}
+
+// A prism with three equal sides, held square to the sunlight so that light of this index is bent the least it can be:
+// that spreads the colours cleanly. `side` 1 or -1: to which side the light is bent.
+fn add_prism(matter: i32, at: double3, wide: f64, long: f64, index: f64, side: f64) -> i32 {
+    let s = air::sun_way;
+    let along = normalize(double3 { 0.0, 1.0, 0.0 } - s * s.y);
+    let c = cross(along, s) * side;
+    let within = wide / (2.0 * sqrt(3.0));
+    for i in 3 {
+        let a = asin(index / 2.0) + TAU * i / 3.0;
+        let way = s * cos(a) + c * sin(a);
+        shapes::half(way, at + way * within);
+    }
+    shapes::half(along, at + along * (long / 2.0));
+    shapes::half(-along, at - along * (long / 2.0));
+    return shapes::body(matter, at, sqrt(long * long / 4.0 + 4.0 * within * within));
+}
+
+// A gem of eight sides around, cut above and below its belt
+fn add_gem(matter: i32, at: double3, wide: f64) -> i32 {
+    let up = double3 { 0.0, 1.0, 0.0 };
+    shapes::half(up, at + up * (wide * 0.17));
+    for i in 8 {
+        let a = TAU * (i + 0.2) / 8.0;
+        let way = double3 { cos(a), 0.0, sin(a) };
+        let high = radians(34.0);
+        let low = radians(41.0);
+        shapes::half(way * sin(high) + up * cos(high), at + way * (wide / 2.0));
+        shapes::half(way * sin(low) - up * cos(low), at + way * (wide / 2.0));
+    }
+    return shapes::body(matter, at - up * (wide * 0.13), wide * 0.62);
+}
+
+// Everything first light is about, in one place: clear glass, a prism, a gem, metals and matt things in a clear morning's
+// sun on pale stone
+fn optics() {
+    sun_at(33.0, 215.0);
+    ground(matter::matt(0.46, 0.43, 0.38));
+    let crown = matter::clear(tables::CROWN_N, tables::CROWN_TAKES);
+    let flint = matter::clear(tables::FLINT_N, tables::FLINT_TAKES);
+    let diamond = matter::clear(tables::DIAMOND_N, tables::DIAMOND_TAKES);
+    shapes::add_ball(crown, double3 { 0.0, 0.4001, 0.0 }, 0.4);
+    add_prism(flint, double3 { 1.2, 0.36, -0.5 }, 0.2, 0.7, 1.78472, -1.0);
+    add_gem(diamond, double3 { -0.68, 0.1905, 0.95 }, 0.42);
+    shapes::add_ball(matter::metal(tables::GOLD_N, tables::GOLD_K, 0.0), double3 { -1.15, 0.33, -0.25 }, 0.33);
+    shapes::add_ball(matter::metal(tables::COPPER_N, tables::COPPER_K, 0.22), double3 { -0.1, 0.22, 1.35 }, 0.22);
+    shapes::add_box(matter::matt(0.62, 0.045, 0.035), double3 { -0.45, 0.45, -1.35 }, double3 { 0.7, 0.9, 0.5 }, radians(18.0));
+    shapes::add_box(matter::matt(0.05, 0.16, 0.50), double3 { 1.9, 0.3, -1.2 }, double3 { 0.6, 0.6, 0.6 }, radians(-25.0));
+    shapes::add_ball(matter::matt(0.80, 0.80, 0.78), double3 { -1.5, 0.16, 0.8 }, 0.16);
+    eye = Eye { double3 { 0.55, 1.75, 4.6 }, double3 { 0.12, 0.32, 0.0 }, 33.0 };
+}
+
+fn build(name: const u8[:]) -> bool {
+    if name == "optics" { optics(); return true; }
+    return false;
+}
