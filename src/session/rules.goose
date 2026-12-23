@@ -17,6 +17,7 @@ struct RuleRow {
     sea_level: f64 = 0.0,               // metres above the terrain style's own water level
     breaking: f64 = 1.0,                // 0: solids never crack
     loose_falls: f64 = 1.0,             // 0: what is cut off stays where it is
+    goes_on: f64 = 0.0,                 // 1: the others may go on without the owner
     // player
     walk_speed: f64 = 4.0,              // metres per second
     run_speed: f64 = 8.0,

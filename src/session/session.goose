@@ -140,6 +140,7 @@ root struct Session {
     // what happened: past.goose
     past: u8[>..] = [], older: u8[>..] = [], lists: i64[>..] = [], older_lists: i64[>..] = [], past_first: i64 = 1, older_first: i64 = 1,
     trail: Trail = Trail { .. }, ahead_trail: Trail = Trail { .. }, marks: Trail[>..] = [], older_marks: Trail[>..] = [],
+    mixes: u64[>..] = [], older_mixes: u64[>..] = [],             // `mix` after each of these ticks
     checks: Check[CHECKS] = [Check { .. }; CHECKS], checked: i64 = 0,
 
     // the file: store.goose, save.goose
@@ -427,6 +428,7 @@ fn run_tick(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit
     if s.arrived && !s.open { follow(s, w, m, c);  return; }
     if !s.open { return; }
     let t = s.tick + 1;
+    let led = s.host.slot;
     s.left = WORK;
     work(s, w, m, c);
     keep_list(s, t);                                                            // as it was ordered, before anything is refused here
@@ -470,6 +472,7 @@ fn run_tick(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit
     }
     s.mix = hash_combine(s.mix, ::hash(s.next_id) ^ ::hash(s.next_world as u64 << 32) ^ ::hash(s.jobs.len << 8));
     s.tick = t;
+    s.mixes.push(s.mix);
     s.open = false;
     s.readings.clear();
     if t % 30 == 0 { s.checks[t / 30 % CHECKS] = Check { tick: t, have: if runs { 9 } else { 15 }, part: [hash_combine(world::hash(w), s.mix), 0, 0, logic::hash(c)] }; }
@@ -478,6 +481,7 @@ fn run_tick(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit
     if s.now.len > 0 { s.touched = true; }                                      // worth an autosave
     if t % 256 == 0 && !s.busy { forget_places(s);  tidy_up(s); }
     put_away(s, w);
+    if s.role == Role.Host && s.host.slot != led && s.host.slot != s.me.slot { set_role(s, Role.Guest);  s.worlds = max(s.worlds, 1);  s.back_to = -1; }      // NewHost: from now on somebody else orders
     if s.back_to >= 0 { back(s, w, m, c); }
 }
 

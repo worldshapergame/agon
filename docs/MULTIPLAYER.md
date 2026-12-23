@@ -158,12 +158,20 @@ player (`ARCHITECTURE.md` §4.7). Regions nobody is near lie in the world file o
   says "from tick T on, it is you" (`NewHost`). Players see "Ana is hosting now". Without a suitable guest
   the world pauses for up to 60 seconds.
 - **The host vanishes:** after 5 seconds the next host takes over from its own last tick. World code goes
-  back at most 10 seconds; the world itself loses nothing that had reached a guest.
+  back at most 10 seconds; the world itself loses nothing that had reached a guest. At least two devices must
+  have lost the host: one alone may only have lost its own line. If only one guest was there, it waits for a
+  minute and then goes on alone.
+- **Somebody comes back:** a device is known by its key, so it gets its old place and its old role. If it has
+  missed no more than 30 seconds, it goes on in its own world and only gets what is missing.
+- **Whoever the host sends away** does not go on, not even alone, and does not learn where the others are.
+- **Without the meeting server** (§15) the guests must be able to reach each other: in the same network they
+  can, over the internet only if their routers let them.
 - **Whose world is it?** The owner's. When the owner comes back, **Take it back** returns the newest state
   to the owner's save. Copies on other devices are removed at the end unless the owner allowed them.
 
 The owner chooses once per world: *Others may continue without me* and *Others may keep a copy*. Both start
-at no.
+at no. The first one is the rule `goes_on` (0 or 1). While it is 0, no guest learns the address of another, and
+the world ends for everybody when the host goes.
 
 ## 10. Staying exactly equal
 

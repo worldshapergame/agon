@@ -464,10 +464,11 @@ fn people() {
     session::submit_world(s, session::Command.NewHost { who: ana }, 0);
     run(1);
     assert(s.host.slot == 1 && session::people(s)[1].hosting && !session::people(s)[0].hosting);
-    session::gone(s, ana);
+    assert(session::role(s) == session::Role.Guest && !session::open_tick(s, w, m));        // from now on it waits for Ana's lists
+    session::lead(s);                                                // Ana's device has vanished: this one goes on, and Ana is taken out
     run(1);
     let body, still = world::piece(w, core::PieceId { id: 2 });
-    assert(session::people(s).len == 1 && !still);
+    assert(session::people(s).len == 1 && !still && s.host.slot == 0 && session::people(s)[0].hosting);
     // The world is full at some point.
     var n = 1;
     loop { let who, free = session::enter(s, "x", session::Right.Watcher);  if !free { break; }  n += 1;  assert(n < 20); }

@@ -14,6 +14,7 @@ import .wire;
 import .flow;
 import .peer;
 import .blobs;
+import .heir;
 namespace net;
 
 let PORT = 41720;                       // where a host listens, if nobody else has it
@@ -56,6 +57,11 @@ root struct Net {
     blobs: u8[>..] = [], kept: Blob[>..<] = [], asks: Ask[>..<] = [],
     differed: i64 = 0, repairs: f64[5] = [0.0; 5],                          // guest: when the last five differences were found
 
+    // the host goes away, somebody comes back: heir.goose
+    family: Heir[16] = [Heir { .. }; 16], secret: u8[16] = [0; 16], has_secret: bool = false, telling: u8[>..] = [], told_ms: f64 = -1.0,
+    host_slot: i64 = -1, seen_host: u8 = 0, said_goodbye: bool = false, lost_ms: f64 = 0.0, calling: i64 = -1, waits_for_call: bool = false,       // guest: whose guest; who is called
+    gathering: bool = false, gather_until: f64 = 0.0, missing: u32 = 0, missing_until: f64 = 0.0, steps_down: f64 = -1.0,                          // the next host: who has not come yet
+
     // Nearby
     call: i32 = -1, called: f64 = -10000.0, found: Nearby[>..<] = [],
     since: f64 = 0.0, in_before: i64 = 0, out_before: i64 = 0, down: f32 = 0.0, up: f32 = 0.0, worst_ms: f64 = 0.0,
@@ -78,6 +84,9 @@ fn clean(n: Net&) {
     n.given = 0;  n.trail = session::Trail { .. };  n.has_late = false;  n.uneven = 0.0;  n.step = 0;  n.has_wanted = false;
     n.their_list.clear();  n.has_list = false;  n.answered = false;  n.owes_ready = false;  n.wants_out = false;  n.blobs.clear();  n.kept.clear();  n.asks.clear();
     n.differed = 0;  for &x in n.repairs { x = 0.0; }
+    for &x in n.family { x = Heir { .. }; }
+    n.has_secret = false;  n.telling.clear();  n.told_ms = -1.0;  n.host_slot = -1;  n.said_goodbye = false;  n.calling = -1;  n.waits_for_call = false;
+    n.gathering = false;  n.missing = 0;  n.steps_down = -1.0;
     n.next_list = 0;  n.age = 0;  n.leaving = 0;  n.heap_limit = 4194304;  n.addresses.clear();  n.question = 0;
     if n.socket >= 0 { c_close(n.socket);  n.socket = -1; }
     if n.call >= 0 { c_close(n.call);  n.call = -1; }
@@ -97,9 +106,7 @@ fn host_open(n: Net&, s: session::Session&, nearby: bool) -> bool {
     }
     n.open = true;  n.hosting = true;  n.nearby = nearby;  n.state = State.Hosting;
     session::set_role(s, session::Role.Host);
-    n.listed = session::tick(s);
-    n.first_place = n.listed + 1;
-    n.age = s.age;
+    begin_lists(n, s);
     return true;
 }
 fn port(n: const Net&) -> i32 { return if n.socket >= 0 { c_port(n.socket) } else { 0 }; }
@@ -120,15 +127,24 @@ fn join(n: Net&, where: const u8[:]) -> bool {                              // a
     n.open = true;  n.state = State.Looking;  n.step = 1;  n.begun = -1.0;  n.last_try = -1000000.0;
     return fine;
 }
-fn leave(n: Net&, s: session::Session&) {
+fn leave(n: Net&, s: session::Session&) {                                   // a host hands over first, if the others may go on without it
+    if n.hosting && !n.by_hand && say_goodbye(n, s) {
+        let from = clock();
+        let now = n.now;
+        while !everybody_knows(n) && clock() - from < 0.6 { flush(n, s, now + (clock() - from) * 1000.0);  sleep_ms(4);  poll(n, s, now + (clock() - from) * 1000.0); }
+    }
+    end(n, s);
+}
+fn end(n: Net&, s: session::Session&) {
     for i in 0..PEERS { if n.peers[i].stage != Stage.Free { close_peer(n, i, 1); } }
     send_posts(n);
-    if n.hosting { for i in 1..16 { session::gone(s, core::PlayerId { slot: i as u8 }); } }
+    if n.hosting { for i: u8 in 0..16 { if i != session::me(s).slot { session::gone(s, core::PlayerId { slot: i }); } } }
     if n.hosting || session::role(s) == session::Role.Guest { session::set_role(s, session::Role.Alone); }
     clean(n);
     n.state = State.Off;
 }
 fn remove(n: Net&, who: core::PlayerId, for_good: bool) {                   // owner only
+    n.has_secret = false;  n.told_ms = -1.0;                                // the others get a new secret, which this one does not know
     for i in 0..PEERS { if n.hosting && n.peers[i].stage != Stage.Free && n.peers[i].who.slot == who.slot { close_peer(n, i, 2);  n.leaving = n.leaving | (1 as u32) << who.slot; } }
 }
 fn status(n: const Net&) -> Status {
@@ -179,7 +195,7 @@ fn flush(n: Net&, s: session::Session&, now_ms: f64) {
     let start = if n.by_hand { 0.0 } else { host::now_ms() };
     n.now = now_ms;
     if n.step > 0 { look(n); }
-    if n.hosting { list_orders(n, s); } else if n.peers[0].stage == Stage.In { pack_own(n, s); }
+    if n.hosting { list_orders(n, s);  remember(n, s); } else if n.peers[0].stage == Stage.In { pack_own(n, s); }
     for i in 0..PEERS { if n.peers[i].stage != Stage.Free && n.peers[i].connection != 0 { flush_peer(n, s, i); } }
     if n.hosting && n.nearby { call_out(n, s); }
     send_posts(n);
@@ -238,7 +254,7 @@ fn flush_peer(n: Net&, s: session::Session&, i: i64) {
         if id != 0 { session::posted(s, id); }
     }
     // More for this peer from the session.
-    if p.who.slot < 16 && (p.stage == Stage.Loading || p.stage == Stage.In) {
+    if p.who.slot < 16 && (p.stage == Stage.Loading || p.stage == Stage.In) && n.hosting == (session::role(s) == session::Role.Host) {
         for k in 0..8 {
             var asked: i32 = 0;
             for j in 0..p.parcels.parcel_count { let id = p.parcels.parcels[j].id;  if id != 0 && session::is_wanted(s, id) { asked += 1; } }
@@ -249,7 +265,11 @@ fn flush_peer(n: Net&, s: session::Session&, i: i64) {
             put_entry(n.heap, p.parcels, one, what.id);
         }
     }
-    flush_blobs(n, i);
+    flush_blobs(n, s, i);
+    if n.hosting && p.stage == Stage.In && has_room(p) {                        // who is here, when that has changed
+        let news = hash(n.telling[..]);
+        if n.telling.len > 0 && p.told != news { p.told = news;  put_entry(n.heap, p.parcels, n.telling, 0); }
+    }
     if n.hosting && !p.follows && p.stage == Stage.Loading {
         let first = session::first_list(s, p.who);
         if first >= n.first_place && first <= n.listed + 1 {
@@ -278,15 +298,16 @@ fn flush_peer(n: Net&, s: session::Session&, i: i64) {
     for k in 0..64 {
         let room_for_parcels = has_more(p.parcels) && (!quiet || due) && p.on_way < p.window as! i64;
         if has_more(p.parcels) && p.on_way >= p.window as! i64 { p.was_full = true; }
-        if !(k == 0 && (due || p.unanswered >= 4)) && !room_for_parcels { break; }
+        let room_for_lists = k > 0 && due && !quiet && p.follows && has_new_chunk(p.orders) && p.on_way < p.window as! i64;       // somebody is behind: the lists take what the line has
+        if !(k == 0 && (due || p.unanswered >= 4)) && !room_for_parcels && !room_for_lists { break; }
         n.text.clear();
         let number = p.number + 1;
         if k == 0 { put_answer(n.text, p, now);  p.unanswered = 0; }
-        if k == 0 && due && p.follows {
+        if k == 0 && due && p.follows || room_for_lists {
             var parts: Part[..32] = [];
             var used = n.text.len;
             for j in 0..CHUNKS {
-                let c, there = next_chunk(p.orders, number, now, late, LARGEST - used - 14, in_a_row);
+                let c, there = next_chunk(p.orders, number, now, late, LARGEST - used - 14, if k == 0 { in_a_row } else { 1 });
                 if !there { break; }
                 used += c.to - c.from;
                 if parts.len > 0 && parts[parts.len - 1].to == c.from { parts[parts.len - 1].to = c.to;  continue; }       // most often: the list of last time and the new one
@@ -347,17 +368,20 @@ fn poll(n: Net&, s: session::Session&, now_ms: f64) {
     n.leaving = 0;
     if n.asks.len > 0 { n.asks.retain() { peer_of(n, it.connection) >= 0 }; }
     if n.state == State.In { count_repairs(n, s); }
-    if n.wants_out && !n.hosting { leave(n, s); }
+    if n.wants_out && !n.hosting { end(n, s); }
+    if n.hosting {
+        if session::role(s) == session::Role.Guest && !n.gathering && s.host.slot != session::me(s).slot { step_down(n, s); } else { after_host(n, s); }
+    } else { mind_the_host(n, s); }
     if !n.by_hand { n.worst_ms = max(n.worst_ms, host::now_ms() - start); }
 }
 fn packet_in(n: Net&, s: session::Session&, from: const Address&, bytes: const u8[:]) {
     let kind, connection, low, version = get_head(bytes);
     if version != VERSION { if n.hosting && bytes.len >= 300 && bytes[0] & 7 == 1 { refuse_hello(n, from, connection, 1); }  return; }
     match kind {
-        Hello => { if n.hosting { hello(n, s, from, connection, bytes); } },
+        Hello => { if n.hosting || n.waits_for_call { hello(n, s, from, connection, bytes); } },
         Retry => { if n.step == 1 { retry(n, from, connection, bytes); } },
         Welcome => { if n.step == 2 { welcomed(n, s, from, connection, bytes); } },
-        Close => { if n.step > 0 { turned_away(n, from, connection, bytes); } else { data_in(n, s, from, connection, low, bytes, true); } },
+        Close => { if n.step > 0 && peer_of(n, connection) < 0 { turned_away(n, from, connection, bytes); } else { data_in(n, s, from, connection, low, bytes, true); } },
         Data => { data_in(n, s, from, connection, low, bytes, false); },
         None => {},
     }
@@ -394,8 +418,9 @@ fn nonsense(n: Net&, s: session::Session&, i: i64) { let who = n.peers[i].who;  
 fn peer_left(n: Net&, s: session::Session&, i: i64, why: u8) { let who = n.peers[i].who;  n.peers[i] = Peer { .. };  after_leaving(n, s, who, why); }
 fn after_leaving(n: Net&, s: session::Session&, who: core::PlayerId, why: u8) {
     if n.hosting { if who.slot < 16 { session::gone(s, who); }  return; }
+    if (why == 1 || n.calling >= 0 || n.said_goodbye) && n.host_slot >= 0 && can_go_on(n, s) { farewell(n);  n.state = State.Joining;  return; }
     say(n, if why == 0 { "The host does not answer any more." } else if why == 2 { "The host has sent you away." } else if why == 3 { "The two devices do not understand each other." } else { "The host has stopped sharing this world." });
-    n.state = State.Lost;
+    it_is_over(n);
 }
 
 // What has arrived whole is used; lists wait until the session can follow.
@@ -411,7 +436,7 @@ fn read_peer(n: Net&, s: session::Session&, i: i64) {
     let silent = n.now - (if n.hosting && n.peers[i].stage == Stage.Greeting { n.peers[i].since } else { n.peers[i].heard });
     if silent > (if n.peers[i].stage == Stage.Greeting { 10000.0 } else { KEEP_MS }) { peer_left(n, s, i, 0);  return; }
     if !n.hosting {
-        if n.peers[i].stage == Stage.Loading && n.next_list > 0 && session::role(s) == session::Role.Guest && s.ready && s.worlds > 0 { n.peers[i].stage = Stage.In;  n.state = State.In; }
+        if n.peers[i].stage == Stage.Loading && n.next_list > 0 && session::role(s) == session::Role.Guest && s.ready && s.worlds > 0 { n.peers[i].stage = Stage.In;  n.state = State.In;  n.seen_host = s.host.slot; }
         if n.peers[i].stage != Stage.In { return; }
     }
     for k in 0..100000 {
@@ -461,12 +486,20 @@ fn parcel_in(n: Net&, s: session::Session&, i: i64, bytes: const u8[:]) -> bool 
         8 => { return !n.hosting && file_in(n, s, bytes); },
         9 => { return n.hosting && ready_in(n, s, i, bytes); },
         10 => { return n.hosting && asked_in(n, i, bytes); },
+        11 => { return !n.hosting && family_in(n, bytes); },
+        12 => { return !n.hosting && lists_asked(n, s, bytes); },
+        13 => { return n.hosting && lists_given(n, s, bytes); },
         3 => {
             if n.hosting || bytes.len < 2 || bytes[1] > 15 { return false; }
             if p.stage == Stage.Loading || p.stage == Stage.In { return true; }
             p.stage = Stage.Loading;
             n.state = State.Loading;
             p.who = core::PlayerId { slot: bytes[1] };                        // whom this device speaks for
+            if bytes.len != 4 || bytes[3] > 15 { return false; }
+            n.host_slot = bytes[3];
+            n.seen_host = s.host.slot;
+            n.said_goodbye = false;                                           // this one is here
+            session::going_on(s, p.who, bytes[2] == 1);
             return true;
         },
         4 => {
@@ -499,7 +532,7 @@ fn who_is_it(n: Net&, s: session::Session&, i: i64, bytes: const u8[:]) -> bool 
     p.owes_list = true;
     return true;
 }
-fn refused(n: Net&, s: session::Session&, bytes: const u8[:]) -> bool { close_peer(n, 0, 1);  say(n, reason(if bytes.len > 1 { bytes[1] } else { 0 }));  n.state = State.Lost;  return true; }
+fn refused(n: Net&, s: session::Session&, bytes: const u8[:]) -> bool { close_peer(n, 0, 1);  say(n, reason(if bytes.len > 1 { bytes[1] } else { 0 }));  it_is_over(n);  return true; }
 fn reason(why: u8) -> const u8[:] {
     return match why {
         1 => "The host has another version of Agon. Update both to play together.",
@@ -571,6 +604,11 @@ fn hello(n: Net&, s: session::Session&, from: const Address&, connection: u64, b
     var good = false;
     for back in 0..2 { let c = cookie_of(n, from, fixed, minute - back);  if bytes[HEAD + 49..HEAD + 65] == c.bytes[..16] { good = true;  secret = second_half(c); } }
     if !good { return; }
+    if !n.hosting {                                                          // somebody else has lost the host, too, and calls this device
+        let proof = family_proof(n, key);
+        if bytes[HEAD + 65..HEAD + 81] != proof.bytes[..16] { return; }
+        take_over(n, s);
+    }
     var i = n.peers.find_index() { it.stage != Stage.Free && same(it.guest_key, key) };
     if i < 0 {
         i = n.peers.find_index() { it.stage == Stage.Free };
@@ -616,6 +654,7 @@ fn hello(n: Net&, s: session::Session&, from: const Address&, connection: u64, b
 // Guest: looks for the host, once every quarter of a second, for ten seconds.
 fn look(n: Net&) {
     if n.begun < 0.0 { n.begun = n.now; }                                   // the first frame since `join`
+    if n.now - n.begun > 10000.0 && n.calling >= 0 { n.begun = n.now;  n.step = 1; }
     if n.now - n.begun > 10000.0 {
         say(n, if n.addresses.len == 0 { "There is no device with this name." } else if n.step == 1 { "Nobody answers there. Is the world open to others, and are both in the same network?" } else { "The host does not answer any more." });
         clean(n);
@@ -638,6 +677,7 @@ fn look(n: Net&) {
         put_simulation(n.post);
         put_key(n.post, if n.step == 1 { fixed } else { key });
         n.post.append(n.cookie[..]);
+        if n.calling >= 0 { let proof = family_proof(n, key);  n.post.append(proof.bytes[..16]); }
         n.post.resize(at + 300, 0);
         post_packet(n, if n.step == 2 { n.asked_at } else { n.addresses[k] }, at);
     }
@@ -653,6 +693,7 @@ fn retry(n: Net&, from: const Address&, connection: u64, bytes: const u8[:]) {
 }
 fn turned_away(n: Net&, from: const Address&, connection: u64, bytes: const u8[:]) {
     if bytes.len != HEAD + 1 || !is_for_me(n, connection) { return; }
+    if n.calling >= 0 { n.step = 1;  n.last_try = n.now + 750.0;  return; }         // a second later once more
     say(n, reason(bytes[HEAD]));
     clean(n);
     n.state = State.Lost;
@@ -666,6 +707,7 @@ fn welcomed(n: Net&, s: session::Session&, from: const Address&, connection: u64
     if !c_unlock(lock, 1, 0, bytes[..HEAD], bytes[HEAD..], text) || text.len < 40 { return; }
     var own = core::Hash { .. };
     for i in 0..32 { own.bytes[i] = text[8 + i]; }
+    if n.has_wanted && !same(own, n.wanted) && n.calling >= 0 { return; }
     if n.has_wanted && !same(own, n.wanted) { say(n, "This is not the device that the link is for.");  clean(n);  n.state = State.Lost;  return; }
     let id, ok = binary::read_u64le(text, 0);
     let second = shared_key(n.hidden, own);
@@ -674,6 +716,8 @@ fn welcomed(n: Net&, s: session::Session&, from: const Address&, connection: u64
     n.peers[0].key_out = first_half(keys);
     n.peers[0].key_in = second_half(keys);
     n.world = text[40..min(text.len, 88)];
+    n.lists.clear();  n.lists_start = 0;  n.given = 0;  n.trail = session::Trail { .. };  n.next_list = 0;  n.has_late = false;       // another connection: everything counts from the beginning
+    n.their_list.clear();  n.has_list = false;  n.answered = false;  n.owes_ready = false;
     var who: u8[>..] = [1];
     let mine = public_key(n.own);
     put_key(who, mine);
@@ -682,6 +726,7 @@ fn welcomed(n: Net&, s: session::Session&, from: const Address&, connection: u64
     who.append(n.name[..]);
     put_entry(n.heap, n.peers[0].parcels, who, 0);
     n.step = 0;
+    n.calling = -1;
     n.state = State.Joining;
 }
 

@@ -207,6 +207,11 @@ fn next_chunk(o: Orders&, packet: i64, now: f64, late: f64, room: i64, in_a_row:
     }
     return Part { .. }, false;
 }
+fn has_new_chunk(o: const Orders&) -> bool {                                 // one that has never been sent? They are in order, so the last one says it
+    if o.count == 0 { return false; }
+    let c = o.chunks[(o.first + o.count - 1) % CHUNKS];
+    return !c.done && c.times == 0;
+}
 fn chunks_arrived(o: Orders&, packet: i64) {
     for i in 0..o.count { let c .= o.chunks[(o.first + i) % CHUNKS];  if c.last == packet || c.before == packet { c.done = true; } }
     drop_done(o);
