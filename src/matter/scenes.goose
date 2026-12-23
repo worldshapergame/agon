@@ -1,0 +1,91 @@
+// src/matter/scenes.goose (WS4): matter placed by hand: for tests, for "Check this phone", and for world code later.
+import core;
+import gfx;
+import world;
+namespace matter;
+
+struct Bit {                                   // one particle as decimals in SI units, for tests and pictures
+    at: f64[3] = [0.0; 3], speed: f64[3] = [0.0; 3], level: i32 = 0, recipe: u32 = 0, kelvin: f64 = 0.0, mass: i32 = 0,
+    volume: f64 = 1.0, damage: f64 = 0.0, shape: f64[6] = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0], slot: i32 = 0,
+}
+
+// A box full of matter at rest. `at` and `count` in half cells of the level: one particle each.
+fn place_box(m: Matter&, level: i32, at: i64[3], count: i32[3], recipe: u32, kelvin: f64, speed: f64[3] = [0.0; 3]) {
+    let r = m.recipes[recipe];
+    let mass = half_up(r.rest_density as f64 / 1000.0 * 65536.0);
+    let u = 16777216.0 / speed_of(level);
+    let move: i32[3] = [half_up(speed[0] * u), half_up(speed[1] * u), half_up(speed[2] * u)];
+    let heat = half_up(kelvin * 256.0);
+    let extra = if r.anisotropy > 0.0 { fibre_of(r.fiber_dir) } else { 0 };
+    var key = core::RegionKey { level: level as i8 };
+    var slot: i32 = -1;
+    for i in 0..count[0] { for j in 0..count[1] { for k in 0..count[2] {
+        let p: i64[3] = [at[0] + i, at[1] + j, at[2] + k];
+        let here = core::RegionKey { x: p[0] >> 9, y: p[1] >> 9, z: p[2] >> 9, level: level as i8 };
+        if slot < 0 || !same_region(here, key) {
+            key = here;
+            slot = area_need(m, key, m.now + 120);
+            area_around(m, key, 0x7ffffff, 0xff, m.now + 120);
+        }
+        var x: i32[3] = [0; 3];
+        for a in 0..3 { x[a] = (p[a] & 511) as i32 * 524288 + 262144; }
+        // Small flaws from its place: without them a rod would break everywhere at once.
+        let flaw = if r.damage_threshold > 0.0 { (core::rand(m.seed, 0, core::CellPos { x: p[0], y: p[1], z: p[2] }, 0x666c6177) & 2047) as i32 } else { 0 };
+        m.births.append([x[0], x[1], x[2], ONE,   move[0], move[1], move[2], heat,   0, 0, 0, 0,   0, 0, 0, 0,   0, 0, 0, 0,   ONE, ONE, ONE, 0,
+            mass, slot << 16 | (recipe as i32), flaw, extra]);
+    } } }
+}
+fn half_up(x: f64) -> i32 { return if x < 0.0 { (x - 0.5) as! i32 } else { (x + 0.5) as! i32 }; }
+fn fibre_of(d: f32[3]) -> i32 {
+    let one = core::exact_rsq(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    var bits: i32 = 0;
+    for i: i32 in 0..3 { bits = bits | (half_up(d[i] * one * 511.0) & 1023) << (10 * i); }
+    return bits;
+}
+
+// All particles as they are now. Waits for the graphics chip: only for tests and pictures.
+fn look(m: Matter&, out: Bit[>..]&, words: i32[>..]&) {
+    let head = gfx::read_later(m.gpu.work, 0, 256);
+    var bytes: u8[>..] = [];
+    assert(gfx::read(head, bytes, true));
+    let count = word(bytes, W_COUNT) as i32;
+    out.clear();
+    words.clear();
+    if count == 0 { return; }
+    let all = gfx::read_later(m.gpu.state, 0, count as u64 * 112);
+    bytes.clear();
+    assert(gfx::read(all, bytes, true));
+    for i in 0..count as i64 * WORDS { words.push(word(bytes, i) as! i32); }
+    for i in 0..count {
+        let s = i as i64 * WORDS;
+        if words[s + 24] <= 0 { continue; }
+        let kind = words[s + 25] as! u32;
+        let key = m.areas[kind >> 16].key;
+        var b = Bit { level: key.level, recipe: kind & 0xffff, kelvin: words[s + 7] / 256.0, mass: words[s + 24], slot: i };
+        let h = cell_of_level(b.level);
+        let corner: i64[3] = [key.x, key.y, key.z];
+        for a in 0..3 {
+            b.at[a] = (corner[a] * 256.0 + words[s + a] / 1048576.0) * h;
+            b.speed[a] = words[s + 4 + a] / 16777216.0 * speed_of(b.level);
+            b.shape[a] = words[s + 20 + a] / 4194304.0;
+        }
+        b.shape[3] = words[s + 11] / 4194304.0;
+        b.shape[4] = words[s + 15] / 4194304.0;
+        b.shape[5] = words[s + 19] / 4194304.0;
+        b.volume = words[s + 3] / 4194304.0;
+        b.damage = (words[s + 26] & 0xffff) / 65536.0;
+        out.push(b);
+    }
+}
+// A block of ground, given by its corners in metres.
+fn ground_box(m: Matter&, lo: f64[3], hi: f64[3], recipe: u32 = 0, op: world::EditOp = world::EditOp.Add) {
+    var e = world::Edit { op: op, recipe: recipe };
+    var half: i32[3] = [0; 3];
+    var middle: i64[3] = [0; 3];
+    for a in 0..3 { half[a] = half_up((hi[a] - lo[a]) * 0.5 * 16.0 * 65536.0); middle[a] = half_up((hi[a] + lo[a]) * 0.5 * 16.0 * 32768.0); }
+    e.shape = world::EditShape.Block { half: half, r: 0 };
+    e.at = core::FinePos { cell: core::CellPos { x: middle[0] >> 15, y: middle[1] >> 15, z: middle[2] >> 15 }, sub: [(middle[0] & 32767) as i16, (middle[1] & 32767) as i16, (middle[2] & 32767) as i16] };
+    m.shapes.push(e);
+    m.recipes_new = true;
+    m.ground_new = true;
+}

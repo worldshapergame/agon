@@ -1,0 +1,335 @@
+// src/matter/solver.goose (WS4): the matter solver on the graphics chip: its buffers, regions, and the passes of a tick.
+// Plan: docs/plans/ws4-exact-solver-and-levels.md. Sizes and places are those of shaders/matter/layout.glsl.
+import binary;
+import core;
+import gfx;
+import world;
+namespace matter;
+
+let MOST: i32 = 65536;                         // particles
+let POOL: i32 = 65536;                         // mirror images and shares of one step
+let BRICKS: i32 = 2048;
+let TABLE: i32 = 8192;
+let USED: i32 = 32768;
+let REGIONS: i32 = 256;
+let RESTS: i32 = 1024;
+let WORDS: i32 = 28;                           // of one particle on the graphics chip: struct Particle and one more
+let ONE: i32 = 4194304;                        // a shape or volume of 1
+let CELL_UNITS: i32 = 1048576;
+
+let W_COUNT: i32 = 0;   let W_FAULT: i32 = 2;   let W_FREE: i32 = 6;   let W_WISH: i32 = 8;   let W_USED: i32 = 16;   let W_POOL: i32 = 24;   let W_BLOCK: i32 = 32;
+let W_ARGS: u64 = 48;   let W_ARGS_SPREAD: u64 = 51;   let W_ARGS_READY: u64 = 54;   let W_ARGS_CELLS: u64 = 64;   let W_ARGS_NODES: u64 = 84;
+let W_BLOCKS: i32 = 128 + 3 * 32768;
+let W_LIVES: i32 = W_BLOCKS + 16 * 2048;
+let W_FREES: i32 = W_LIVES + 2 * 2048;
+let W_TABLE: i32 = W_FREES + 2048;
+let W_REST: i32 = W_TABLE + 6 * 8192;
+let W_WORDS: i32 = W_REST + 1024 * 24;
+let F_LEVELS: i32 = 8;  let F_FAST: i32 = 32;  let F_NEED: i32 = 64;  let F_DOWN: i32 = 320;  let F_WORDS: i32 = 576;
+let R_REGIONS: i32 = 256;
+let R_RECIPES: i32 = 3328;                     // 256 + 12 for each region
+
+let GOING_ON: i32 = 16;                        // ticks whose results may still be on their way
+
+struct Solver {                                // handles; all other state of a tick is made new on the graphics chip
+    open: bool = false,
+    state: gfx::Handle = gfx::Handle { .. }, entries: gfx::Handle = gfx::Handle { .. }, lists: gfx::Handle = gfx::Handle { .. },
+    sums: gfx::Handle = gfx::Handle { .. }, nodes: gfx::Handle = gfx::Handle { .. }, bricks: gfx::Handle = gfx::Handle { .. },
+    walls: gfx::Handle = gfx::Handle { .. }, work: gfx::Handle = gfx::Handle { .. }, rules: gfx::Handle = gfx::Handle { .. },
+    places: gfx::Handle = gfx::Handle { .. }, links: gfx::Handle = gfx::Handle { .. }, found: gfx::Handle = gfx::Handle { .. },
+    begin: gfx::Handle = gfx::Handle { .. }, finish: gfx::Handle = gfx::Handle { .. },
+    brick: gfx::Handle[4] = [gfx::Handle { .. }; 4], change: gfx::Handle[3] = [gfx::Handle { .. }; 3],
+    step: gfx::Handle[8] = [gfx::Handle { .. }; 8],                // 2 x pass + 1 when it carries heat
+    recipes_most: i32 = 0,
+}
+struct Push { tick: i32 = 0, step: i32 = 0, base: i32 = 0, flag: i32 = 0 }
+struct Area { key: core::RegionKey = core::RegionKey { .. }, last: i64 = -1 }          // a region with awake matter; last: tick it was needed, -1: free
+struct Eye { at: core::CellPos = core::CellPos { .. }, look: f32[3] = [0.0, 0.0, -1.0] }          // cells of level 0
+struct Source { at: core::CellPos = core::CellPos { .. }, size: f32 = 0.0 }            // something large happens here: cells of this size, in cells of level 0
+struct Late1 { tick: i64 = -1, found: u32 = 0, work: u32 = 0 }                         // results on their way
+struct Work {                                  // what one tick cost, exact
+    tick: i64 = -1, particles: i32 = 0, steps: i32 = 0, slots: i32 = 0, bricks: i32 = 0, cells: i32 = 0, blocks: i32 = 0, images: i32 = 0, faults: u32 = 0,
+    level: i32[24] = [0; 24], fast: f32[24] = [0.0; 24], hash: u64 = 0,
+}
+
+fn solver_open(m: Matter&) {
+    let g .= m.gpu;
+    let sizes: u64[12] = [
+        MOST as u64 * 2 * 112, (MOST + 3 * POOL) as u64 * 80, BRICKS as u64 * 512 * 8, USED as u64 * 27 * 28, BRICKS as u64 * 640 * 16, BRICKS as u64 * 160,
+        BRICKS as u64 * 512 * 32, W_WORDS as u64 * 4, 0, MOST as u64 * 16, MOST as u64 * 112, F_WORDS as u64 * 4,
+    ];
+    g.state = gfx::buffer(sizes[0]);   g.entries = gfx::buffer(sizes[1]);   g.lists = gfx::buffer(sizes[2]);    g.sums = gfx::buffer(sizes[3]);
+    g.nodes = gfx::buffer(sizes[4]);   g.bricks = gfx::buffer(sizes[5]);    g.walls = gfx::buffer(sizes[6]);    g.work = gfx::buffer(sizes[7]);
+    g.places = gfx::buffer(sizes[9]);  g.links = gfx::buffer(sizes[10]);    g.found = gfx::buffer(sizes[11]);
+    g.recipes_most = 0;
+    let push: u32 = 16;
+    g.begin = gfx::compute("matter/begin.comp", push);
+    g.finish = gfx::compute("matter/end.comp", push);
+    g.brick[0] = gfx::compute("matter/bricks.comp PASS=0", push);
+    g.brick[1] = gfx::compute("matter/bricks.comp PASS=1", push);
+    g.brick[2] = gfx::compute("matter/bricks.comp PASS=2", push);
+    g.brick[3] = gfx::compute("matter/bricks.comp PASS=3", push);
+    g.change[0] = gfx::compute("matter/change.comp PASS=0", push);
+    g.change[1] = gfx::compute("matter/change.comp PASS=1", push);
+    g.change[2] = gfx::compute("matter/change.comp PASS=2", push);
+    g.step[1] = gfx::compute("matter/step.comp PASS=0 HEAT=1", push);
+    g.step[2] = gfx::compute("matter/step.comp PASS=1 HEAT=0", push);
+    g.step[3] = gfx::compute("matter/step.comp PASS=1 HEAT=1", push);
+    g.step[4] = gfx::compute("matter/step.comp PASS=2 HEAT=0", push);
+    g.step[5] = gfx::compute("matter/step.comp PASS=2 HEAT=1", push);
+    g.step[6] = gfx::compute("matter/step.comp PASS=3 HEAT=0", push);
+    g.step[7] = gfx::compute("matter/step.comp PASS=3 HEAT=1", push);
+    solver_empty(m);
+    g.open = true;
+}
+fn solver_empty(m: Matter&) {                  // no matter at all; every brick is free
+    var words: u32[>..] = [];
+    for i in 0..128 { words.push(0); }
+    words[W_FREE] = BRICKS as u32 - 1;
+    gfx::write_buffer(m.gpu.work, 0, bytes_of(words));
+    words.clear();
+    for i in W_BLOCKS..W_FREES { words.push(0); }                  // blocks, their steps, the bricks of the last ticks
+    for i in 0..BRICKS { words.push(if i < BRICKS - 1 { i as u32 + 1 } else { 0 }); }
+    for i in W_TABLE..W_WORDS { words.push(0); }                   // both tables, mass that joining left over
+    gfx::write_buffer(m.gpu.work, W_BLOCKS as u64 * 4, bytes_of(words));
+    m.areas.clear();
+    m.areas_new = true;
+    m.births.clear();
+    for i in 0..GOING_ON { m.going_on[i] = Late1 { .. }; }
+}
+fn solver_close(m: Matter&) {
+    if !m.gpu.open { return; }
+    let g .= m.gpu;
+    for h in [g.state, g.entries, g.lists, g.sums, g.nodes, g.bricks, g.walls, g.work, g.rules, g.places, g.links, g.found, g.begin, g.finish] { gfx::destroy(h); }
+    for h in g.brick { gfx::destroy(h); }
+    for h in g.change { gfx::destroy(h); }
+    for i in 1..8 { gfx::destroy(g.step[i]); }
+    m.gpu = Solver { .. };
+}
+fn solver_use(m: const Matter&) {              // the numbers shaders find the buffers under: AT_MATTER + 0 to 11
+    let g .= m.gpu;
+    let all = [g.state, g.entries, g.lists, g.sums, g.nodes, g.bricks, g.walls, g.work, g.rules, g.places, g.links, g.found];
+    for i in 0..12 { gfx::put(gfx::AT_MATTER + i as u32, all[i]); }
+}
+
+// ── Regions ─────────────────────────────────────────────────────────────────────────────
+// The processor makes them, because their names are 64-bit numbers. It learns from every tick which ones matter could
+// reach before the next news arrive. A region that nothing needed for a second is given back.
+
+fn same_region(a: core::RegionKey, b: core::RegionKey) -> bool { return a.x == b.x && a.y == b.y && a.z == b.z && a.level == b.level; }
+fn area_find(m: const Matter&, key: core::RegionKey) -> i32 {
+    for i in 0..m.areas.len { if m.areas[i].last >= 0 && same_region(m.areas[i].key, key) { return i as i32; } }
+    return -1;
+}
+fn area_need(m: Matter&, key: core::RegionKey, tick: i64) -> i32 {
+    var i = area_find(m, key);
+    if i < 0 {
+        m.areas_new = true;
+        for k in 0..m.areas.len { if i < 0 && m.areas[k].last < 0 { i = k as i32; } }
+        if i < 0 {
+            if m.areas.len >= REGIONS { m.fault = m.fault | 16; return 0; }
+            i = m.areas.len as i32;
+            m.areas.push(Area { .. });
+        }
+        m.areas[i].key = key;
+    }
+    if m.areas[i].last < tick { m.areas[i].last = tick; }
+    return i;
+}
+fn area_beside(key: core::RegionKey, x: i64, y: i64, z: i64) -> core::RegionKey { return core::RegionKey { x: key.x + x, y: key.y + y, z: key.z + z, level: key.level }; }
+fn area_up(key: core::RegionKey) -> core::RegionKey { return core::RegionKey { x: key.x >> 1, y: key.y >> 1, z: key.z >> 1, level: key.level + 1 }; }
+fn area_down(key: core::RegionKey, half: i64) -> core::RegionKey {
+    return core::RegionKey { x: key.x * 2 + (half >> 2 & 1), y: key.y * 2 + (half >> 1 & 1), z: key.z * 2 + (half & 1), level: key.level - 1 };
+}
+// near: 27 bits, the neighbours that are needed; down: 8 bits, the finer regions.
+fn area_around(m: Matter&, key: core::RegionKey, near: u32, down: u32, tick: i64) {
+    for k in 0..27 { if ((near >> (k as u32)) & 1) != 0 { area_need(m, area_beside(key, k / 9 - 1, k / 3 % 3 - 1, k % 3 - 1), tick); } }
+    if key.level < LOWEST + LEVELS - 1 { area_need(m, area_up(key), tick); }
+    if key.level > LOWEST { for k in 0..8 { if ((down >> (k as u32)) & 1) != 0 { area_need(m, area_down(key, k), tick); } } }
+}
+fn areas_forget(m: Matter&, tick: i64) {
+    for &a in m.areas { if a.last >= 0 && a.last < tick - 60 { a.last = -1; m.areas_new = true; } }
+}
+fn push_real(out: u32[>..]&, x: f32) { out.push(binary::bits_of_f32(x)); }
+fn push_long(out: u32[>..]&, x: i64) { out.push(x as! u32); out.push((x >> 32) as! u32); }
+fn areas_write(m: Matter&) {
+    var words: u32[>..] = [];
+    for i in 0..m.areas.len {
+        let a = m.areas[i];
+        if a.last < 0 { for k in 0..48 { words.push(0xffffffff); } continue; }
+        for k in 0..27 { words.push(area_find(m, area_beside(a.key, k / 9 - 1, k / 3 % 3 - 1, k % 3 - 1)) as! u32); }
+        words.push(area_find(m, area_up(a.key)) as! u32);
+        for k in 0..8 { words.push(area_find(m, area_down(a.key, k)) as! u32); }
+        words.push((a.key.level - LOWEST) as u32);
+        words.push(((a.key.x & 1) * 4 + (a.key.y & 1) * 2 + (a.key.z & 1)) as u32);
+        push_long(words, a.key.z);
+        let size = 256.0 * cell_of_level(a.key.level) * 16.0;      // in cells of level 0
+        push_real(words, (a.key.x * size - m.origin.x) as f32);
+        push_real(words, (a.key.y * size - m.origin.y) as f32);
+        push_real(words, (a.key.z * size - m.origin.z) as f32);
+        words.push(0);
+        push_long(words, a.key.x);
+        push_long(words, a.key.y);
+    }
+    if words.len > 0 { gfx::write_buffer(m.gpu.rules, R_REGIONS as u64 * 16, bytes_of(words)); }
+    m.areas_new = false;
+}
+
+// ── Rules: what the processor tells the graphics chip ───────────────────────────────────────
+
+fn rules_write(m: Matter&, tick: i64) {
+    let g .= m.gpu;
+    let count = m.recipes.len as i32;
+    if count > g.recipes_most {                // a larger buffer
+        gfx::destroy(g.rules);
+        g.recipes_most = if count < 64 { 64 } else { count * 2 };
+        g.rules = gfx::buffer((R_RECIPES as u64 + g.recipes_most as u64 * LEVELS as u64 * 8 + 1024) * 16);
+        m.recipes_new = true;
+        m.areas_new = true;
+    }
+    if m.recipes_new {
+        var rows: u32[>..] = [];
+        for level in 0..LEVELS { for r in m.recipes { for x in resolve(r, level + LOWEST) { push_real(rows, x); } } }
+        gfx::write_buffer(g.rules, R_RECIPES as u64 * 16, bytes_of(rows));
+        var walls: u32[>..] = [];
+        for s in m.shapes { shape_words(m, s, walls); }
+        if walls.len > 0 { gfx::write_buffer(g.rules, (R_RECIPES + LEVELS * count * 8) as u64 * 16, bytes_of(walls)); }
+        m.recipes_new = false;
+        m.ground_new = true;
+    }
+    if m.areas_new { areas_write(m); }
+    var w: u32[>..] = [];
+    push_long(w, tick);
+    push_long(w, m.seed as! i64);
+    push_real(w, 0.0);  push_real(w, -m.gravity as f32);  push_real(w, 0.0);  push_real(w, 4194304.0);
+    push_real(w, 0.0000002384185791015625);  push_real(w, m.budget);  w.push(0);  w.push(0);
+    w.push(count as u32);  w.push(m.eyes.len as u32);  w.push(m.sources.len as u32);  w.push(0);
+    w.push(m.shapes.len as u32);  w.push((R_RECIPES + LEVELS * count * 8) as u32);  w.push(0);  w.push(0);
+    while w.len < 64 { w.push(0); }
+    for e in m.eyes {
+        push_real(w, e.at.x - m.origin.x);  push_real(w, e.at.y - m.origin.y);  push_real(w, e.at.z - m.origin.z);  push_real(w, m.finest);
+        push_real(w, e.look[0]);  push_real(w, e.look[1]);  push_real(w, e.look[2]);  push_real(w, 0.0);
+    }
+    for s in m.sources {
+        push_real(w, s.at.x - m.origin.x);  push_real(w, s.at.y - m.origin.y);  push_real(w, s.at.z - m.origin.z);  push_real(w, s.size);
+        for i in 0..4 { w.push(0); }
+    }
+    while w.len < 640 { w.push(0); }
+    for i in 0..LEVELS {
+        let level = i + LOWEST;
+        let up = speed_of(level) / speed_of(level + 1);
+        w.push((6 / steps_of(level)) as u32);  push_real(w, cell_of_level(level) as f32);  push_real(w, speed_of(level) as f32);  push_real(w, weight_of(level, m.gravity) as f32);
+        push_real(w, up as f32);  push_real(w, (steps_of(level) as f64 / steps_of(level + 1)) as f32);  push_real(w, (1.0 / (up * up)) as f32);  w.push(0);
+        for k in 0..8 { w.push(0); }
+    }
+    gfx::write_buffer(g.rules, 0, bytes_of(w));
+}
+fn shape_words(m: const Matter&, e: world::Edit, out: u32[>..]&) {          // shaders/matter/walls.glsl
+    let size = cell_of_level(e.level) * 16.0;  // of its cell, in cells of level 0
+    let unit = size / 65536.0;
+    var kind = 0;
+    var half: i32[3] = [0; 3];
+    var r = 0;
+    match e.shape {
+        Ball b => { r = b.r; },
+        Block b => { kind = 1; half = b.half; r = b.r; },
+        Tube t => { kind = 2; half[1] = t.half_len; r = t.r; },
+        _ => {},
+    }
+    push_real(out, (e.at.cell.x + e.at.sub[0] / 32768.0 - m.origin.x) as f32);
+    push_real(out, (e.at.cell.y + e.at.sub[1] / 32768.0 - m.origin.y) as f32);
+    push_real(out, (e.at.cell.z + e.at.sub[2] / 32768.0 - m.origin.z) as f32);
+    push_real(out, kind);
+    for i in 0..3 { push_real(out, (half[i] * unit) as f32); }
+    push_real(out, (r * unit) as f32);
+    let q = e.turn.q;
+    var long: f64 = 0.0;
+    for x in q { long += (x as f64) * x; }
+    let one = core::exact_rsq(long as f32);
+    for x in q { push_real(out, x * one); }
+    out.push(if e.op == world::EditOp.Remove { 1 } else { 0 });
+    out.push(e.recipe);
+    out.push(0);  out.push(0);
+}
+
+// ── One tick ────────────────────────────────────────────────────────────────────────────
+
+fn groups_of(count: i32) -> u32 { return (count as u32 + 63) / 64; }
+fn tick_run(m: Matter&, tick: i64, hash: bool) {
+    areas_forget(m, tick);
+    rules_write(m, tick);
+    solver_use(m);
+    let g .= m.gpu;
+    let came = m.births.len as i32 / WORDS;
+    if came > 0 { gfx::write_buffer(g.links, 0, bytes_of(m.births)); m.births.clear(); }
+    let flag: i32 = (if m.ground_new { 1 } else { 0 }) + (if hash { 4 } else { 0 });
+    m.ground_new = false;
+    var push = Push { tick: tick as i32, step: came, base: 0, flag: flag };
+    gfx::pass("matter: ready");
+    gfx::run(g.begin, gfx::flat(push), 1);
+    gfx::barrier();
+    if came > 0 { gfx::run(g.change[0], gfx::flat(push), groups_of(came)); gfx::barrier(); }
+    push.step = 0;
+    gfx::run_indirect(g.brick[0], gfx::flat(push), g.work, W_ARGS * 4);
+    gfx::barrier();
+    gfx::run_indirect(g.brick[1], gfx::flat(push), g.work, W_ARGS_SPREAD * 4);
+    gfx::barrier();
+    gfx::run_indirect(g.brick[2], gfx::flat(push), g.work, W_ARGS_READY * 4);
+    gfx::run(g.brick[3], gfx::flat(push), TABLE as u32 * 3 / 256);
+    gfx::barrier();
+    if tick % 4 == 0 {
+        gfx::run_indirect(g.change[1], gfx::flat(push), g.work, W_ARGS * 4);
+        gfx::barrier();
+        gfx::run_indirect(g.change[2], gfx::flat(push), g.work, W_ARGS * 4);
+        gfx::barrier();
+    }
+    gfx::pass("matter: steps");
+    gfx::run_indirect(g.step[1], gfx::flat(push), g.work, W_ARGS * 4);
+    gfx::barrier();
+    for s: i32 in 0..6 {
+        push.step = s;
+        let heat = if s == 0 { 1 } else { 0 };
+        gfx::run_indirect(g.step[2 + heat], gfx::flat(push), g.work, (W_ARGS_CELLS + s as u64 * 3) * 4);
+        gfx::barrier();
+        gfx::run_indirect(g.step[4 + heat], gfx::flat(push), g.work, (W_ARGS_NODES + s as u64 * 3) * 4);
+        gfx::barrier();
+        gfx::run_indirect(g.step[6 + heat], gfx::flat(push), g.work, W_ARGS * 4);
+        gfx::barrier();
+    }
+    gfx::pass("matter: end");
+    push.step = 0;
+    gfx::run_indirect(g.finish, gfx::flat(push), g.work, W_ARGS * 4);
+    m.going_on[tick % GOING_ON] = Late1 { tick: tick, found: gfx::read_later(g.found, 0, F_WORDS as u64 * 4), work: gfx::read_later(g.work, 0, 256) };
+}
+fn word(bytes: const u8[:], i: i64) -> u32 { return bytes[i * 4] | (bytes[i * 4 + 1] as u32) << 8 | (bytes[i * 4 + 2] as u32) << 16 | (bytes[i * 4 + 3] as u32) << 24; }
+// The results of an earlier tick. false: still on the way, or never asked for.
+fn tick_result(m: Matter&, tick: i64, wait: bool, out: Work&) -> bool {
+    if tick < 0 || m.going_on[tick % GOING_ON].tick != tick { return false; }
+    let on = m.going_on[tick % GOING_ON];
+    var found: u8[>..] = [];
+    var work: u8[>..] = [];
+    if !gfx::read(on.found, found, wait) || !gfx::read(on.work, work, wait) { return false; }
+    m.going_on[tick % GOING_ON].tick = -1;
+    out = Work { tick: tick, slots: word(work, W_COUNT) as i32, bricks: BRICKS - 1 - word(work, W_FREE) as i32, faults: word(work, W_FAULT) };
+    for s in 0..6 {
+        out.cells += word(work, W_USED + s) as i32;
+        out.images += word(work, W_POOL + s) as i32;
+        out.blocks += word(work, W_BLOCK + s) as i32;
+    }
+    for i in 0..LEVELS {
+        out.level[i] = word(found, F_LEVELS + i) as i32;
+        out.fast[i] = word(found, F_FAST + i) / 16777216.0;
+        out.particles += out.level[i];
+        out.steps += out.level[i] * steps_of(i + LOWEST);
+    }
+    out.hash = word(found, 0) | (word(found, 1) as u64) << 32;
+    m.fault = m.fault | out.faults;
+    let now = tick + GOING_ON;                 // regions stay for a second after they were last needed
+    let have = m.areas.len;
+    for i in 0..have {
+        let near = word(found, F_NEED + i);
+        let down = word(found, F_DOWN + i);
+        if near != 0 || down != 0 { area_around(m, m.areas[i].key, near, down, now); }
+    }
+    return true;
+}
