@@ -408,6 +408,55 @@ fn sky_by_wandering() {
     }
 }
 
+// Water with waves: rays meet it where a slow search finds it, and it lets through what Fresnel's equations say at each place
+fn waves(r: rng&) {
+    empty();
+    let up = double3 { 0.0, 1.0, 0.0 };
+    let floor_ = matter::matt_even(0.5);
+    let water = matter::clear([1.33; tables::COUNT], [0.0; tables::COUNT]);
+    shapes::half(up, up * -1.0);
+    shapes::body(floor_, double3_0, -1.0);
+    shapes::wavy(0.0);
+    shapes::half(-up, up * -1.1);
+    for way in [double3 { 1.0, 0.0, 0.0 }, double3 { 0.0, 0.0, 1.0 }] { shapes::half(way, way * 3.0); shapes::half(-way, way * -3.0); }
+    shapes::body(water, up * -0.5, 4.5);
+    shapes::seconds = 7.3;
+    fn over(p: double3) -> f64 { return p.y - shapes::water(p.x, p.z); }
+    var missed = 0;
+    var off = 0.0;
+    var met_it = 0;
+    for i in 3000 {
+        let o = double3 { 4.0 * rand_flt(r) - 2.0, 0.6 * rand_flt(r) - 0.3, 4.0 * rand_flt(r) - 2.0 };
+        let d = normalize(double3 { rand_flt(r) - 0.5, (rand_flt(r) - 0.5) * (if i % 3 == 0 { 0.1 } else { 1.0 }), rand_flt(r) - 0.5 });
+        let t, part, inside = shapes::meet(shapes::bodies[1], o, d);
+        // The slow search: a step every tenth of a millimetre, as far as 1.5 m
+        let under = over(o) <= 0.0;
+        var slow: f64 = INF;
+        for k in 1..15000 { let p = o + d * (k * 1.0e-4); if p.y < -1.1 || abs(p.x) > 3.0 || abs(p.z) > 3.0 { break; } if (over(p) <= 0.0) != under { slow = k * 1.0e-4; break; } }
+        if t < 1.5 && shapes::parts[part].kind == shapes::WAVY { met_it++; off = max(off, abs(over(o + d * t))); if inside != under { missed++; } }
+        if slow < INF && t > slow + 1.0e-9 { missed++; }                         // (a nearer one than the slow search finds may be thinner than its step)
+    }
+    near("waves: rays that went past them, of 3000", missed, 0.0, 0.0);
+    near("  how far from the surface the places are, in metres", off, 0.0, 1.0e-9);
+    near("  share of the rays that met them", met_it / 3000.0, 0.5, 0.35);
+    let s = normalize(double3 { -0.42, 0.74, -0.525 });
+    let a, b = ways::across(s);
+    light::told = [0.0; 4];
+    var through = 0.0;
+    let many = 200000;
+    for i in many {
+        let start = a * (2.0 * rand_flt(r) - 1.0) + b * (2.0 * rand_flt(r) - 1.0) + s * 5.0;
+        let t, part, inside = shapes::meet(shapes::bodies[1], start, -s);
+        let p = start - s * t;
+        let back, other = matter::boundary(dot(shapes::water_normal(p.x, p.z), s), 1.0, 1.33);
+        through += (1.0 - back) / many;
+        light::fly(r, start, -s, 550.0, 1.0, -1);
+    }
+    near("  light that lands below them, beside Fresnel's equations", light::told[1] / light::told[0] / through, 1.0, 0.001);
+    near("  all light is accounted for", (light::told[1] + light::told[2] + light::told[3]) / light::told[0], 1.0, 1.0e-6);
+    shapes::seconds = 0.0;
+}
+
 fn run() -> bool {
     var r = rng { 12345 };
     suns_everywhere(r);
@@ -418,6 +467,7 @@ fn run() -> bool {
     shadow_edge(r);
     white_room(r);
     pane(r);
+    waves(r);
     sunlight(r);
     print(if good { "all checks passed" } else { "SOME CHECKS FAILED" });
     return good;

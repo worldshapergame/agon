@@ -1,6 +1,7 @@
 // Draws what the light in a scene really is, slowly. The plan is docs/plans/ws6-truth-pictures.md.
 //
-//     truth picture <scene> <width> <height> <seconds> <file.pfm> [<seed>]     XYZ in candela per square metre
+//     truth picture <scene> <width> <height> <seconds> <file.pfm> [<seed> [<when>]]     XYZ in candela per square metre
+//                   (<scene>: a name of scenes.goose, or a .scene file as the game's renderer reads it; <when>: seconds, for waves)
 //     truth scene <scene> <file>                                               the scene as text, for the game's renderer
 //     truth sky <file.goose>                                                   the exact sky as a table, for sky_test.goose
 //     truth check                                                              against numbers known without any renderer
@@ -17,7 +18,7 @@ import light;
 import scenes;
 import checks;
 
-struct Order { width: i32, height: i32, photons: i32, seconds: f64 }
+struct Order { width: i32, height: i32, photons: i32, rays: i32, seconds: f64 }
 struct Done { passes: i64, sum: f64[] }
 
 // Draws the whole picture over and over, each time with photons and paths of its own, until the time is up
@@ -39,13 +40,17 @@ thread_fn work(seed: u64, order: Order) {
         for y: i64 in order.height {
             for x: i64 in order.width {
                 let at = y * order.width + x;
-                let a = (x + rand_flt(r) - order.width / 2.0) * step;
-                let b = (order.height / 2.0 - y - rand_flt(r)) * step;
-                let nm = light::four(fract(first[at] + passes * 0.6180339887498949));
-                let xyz = light::seen(light::follow(r, e.at, normalize(ahead + right * a + up * b), nm), nm);
-                sum[at * 3] += xyz.x;
-                sum[at * 3 + 1] += xyz.y;
-                sum[at * 3 + 2] += xyz.z;
+                // (behind glass or water only the first of the four wavelengths is left, and finds the photons near it: several rays,
+                // whose first wavelengths are spread evenly, find them all)
+                for k in order.rays {
+                    let a = (x + rand_flt(r) - order.width / 2.0) * step;
+                    let b = (order.height / 2.0 - y - rand_flt(r)) * step;
+                    let nm = light::four(fract(first[at] + passes * 0.6180339887498949 + k / order.rays as f64));
+                    let xyz = light::seen(light::follow(r, e.at, normalize(ahead + right * a + up * b), nm), nm) / order.rays as f64;
+                    sum[at * 3] += xyz.x;
+                    sum[at * 3 + 1] += xyz.y;
+                    sum[at * 3 + 2] += xyz.z;
+                }
             }
         }
         passes++;
@@ -64,7 +69,8 @@ fn picture(scene: const u8[:], width: i32, height: i32, seconds: f64, path: cons
     guard scenes::build(scene) else { print("no such scene: ", scene); exit(2); }
     let ready = clock() - t0;
     let workers = max(1, hardware_threads());
-    let order = Order { width: width, height: height, photons: width * height * 2, seconds: seconds };
+    var order = Order { width: width, height: height, photons: width * height * 2, rays: 1, seconds: seconds };
+    if scenes::water_waves { order.rays = 12; order.photons = 2500000; }           // caustics all over the picture
     for i in workers { thread_spawn(work, 0x9E3779B97F4A7C15 * (seed * 64 + i as u64 + 1), order); }
     var sum: f64[>..] = [];
     sum.resize(width as i64 * height * 3, 0.0);
@@ -118,8 +124,9 @@ fn sky_table(out: u8[>..]&) {
 
 fn main() {
     let a = args();
-    if (a.len == 7 || a.len == 8) && a[1] == "picture" {
-        picture(a[2], number(a[3]) as i32, number(a[4]) as i32, number(a[5]), a[6], if a.len == 8 { number(a[7]) as u64 } else { 0 });
+    if a.len >= 7 && a.len <= 9 && a[1] == "picture" {
+        if a.len == 9 { shapes::seconds = number(a[8]); }
+        picture(a[2], number(a[3]) as i32, number(a[4]) as i32, number(a[5]), a[6], if a.len >= 8 { number(a[7]) as u64 } else { 0 });
     } else if a.len == 4 && a[1] == "scene" {
         scenes::only_places = true;
         guard scenes::build(a[2]) else { print("no such scene: ", a[2]); exit(2); }
@@ -133,8 +140,12 @@ fn main() {
         guard write_file(a[2], text) else { print("cannot write ", a[2]); exit(2); }
     } else if a.len == 2 && a[1] == "check" {
         exit(if checks::run() { 0 } else { 1 });
+    } else if a.len == 3 && a[1] == "check" && a[2] == "waves" {
+        var r = rng { 12345 };
+        checks::waves(r);
+        exit(if checks::good { 0 } else { 1 });
     } else {
-        print("truth picture <scene> <width> <height> <seconds> <file.pfm> [<seed>], truth scene <scene> <file>, truth sky <file.goose>, or truth check");
+        print("truth picture <scene> <width> <height> <seconds> <file.pfm> [<seed> [<when>]], truth scene <scene> <file>, truth sky <file.goose>, or truth check");
         exit(2);
     }
 }

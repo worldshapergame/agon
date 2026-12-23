@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// build: PASS=0,1,2
+// build: PASS=0,1,2,3
 // Ported from Specter (MIT, Copyright (c) 2026 Specter contributors) — shaders/caustics_plan.slang, caustics.slang: the idea, not the lines
 //
 // shaders/render/caustics.comp (WS6): sunlight by way of glass, water and mirrors, followed from the sun.
@@ -11,6 +11,7 @@
 //           and turn away from it (Igehy, "Tracing Ray Differentials", 1999), and the same for its neighbours in
 //           wavelength: so one path knows how wide and how strong its light is where it lands, and which way colours part.
 //   PASS=2  every cell: what came in this frame goes into its mean over the last ones
+//   PASS=3  the same as 1, and counts where its paths stop: for tests/render/caustics_test.goose
 #define AT_GLOSS (AT_IMAGE + 6)
 #include "faces.glsl"
 #include "caustics.glsl"
@@ -74,7 +75,19 @@ void main() {
     for (uint k = 0u; k < many; ++k) square_list[begin + k] = mine[k];
 }
 
-#elif PASS == 1
+#elif PASS == 1 || PASS == 3
+#if PASS == 3
+// Numbers of rays, paths and cells; from 20 on light, in 1024ths of 1,000 lumens
+layout(std430, binding = AT_MOD) buffer Counts { uint counts[32]; };
+#define COUNT(i) atomicAdd(counts[i], 1u)
+#define COUNT_LIGHT(i, light) atomicAdd(counts[i], uint(max(light, 0.0) * 1024.0 + 0.5))
+#else
+#define COUNT(i)
+#define COUNT_LIGHT(i, light)
+#endif
+const int LOOKED = 0, FOUND = 1, STARTED = 2, NOTHING_THERE = 3, MATT_AT_ONCE = 4, INTO_THE_SKY = 5, TOO_MANY_FACES = 6, LANDED = 7, UNDER_WATER = 8,
+          SMALL_CELL = 9, NO_SMALL_CELL = 10, LARGE_CELL = 11, TABLE_FULL = 12, MIRRORED_FIRST = 13, NARROW = 14, NO_LARGE_CELL = 17,        // (NARROW and the next two: by how wide a path is)
+          LIGHT_SENT = 20, LIGHT_LANDED = 21, LIGHT_UNDER_WATER = 22, LIGHT_SKY = 23, LIGHT_MATT = 24;
 void add(uint slot, vec3 light, float luck, uint kinds) {
     ivec3 parts = ivec3(floor(light * LIGHT_STEPS + luck));
     atomicAdd(cell_sum[slot].x, parts.x); atomicAdd(cell_sum[slot].y, parts.y); atomicAdd(cell_sum[slot].z, parts.z);
@@ -84,6 +97,7 @@ void add(uint slot, vec3 light, float luck, uint kinds) {
 void land(vec3 p, vec3 n, vec3 light, int kind, float luck, uint kinds, bool make) {
     int up = kind == ALL_LIGHT ? 4 : kind_power(kind);
     float far = distance(p, frame.eye.xyz), reach = exp2(float(cell_power(far) + up));
+    bool found = false;
     // (cells double in size with distance: where they do, light goes into both sizes, as those who read look up to a cell across that border)
     for (int power = cell_power(far - reach), last = cell_power(far + reach); power <= last; ++power) {
         ivec3 at = cell_at(p, power + up);
@@ -93,9 +107,16 @@ void land(vec3 p, vec3 n, vec3 light, int kind, float luck, uint kinds, bool mak
             for (int higher = -2; higher <= 2; higher += 4) {                 // (a cell's two halves in height: who reads needs to look at one only)
                 uint key = cell_key(at, axis, n[axis] < 0.0, kind, power, higher), slot = make ? make_cell(key) : find_cell(key);
                 if (slot != NO_CELL) add(slot, light * (abs(n[axis]) * each_), luck, kinds);
+#if PASS == 3
+                found = found || slot != NO_CELL;
+                if (make && slot == NO_CELL) COUNT(TABLE_FULL);
+#endif
             }
         }
     }
+#if PASS == 3
+    COUNT(found ? (make ? LARGE_CELL : SMALL_CELL) : make ? NO_LARGE_CELL : NO_SMALL_CELL);
+#endif
 }
 
 // Whether the light around here is another than it was: a largest cell sees that first, as most paths come there
@@ -131,6 +152,7 @@ void main() {
     bool landed = false, moving = false;
     float begin = 0.0;
     vec3 p = from, n = vec3(0.0, 1.0, 0.0);
+    if (wanted) COUNT(looks_ ? LOOKED : STARTED);
     for (; face < faces; ++face) {
         Met met;
         if (!find(from, along, begin, wanted ? 2.0 * HIGH : 0.0, 0.0, inside_of, met)) break;
@@ -142,7 +164,7 @@ void main() {
         Look k = looks[look_at(met)];
         bool clear = is_clear(k);
         if (looks_) {
-            if (clear || is_mirror(k)) atomicOr(tile_marks[slot][(square >> 5) & 1u], 1u << (square & 31u));
+            if (clear || is_mirror(k)) { atomicOr(tile_marks[slot][(square >> 5) & 1u], 1u << (square & 31u)); COUNT(FOUND); }
             break;
         }
         float c = max(-dot(n, along), 1.0e-4);
@@ -162,6 +184,7 @@ void main() {
             took = clear ? took * (back / often) : times(took, given_back(k, c));
             along += n * (2.0 * c);
             du += 2.0 * (nu * c + n * cu); dv += 2.0 * (nv * c + n * cv); ds += 2.0 * (ns * c + n * cs);
+            if (face == 0) COUNT(MIRRORED_FIRST);
         } else {
             took = took * ((1.0 - back) / (1.0 - often));
             float mu = eta * c - on, dm = eta - eta * eta * c / on, parts = (k.body.x - 1.0) * k.body.y;
@@ -175,12 +198,23 @@ void main() {
         from = p;
         begin = off_face(along, n, met.far);
     }
-    if (looks_ || !landed) return;
+    if (looks_) return;
+#if PASS == 3
+    if (wanted) {
+        float sent = wide * wide / paths, bright = brightness(color_of(times(frame.sunlight, took))) * sent;
+        COUNT(landed ? LANDED : face == faces ? TOO_MANY_FACES : face > 0 ? INTO_THE_SKY : p == from ? NOTHING_THERE : MATT_AT_ONCE);
+        COUNT_LIGHT(LIGHT_SENT, brightness(color_of(frame.sunlight)) * sent);
+        COUNT_LIGHT(landed ? LIGHT_LANDED : face > 0 ? LIGHT_SKY : LIGHT_MATT, bright);
+        if (landed && inside_of != NOTHING) { COUNT(UNDER_WATER); COUNT_LIGHT(LIGHT_UNDER_WATER, bright); }
+    }
+#endif
+    if (!landed) return;
 
     // Its light, spread evenly over the parallelogram between its neighbours, onto cells about as wide as the points lie apart
     Bands light = times(frame.sunlight, took) * (wide * wide / paths);
     float size = exp2(float(cell_power(distance(p, frame.eye.xyz)))), longest = max(length(pu + pv), length(pu - pv)) * 0.7;
     int kind = longest < 4.0 * size ? 0 : longest < 16.0 * size ? 1 : 2;
+    COUNT(NARROW + kind);
     float cell = size * exp2(float(kind_power(kind)));
     int points = longest < cell ? 4 : 16, side = longest < cell ? 2 : 4;
     bool parted = length(ps) * 0.026 > 0.5 * cell;
