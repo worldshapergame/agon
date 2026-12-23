@@ -1,0 +1,263 @@
+#version 450
+// shaders/matter/bricks.comp (WS4): which bricks of the grid this tick needs, made new from the particles every tick.
+// 0 mark: region, wanted level and share of every particle; asks for its brick and the ones it can reach
+// 1 spread: asks for those neighbours   2 ready: neighbour tables and walls; gives back old bricks   3 empties the old table
+// build: PASS=0,1,2,3
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x = 64) in;
+#include "particle.glsl"
+#include "walls.glsl"
+
+#if PASS < 2
+// A place in the table of this tick. Who comes first with a new key brings the brick: the one it had, or a free one.
+int seat(uint key) {
+    int h = first_place(key);
+    for (int i = 0; i < 128; i++) {
+        int t = table_at(side(), h);
+        uint old = work[t];
+        if (old == 0u) old = atomicCompSwap(work[t], 0u, key + 1u);
+        if (old == key + 1u) return h;
+        if (old == 0u) {
+            int was = find(key, 1 - side()), slot = was < 0 ? 0 : int(work[table_at(1 - side(), was) + 1]);
+            if (slot == 0) {
+                int n = int(atomicAdd(work[W_FREE], 0xffffffffu)) - 1;
+                if (n < 0) { atomicAdd(work[W_FREE], 1u); atomicOr(work[W_FAULT], FAULT_BRICKS); return h; }
+                slot = int(work[W_FREES + n]);
+                brick[slot * BRICK] = uvec4(key, 0u, 0u, 0u);
+                brick[slot * BRICK + 1] = uvec4(0u, 0u, 0u, 1u);       // new: ready has to look for walls
+            }
+            brick[slot * BRICK].y = uint(tick_) + 1u;
+            brick[slot * BRICK].z = uint(h);
+            work[t + 1] = uint(slot);
+            int n = int(atomicAdd(work[W_LIVE + side()], 1u));
+            work[W_LIVES + side() * BRICKS + n] = uint(slot);
+            atomicMax(work[W_ARGS_SPREAD], uint(n >> 6) + 1u);
+            atomicMax(work[W_ARGS_READY], uint(n) + 1u);
+            return h;
+        }
+        h = (h + 1) & (TABLE - 1);
+    }
+    atomicOr(work[W_FAULT], FAULT_TABLE);
+    return -1;
+}
+#endif
+
+#if PASS == 0
+// ---- the wanted size of a cell, in cells of level 0: a smooth field (plan §5) -------------------------------------------
+float wanted(vec3 p) {
+    uvec4 h = rule[R_HEAD + 2];
+    int eyes = int(rule[R_HEAD + 3].y), actions = int(rule[R_HEAD + 3].z);
+    float size = eyes > 0 ? 1.0e9 : 1.0, budget = real(h.y);
+    for (int i = 0; i < eyes; i++) {
+        vec4 a = real(rule[R_SOURCES + i * 2]), look = real(rule[R_SOURCES + i * 2 + 1]);
+        vec3 d = p - a.xyz;
+        float far2 = exact_dot(d, d), inv = exact_rsq(far2 + 0.01), far = far2 * inv, c = exact_dot(d, look.xyz) * inv;
+        float back = 1.5 - c;                           // 1 in front (60 degrees to each side), 2 behind the back
+        far = far * 0.015625 * (back < 1.0 ? 1.0 : back > 2.0 ? 2.0 : back);
+        if (far < a.w) far = a.w;                       // the finest cells anyone may ask for
+        if (far < size) size = far;
+    }
+    for (int i = eyes; i < eyes + actions; i++) {
+        vec4 a = real(rule[R_SOURCES + i * 2]);
+        vec3 d = p - a.xyz;
+        float far2 = exact_dot(d, d), s = a.w - far2 * exact_rsq(far2 + 0.01) * 0.015625;
+        if (s > size) size = s;
+    }
+    return size * budget;
+}
+// The directions of the 26 neighbours that are nearer than `reach`, 27 bits.
+uint reach_of(vec3 p, float reach) {
+    uvec3 m = uvec3(2u);
+    for (int a = 0; a < 3; a++) { if (p[a] - reach < 0.0) m[a] |= 1u; if (p[a] + reach >= 8.0) m[a] |= 4u; }
+    uint yz = ((m.y & 1u) != 0u ? m.z : 0u) | ((m.y & 2u) != 0u ? m.z << 3 : 0u) | ((m.y & 4u) != 0u ? m.z << 6 : 0u);
+    return ((m.x & 1u) != 0u ? yz : 0u) | ((m.x & 2u) != 0u ? yz << 9 : 0u) | ((m.x & 4u) != 0u ? yz << 18 : 0u);
+}
+int ask(int region, ivec3 pos, float reach) {
+    ivec3 cell = pos >> 20;
+    int h = seat(brick_key(region, cell >> 3));
+    if (h >= 0) {
+        uint m = reach_of(vec3(cell & 7) + part(pos), reach);
+        if ((work[table_at(side(), h) + 2] & m) != m) atomicOr(work[table_at(side(), h) + 2], m);
+    }
+    return h;
+}
+// The processor makes regions, and it hears of this tick four ticks later. So it learns of every region that something
+// could reach until then: 48 cells are more than five ticks at full speed.
+void need(int region, ivec3 pos, bool finer) {
+    uint near_ = 0u;
+    for (int k = 0; k < 8; k++) {
+        ivec3 e = ivec3(k >> 2, k >> 1 & 1, k & 1) * 2 - 1, cell = (pos >> 20) + e * 48, d = ivec3(cell.x < 0 ? -1 : cell.x > 255 ? 1 : 0, cell.y < 0 ? -1 : cell.y > 255 ? 1 : 0, cell.z < 0 ? -1 : cell.z > 255 ? 1 : 0);
+        near_ |= 1u << ((d.x + 1) * 9 + (d.y + 1) * 3 + d.z + 1);
+        if (!finer) continue;
+        cell = (pos >> 20) + e * 24; d = (cell + 256) / 256 - 1;
+        int r = region_near(region, d);
+        ivec3 h = (cell - d * 256) >> 7;
+        if (r >= 0) atomicOr(found[F_DOWN + r], 1u << (h.x * 4 + h.y * 2 + h.z));
+    }
+    if ((found[F_NEED + region] & near_) != near_) atomicOr(found[F_NEED + region], near_);
+}
+float fastest_of(ivec3 move) { ivec3 a = abs(move); return float(max(a.x, max(a.y, a.z))) * P24; }
+
+void main() {
+    int i = int(gl_GlobalInvocationID.x), s = (i + base_) * 7;
+    if (i >= int(work[W_COUNT])) return;
+    ivec4 g = state[s + 6];
+    at[i] = uvec4(0u);
+    if (g.x <= 0) return;
+    ivec3 pos = state[s].xyz, cell = pos >> 20;
+    int region = region_of(g.y);
+    if (any(lessThan(cell, ivec3(0))) || any(greaterThan(cell, ivec3(255)))) {         // into the next region
+        ivec3 d = ivec3(cell.x < 0 ? -1 : cell.x > 255 ? 1 : 0, cell.y < 0 ? -1 : cell.y > 255 ? 1 : 0, cell.z < 0 ? -1 : cell.z > 255 ? 1 : 0);
+        int to = region_near(region, d);
+        if (to < 0) atomicOr(work[W_FAULT], FAULT_REGION);
+        else { region = to; pos -= d * 268435456; state[s].xyz = pos; g.y = kind_of(recipe_of(g.y), region); }
+    }
+    int level = region_level(region), age = age_of(g.z);
+    if (age < 32767) g.z += 65536;
+    state[s + 6] = g;
+    Level here = level_of(level);
+    float size = here.cell * 16.0, ratio = wanted(region_origin(region) + size * (vec3(pos) * P20)) * exact_rcp(size);
+    float reach = fastest_of(state[s + 1].xyz) * float(6 / here.every) + 2.5, a = (ratio - 1.875) * 8.0;
+    if (reach > 7.9) reach = 7.9;
+    uint flags = uint(level) | IS_ALIVE;
+    // What it will cost once it has joined or split as far as is wanted here. The budget number follows this, not what is
+    // on its way already: else it would overshoot.
+    int later = level;
+    float still_ = ratio;
+    while (still_ > 2.12 && later < level + 3 && later < LEVELS - 1) { still_ = still_ * 0.5; later++; }
+    uint costs = uint(6 / level_of(later).every) * 512u >> uint(3 * (later - level));
+    uint split_ = level > 0 ? uint(6 / level_of(level - 1).every) * 4096u : costs;
+    atomicAdd(found[F_WANT], ratio < 0.94 ? split_ : costs);
+    atomicAdd(found[F_LESS], ratio < 1.0 ? split_ : costs);
+    need(region, pos, ratio < 1.2);
+    uvec4 place = uvec4(uint(max(ask(region, pos, reach), 0)), 0u, 0u, 0u);
+    int up = region_up(region);
+    if (ratio > 1.6 && up >= 0) need(up, (pos + region_half(region) * 268435456) >> 1, false);
+    // What has just joined waits a moment: the regions around it on the next level are only made now.
+    if (a > 0.0 && up >= 0 && age >= 6) {
+        if (a > 1.0) a = 1.0;
+        flags |= IS_SHARED;
+        if (ratio > 2.12 && (age >= 30 || (age >= 8 && ratio > 3.0)) && !held(g.z)) flags |= IS_UP;     // much too fine: soon
+        int h = ask(up, (pos + region_half(region) * 268435456) >> 1, reach * 0.5 + 1.5);
+        place.y = uint(max(h, 0));
+        place.z = floatBitsToUint(a);
+    } else if (ratio < 0.94 && age >= 30 && !held(g.z)) {
+        ivec3 half_ = pos >> 27;                        // which half of this region: 128 cells
+        int down = region_down(region, half_);
+        if (down >= 0) {
+            ivec3 fine = (pos - half_ * 134217728) * 2;
+            ask(down, fine, reach * 2.0 > 7.9 ? 7.9 : reach * 2.0 + 0.25);
+            flags |= IS_DOWN;
+            place.z = floatBitsToUint(ratio);           // split turns this into the share of the eight
+            atomicAdd(work[W_WISH], 1u);
+        }
+    }
+    place.w = flags;
+    at[i] = place;
+}
+#endif
+
+#if PASS == 1
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= BRICKS) return;
+    int slot = int(work[W_LIVES + side() * BRICKS + i]);
+    uvec4 head = brick[slot * BRICK];
+    if (slot == 0 || head.y != uint(tick_) + 1u) return;
+    uint m = work[table_at(side(), int(head.z)) + 2];
+    ivec3 b = ivec3(head.x >> 10 & 31u, head.x >> 5 & 31u, head.x & 31u);
+    int region = int(head.x >> 15);
+    for (int k = 0; k < 27; k++) {
+        if (k == 13 || (m >> k & 1u) == 0u) continue;
+        ivec3 n = b + ivec3(k / 9, k / 3 % 3, k % 3) - 1, d = (n + 32) / 32 - 1;
+        int r = d == ivec3(0) ? region : region_near(region, d);
+        if (r >= 0) seat(brick_key(r, n & 31)); else atomicOr(work[W_FAULT], FAULT_REGION);
+    }
+}
+#endif
+
+#if PASS == 2
+shared uint beside[27];
+// Three planes around the middle of one cell. The first comes from the distance and its slope. The second and third are
+// found by stepping away from the walls already known and looking again: that finds both sides of a corner.
+void look_for_walls(int slot, int region, ivec3 b, int cell, int first, int count, float size) {
+    vec3 middle = region_origin(region) + size * (vec3(b * 8 + cell_local(cell)) + 0.5), from = middle;
+    uvec4 lo = uvec4(0u, 32767u, 0u, 32767u), hi = uvec4(0u, 32767u, 0u, 0u);
+    vec3 found_[3];
+    int have = 0, recipe = 0;
+    for (int look = 0; look < 6 && have < 3; look++) {
+        Ground g = ground_at(from, first, count);
+        float d = g.d, e = 0.05 * size;
+        if (d > 4.0 * size) break;
+        vec3 n = vec3(ground_at(from + vec3(e, 0.0, 0.0), first, count).d - ground_at(from - vec3(e, 0.0, 0.0), first, count).d,
+                      ground_at(from + vec3(0.0, e, 0.0), first, count).d - ground_at(from - vec3(0.0, e, 0.0), first, count).d,
+                      ground_at(from + vec3(0.0, 0.0, e), first, count).d - ground_at(from - vec3(0.0, 0.0, e), first, count).d);
+        float n2 = exact_dot(n, n);
+        if (n2 < 1.0e-9) break;
+        n = exact_rsq(n2) * n;
+        float at_middle = (d + exact_dot(n, middle - from)) * exact_rcp(size);
+        bool known = false;
+        for (int k = 0; k < have; k++) if (exact_dot(found_[k], n) > 0.7) known = true;
+        if (!known && at_middle < 2.6) {
+            uvec2 plane;
+            plane.x = uint(near(n.x * 16384.0)) << 16 | (uint(near(n.y * 16384.0)) & 0xffffu);
+            plane.y = uint(near(n.z * 16384.0)) << 16 | (uint(near((at_middle < -7.9 ? -7.9 : at_middle) * 4096.0)) & 0xffffu);
+            if (have == 0) { lo.xy = plane; recipe = g.recipe; } else if (have == 1) lo.zw = plane; else hi.xy = plane;
+            found_[have] = n;
+            have++;
+        }
+        from = from + (1.25 * size) * n;                // away from this one, to see the next
+    }
+    hi.z = uint(recipe); hi.w = uint(have);
+    if (have > 0) atomicMax(brick[slot * BRICK].w, 1u);
+    wall[(slot * 512 + cell) * 2] = lo; wall[(slot * 512 + cell) * 2 + 1] = hi;
+}
+// One group per brick.
+void main() {
+    int i = int(gl_WorkGroupID.x), t = int(gl_LocalInvocationIndex);
+    if (i >= BRICKS) return;
+    int old = int(work[W_LIVES + (1 - side()) * BRICKS + i]);
+    if (t == 0 && i < int(work[W_LIVE + 1 - side()]) && brick[old * BRICK].y != uint(tick_) + 1u) {
+        int n = int(atomicAdd(work[W_FREE], 1u));
+        work[W_FREES + n] = uint(old);
+    }
+    if (i >= int(work[W_LIVE + side()])) return;
+    int slot = int(work[W_LIVES + side() * BRICKS + i]);
+    uint key = brick[slot * BRICK].x;
+    int region = int(key >> 15);
+    ivec3 b = ivec3(key >> 10 & 31u, key >> 5 & 31u, key & 31u);
+    if (t < 27) {
+        ivec3 n = b + ivec3(t / 9, t / 3 % 3, t % 3) - 1, d = (n + 32) / 32 - 1;
+        int r = d == ivec3(0) ? region : region_near(region, d), h = r < 0 ? -1 : find(brick_key(r, n & 31), side());
+        beside[t] = h < 0 ? 0u : work[table_at(side(), h) + 1];
+    }
+    uint is_new = brick[slot * BRICK + 1].w & 1u;
+    uint sweep = uint(tick_ + slot * 7) & 1023u;
+    bool ground = (flag_ & 1) != 0;                     // the ground changed: look again everywhere
+    int shapes = int(rule[R_HEAD + 4].x), first = int(rule[R_HEAD + 4].y);
+    float size = level_of(region_level(region)).cell * 16.0;
+    for (int k = 0; k < 8; k++) {
+        int cell = t * 8 + k;
+        if (is_new != 0u || sweep == 0u) list[slot * 512 + cell] = uvec2(stamp_of(tick_, EMPTIED));
+        if (is_new != 0u || ground) look_for_walls(slot, region, b, cell, first, shapes, size);
+    }
+    barrier();
+    if (t < 8) {                                        // the eight bricks around each corner
+        ivec3 e = ivec3(t >> 2, t >> 1 & 1, t & 1);
+        uvec4 two = uvec4(0u);
+        for (int k = 0; k < 8; k++) {
+            ivec3 d = e + ivec3(k >> 2, k >> 1 & 1, k & 1);     // 0..2
+            two[k >> 1] |= beside[d.x * 9 + d.y * 3 + d.z] << (16 * (k & 1));
+        }
+        brick[slot * BRICK + 2 + t] = two;
+    }
+    if (t == 0) brick[slot * BRICK + 1].w = brick[slot * BRICK + 1].w & ~1u;
+}
+#endif
+
+#if PASS == 3
+void main() {
+    int i = int(gl_GlobalInvocationID.x) * 4;
+    for (int k = 0; k < 4; k++) if (i + k < TABLE * 3) work[W_TABLE + (1 - side()) * TABLE * 3 + i + k] = 0u;
+}
+#endif

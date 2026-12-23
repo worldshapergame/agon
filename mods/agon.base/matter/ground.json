@@ -1,0 +1,27 @@
+// Stone, earth and what lies on it (WS4).
+{
+  "add": {
+    "granite": {
+      "name": "Granite", "color": "#8D8A86", "tags": "stone brittle", "rest_density": 2650, "shear_modulus": "24 GPa", "bulk_modulus": "45 GPa",
+      "damage_threshold": 0.0002, "toughness": 150, "friction_angle": 45, "grain": 0.1, "heat_capacity": 790, "conductivity": 2.8,
+      "melt_start": 1490, "melt_end": 1530, "latent_heat_melt": 420000, "boil_start": 3500, "boil_end": 3600, "latent_heat_vapor": 8000000,
+    },
+    "soil": {                             // sticks together a little, and holds a slope
+      "name": "Soil", "color": "#5B4430", "tags": "grains", "rest_density": 1500, "shear_modulus": "8 MPa", "bulk_modulus": "20 MPa",
+      "friction_angle": 32, "cohesion": 4000, "grain": 0.01, "heat_capacity": 1250, "conductivity": 1.0,
+      "melt_start": 1500, "melt_end": 1700, "latent_heat_melt": 400000, "boil_start": 3500, "boil_end": 3600, "latent_heat_vapor": 8000000,
+    },
+    "sand": {
+      "like": "soil", "name": "Sand", "color": "#CDB27A", "tags": "grains", "rest_density": 1600, "friction_angle": 34, "cohesion": 0, "grain": 0.001,
+      "heat_capacity": 830, "conductivity": 0.3, "melt_start": 1950, "melt_end": 2000,
+    },
+    "ash": {
+      "like": "sand", "name": "Ash", "color": "#A9A6A1", "tags": "grains", "rest_density": 600, "friction_angle": 30, "heat_capacity": 850, "conductivity": 0.1,
+    },
+    "glass": {
+      "name": "Glass", "color": "#CFE6E0", "tags": "brittle", "rest_density": 2500, "shear_modulus": "28 GPa", "bulk_modulus": "41 GPa",
+      "damage_threshold": 0.0008, "toughness": 8, "friction_angle": 30, "grain": 0.05, "heat_capacity": 840, "conductivity": 1.0,
+      "melt_start": 1000, "melt_end": 1700, "latent_heat_melt": 100000, "boil_start": 3000, "boil_end": 3100, "latent_heat_vapor": 8000000,
+    },
+  },
+}
