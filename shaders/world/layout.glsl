@@ -23,6 +23,7 @@ const uint C_RECIPE = 0u, C_DEPTH = 1u, C_ABOVE = 2u, C_BELOW = 3u, C_FLATTER = 
 // The index of the edits (src/world/index.goose): which grids hold something; 64 parts of the table of cells: places, then sizes.
 const uint W_GRIDS = 9u, W_SEGMENTS = 32u;
 const int W_GRIDS_FROM = -20;                  // grid g has cells of 2^g cells of level 0
+const uint W_ONLY = 0x80000000u;               // third word of a cell: this one entry, not a list
 
 // An entry, 32 words, a part of a stroke 64 (src/world/shape.goose).
 const uint E_LO = 0u, E_HI = 3u, E_SUB = 6u, E_ORDER = 9u, E_WHAT = 10u, E_RECIPE = 12u, E_HALF = 13u, E_BLEND = 16u, E_STRENGTH = 17u, E_SIZE = 18u, E_TURN = 22u, E_POINTS = 32u;

@@ -62,11 +62,12 @@ root struct World {
     // the memory that both halves read (memory.goose)
     number: u32 = 0,                             // which world this is: 1, 2, ...
     mem: u32[>..] = [], stamps: i64[>..] = [],   // stamps: the last change in every part of it
-    clock: i64 = 0, free: i64[40] = [0; 40],     // changes so far; free pieces of every size, each one names the next
+    clock: i64 = 0,                              // changes so far
+    free: i64[32] = [0; 32], holes: u8[>..] = [],              // free pieces of every size
     land_at: i64 = 0, land_words: i64 = 0,       // where the records of the landscape lie
     // the edits (index.goose)
     kept: Kept[>..] = [], ids: u64[>..] = [],    // in the order in which they came; ids: number -> slot in `kept`
-    cells: i64[64] = [0; 64],                    // how many places are taken in every part of the table of cells
+    cells: i64[64] = [0; 64], in_grid: i64[64] = [0; 64],      // how many cells are in every part of the table; how many entries in every grid
 }
 struct RayHit {
     t: f32 = 0.0, p: float3 = float3 { 0.0, 0.0, 0.0 }, n: float3 = float3 { 0.0, 1.0, 0.0 }, recipe: u32 = 0,

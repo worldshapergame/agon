@@ -62,6 +62,7 @@ fn steps(w: const world::World&, n: world::Near&, q: const Question&, at: f32[3]
     gfx::destroy(to);
 }
 
+var ways: gfx::Handle[..2] = [];               // the two builds of the check shader
 fn compare(w: const world::World&, name: const u8[:], questions: const Question[:]) -> i64 {
     var asked: u8[>..] = [];
     for &q in questions {
@@ -97,7 +98,8 @@ fn compare(w: const world::World&, name: const u8[:], questions: const Question[
         if n.found.len > longest { longest = n.found.len; }
     }
     for group in 0..2 {
-        let p = gfx::compute(if group == 0 { "world/check/halves.comp GROUP=0" } else { "world/check/halves.comp GROUP=1" });
+        if ways.len <= group { ways.push(gfx::compute(if group == 0 { "world/check/halves.comp GROUP=0" } else { "world/check/halves.comp GROUP=1" })); }
+        let p = ways[group];
         gfx::frame_begin();
         world::feed(w);
         gfx::write_buffer(from, 0, asked);

@@ -1,7 +1,8 @@
 // src/world/index.goose (WS3): all edits, and how the few near a place are found among millions.
 // A set of grids, each with cells twice as large as the one before. An entry lies in the grid whose cells are at least as large as
-// its box, so in at most 8 cells. A cell also knows which of its 8 parts hold something smaller, so a question goes down only
-// where something is. Everything lies in the shared memory. The search is the same as in shaders/world/edits.glsl.
+// its box, so in at most 8 cells. A cell also knows for each of its 8 parts the coarsest level at which something in there still
+// counts, so a question goes down only where it finds something, and never into dust. Empty cells vanish. Everything lies in the
+// shared memory. The search is the same as in shaders/world/edits.glsl.
 // Plan: docs/plans/ws3-exact-edits-terrain-regions.md §5.
 import core;
 import .memory;
@@ -13,8 +14,11 @@ let GRIDS_FROM: i32 = -20;                     // grid g has cells of 2^g cells 
 let SEGMENTS: i64 = 64;                        // the table of cells is in 64 parts that grow one by one: no edit ever waits for all of it
 let AT_GRIDS: i64 = 9;                         // head: which grids hold something, 64 bits
 let AT_SEGMENTS: i64 = 32;                     // head: for every segment its place, then for every segment its size
-let PLACE: i64 = 4;                            // words of a cell: two names, its list, how many entries | parts << 24
-let LIST: i64 = 8;                             // smallest list: its size, then entries: place of the entry | which of the cells of its box this one is
+let PLACE: i64 = 4;                            // words of a cell: two names; its entries: 0 none, one entry | ONLY, or where their list
+                                               // lies; for each of its 8 parts 4 bits: 0 nothing smaller, else grid + 1 - the coarsest level that counts
+let ONLY: u32 = 2147483648;
+let LIST: i64 = 8;                             // smallest list: how many | power of two of its size << 27, then the entries by their order:
+                                               // place of the entry | which of the cells of its box this one is
 
 struct Kept {                                  // an edit, also when it was removed: it can come back to its old place in the order
     edit: Edit = Edit { .. }, id: core::EditId = core::EditId { .. },
@@ -84,22 +88,7 @@ fn make_cell(w: World&, g: i32, x: i64, y: i64, z: i64) -> i64 {
     let a, b = names(g, x, y, z);
     let segment = (a >> 26) as i64;
     let size = w.mem[AT_SEGMENTS + SEGMENTS + segment] as i64;
-    if (w.cells[segment] + 1) * 10 > size * 7 {                        // at most 70 % full: then a cell is found after two looks
-        let base = w.mem[AT_SEGMENTS + segment] as i64;
-        let more = if size == 0 { 16 } else { size * 2 };
-        let to = room(w, more * PLACE);
-        for i in 0..more * PLACE { put(w, to + i, 0 as u32); }
-        for i in 0..size {
-            let old = base + i * PLACE;
-            if w.mem[old] == 0 { continue; }
-            var k = (w.mem[old + 1]) & (more - 1);
-            while w.mem[to + k * PLACE] != 0 { k = (k + 1) & (more - 1); }
-            for j in 0..PLACE { put(w, to + k * PLACE + j, w.mem[old + j]); }
-        }
-        put(w, AT_SEGMENTS + segment, to as u32);
-        put(w, AT_SEGMENTS + SEGMENTS + segment, more as u32);
-        if size > 0 { leave(w, base, size * PLACE); }
-    }
+    if (w.cells[segment] + 1) * 10 > size * 7 { set_size(w, segment, if size == 0 { 16 } else { size * 2 }); }          // at most 70 % full: then a cell is found after two looks
     let base = w.mem[AT_SEGMENTS + segment] as i64;
     let mask = w.mem[AT_SEGMENTS + SEGMENTS + segment] as i64 - 1;
     var i = (a) & mask;
@@ -111,6 +100,42 @@ fn make_cell(w: World&, g: i32, x: i64, y: i64, z: i64) -> i64 {
     put(w, at + 3, 0 as u32);
     w.cells[segment] += 1;
     return at;
+}
+fn set_size(w: World&, segment: i64, more: i64) {              // a part of the table gets more places, or fewer
+    let base = w.mem[AT_SEGMENTS + segment] as i64;
+    let size = w.mem[AT_SEGMENTS + SEGMENTS + segment] as i64;
+    let to = room(w, more * PLACE);
+    for i in 0..more * PLACE { put(w, to + i, 0 as u32); }
+    for i in 0..size {
+        let old = base + i * PLACE;
+        if w.mem[old] == 0 { continue; }
+        var k = (w.mem[old + 1]) & (more - 1);
+        while w.mem[to + k * PLACE] != 0 { k = (k + 1) & (more - 1); }
+        for j in 0..PLACE { put(w, to + k * PLACE + j, w.mem[old + j]); }
+    }
+    put(w, AT_SEGMENTS + segment, to as u32);
+    put(w, AT_SEGMENTS + SEGMENTS + segment, more as u32);
+    if size > 0 { leave(w, base, size * PLACE); }
+}
+fn drop_cell(w: World&, at: i64) {             // the ones after it move up, so that every cell can still be found
+    let segment = (w.mem[at + 1] >> 26) as i64;
+    let base = w.mem[AT_SEGMENTS + segment] as i64;
+    let size = w.mem[AT_SEGMENTS + SEGMENTS + segment] as i64;
+    let mask = size - 1;
+    var hole = (at - base) / PLACE;
+    var i = hole;
+    while true {
+        i = (i + 1) & mask;
+        let from = base + i * PLACE;
+        if w.mem[from] == 0 { break; }
+        let home = (w.mem[from + 1]) & mask;
+        if ((i - home) & mask) < ((i - hole) & mask) { continue; }     // it would lie before its first place
+        for j in 0..PLACE { put(w, base + hole * PLACE + j, w.mem[from + j]); }
+        hole = i;
+    }
+    put(w, base + hole * PLACE, 0 as u32);
+    w.cells[segment] -= 1;
+    if size > 16 && w.cells[segment] * 6 < size { set_size(w, segment, size / 2); }
 }
 
 // The cells that the box of an entry touches: its grid, the first one, and how many more in every direction (0 or 1).
@@ -135,62 +160,122 @@ fn reach_of(w: const World&, e: i64) -> Reach {
     return r;
 }
 
+fn coarsest_of(w: const World&, e: i64) -> i32 { return (w.mem[e + E_WHAT] >> 24) as i32 - 64; }
+fn code_of(g: i32, coarsest: i32) -> u32 {     // for a part of a cell of grid g; everything in it is smaller, so coarsest <= g
+    let c = g + 1 - coarsest;
+    return if c < 1 { 1 } else if c > 15 { 15 } else { c as u32 };
+}
 fn bring_in(w: World&, e: i64) {               // an entry into the lists of its cells
     let r = reach_of(w, e);
-    let bit = 1 as u64 << (r.g - GRIDS_FROM);
-    put(w, AT_GRIDS, w.mem[AT_GRIDS] | bit as! u32);
-    put(w, AT_GRIDS + 1, w.mem[AT_GRIDS + 1] | (bit >> 32) as! u32);
+    count_in(w, r.g, 1);
+    let coarsest = coarsest_of(w, e);
     for n in 0..8 {
         let dx = n & 1;  let dy = (n >> 1) & 1;  let dz = n >> 2;
         if dx > r.more[0] || dy > r.more[1] || dz > r.more[2] { continue; }
-        let x = wrapping(r.lo[0], dx);  let y = wrapping(r.lo[1], dy);  let z = wrapping(r.lo[2], dz);
+        var x = wrapping(r.lo[0], dx);  var y = wrapping(r.lo[1], dy);  var z = wrapping(r.lo[2], dz);
         list_in(w, make_cell(w, r.g, x, y, z), (e | n) as u32);
-        // Every larger cell around it learns that something lies in this part of it.
+        // Every larger cell around it learns what lies in this part of it.
         var g = r.g;
-        var cx = x;  var cy = y;  var cz = z;
         while g < 43 {
-            let part = 1 as u32 << (24 + ((cx & 1) | ((cy & 1) << 1) | ((cz & 1) << 2)));
+            let part = ((x & 1) | ((y & 1) << 1) | ((z & 1) << 2)) * 4;
             g += 1;
-            cx = cx >> 1;  cy = cy >> 1;  cz = cz >> 1;
-            let up = make_cell(w, g, cx, cy, cz);
-            if w.mem[up + 3] & part != 0 { break; }
-            put(w, up + 3, w.mem[up + 3] | part);
+            x = x >> 1;  y = y >> 1;  z = z >> 1;
+            let up = make_cell(w, g, x, y, z);
+            let code = code_of(g, coarsest);
+            let known = (w.mem[up + 3] >> part) & 15;
+            if known != 0 && known <= code { break; }
+            put(w, up + 3, (w.mem[up + 3] & ~(15 as u32 << part)) | (code << part));
         }
     }
 }
 fn take_out(w: World&, e: i64) {
     let r = reach_of(w, e);
+    count_in(w, r.g, -1);
     for n in 0..8 {
         let dx = n & 1;  let dy = (n >> 1) & 1;  let dz = n >> 2;
         if dx > r.more[0] || dy > r.more[1] || dz > r.more[2] { continue; }
-        let cell = cell_at(w, r.g, wrapping(r.lo[0], dx), wrapping(r.lo[1], dy), wrapping(r.lo[2], dz));
-        let list = w.mem[cell + 2] as i64;
-        let count = (w.mem[cell + 3] & 16777215) as i64;
-        var i = 1;
-        while w.mem[list + i] != (e | n) as u32 { i += 1; }
-        while i < count { put(w, list + i, w.mem[list + i + 1]); i += 1; }
-        put(w, cell + 3, w.mem[cell + 3] - 1);
-        if count == 1 { leave(w, list, w.mem[list]); put(w, cell + 2, 0 as u32); }
+        var x = wrapping(r.lo[0], dx);  var y = wrapping(r.lo[1], dy);  var z = wrapping(r.lo[2], dz);
+        list_out(w, cell_at(w, r.g, x, y, z), (e | n) as u32);
+        // The larger cells forget it too. Cells in which nothing is left vanish.
+        var g = r.g;
+        while true {
+            let cell = cell_at(w, g, x, y, z);
+            let best = best_in(w, cell, g);
+            if best == NOTHING { drop_cell(w, cell); }
+            if g == 43 { break; }
+            let part = ((x & 1) | ((y & 1) << 1) | ((z & 1) << 2)) * 4;
+            g += 1;
+            x = x >> 1;  y = y >> 1;  z = z >> 1;
+            let up = cell_at(w, g, x, y, z);
+            let code = if best == NOTHING { 0 } else { code_of(g, best) };
+            if (w.mem[up + 3] >> part) & 15 == code { break; }
+            put(w, up + 3, (w.mem[up + 3] & ~(15 as u32 << part)) | (code << part));
+        }
     }
 }
+let NOTHING: i32 = -1000;
+fn best_in(w: const World&, cell: i64, g: i32) -> i32 {        // the coarsest level at which something in a cell counts
+    var best = NOTHING;
+    let what = w.mem[cell + 2];
+    if what & ONLY != 0 { best = coarsest_of(w, (what & 2147483640) as i64); }
+    else if what != 0 {
+        for i in 1..(w.mem[what] & 134217727) as i64 + 1 {
+            let c = coarsest_of(w, (w.mem[what as i64 + i] & 4294967288) as i64);
+            if c > best { best = c; }
+        }
+    }
+    for n in 0..8 {
+        let code = (w.mem[cell + 3] >> (n * 4)) & 15;
+        if code != 0 && g + 1 - code as i32 > best { best = g + 1 - code as i32; }
+    }
+    return best;
+}
+fn count_in(w: World&, g: i32, by: i64) {      // which grids hold something
+    let i = g - GRIDS_FROM;
+    w.in_grid[i] += by;
+    let at = AT_GRIDS + i / 32;
+    let bit = 1 as u32 << (i & 31);
+    put(w, at, if w.in_grid[i] > 0 { w.mem[at] | bit } else { w.mem[at] & ~bit });
+}
 fn list_in(w: World&, cell: i64, v: u32) {     // by order; a new edit simply comes to the end
-    var list = w.mem[cell + 2] as i64;
-    let count = (w.mem[cell + 3] & 16777215) as i64;
-    let size = if count == 0 { 0 } else { w.mem[list] as i64 };
-    if count + 1 >= size {
-        let more = if size == 0 { LIST } else { size * 2 };
-        let to = room(w, more);
-        put(w, to, more as u32);
-        for i in 1..count + 1 { put(w, to + i, w.mem[list + i]); }
-        if size > 0 { leave(w, list, size); }
-        list = to;
+    let what = w.mem[cell + 2];
+    if what == 0 { put(w, cell + 2, v | ONLY); return; }
+    var list = what as i64;
+    var count = 1;
+    var power: i64 = 3;
+    if what & ONLY != 0 {
+        list = room(w, LIST);
+        put(w, list + 1, what & 2147483647);
         put(w, cell + 2, list as u32);
+    } else {
+        count = (w.mem[list] & 134217727) as i64;
+        power = (w.mem[list] >> 27) as i64;
+        if count + 1 >= 1 << power {
+            let to = room(w, 2 << power);
+            for i in 1..count + 1 { put(w, to + i, w.mem[list + i]); }
+            leave(w, list, 1 << power);
+            power += 1;
+            list = to;
+            put(w, cell + 2, list as u32);
+        }
     }
     let order = w.mem[(v & 4294967288) + E_ORDER];
     var i = count + 1;
     while i > 1 && w.mem[(w.mem[list + i - 1] & 4294967288) + E_ORDER] > order { put(w, list + i, w.mem[list + i - 1]); i -= 1; }
     put(w, list + i, v);
-    put(w, cell + 3, w.mem[cell + 3] + 1);
+    put(w, list, (count + 1) as u32 | (power << 27) as u32);
+}
+fn list_out(w: World&, cell: i64, v: u32) {
+    let what = w.mem[cell + 2];
+    if what & ONLY != 0 { put(w, cell + 2, 0 as u32); return; }
+    let list = what as i64;
+    let count = (w.mem[list] & 134217727) as i64;
+    let power = w.mem[list] >> 27;
+    var i = 1;
+    while w.mem[list + i] != v { i += 1; }
+    while i < count { put(w, list + i, w.mem[list + i + 1]); i += 1; }
+    if count == 2 { put(w, cell + 2, w.mem[list + 1] | ONLY); leave(w, list, 1 << power); return; }
+    put(w, list, (count - 1) as u32 | (power << 27));
 }
 
 // ── Edits come, change and go ───────────────────────────────────────────────────────────
@@ -413,9 +498,7 @@ fn gather(w: const World&, f: const Frame&, range: i32, needs: const Needs&, out
     var top = f.level + bits_of(8 + 2 * range);
     if top > 43 { top = 43; }
     for g in top..44 { if (used >> (g - GRIDS_FROM)) & 1 != 0 { look_in(w, f, lo, hi, g, needs, out); } }
-    // Smaller ones: only where a larger cell says that there is something.
-    let least = if f.detail - 1 > GRIDS_FROM { f.detail - 1 } else { GRIDS_FROM };
-    if least >= top || (used & ((1 as u64 << (top - GRIDS_FROM)) - 1)) >> (least - GRIDS_FROM) == 0 { return; }
+    // Smaller ones: only where a larger cell says that something counts.
     open.clear();
     for n in 0..8 { let c = part_cell(lo, top, n); if touches(c, lo, hi, top) { open.push(c); } }
     while open.len > 0 {
@@ -424,13 +507,22 @@ fn gather(w: const World&, f: const Frame&, range: i32, needs: const Needs&, out
         let cell = cell_at(w, g, c[0], c[1], c[2]);
         if cell == 0 { continue; }
         if g < top { take_from(w, f, cell, c, lo, needs, out); }
-        if g <= least { continue; }
+        let parts = parts_for(w.mem[cell + 3], g + 1 - f.detail);
+        if parts == 0 { continue; }
         for n in 0..8 {
-            if (w.mem[cell + 3] >> (24 + n)) & 1 == 0 { continue; }
+            if (parts >> (((n >> 1) << 3) + (n & 1) + 4)) & 1 == 0 { continue; }
             let d: i64[4] = [(c[0] as! u64 << 1) as! i64 + (n & 1), (c[1] as! u64 << 1) as! i64 + ((n >> 1) & 1), (c[2] as! u64 << 1) as! i64 + (n >> 2), g - 1];
             if touches(d, lo, hi, g - 1) { open.push(d); }
         }
     }
+}
+// Which of the 8 parts of a cell have a number from 1 to `most`: bit 4 of every byte for the even parts, bit 5 for the odd ones.
+fn parts_for(parts: u32, most: i32) -> u32 {
+    if most < 1 { return 0; }
+    let m = (16 + (if most > 15 { 15 } else { most as u32 })) * 0x01010101;
+    let x = parts & 0x0f0f0f0f;
+    let y = (parts >> 4) & 0x0f0f0f0f;
+    return ((m - x) & (x + 0x0f0f0f0f) & 0x10101010) | (((m - y) & (y + 0x0f0f0f0f) & 0x10101010) << 1);
 }
 fn part_cell(lo: const Spot&, g: i32, n: i64) -> i64[4] {              // one of the 8 cells from the lowest corner on
     return [wrapping(grid_cell(lo, 0, g), n & 1), wrapping(grid_cell(lo, 1, g), (n >> 1) & 1), wrapping(grid_cell(lo, 2, g), n >> 2), g];
@@ -448,19 +540,21 @@ fn look_in(w: const World&, f: const Frame&, lo: const Spot&, hi: const Spot&, g
     }
 }
 fn take_from(w: const World&, f: const Frame&, cell: i64, c: const i64[4]&, lo: const Spot&, needs: const Needs&, out: Found[>..]&) {
-    let list = w.mem[cell + 2] as i64;
+    let what = w.mem[cell + 2];
+    if what == 0 { return; }
+    let only = what & ONLY != 0;
     let g = c[3] as i32;
     let first = [c[0] == grid_cell(lo, 0, g), c[1] == grid_cell(lo, 1, g), c[2] == grid_cell(lo, 2, g)];
     var s = Seen { .. };
-    for i in 1..(w.mem[cell + 3] & 16777215) as i64 + 1 {
-        let v = w.mem[list + i];
+    for i in 1..(if only { 1 } else { (w.mem[what] & 134217727) as i64 }) + 1 {
+        let v = if only { what & 2147483647 } else { w.mem[what as i64 + i] };
         // An entry lies in up to 8 cells. It is taken only from the first one of them that the question looks at.
         if v & 1 != 0 && !first[0] || v & 2 != 0 && !first[1] || v & 4 != 0 && !first[2] { continue; }
         let e = (v & 4294967288) as i64;
-        let what = w.mem[e + E_WHAT];
-        let range = if (what & 255) as i32 <= REMOVE { range_for(needs, w.mem[e + E_ORDER]) } else { REACH };
+        let kind = w.mem[e + E_WHAT];
+        let range = if (kind & 255) as i32 <= REMOVE { range_for(needs, w.mem[e + E_ORDER]) } else { REACH };
         if !see(w, f, e, range, s) { continue; }
-        out.push(Found { order: w.mem[e + E_ORDER], part: if ((what >> 8) & 255) as i32 == STROKE { w.mem[e + E_SIZE + 3] >> 8 } else { 0 }, at: e, range: range });
+        out.push(Found { order: w.mem[e + E_ORDER], part: if ((kind >> 8) & 255) as i32 == STROKE { w.mem[e + E_SIZE + 3] >> 8 } else { 0 }, at: e, range: range });
     }
 }
 fn order_them(list: Found[>..]&) {             // by the order of the edits, the parts of a stroke by their number

@@ -9,27 +9,69 @@ namespace world;
 let HEAD: i64 = 192;                           // words at the beginning with fixed meaning
 let PART: i64 = 256;                           // so many words are sent to the chip together
 
-// A piece of memory of at least so many words. Sizes are powers of two, so a piece that comes back always fits somebody.
+// A piece of memory of at least so many words. Sizes are powers of two and a piece begins at a multiple of its size. A large free
+// piece is halved for those who need less; two halves that are free again become one. So the memory stays as large as what was
+// needed at most, however often edits and regions come and go.
 fn room(w: World&, words: i64) -> i64 {
-    if w.mem.len == 0 { w.mem.resize(HEAD, 0); }
+    if w.mem.len == 0 { grow(w, HEAD); }
     let size = class_of(words);
-    let at = w.free[size];
-    if at != 0 {
-        w.free[size] = w.mem[at];
+    var have = size;
+    while have < w.free.len && w.free[have] == 0 { have += 1; }
+    if have < w.free.len {
+        let at = w.free[have];
+        unlink(w, at, have);
+        while have > size { have -= 1; link(w, at + (1 << have), have); }
         return at;
     }
+    // More memory. What lies before the next multiple of the size is free for others.
+    var end = w.mem.len;
+    let at = (end + (1 << size) - 1) >> size << size;
+    grow(w, at + (1 << size));
+    while end < at {
+        var k: i64 = 3;
+        while end & (1 << k) == 0 && end + (2 << k) <= at { k += 1; }
+        link(w, end, k);
+        end += 1 << k;
+    }
+    return at;
+}
+fn leave(w: World&, from: i64, words: i64) {
+    var at = from;
+    var size = class_of(words);
+    while true {
+        let other = at ^ (1 << size);          // the other half of the larger piece
+        if other >= w.mem.len || w.holes[other >> 3] as i64 != size { break; }
+        unlink(w, other, size);
+        if other < at { at = other; }
+        size += 1;
+    }
+    link(w, at, size);
+}
+fn grow(w: World&, words: i64) {
     let end = w.mem.len;
-    w.mem.resize(end + (1 << size), 0);
-    let parts = (w.mem.len + PART - 1) / PART;
+    assert(words < 2147483648);                // 8 GB
+    w.mem.resize(words, 0);
+    w.holes.resize((words + 7) >> 3, 0);
+    let parts = (words + PART - 1) / PART;
     w.clock += 1;
     if w.stamps.len < parts { w.stamps.resize(parts, w.clock); }
     for i in end / PART..parts { w.stamps[i] = w.clock; }              // the chip does not know these words yet, not even that they are 0
-    return end;
 }
-fn leave(w: World&, at: i64, words: i64) {
-    let size = class_of(words);
-    put(w, at, w.free[size] as! u32);
+// Free pieces of a size know the next and the last one. `holes`: the size of the free piece that begins at every eighth word.
+fn link(w: World&, at: i64, size: i64) {
+    let next = w.free[size];
+    put(w, at, next as! u32);
+    put(w, at + 1, 0 as u32);
+    if next != 0 { put(w, next + 1, at as! u32); }
     w.free[size] = at;
+    w.holes[at >> 3] = size as! u8;
+}
+fn unlink(w: World&, at: i64, size: i64) {
+    let next = w.mem[at] as i64;
+    let last = w.mem[at + 1] as i64;
+    if last != 0 { put(w, last, next as! u32); } else { w.free[size] = next; }
+    if next != 0 { put(w, next + 1, last as! u32); }
+    w.holes[at >> 3] = 0;
 }
 fn class_of(words: i64) -> i64 {
     var size = 3;                              // at least 8 words, so every place is a multiple of 8

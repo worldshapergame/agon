@@ -153,12 +153,15 @@ bool w_touches(uvec2 c[3], Spot lo, Spot hi, int g) {
     return true;
 }
 void w_take_from(WorldFrame f, uint cell, uvec2 c[3], Spot lo, int g) {
-    uint list = w_mem[cell + 2u], count = w_mem[cell + 3u] & 16777215u;
+    uint what = w_mem[cell + 2u];
+    if (what == 0u) return;
+    bool only = (what & W_ONLY) != 0u;
+    uint count = only ? 1u : w_mem[what] & 134217727u;
     // An entry lies in up to 8 cells. It is taken only from the first one of them that the question looks at.
     uint later = (c[0] == w_grid_cell(lo, 0, g) ? 0u : 1u) | (c[1] == w_grid_cell(lo, 1, g) ? 0u : 2u) | (c[2] == w_grid_cell(lo, 2, g) ? 0u : 4u);
     WSeen s;
     for (uint i = 1u; i <= count; i++) {
-        uint v = w_mem[list + i], e = v & ~7u;
+        uint v = only ? what & ~W_ONLY : w_mem[what + i], e = v & ~7u;
         if ((v & later) != 0u) continue;
         uint order = w_mem[e + E_ORDER];
         int n = int(w_mem[e + E_WHAT] & 255u) <= W_REMOVE ? w_range_for(order) : 0;
@@ -169,6 +172,12 @@ uvec2[3] w_part_cell(Spot lo, int g, int n) {  // one of the 8 cells from the lo
     return uvec2[3](w_plus(w_grid_cell(lo, 0, g), uvec2(uint(n & 1), 0u)), w_plus(w_grid_cell(lo, 1, g), uvec2(uint((n >> 1) & 1), 0u)), w_plus(w_grid_cell(lo, 2, g), uvec2(uint(n >> 2), 0u)));
 }
 
+// Which of the 8 parts of a cell have a number from 1 to `most`: bit 4 of every byte for the even parts, bit 5 for the odd ones.
+uint w_parts_for(uint parts, int most) {
+    if (most < 1) return 0u;
+    uint m = (16u + uint(min(most, 15))) * 0x01010101u, x = parts & 0x0f0f0f0fu, y = (parts >> 4) & 0x0f0f0f0fu;
+    return ((m - x) & (x + 0x0f0f0f0fu) & 0x10101010u) | (((m - y) & (y + 0x0f0f0f0fu) & 0x10101010u) << 1);
+}
 uint w_left_parts[64];                         // on the way down through the grids: parts of the cell that are still to look into
 void w_gather(WorldFrame f, int range) {
     uvec2 used = uvec2(w_mem[W_GRIDS], w_mem[W_GRIDS + 1u]);
@@ -176,7 +185,7 @@ void w_gather(WorldFrame f, int range) {
     uvec2 near = w_left(uvec2(uint(range), 0u), f.level + 15);                         // 1/32768 cell
     uvec2 far = w_plus(near, w_left(uvec2(8u, 0u), f.level + 15)), back = w_minus(uvec2(0u), near);
     Spot lo = w_moved(f.at, uvec2[3](back, back, back)), hi = w_moved(f.at, uvec2[3](far, far, far));
-    int top = min(f.level + w_bits(8 + 2 * range), 43), least = max(f.detail - 1, W_GRIDS_FROM);
+    int top = min(f.level + w_bits(8 + 2 * range), 43);
     // Grids with cells at least as large as the frame and its surroundings: at most 8 cells each.
     for (int g = top; g < 44; g++) {
         if ((w_right(used, g - W_GRIDS_FROM).x & 1u) == 0u) continue;
@@ -187,15 +196,14 @@ void w_gather(WorldFrame f, int range) {
             if (cell != 0u) w_take_from(f, cell, c, lo, g);
         }
     }
-    // Smaller ones: only where a larger cell says that there is something.
-    if (least >= top || w_right(used & w_minus(w_left(uvec2(1u, 0u), top - W_GRIDS_FROM), uvec2(1u, 0u)), least - W_GRIDS_FROM) == uvec2(0u)) return;
+    // Smaller ones: only where a larger cell says that something counts.
     for (int n = 0; n < 8; n++) {
         uvec2 c[3] = w_part_cell(lo, top, n);
         if (!w_touches(c, lo, hi, top)) continue;
         uint cell = w_cell_at(top, c);
         if (cell == 0u) continue;
         int g = top;
-        w_left_parts[g - W_GRIDS_FROM] = w_mem[cell + 3u] >> 24;
+        w_left_parts[g - W_GRIDS_FROM] = w_parts_for(w_mem[cell + 3u], g + 1 - f.detail);
         while (true) {
             uint parts = w_left_parts[g - W_GRIDS_FROM];
             if (parts == 0u) {                 // done here: back to the larger cell
@@ -205,7 +213,7 @@ void w_gather(WorldFrame f, int range) {
                 continue;
             }
             w_left_parts[g - W_GRIDS_FROM] = parts & (parts - 1u);
-            uint part = uint(findLSB(parts));
+            uint bit = uint(findLSB(parts)), part = ((bit >> 3) << 1) | (bit & 1u);
             uvec2 d[3] = uvec2[3](w_left(c[0], 1), w_left(c[1], 1), w_left(c[2], 1));
             d[0].x |= part & 1u;
             d[1].x |= (part >> 1) & 1u;
@@ -214,10 +222,9 @@ void w_gather(WorldFrame f, int range) {
             uint inner = w_cell_at(g - 1, d);
             if (inner == 0u) continue;
             w_take_from(f, inner, d, lo, g - 1);
-            if (g - 1 <= least) continue;
             g--;
             c = d;
-            w_left_parts[g - W_GRIDS_FROM] = w_mem[inner + 3u] >> 24;
+            w_left_parts[g - W_GRIDS_FROM] = w_parts_for(w_mem[inner + 3u], g + 1 - f.detail);
         }
     }
 }

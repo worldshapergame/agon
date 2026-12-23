@@ -16,7 +16,7 @@ fn any_turn() -> core::Turn {
     return core::Turn { q: [(swing() * 16384.0) as! i16, (swing() * 16384.0) as! i16, (swing() * 16384.0) as! i16, (swing() * 16384.0) as! i16] };
 }
 // A place at random, up to so many cells of level 0 away.
-fn near(middle: const world::Spot&, x: f64, y: f64, z: f64) -> world::Spot {
+fn near(middle: world::Spot, x: f64, y: f64, z: f64) -> world::Spot {
     return world::moved(middle, [(swing() * x * 32768.0) as! i64, (swing() * y * 32768.0) as! i64, (swing() * z * 32768.0) as! i64]);
 }
 fn any_place(far: i64) -> world::Spot {
@@ -26,7 +26,7 @@ fn any_place(far: i64) -> world::Spot {
 struct Drawn { e: world::Edit = world::Edit { .. }, points: world::StrokePoint[..40] = [], works: f64 = 0.0 }
 
 // One edit of about this size (cells of level 0), somewhere near a place. kind: ball, block, tube, ring, stroke.
-fn any_edit(middle: const world::Spot&, about: f64, kind: i64, op: world::EditOp, soft: bool, out: Drawn&) {
+fn any_edit(middle: world::Spot, about: f64, kind: i64, op: world::EditOp, soft: bool, out: Drawn&) {
     var level: i64 = 0;
     while power(level) * 40.0 < about { level += 1; }
     while power(level) * 2.5 > about && level > -15 { level -= 1; }

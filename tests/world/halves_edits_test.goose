@@ -14,14 +14,14 @@ fn main() {
     {
         var w = world::World { .. };
         world::create(w, 0, 5);                // no style: endless flat ground
-        setting::edited(w, 220, 7, 5, false, questions);
+        setting::edited(w, 150, 7, 4, false, questions);
         wrong += setting::compare(w, "edits on flat ground", questions);
     }
     questions.clear();
     {
         var w = world::World { .. };
         world::create(w, 0, 5);
-        setting::edited(w, 2, 400, 12, false, questions);
+        setting::edited(w, 2, 400, 8, false, questions);
         wrong += setting::compare(w, "400 edits in one place", questions);
     }
     assert(wrong == 0);

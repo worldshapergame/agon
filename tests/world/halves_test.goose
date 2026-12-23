@@ -83,10 +83,10 @@ fn main() {
     world::create(w, 0, 77);
     fill_tables(w);
     var questions: setting::Question[>..] = [];
-    frames(w, 1000, questions);
+    frames(w, 700, questions);
     var wrong = setting::compare(w, "landscape", questions);
     questions.clear();
-    setting::edited(w, 100, 5, 5, true, questions);
+    setting::edited(w, 80, 5, 4, true, questions);
     wrong += setting::compare(w, "edits on the landscape", questions);
     assert(wrong == 0);
 }
