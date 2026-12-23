@@ -4,7 +4,7 @@
 //!   CARGO_PKG_VERSION=0.1.9 rustc -O --edition 2024 --crate-type rlib --crate-name specter_core --out-dir <tmp> crates/specter-core/src/lib.rs
 //!   rustc -O --edition 2024 --extern specter_core=<tmp>/libspecter_core.rlib -o <tmp>/ask <agon>/tests/render/golden/specter.rs
 //!   <tmp>/ask > <agon>/tests/render/golden/specter.goose
-use specter_core::{air, eye, gloss, metals, optics, spectral};
+use specter_core::{air, appearance, eye, gloss, metals, optics, spectral};
 
 fn row(values: &[f32]) -> String {
     values.iter().map(|v| format!("{v:?}")).collect::<Vec<_>>().join(", ")
@@ -88,4 +88,17 @@ fn main() {
         }
     }
     table("EYE", "white seen, candela per square metre, for one more second; what the eye multiplies by, and what it will", rows);
+    // What a screen shows: for five kinds of light one is used to, eleven colours each
+    let lights = [([1.0f32, 1.0, 1.0], 30000.0f32), ([1.35, 0.93, 0.66], 3000.0), ([1.0, 1.0, 1.0], 250.0), ([1.6, 0.86, 0.6], 5.0), ([0.85, 1.02, 1.24], 0.02)];
+    let seen = [
+        [0.0f32, 0.0, 0.0], [0.02, 0.02, 0.02], [0.18, 0.18, 0.18], [0.5, 0.45, 0.4], [1.0, 1.0, 1.0], [0.05, 0.1, 0.4], [0.6, 0.05, 0.02],
+        [0.1, 0.5, 0.08], [1.5, 1.2, 0.7], [0.3, 0.8, 2.5], [4.0, 3.5, 3.0],
+    ];
+    table("SHOWN", "colour of white (as bright as 1), how bright it is, a colour beside it; what the screen shows",
+        lights.iter().flat_map(|&(color, bright)| {
+            let one = 0.2126729 * color[0] + 0.7151522 * color[1] + 0.072175 * color[2];
+            let color = color.map(|v| v / one);
+            let look = appearance::look(color.map(|v| v * bright), 0.2 * bright, 250.0, appearance::Room::Dim);
+            seen.iter().map(move |c| [&color[..], &[bright], &c[..], &look.show(*c)].concat()).collect::<Vec<_>>()
+        }).collect());
 }

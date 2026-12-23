@@ -1,0 +1,54 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// build: PASS=0,1
+// Ported from Specter (MIT, Copyright (c) 2026 Specter contributors) — shaders/eye.slang, finish.slang: the idea, not the lines
+//
+// shaders/render/tone.comp (WS6): between light and the screen.
+//   PASS=0  a cube of colours: what the screen shows for any light, for the eye as it is now (appearance.glsl). final.frag looks its colours up
+//           there; so the whole model costs nothing for each pixel. Made only when the eye's state has changed.
+//   PASS=1  the light meter: how much of the picture is how bright, how brightly it is lit, and in which colour. A few
+//           frames later src/render/display.goose reads it, and the eye gets used to that.
+#if PASS == 0
+#include "appearance.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = AT_IMAGE + 0, rgba16f) uniform writeonly image3D cube;
+void main() {
+    vec3 at = vec3(gl_GlobalInvocationID) / 31.0;
+    vec3 c = clamp(shown_for(WIDE_TO_SCREEN * (at * at * at * at * CUBE_MOST)), 0.0, 1.0);
+    c = mix(12.92 * c, 1.055 * pow(max(c, 1.0e-6), vec3(1.0 / 2.4)) - 0.055, greaterThan(c, vec3(0.0031308)));
+    imageStore(cube, ivec3(gl_GlobalInvocationID), vec4(c, 1.0));
+}
+#else
+#include "surface.glsl"
+#include "random.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = AT_IMAGE + 3) uniform sampler2D joined_image;
+layout(std430, binding = AT_LOOKS) readonly buffer Looks { vec4 looks[][8]; };             // (as eight vec4: only `give` and the face's light are needed)
+layout(std430, binding = AT_WORK) buffer Meter { uint meter[1024]; };                       // 8 x 128 steps, see display.goose
+const float DARKEST = -22.0, STEP = 42.0 / 126.0, SHADES = 256.0;
+uint step_of(float bright) { return uint(clamp(bright > 0.0 ? (log2(bright) - DARKEST) / STEP + 1.0 : 0.0, 0.0, 127.0)); }
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy) * 4 + ivec2(frame.count.x & 3u, (frame.count.x >> 2) & 3u);
+    if (any(greaterThanEqual(pixel, frame.size.xy))) return;
+    vec3 c = max(WIDE_TO_SCREEN * texelFetch(joined_image, pixel, 0).rgb, 0.0) * (1000.0 / frame.down.w);       // candela per square metre
+    const vec3 BRIGHT = vec3(0.2126, 0.7152, 0.0722);
+    float bright = dot(c, BRIGHT);
+    vec2 off = (vec2(pixel) + 0.5) / vec2(frame.size.xy) * 2.0 - 1.0;
+    uint weight = 1u + uint(3.0 * clamp(1.0 - dot(off, off), 0.0, 1.0) + 0.5);                // (one looks at the middle)
+    atomicAdd(meter[step_of(bright)], weight);
+    // How brightly it is lit there: as bright as a white surface would be. Only matt surfaces tell of all the light that falls on them
+    uint word = texelFetch(surface_image, pixel, 0).x, facts = uint(texelFetch(tint_image, pixel, 0).a * 255.0 + 0.5);
+    if (surface_look(word) == NO_LOOK || needs_of(facts) == NEEDS_GLOSS || (facts & BEHIND_GLASS) != 0u || bright <= 0.0) return;
+    uint k = min(surface_look(word), frame.count.w - 1u);
+    vec3 back = max(WIDE_TO_SCREEN * color_of(Bands(looks[k][0], looks[k][1])), 0.0);
+    float sent = dot(back, BRIGHT);
+    if (sent < 0.02) return;
+    uint s = step_of(bright / sent);
+    atomicAdd(meter[128u + s], weight);
+    float scale = SHADES * float(weight) * exp2(-(DARKEST + (float(s) - 0.5) * STEP)), by = float(even_luck(pixel) >> 8) / 16777216.0;
+    for (uint i = 0u; i < 3u; ++i) {
+        atomicAdd(meter[(2u + i) * 128u + s], uint(min(c[i] * scale, 8.0 * SHADES * float(weight)) + by));
+        atomicAdd(meter[(5u + i) * 128u + s], uint(back[i] * SHADES * float(weight) + by));
+    }
+}
+#endif

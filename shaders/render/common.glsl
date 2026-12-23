@@ -19,6 +19,7 @@
 #define AT_IMAGE (AT_PICTURE + 8)      // 40 to 47: images, put anew before each pass
 
 const float PI = 3.14159265;
+const float CUBE_MOST = 8.0;            // the colour cube of tone.comp goes to so many times the light that is white; its axes are fourth roots
 const float FAR = 1.0e9;               // metres: nothing was met
 
 layout(std430, binding = AT_FRAME) readonly buffer FrameFacts {

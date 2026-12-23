@@ -1,7 +1,8 @@
 // Ported from Specter (MIT, Copyright (c) 2026 Specter contributors) — crates/specter-core/src/eye.rs, appearance.rs
 //
 // src/render/display.goose (WS6): how the viewer's eye gets used to the light, from how brightly what it sees is lit. The
-// picture is metered on the graphics chip (shaders/render/filter.comp); a few frames later the counts are here.
+// picture is metered on the graphics chip (shaders/render/tone.comp); a few frames later the counts are here. And what the
+// colour model of shaders/render/appearance.glsl needs to know of an eye in that state, and of one that looks at the screen.
 import vec;
 import std;
 import math;
@@ -132,4 +133,128 @@ fn eye_white(e: const Eye&) -> float3 {                // the colour of the ligh
     let red = exp2(0.6 * e.quick.x + 0.4 * e.slow.x);
     let blue = exp2(0.6 * e.quick.y + 0.4 * e.slow.y);
     return float3 { red, max((1.0 - 0.2126 * red - 0.0722 * blue) / 0.7152, 0.0), blue };
+}
+
+// ── How it looks ────────────────────────────────────────────────────────────────────────
+// Colours are told as CIE's model CAM16 has it (Li and others, 2017; CIE 248:2022): there with what a viewer in the scene is
+// used to, and back with what a viewer at the screen is used to.
+let ROOM_DARK: i32 = 0;
+let ROOM_DIM: i32 = 1;                                 // less light than what the screen shows: the usual room at home
+let ROOM_AVERAGE: i32 = 2;                             // as bright as what is on the screen, or brighter: outdoors
+struct ScreenLook {                                    // of the data kind `light`
+    screen: f32 = 250.0,                               // how bright the screen's white is, cd/m2
+    room: i32 = 1,                                     // the light around it: 0 dark, 1 dim, 2 as bright as the screen
+    saturation: f32 = 1.0,                             // 1: as the model says
+    lively: f32 = 0.12,                                // by so much middling colours are more colourful than that, as Specter shows them
+    knee: f32 = 70.0,                                  // lightness from here on is rolled into the screen's white
+}
+
+type Matrix = f32[3][3];                               // by rows
+fn rows_times(m: const Matrix&, v: f32[3]) -> f32[3] { var r: f32[3] = [0.0; 3]; for i in 0..3 { r[i] = m[i][0] * v[0] + m[i][1] * v[1] + m[i][2] * v[2]; } return r; }
+fn product(a: const Matrix&, b: const Matrix&) -> Matrix {
+    var r: Matrix = [[0.0; 3]; 3];
+    for i in 0..3 { for j in 0..3 { for k in 0..3 { r[i][j] += a[i][k] * b[k][j]; } } }
+    return r;
+}
+fn inverse(m: const Matrix&) -> Matrix {
+    fn cofactor(m: const Matrix&, row: i64, column: i64) -> f32 {
+        let r0 = (row + 1) % 3;
+        let r1 = (row + 2) % 3;
+        let c0 = (column + 1) % 3;
+        let c1 = (column + 2) % 3;
+        return m[r0][c0] * m[r1][c1] - m[r0][c1] * m[r1][c0];
+    }
+    var whole: f32 = 0.0;
+    for c in 0..3 { whole += m[0][c] * cofactor(m, 0, c); }
+    var r: Matrix = [[0.0; 3]; 3];
+    for i in 0..3 { for j in 0..3 { r[i][j] = cofactor(m, j, i) / whole; } }
+    return r;
+}
+let TO_XYZ: Matrix = [[0.4124564, 0.3575761, 0.1804375], [0.2126729, 0.7151522, 0.072175], [0.0193339, 0.119192, 0.9503041]];
+let FROM_XYZ: Matrix = [[3.2404542, -1.5371385, -0.4985314], [-0.969266, 1.8760108, 0.041556], [0.0556434, -0.2040259, 1.0572252]];
+let CONES: Matrix = [[0.401288, 0.650173, -0.051461], [-0.250268, 1.204414, 0.045854], [-0.002079, 0.048952, 0.953127]];
+let D65: f32[3] = [95.047, 100.0, 108.883];
+// What cones and rods take of a screen's red, green and blue; the colour rods see for each gain of the three cones, and how those gains
+// fall with light (Cao and others, 2008; how the numbers are found says Specter's appearance.rs)
+let ROD_TAKES: f32[3] = [0.00415449, 0.6122969, 0.3699998];
+let ROD_LIGHT: Matrix = [[21.353115, -23.230042, 0.6770056], [5.496369, 17.311902, -0.5902032], [42.13811, 41.5582, 3.853196]];
+let ROD_GAINS: Matrix = [[0.09378048, 0.385905, 0.11402973], [0.03016228, 0.4876724, 0.1853325], [0.00419518, 0.11285737, 0.23078706]];
+
+struct Viewer { lit: f32, bright: f32, power: f32, white: f32, tint: f32, pale: f32, surround: f32, lit_root: f32 }
+struct Viewing { gains: f32[3], v: Viewer }
+fn viewing(adapting: f32, room: i32) -> Viewing {      // of one used to daylight white, all the way, in light of so many cd/m2
+    let c: f32 = if room == ROOM_DARK { 0.525 } else if room == ROOM_DIM { 0.59 } else { 0.69 };
+    let nc: f32 = if room == ROOM_DARK { 0.8 } else if room == ROOM_DIM { 0.9 } else { 1.0 };
+    let k = 1.0 / (5.0 * adapting + 1.0);
+    let k4 = k * k * k * k;
+    let lit = 0.2 * k4 * (5.0 * adapting) + 0.1 * (1.0 - k4) * (1.0 - k4) * raised(5.0 * adapting, 1.0 / 3.0);
+    let n: f32 = 0.2;
+    let bright = 0.725 * raised(n, -0.2);
+    let cones = rows_times(CONES, D65);
+    var gains: f32[3] = [0.0; 3];
+    var sent: f32[3] = [0.0; 3];
+    for i in 0..3 {
+        gains[i] = D65[1] / cones[i];
+        let f = raised(lit * cones[i] * gains[i] / 100.0, 0.42);
+        sent[i] = 400.0 * f / (f + 27.13) + 0.1;
+    }
+    return Viewing { gains, Viewer {
+        lit: lit, bright: bright, power: c * (1.48 + sqrt(n)), white: (2.0 * sent[0] + sent[1] + sent[2] / 20.0 - 0.305) * bright,
+        tint: 50000.0 / 13.0 * nc * bright, pale: raised(1.64 - raised(0.29, n), 0.73), surround: c, lit_root: raised(lit, 0.25) } };
+}
+
+// How much an eye used to light of so many photopic and scotopic cd/m2 sees by its cones (CIE 191:2010): 0 all rods, 1 all cones
+fn by_cones(photopic: f32, scotopic: f32) -> f32 {
+    let peak: f32 = 683.0 / 1699.0;
+    var m: f32 = 0.5;
+    for i in 0..20 {
+        let mesopic = (m * photopic + (1.0 - m) * scotopic * peak) / (m + (1.0 - m) * peak);
+        m = clamp(0.767 + 0.3334 * (log2(max(mesopic, 1.0e-9)) * 0.30102999566), 0.0, 1.0);
+    }
+    return m;
+}
+
+struct Showing {                                       // as shaders/render/appearance.glsl has it
+    to_cones: f32[4][3], from_cones: f32[4][3], scene: Viewer, screen: Viewer, rods: f32[4], how: f32[4], shown: f32[4],
+}
+// For an eye that takes light of this colour (as bright as 1) and so many cd/m2 as white
+fn showing(color: float3, white: f32, look: const ScreenLook&) -> Showing {
+    let adapting = white * USUAL;
+    let c: f32[3] = [color.x, color.y, color.z];
+    let takes = max(ROD_TAKES[0] * c[0] + ROD_TAKES[1] * c[1] + ROD_TAKES[2] * c[2], 0.0);
+    let cones = by_cones(adapting, adapting * 1700.0 / 683.0 * takes);
+    // What the rods see: of the colour Cao and others give, for the light that comes into the eye
+    let trolands = adapting * 0.7853981634 * exp2(pupil_opens(adapting));
+    var gains: f32[3] = [0.0; 3];
+    for i in 0..3 { gains[i] = 1.0 / sqrt(1.0 + max(ROD_GAINS[i][0] * c[0] + ROD_GAINS[i][1] * c[1] + ROD_GAINS[i][2] * c[2], 0.0) * trolands); }
+    let see = rows_times(ROD_LIGHT, gains);
+    let see_bright = max(TO_XYZ[1][0] * see[0] + TO_XYZ[1][1] * see[1] + TO_XYZ[1][2] * see[2], 1.0e-12);
+    var rods: f32[4] = [0.0; 4];
+    var seen: f32[3] = [0.0; 3];
+    for i in 0..3 { rods[i] = see[i] / see_bright * (1.0 - cones) * 1700.0 / 1699.0; seen[i] = cones * c[i] + rods[i] * takes; }
+    rods[3] = cones;
+    // The white as it looks with that; as much of its colour as the eye gets used to becomes daylight's
+    let xyz = rows_times(TO_XYZ, seen);
+    let light = max(xyz[1], 1.0e-12);
+    let scene = viewing(adapting, ROOM_AVERAGE);
+    let degree = clamp(1.0 - exp((-adapting - 42.0) / 92.0) / 3.6, 0.0, 1.0);
+    let toward = rows_times(CONES, D65);
+    let from = rows_times(CONES, [xyz[0] * 100.0 / light, 100.0, xyz[2] * 100.0 / light]);
+    let to = product(CONES, TO_XYZ);
+    let screen = viewing(0.2 * look.screen, look.room);
+    let turned = inverse(CONES);
+    let back = product(FROM_XYZ, turned);
+    let dim = shown(adapting);
+    var s = Showing { [[0.0; 4]; 3], [[0.0; 4]; 3], scene.v, screen.v, rods, [1.0 / dim, look.knee, look.saturation, look.lively], [dim, 0.0, 0.0, 0.0] };
+    for i in 0..3 {
+        let gain = (degree * toward[i] / from[i] + 1.0 - degree) * scene.gains[i] * 100.0 / light;
+        for k in 0..3 { s.to_cones[i][k] = to[i][k] * gain; s.from_cones[i][k] = back[i][k] / screen.gains[k] / 100.0; }
+    }
+    return s;
+}
+// How bright white is for an eye whose exposure is this
+fn white_for(exposure: f32) -> f32 {
+    let day = 1.0 / exposure;
+    if USUAL * day >= 366.0 { return day; }
+    return raised(raised(USUAL / 366.0, 0.11) / exposure, 1.0 / 0.89);       // (where `shown` is below 1 it goes with the white too)
 }

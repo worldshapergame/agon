@@ -4,6 +4,7 @@
 import vec;
 import std;
 import math;
+import binary;
 import core;
 import data;
 import gfx;
@@ -35,6 +36,7 @@ root struct Renderer {
     frame: i64 = 0,
     // the data kind `light`
     sky: Sky = Sky { .. }, sun: Sun = Sun { .. }, eye_speeds: EyeSpeeds = EyeSpeeds { .. },
+    look: ScreenLook = ScreenLook { .. },
     fixed_exposure: f32 = 0.0,                         // above 0: this, and no eye that adapts (per cd/m2)
     scale: f32 = 0.5,                                  // inner size, as a share of the output
     gathered: i32 = 8,                                 // so many frames count in the picture
@@ -51,6 +53,7 @@ root struct Renderer {
     turned: gfx::Handle = gfx::Handle { .. }, orders: gfx::Handle = gfx::Handle { .. },
     memory: gfx::Handle = gfx::Handle { .. }, listed: gfx::Handle = gfx::Handle { .. },
     cells: gfx::Handle = gfx::Handle { .. }, tiles: gfx::Handle = gfx::Handle { .. },
+    cube: gfx::Handle = gfx::Handle { .. }, showing: gfx::Handle = gfx::Handle { .. }, meter: gfx::Handle = gfx::Handle { .. },
     passes: Pass[..48] = [],
     // what the last frame was like
     began: i64 = 0,                                    // the frame since which pictures are gathered
@@ -58,6 +61,8 @@ root struct Renderer {
     air_made: bool = false, sky_made: bool = false,    // the tables of the sky are up to date
     seconds: f64 = 0.0,
     eye: Eye = Eye { .. },
+    metered: u32[..8] = [], unseen: f32 = 0.0,         // readings of the meter that are on their way; seconds since the eye last saw one
+    cube_for: f32[4] = [0.0; 4],                       // exposure and colour of white the colour cube was made for
     stand_in: StandIn = StandIn { .. }, stand_in_changed: bool = true,
     look_list: Look[..64] = [], looks_changed: bool = true,
 }
@@ -83,6 +88,8 @@ fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
     add_own(r, "caustics 2", gfx::compute("render/caustics.comp PASS=2"));
     add_own(r, "light", gfx::compute("render/light.comp PASS=1"));
     add_own(r, "gather", gfx::compute("render/gather.comp"));
+    add_own(r, "meter", gfx::compute("render/tone.comp PASS=1"));
+    add_own(r, "tone", gfx::compute("render/tone.comp PASS=0"));
     add_own(r, "final", gfx::graphics("render/final.vert", "render/final.frag"));
     r.facts = gfx::buffer(16 * 13 + 32 * 5 + 64);
     r.looks = gfx::buffer(128 * (MOST_LOOKS + 1) as u64);
@@ -92,6 +99,9 @@ fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
     r.listed = gfx::buffer(16 + 4096 * 4);
     r.cells = gfx::buffer(16 + 131072 * 36);
     r.tiles = gfx::buffer(16 + 384 * 32 + 24576 * 4);
+    r.cube = gfx::texture(gfx::TextureInfo { width: 32, height: 32, depth: 32 });
+    r.showing = gfx::buffer(size_of_showing());
+    r.meter = gfx::buffer(METERED as u64 * 4);
     r.sky_table = gfx::texture(gfx::TextureInfo { width: 24, height: 48 * 4 });
     r.gloss = gfx::texture(gfx::TextureInfo { width: GLOSS_STEPS as u32, height: GLOSS_STEPS as u32 });
     var table: u16[4 * 32 * 32] = [0; 4 * 32 * 32];
@@ -143,6 +153,23 @@ fn resize(r: Renderer&, pixel_w: i32, pixel_h: i32) {
     r.began = r.frame;
 }
 
+fn size_of_showing() -> u64 { return 4 * (12 + 12 + 8 + 8 + 12); }
+
+// The eye sees what the meter counted a few frames ago
+fn look_around(r: Renderer&, dt: f32) {
+    r.unseen += dt;
+    while r.metered.len > 0 {
+        var bytes: u8[>..] = [];
+        if !gfx::read(r.metered[0], bytes, false) { break; }
+        for i in 1..r.metered.len { r.metered[i - 1] = r.metered[i]; }
+        r.metered.pop();
+        var counts: u32[1024] = [0; 1024];
+        for i in 0..METERED { counts[i] = binary::u32le(bytes, i * 4); }
+        see(r.eye, counts, r.unseen, r.eye_speeds);
+        r.unseen = 0.0;
+    }
+}
+
 fn reload(r: Renderer&, d: const data::Store&) { r.air_made = false; r.sky_made = false; }
 fn lamp(r: Renderer&, at: float3, color: u32, lumens: f32) { }
 fn use_pipeline(r: Renderer&, pass: const u8[:], pipeline: gfx::Handle) {
@@ -180,6 +207,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     r.seconds += dt;
     let sun_to = sun_way(r.sun);
     let light = sunlight(r.sky, r.sun, sun_to.y);
+    look_around(r, dt);
     // Exposure: what light is multiplied by; in the shaders 1 is 1,000 candela per square metre
     let exposed = (if r.fixed_exposure > 0.0 { r.fixed_exposure } else { exposure(r.eye) }) * 1000.0;
     let n = r.frame % 32 + 1;
@@ -211,6 +239,8 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     gfx::put(34, r.bodies);
     gfx::put(35, r.memory);
     gfx::put(36, r.turned);
+    gfx::put(37, r.cells);
+    gfx::put(38, r.tiles);
     gfx::put(39, r.orders);
 
     let none = gfx::Handle { .. };
@@ -253,8 +283,6 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     put_images([r.quads, none, r.tint, r.bounce, r.settled[1 - new], r.settled_facts[1 - new], r.settled[new], r.settled_facts[new]]);
     gfx::run(begin_pass(r, "filter"), nothing, qw8, qh8);
     gfx::barrier();
-    gfx::put(37, r.cells);
-    gfx::put(38, r.tiles);
     gfx::write_buffer(r.tiles, 0, bytes_of(zero));
     put_images([none, none, none, none, none, none, r.gloss]);
     gfx::run(begin_pass(r, "caustics 0"), nothing, 384 / 64);
@@ -270,8 +298,28 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     put_images([r.far, r.joined, r.motion, r.picture[1 - new], r.known[1 - new], r.picture[new], r.known[new]]);
     gfx::run(begin_pass(r, "gather"), nothing, (r.outer[0] as u32 + 15) / 16, (r.outer[1] as u32 + 15) / 16);
     gfx::barrier();
+    if r.fixed_exposure <= 0.0 && r.metered.len < 8 {
+        let nobody: u32[1024] = [0; 1024];
+        gfx::write_buffer(r.meter, 0, bytes_of(nobody));
+        gfx::put(39, r.meter);
+        put_images([r.far, r.surface, r.tint, r.joined]);
+        gfx::run(begin_pass(r, "meter"), nothing, (iw8 + 3) / 4, (ih8 + 3) / 4);
+        gfx::barrier();
+        r.metered.push(gfx::read_later(r.meter, 0, METERED as u64 * 4));
+    }
+    let taken = if r.fixed_exposure > 0.0 { float3 { 1.0, 1.0, 1.0 } } else { eye_white(r.eye) };
+    let made = r.cube_for;
+    if abs(made[0] / exposed - 1.0) + abs(made[1] - taken.x) + abs(made[2] - taken.y) + abs(made[3] - taken.z) > 0.002 {      // the eye is in another state
+        let all = [showing(taken, white_for(exposed / 1000.0), r.look)];
+        gfx::write_buffer(r.showing, 0, bytes_of(all));
+        gfx::put(39, r.showing);
+        put_images([r.cube]);
+        gfx::run(begin_pass(r, "tone"), nothing, 4, 4, 32);
+        gfx::barrier();
+        r.cube_for = [exposed, taken.x, taken.y, taken.z];
+    }
     gfx::screen_begin();
-    put_images([r.picture[new]]);
+    put_images([r.picture[new], r.cube]);
     gfx::draw(begin_pass(r, "final"), nothing, 3);
 
     r.last_view = view;
