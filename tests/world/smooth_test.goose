@@ -23,9 +23,8 @@ fn layer(noise: const u8[:], size: f32, height: f32) -> world::LayerData {
 // Down or up onto the surface: first with large cells, then with smaller and smaller ones.
 fn onto_ground(w: const world::World&, n: world::Near&, from: world::Spot, level: i32) -> world::Spot {
     var s = from;
-    var none = world::Evens { .. };
     let first = world::Frame { at: s, level: 4, detail: 4 };
-    let c = world::walk(w, first, 0.0, 0.0, w.columns, none, false);
+    let c = world::below(w, first);
     s = world::moved(s, [0, (c.high * 32768.0) as! i64, 0]);
     var l: i32 = 6;
     while l >= level {
@@ -49,7 +48,7 @@ fn roughness(w: const world::World&, level: i32) -> f32, i64 {
         var s = world::Spot { cell: [within(2000000000000) - 1000000000000, 0, within(2000000000000) - 1000000000000], sub: [0, 0, 0] };
         let step = if level >= 0 { 32768 << level } else { 32768 >> -level };
         s = onto_ground(w, n, s, level);
-        let c = world::column(w, n.frame, n.evens, 0.0, 0.0);
+        let c = n.last;
         s = world::frame_of(s, level - 3, level).at;           // a corner of the cells
         let up = ((c.x + c.z) * (step as f32)) as! i64;        // along the slope, so that the line stays near the ground
         var before: f32 = 0.0;

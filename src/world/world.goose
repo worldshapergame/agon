@@ -4,8 +4,10 @@ import vec;
 import core;
 import data;
 import .ask;
+import .index;
 import .memory;
 import .number;
+import .shape;
 import .terrain;
 namespace world;
 
@@ -62,6 +64,9 @@ root struct World {
     mem: u32[>..] = [], stamps: i64[>..] = [],   // stamps: the last change in every part of it
     clock: i64 = 0, free: i64[40] = [0; 40],     // changes so far; free pieces of every size, each one names the next
     land_at: i64 = 0, land_words: i64 = 0,       // where the records of the landscape lie
+    // the edits (index.goose)
+    kept: Kept[>..] = [], ids: u64[>..] = [],    // in the order in which they came; ids: number -> slot in `kept`
+    cells: i64[64] = [0; 64],                    // how many places are taken in every part of the table of cells
 }
 struct RayHit {
     t: f32 = 0.0, p: float3 = float3 { 0.0, 0.0, 0.0 }, n: float3 = float3 { 0.0, 1.0, 0.0 }, recipe: u32 = 0,
@@ -110,10 +115,10 @@ fn name_once(out: u8[..48][>..]&, name: u8[..48]) {
 
 // exact side: equal on every device
 fn begin_tick(w: World&, tick: i64) -> bool { return true; }                     // [session] results of tick - LATE (Smooth, folds), regions that are needed; false: still on the way
-fn add(w: World&, id: core::EditId, e: const Edit&) { }             // [session]
-fn set(w: World&, id: core::EditId, e: const Edit&) { }             // [session]
-fn remove(w: World&, id: core::EditId) { }                          // [session]
-fn stroke_point(w: World&, id: core::EditId, p: const StrokePoint&) { }   // [session] grows a stroke
+fn add(w: World&, id: core::EditId, e: const Edit&) { add_edit(w, id, e); }                // [session]
+fn set(w: World&, id: core::EditId, e: const Edit&) { set_edit(w, id, e); }                // [session]
+fn remove(w: World&, id: core::EditId) { remove_edit(w, id); }      // [session]
+fn stroke_point(w: World&, id: core::EditId, p: const StrokePoint&) { add_point(w, id, p); }              // [session] grows a stroke
 fn settle(w: World&, b: const Brick&) { }                           // [session] matter came to rest here, or woke and left a gap
 fn detach(w: World&, id: core::PieceId, cells: const PickedBrick[:], from: core::PieceId, keep: bool,
           rough: i32 = 0, seed: u32 = 0) { }                        // [session] these cells become a piece; keep: a copy; rough: a crack, its unevenness in cells
@@ -123,7 +128,7 @@ fn set_piece(w: World&, id: core::PieceId, p: const Piece&) { }     // [session]
 fn remove_piece(w: World&, id: core::PieceId) { }                   // [session]
 fn changed(w: const World&) -> const Change[:] { return nothing_change; }                  // since begin_tick: matter wakes there
 
-fn edit(w: const World&, id: core::EditId) -> Edit, bool { return Edit { .. }, false; }        fn piece(w: const World&, id: core::PieceId) -> Piece, bool { return Piece { .. }, false; }
+fn edit(w: const World&, id: core::EditId) -> Edit, bool { return edit_of(w, id); }            fn piece(w: const World&, id: core::PieceId) -> Piece, bool { return Piece { .. }, false; }
 fn distance(w: const World&, at: core::FinePos) -> i32 { return 0; }          // to the solid surface, pieces too, in cells, 16+16 bits
 fn connected(w: const World&, on: core::PieceId, from: core::FinePos, same_recipe: bool, reach: i32, out: PickedBrick[>..]&) { }   // for selecting
 fn piece_file(w: const World&, id: core::PieceId, out: u8[>..]&) { }   // as .agonpiece

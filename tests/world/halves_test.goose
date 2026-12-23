@@ -73,9 +73,8 @@ fn frames(w: const world::World&, count: i64, out: Question[>..]&) {
         q.cell[0] = within(2 * far) - far;
         q.cell[2] = within(2 * far) - far;
         for k in 0..3 { q.sub[k] = within(32768) as i32; }
-        var none = world::Evens { .. };
         let f = world::Frame { at: world::Spot { cell: q.cell, sub: q.sub }, level: q.level, detail: q.level };
-        let c = world::walk(w, f, 0.0, 0.0, w.columns, none, false);
+        let c = world::below(w, f);
         let off = (within(13) - 7) * (if q.level >= 0 { (1 << q.level) as f64 } else { 1.0 / (1 << -q.level) as f64 });
         let y = c.high + off;
         q.cell[1] = y as! i64 - 1;

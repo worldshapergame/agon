@@ -150,7 +150,7 @@ fn compile(w: World&, s: const Style&) {
     }
     for &c in s.caves {
         number += 1;
-        var r = Layer { kind: CAVE, rise: c.radius * 16.0, above: c.above * 16.0, below: c.below * 16.0 };
+        var r = Layer { kind: CAVE, rise: c.radius * 16.0, above: c.above * 16.0, below: c.below * 16.0, across: c.size * 16.0 };
         r.coarsest = level_of(c.radius as f64 * to_cells);
         r.main = lattice_of(c.size as f64 * to_cells, w.seed, number * 2);
         r.other = lattice_of(c.size as f64 * to_cells * 0.83, w.seed, number * 2 + 1);
@@ -381,6 +381,12 @@ fn look(w: const World&, table: i32, slope: f32, high: f32) -> f32 {
 // smooth although slopes are decimals.
 struct Even { q: i64 = 0, x: f32 = 0.0, z: f32 = 0.0, xz: f32 = 0.0 }  // at the corner of the frame; change per cell of the frame's level
 struct Evens { of: Even[24] = [Even { .. }; 24] }
+// Only where a wide fillet asks for the distance to ground that is far away: what every layer adds along one upright line, so
+// that small ones can fade out with the distance. From far a landscape is smooth.
+struct Parts { rise: f32[24] = [0.0; 24], x: f32[24] = [0.0; 24], z: f32[24] = [0.0; 24] }             // cells of the frame's level; slopes
+fn fade(d: f32, size: f32) -> f32 {            // how much shapes of this size still matter at the distance d; both in cells of the frame's level
+    return clamp01(2.0 - (d - 4.0) * core::exact_rcp(if size > 8.0 { size * 0.5 } else { 4.0 }));
+}
 
 // The ground along one upright line of a frame.
 struct Column {
@@ -390,7 +396,7 @@ struct Column {
     rag: f32 = 0.0,                            // -1 to 1
 }
 
-fn walk(w: const World&, f: const Frame&, x: f32, z: f32, upto: i64, evens: const Evens&, even: bool) -> Column {
+fn walk(w: const World&, f: const Frame&, x: f32, z: f32, upto: i64, evens: const Evens&, even: bool, keep: bool, parts: Parts&) -> Column {
     let cell = power(f.level);
     let per = power(-f.level);
     var at = f.at;                             // where the lattices are asked: `warp` moves it
@@ -406,7 +412,10 @@ fn walk(w: const World&, f: const Frame&, x: f32, z: f32, upto: i64, evens: cons
     var sz: f32 = 0.0;
     for i in 0..upto {
         let l .= w.layers[i];
+        if keep { parts.rise[i] = 0.0; parts.x[i] = 0.0; parts.z[i] = 0.0; }
         if f.detail > l.coarsest { continue; }
+        let bx0 = sx;
+        let bz0 = sz;
         var s = Share { v: Split { q: ONE, .. }, .. };
         if l.patch_by != 0 { s = patch(l, at, px, pz, f.level); }
         if l.table >= 0 {
@@ -495,6 +504,7 @@ fn walk(w: const World&, f: const Frame&, x: f32, z: f32, upto: i64, evens: cons
         low = low + v.d * l.rise * per;
         sx = sx + (gx * j0 + gz * j2);
         sz = sz + (gx * j1 + gz * j3);
+        if keep { parts.rise[i] = value(v) * l.rise * per; parts.x[i] = sx - bx0; parts.z[i] = sz - bz0; }
     }
     let tall: i64 = 1 << 42;
     let y = if f.at.cell[1] > tall { tall } else if f.at.cell[1] < -tall { -tall } else { f.at.cell[1] };
@@ -504,9 +514,16 @@ fn walk(w: const World&, f: const Frame&, x: f32, z: f32, upto: i64, evens: cons
     };
 }
 
+fn below(w: const World&, f: const Frame&) -> Column {         // the ground at the corner of a frame, for once
+    let none = Evens { .. };
+    var parts = Parts { .. };
+    return walk(w, f, 0.0, 0.0, w.columns, none, false, false, parts);
+}
+
 // Once per frame, before `column`.
 fn even_out(w: const World&, f: const Frame&, out: Evens&) {
     let none = Evens { .. };
+    var parts = Parts { .. };
     for i in 0..w.layers.len {
         let l .= w.layers[i];
         if l.table < 0 || f.detail > l.coarsest || f.level + 3 > l.grid { continue; }
@@ -515,7 +532,7 @@ fn even_out(w: const World&, f: const Frame&, out: Evens&) {
         for k in 0..4 {
             let by = 1 as i64 << (15 + l.grid);
             let c = Frame { at: moved(wide_one.at, [(k & 1) * by, 0, (k >> 1) * by]), level: f.level, detail: f.detail };
-            let g = walk(w, c, 0.0, 0.0, if i < w.columns { i } else { w.columns }, none, false);
+            let g = walk(w, c, 0.0, 0.0, if i < w.columns { i } else { w.columns }, none, false, false, parts);
             v[k] = (look(w, l.table, g.slope, g.high) * 16777216.0) as! i64 << 22;
         }
         let u = part_of(f.at, wide_one.at, 0, l.grid);
@@ -533,8 +550,8 @@ fn part_of(at: const Spot&, corner: const Spot&, k: i64, grid: i32) -> u32 {    
     return (if grid <= 17 { parts << (17 - grid) } else { parts >> (grid - 17) }) as! u32;
 }
 
-fn column(w: const World&, f: const Frame&, evens: const Evens&, x: f32, z: f32) -> Column {
-    var c = walk(w, f, x, z, w.columns, evens, true);
+fn column(w: const World&, f: const Frame&, evens: const Evens&, x: f32, z: f32, wide: bool, parts: Parts&) -> Column {
+    var c = walk(w, f, x, z, w.columns, evens, true, wide, parts);
     if f.level <= 5 { c.rag = value(noise(w.rag, f.at, x, z, f.level).v); }
     return c;
 }
@@ -548,18 +565,32 @@ fn fraction(m: Mark, way: f32) -> i32, f32 {   // for shapes that do not need ev
 }
 
 // Distance to the ground at a place of the frame, in cells of its level, and what is there.
-fn ground(w: const World&, f: const Frame&, evens: const Evens&, c: const Column&, p: const f32[3]&) -> f32, u32 {
+fn ground(w: const World&, f: const Frame&, evens: const Evens&, c: const Column&, p: const f32[3]&, far: bool, parts: const Parts&) -> f32, u32 {
     let cell = power(f.level);
     let per = power(-f.level);
     let scale = power(-20 - f.level);
     var whole = c.whole;
     var low = c.low;
     var above = (wide(whole) * scale - low) + p[1];                    // straight up from the ground
+    let up = c.high + above * cell;            // height of the place in cells of level 0
     var lean = core::exact_rsq(1.0 + (c.x * c.x + c.z * c.z));         // 1 / steepness
     var gx = c.x;
     var gy: f32 = 0.0;
     var gz = c.z;
     var d = above * lean;
+    if far && size_of(d) > 4.0 {
+        let away = size_of(d);
+        for i in 0..w.columns {
+            let gone = 1.0 - fade(away, w.layers[i].across * per);
+            if gone <= 0.0 { continue; }
+            low = low - parts.rise[i] * gone;
+            gx = gx - parts.x[i] * gone;
+            gz = gz - parts.z[i] * gone;
+        }
+        above = (wide(whole) * scale - low) + p[1];
+        lean = core::exact_rsq(1.0 + (gx * gx + gz * gz));
+        d = above * lean;
+    }
     var solid = d;                             // before stones and caves: how deep a place lies in the ground
     var recipe: u32 = 0;
     var stone = false;
@@ -568,7 +599,6 @@ fn ground(w: const World&, f: const Frame&, evens: const Evens&, c: const Column
         if f.detail > l.coarsest { continue; }
         let high = l.rise * per;
         if l.kind == CAVE {
-            let up = c.high + above * cell;
             if d >= 4.0 || up > l.below || up < l.above { continue; }
             var radius = l.rise * (1.0 + 0.4 * c.rag);
             if l.patch_by != 0 { radius = radius * value(patch(l, f.at, p[0], p[2], f.level).v); }
@@ -578,10 +608,11 @@ fn ground(w: const World&, f: const Frame&, evens: const Evens&, c: const Column
             let da = value(a.v) * core::exact_rsq(a.x * a.x + a.y * a.y + a.z * a.z + least);
             let db = value(b.v) * core::exact_rsq(b.x * b.x + b.y * b.y + b.z * b.z + least);
             let hole = (root(da * da + db * db) - radius) * per * 0.7;
-            if -hole > d { d = -hole; }
+            if -hole > d { d = d - (hole + d) * (if far && hole > 4.0 { fade(hole, l.across * per) } else { 1.0 }); }
             continue;
         }
-        if size_of(above) - size_of(high) >= 24.0 { continue; }
+        let left = if far { fade(size_of(d), l.across * per) } else { 1.0 };
+        if left <= 0.0 || !far && size_of(d) - size_of(high) >= 24.0 { continue; }
         var s = Share { v: Split { q: ONE, .. }, .. };
         if l.patch_by != 0 { s = patch(l, f.at, p[0], p[2], f.level); }
         if l.table >= 0 {
@@ -593,6 +624,7 @@ fn ground(w: const World&, f: const Frame&, evens: const Evens&, c: const Column
             let v = value(t);
             s = Share { v: times(s.v, t), x: s.x * v, z: s.z * v };
         }
+        if left < 1.0 { s = Share { v: Split { q: 0, d: value(s.v) * left }, x: s.x * left, z: s.z * left }; }
         let share = value(s.v);
         if share <= 0.0 { continue; }
         if l.kind == ROUGH {                   // moves the ground up and down, at every place differently: so it can hang over
@@ -635,9 +667,19 @@ fn ground(w: const World&, f: const Frame&, evens: const Evens&, c: const Column
             if face > q { q = face; }
         }
         q = q * lean * (if tall < r { tall * core::exact_rcp(r) } else { 1.0 });
-        if q < d { d = q; stone = true; recipe = l.recipe; }
+        if q >= d { continue; }
+        if q > 0.0 {
+            // A stone knows nothing of the next lattice cell. So its distance turns into that of the ground towards the border.
+            let a = if tu < 0.5 { tu } else { 1.0 - tu };
+            let b = if tv < 0.5 { tv } else { 1.0 - tv };
+            let t = clamp01(q * core::exact_rcp((if a < b { a } else { b }) * across + 0.001));
+            q = q + (d - q) * t * t;
+        }
+        d = q;
+        stone = true;
+        recipe = l.recipe;
     }
-    if !stone { recipe = cover(w, c, solid * cell, c.high + above * cell); }
+    if !stone { recipe = cover(w, c, solid * cell, up); }
     return d, recipe;
 }
 

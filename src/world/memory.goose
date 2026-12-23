@@ -21,16 +21,18 @@ fn room(w: World&, words: i64) -> i64 {
     let end = w.mem.len;
     w.mem.resize(end + (1 << size), 0);
     let parts = (w.mem.len + PART - 1) / PART;
-    if w.stamps.len < parts { w.stamps.resize(parts, 0); }
+    w.clock += 1;
+    if w.stamps.len < parts { w.stamps.resize(parts, w.clock); }
+    for i in end / PART..parts { w.stamps[i] = w.clock; }              // the chip does not know these words yet, not even that they are 0
     return end;
 }
 fn leave(w: World&, at: i64, words: i64) {
     let size = class_of(words);
-    w.mem[at] = w.free[size] as! u32;
+    put(w, at, w.free[size] as! u32);
     w.free[size] = at;
 }
 fn class_of(words: i64) -> i64 {
-    var size = 0;
+    var size = 3;                              // at least 8 words, so every place is a multiple of 8
     while (1 << size) < words { size += 1; }
     return size;
 }

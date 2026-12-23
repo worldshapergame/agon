@@ -1,0 +1,32 @@
+// The landscapes of the base game. What every line means: docs/MODDING.md §11; the kinds of noise: src/world/terrain.goose.
+{
+  "add": {
+    "hills": {
+      "name": "Hills and mountains",
+      "layers": [
+        { "noise": "warp", "size": "1.9 km", "height": "340 m" },
+        { "noise": "smooth", "size": "7.3 km", "height": "260 m" },
+        { "noise": "ridge", "size": "3.1 km", "height": "620 m", "patch": "9 km", "share": 0.55 },
+        { "noise": "valley", "size": "2.4 km", "height": "90 m", "width": 0.22 },
+        { "noise": "smooth", "size": "610 m", "height": "70 m" },
+        { "noise": "ridge", "size": "270 m", "height": "46 m", "where": "= clamp(slope * 2.2 - 0.25, 0.08, 1)" },
+        { "noise": "smooth", "size": "83 m", "height": "7 m" },
+        { "noise": "ridge", "size": "37 m", "height": "6 m", "where": "= clamp(slope * 2 - 0.5, 0, 1)" },
+        { "noise": "smooth", "size": "13 m", "height": "80 cm" },
+        { "noise": "smooth", "size": "2.7 m", "height": "14 cm" },
+        { "noise": "rough", "size": "19 m", "height": "7 m", "where": "= clamp(slope * 1.6 - 0.9, 0, 1)" },
+        { "noise": "rough", "size": "3.1 m", "height": "90 cm", "where": "= clamp(slope * 2 - 0.9, 0, 1)" },
+        { "noise": "stones", "size": "9 m", "height": "2.4 m", "width": 0.6, "patch": "130 m", "share": 0.25, "material": "granite" },
+        { "noise": "stones", "size": "1.3 m", "height": "30 cm", "width": 0.7, "patch": "40 m", "share": 0.3, "material": "granite" },
+      ],
+      "covers": [
+        { "material": "snow", "depth": "1.2 m", "above": "760 m", "flatter": 1.1 },
+        { "material": "grass", "depth": "15 cm", "flatter": 0.75, "below": "620 m" },
+        { "material": "soil", "depth": "1.4 m", "flatter": 0.85, "below": "660 m" },
+        { "material": "gravel", "depth": "80 cm", "flatter": 0.9 },
+      ],
+      "caves": [ { "size": "75 m", "radius": "3.2 m", "below": "500 m", "patch": "600 m", "share": 0.4 } ],
+      "material": "granite",
+    },
+  },
+}
