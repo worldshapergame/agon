@@ -40,7 +40,7 @@ fn leave(w: World&, from: i64, words: i64) {
     var size = class_of(words);
     while true {
         let other = at ^ (1 << size);          // the other half of the larger piece
-        if other >= w.mem.len || w.holes[other >> 3] as i64 != size { break; }
+        if other >= w.mem.len || w.holes[other >> 3] != size { break; }
         unlink(w, other, size);
         if other < at { at = other; }
         size += 1;

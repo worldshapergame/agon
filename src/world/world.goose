@@ -7,6 +7,7 @@ import .ask;
 import .index;
 import .memory;
 import .number;
+import .question;
 import .shape;
 import .terrain;
 namespace world;
@@ -65,6 +66,7 @@ root struct World {
     clock: i64 = 0,                              // changes so far
     free: i64[32] = [0; 32], holes: u8[>..] = [],              // free pieces of every size
     land_at: i64 = 0, land_words: i64 = 0,       // where the records of the landscape lie
+    anchor: core::CellPos = core::CellPos { .. },               // of the picture: places of the screen side count from here
     // the edits (index.goose)
     kept: Kept[>..] = [], ids: u64[>..] = [],    // in the order in which they came; ids: number -> slot in `kept`
     cells: i64[64] = [0; 64], in_grid: i64[64] = [0; 64],      // how many cells are in every part of the table; how many entries in every grid
@@ -130,8 +132,11 @@ fn remove_piece(w: World&, id: core::PieceId) { }                   // [session]
 fn changed(w: const World&) -> const Change[:] { return nothing_change; }                  // since begin_tick: matter wakes there
 
 fn edit(w: const World&, id: core::EditId) -> Edit, bool { return edit_of(w, id); }            fn piece(w: const World&, id: core::PieceId) -> Piece, bool { return Piece { .. }, false; }
-fn distance(w: const World&, at: core::FinePos) -> i32 { return 0; }          // to the solid surface, pieces too, in cells, 16+16 bits
-fn connected(w: const World&, on: core::PieceId, from: core::FinePos, same_recipe: bool, reach: i32, out: PickedBrick[>..]&) { }   // for selecting
+fn distance(w: const World&, at: core::FinePos) -> i32 { return far_of(w, at); }          // to the solid surface, pieces too, in cells, 16+16 bits
+fn connected(w: const World&, on: core::PieceId, from: core::FinePos, same_recipe: bool, reach: i32, out: PickedBrick[>..]&) {       // for selecting; reach: whole cells
+    let s = spot_of(from);
+    fill(w, s, same_recipe, reach, out);
+}
 fn piece_file(w: const World&, id: core::PieceId, out: u8[>..]&) { }   // as .agonpiece
 fn regions(w: const World&, out: RegionState[>..]&) { }             // of everything that was changed
 fn write(w: const World&, only: const core::RegionKey[:], out: u8[>..]&) { }   // empty list: everything in memory
@@ -141,12 +146,15 @@ fn let_go(w: World&, out: u8[>..]&) -> core::RegionKey, bool { return core::Regi
 fn hash(w: const World&) -> u64 { return 0; }
 
 // screen side: decimals, relative to the anchor
-fn sdf(w: const World&, p: float3) -> f32 { return 0.0; }
-fn raycast(w: const World&, o: float3, d: float3, reach: f32) -> RayHit, bool { return RayHit { .. }, false; }
-fn ray_from(w: const World&, from: core::FinePos, d: float3, reach: f32) -> RayHit, bool { return RayHit { .. }, false; }   // p relative to from: far from the camera
+fn sdf(w: const World&, p: float3) -> f32 { let s = spot_of(core::cell_of(p, w.anchor)); return (far(w, s) * 0.0625) as! f32; }            // metres
+fn raycast(w: const World&, o: float3, d: float3, reach: f32) -> RayHit, bool { let h, hit = ray(w, core::cell_of(o, w.anchor), o, d, reach); return h, hit; }
+fn ray_from(w: const World&, from: core::FinePos, d: float3, reach: f32) -> RayHit, bool {                 // p relative to from: far from the camera
+    let h, hit = ray(w, from, float3 { 0.0, 0.0, 0.0 }, d, reach);
+    return h, hit;
+}
 fn preview(w: World&, stroke: u32, e: const Edit&) { }              // only in the picture, until the real one arrives
 fn preview_piece(w: World&, id: core::PieceId, to: const Piece&) { }   // a piece under the finger, drawn here
 fn preview_end(w: World&, stroke: u32) { }
-fn prepare_frame(w: World&, view: const core::View&, hidden: core::PieceId) { }   // windows and pages (§6); hidden: the own body
+fn prepare_frame(w: World&, view: const core::View&, hidden: core::PieceId) { w.anchor = view.anchor; }   // windows and pages (§6); hidden: the own body
 fn statistics(w: const World&) -> Statistics { return Statistics { .. }; }
 struct Statistics { pages: i32 = 0, asked: i32 = 0, baked: i32 = 0 }

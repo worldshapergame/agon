@@ -73,10 +73,14 @@ fn finish(w: const World&, f: const Frame&, one: const Found&, out: Item[>..]&) 
 }
 
 fn reach(w: const World&, n: Near&, at: f32[3]) -> f32, u32 {
+    let m = mixed(w, n, at);
+    if m.d >= 4.0 { return 4.0, 0; }
+    return if m.d < -4.0 { -4.0 } else { m.d }, m.recipe;
+}
+fn mixed(w: const World&, n: Near&, at: f32[3]) -> Mix {
     if at[0] != n.last_x || at[2] != n.last_z { n.last = column(w, n.frame, n.evens, at[0], at[2], n.wide, n.parts); n.last_x = at[0]; n.last_z = at[2]; }
     let d, recipe = ground(w, n.frame, n.evens, n.last, at, n.wide, n.parts);
     var m = Mix { d: d, recipe: recipe, .. };
     for &i in n.items { mix_in(m, i, at); }
-    if m.d >= 4.0 { return 4.0, 0; }
-    return if m.d < -4.0 { -4.0 } else { m.d }, m.recipe;
+    return m;
 }

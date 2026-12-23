@@ -203,6 +203,7 @@ struct Item {
     sides: i32 = 0,                                            // block: 2 bits for each axis: 1 this side, 2 the other one, 0 neither
     recipe: u32 = 0, blend: f32 = 0.0, strength: f32 = 0.0,    // blend in cells of the frame's level
     g: f32[17] = [0.0; 17],
+    entry: i64 = 0,            // only here, not on the chip: where it comes from
 }
 struct Seen {                                  // an entry from the corner of a frame
     whole: i32[3] = [0; 3], rest: f32[3] = [0.0; 3],           // steps of 2^(unit - 15) cells, and what is left in cells of the frame's level
@@ -266,6 +267,7 @@ fn at_least(a: i32, b: i32) -> i32 { return if a < b { b } else { a }; }
 fn largest_of(a: f32, b: f32) -> f32 { return if a > b { a } else { b }; }
 
 fn head(w: const World&, e: i64, s: const Seen&, out: Item&) {
+    out.entry = e;
     out.op = (w.mem[e + E_WHAT] & 255) as i32;
     out.recipe = w.mem[e + E_RECIPE];
     out.blend = (word_i(w, e + E_BLEND) >> s.down) * s.k;
@@ -533,7 +535,12 @@ fn shape_distance(i: const Item&, p: const f32[3]&) -> f32 {           // p: fro
 }
 
 // What the world is at a place while its edits are gone through one after the other. The parts of one edit are joined first.
-struct Mix { d: f32 = 0.0, recipe: u32 = 0, part: f32 = 1267650600228229401496703205376.0, plane: f32 = 0.0 }
+struct Mix {
+    d: f32 = 0.0, recipe: u32 = 0, part: f32 = 1267650600228229401496703205376.0, plane: f32 = 0.0,
+    // Only here, for rays: how steep the value is at most, and up to where nothing unforeseen happens (at the rim of Flatten the
+    // ground can suddenly be higher).
+    steep: f32 = 1.0, free: f32 = 1267650600228229401496703205376.0,
+}
 
 // Two surfaces that meet, joined with a round fillet of radius r. It is exactly as wide as r: farther away nothing changes.
 fn joined(a: f32, b: f32, r: f32) -> f32 {
@@ -559,7 +566,9 @@ fn mix_in(m: Mix&, i: const Item&, p: const f32[3]&) {
         m.d = -joined(-m.d, b, i.blend);
     } else if i.op == PAINT {
         if b < 0.0 { m.recipe = i.recipe; }
-    } else if i.op == FLATTEN && b < 0.0 {
+    } else if i.op == FLATTEN {
+        watch(m, i, b);
+        if b >= 0.0 { return; }
         let t = if i.blend > 0.0 { clamp01(-b * core::exact_rcp(i.blend)) } else { 1.0 };             // soft towards the rim of the brush
         let near = clamp01(2.0 - size_of(m.d) * i.g[4]);
         let k = i.strength * (t * t * (3.0 - 2.0 * t)) * near;
@@ -567,4 +576,19 @@ fn mix_in(m: Mix&, i: const Item&, p: const f32[3]&) {
         if d < 0.0 && m.d >= 0.0 && i.recipe != 0 { m.recipe = i.recipe; }
         m.d = d;
     }
+}
+// Flatten lifts or cuts the ground only inside of its brush, so close to its rim the value outside says nothing about what is behind it.
+fn watch(m: Mix&, i: const Item&, b: f32) {
+    let to = m.plane - m.d;
+    let there = if to < 0.0 { -to } else { to };
+    let d = size_of(m.d);
+    // Ground and plane on the same side: the sign changes only where one of them does.
+    if (m.plane > 0.0) == (m.d > 0.0) { let p = size_of(m.plane); if p < m.free { m.free = p; } if b < 0.0 && there * i.g[4] > m.steep { m.steep = there * i.g[4]; } return; }
+    if b >= 0.0 { if b < m.free { m.free = b; } return; }
+    let soft = i.blend > -b;
+    let steep = 1.0 + there * (i.g[4] + (if soft { 1.5 / i.blend } else { 0.0 }));
+    if steep > m.steep { m.steep = steep; }
+    if !soft && -b < m.free { m.free = -b; }
+    let far = d - 2.0 / i.g[4];                // beyond this distance it does nothing
+    if far > 0.0 && far < m.free { m.free = if far > d / steep { far } else { d / steep }; }
 }

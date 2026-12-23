@@ -217,10 +217,10 @@ let NOTHING: i32 = -1000;
 fn best_in(w: const World&, cell: i64, g: i32) -> i32 {        // the coarsest level at which something in a cell counts
     var best = NOTHING;
     let what = w.mem[cell + 2];
-    if what & ONLY != 0 { best = coarsest_of(w, (what & 2147483640) as i64); }
+    if what & ONLY != 0 { best = coarsest_of(w, (what & 2147483640)); }
     else if what != 0 {
         for i in 1..(w.mem[what] & 134217727) as i64 + 1 {
-            let c = coarsest_of(w, (w.mem[what as i64 + i] & 4294967288) as i64);
+            let c = coarsest_of(w, (w.mem[what + i] & 4294967288));
             if c > best { best = c; }
         }
     }
@@ -248,8 +248,8 @@ fn list_in(w: World&, cell: i64, v: u32) {     // by order; a new edit simply co
         put(w, list + 1, what & 2147483647);
         put(w, cell + 2, list as u32);
     } else {
-        count = (w.mem[list] & 134217727) as i64;
-        power = (w.mem[list] >> 27) as i64;
+        count = (w.mem[list] & 134217727);
+        power = (w.mem[list] >> 27);
         if count + 1 >= 1 << power {
             let to = room(w, 2 << power);
             for i in 1..count + 1 { put(w, to + i, w.mem[list + i]); }
@@ -547,7 +547,7 @@ fn take_from(w: const World&, f: const Frame&, cell: i64, c: const i64[4]&, lo: 
     let first = [c[0] == grid_cell(lo, 0, g), c[1] == grid_cell(lo, 1, g), c[2] == grid_cell(lo, 2, g)];
     var s = Seen { .. };
     for i in 1..(if only { 1 } else { (w.mem[what] & 134217727) as i64 }) + 1 {
-        let v = if only { what & 2147483647 } else { w.mem[what as i64 + i] };
+        let v = if only { what & 2147483647 } else { w.mem[what + i] };
         // An entry lies in up to 8 cells. It is taken only from the first one of them that the question looks at.
         if v & 1 != 0 && !first[0] || v & 2 != 0 && !first[1] || v & 4 != 0 && !first[2] { continue; }
         let e = (v & 4294967288) as i64;
