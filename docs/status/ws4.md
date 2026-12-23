@@ -2,14 +2,14 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 16:58 UTC
+Updated: 2026-12-23 17:08 UTC
 
 - **Done and run:** the whole solver on the chip (`shaders/matter/*.comp`, driven by `src/matter/solver.goose`): water, rubber, sand,
   wood, stone and gas in one box; bending, staying bent, cracking, breaking, tiring, softening; heat, fire with char, boiling; splitting
   and joining over the size levels; one budget number; mass equal to the unit. Nine tests in `tests/matter/`, all with asserts.
   21 base materials in `mods/agon.base/matter/`
-- **Next, in this order:** 1. page "Check this phone" calls `matter::check` (WS1, see Requests): the proof on a real phone; 2. rest and
-  sleep, so that still matter costs nothing; 3. the sea below the sea line; 4. `law_bond` for WS5; 5. links (cloth, rope); 6. brushes,
+- **Next, in this order:** 1. page "Check this phone" shows matter (WS1, see Requests): the proof on a real phone; 2. water runs over an
+  edge without standing a cell high (cause and first try: plan §0, known limit 1); rest and sleep, so that still matter costs nothing; 3. the sea below the sea line; 4. `law_bond` for WS5; 5. links (cloth, rope); 6. brushes,
   `write`/`read`, readings, events; 7. materials from WS8's data layer (`matter::reload`)
 - **Resume:** `cd /workspace/chats/e03de48a209090c1c3fb042b && git log --oneline -3 && git status --short && python3 scripts/test.py --show matter`
 - **Bring work to GitHub:** `python3 /workspace/homes/e03de48a209090c1c3fb042b/ws4/push.py` after each commit (own branch
@@ -30,15 +30,15 @@ Software graphics chip (lavapipe) on 4 processor cores; the milliseconds are rea
 
 | Test | What was measured | Result | ms per tick here |
 | --- | --- | --- | --- |
-| `reference` | hash of all particles after 1, 10, 40 ticks in 3 scenes; again with the particles in another order | the 9 known numbers, both times | 24 to 104 |
-| `water` | basin of 25 cm; + half; low edge; block built in | surface 24.9 cm; 37.7 (right: 37.5), drops up to 101 cm; spills, stops one cell above the edge; 34.0 (right: 33.3) | 92 |
+| `reference` | hash of all particles after 1, 10, 40 ticks in 3 scenes; again with the particles in another order | the 9 known numbers, both times | 24 to 105 |
+| `water` | basin of 25 cm; + half; low edge; block built in | surface 24.9 cm; 37.7 (right: 37.5), drops up to 101 cm; spills, but one cell stays above the edge; 34.0 (right: 33.3) | 92 |
 | `fire` | 10 s: wood beside glowing stone; without heat; buried in sand; without fuel | 53 bits of char and still spreading; none; 2 and going out; none | 73 |
 | `wet` | burning boards, water after 2.5 s, dry twin; water on hot stone | 10 new char under water, 71 without; water never above 373.5 K, leaves as steam | 73 |
 | `solids` | 9 beams | elastic sags 8.16 cm (textbook 8.62) and goes back; yielding stays bent 4.1 cm; brittle breaks at the root; along the fibre holds, across breaks; tires after 0.9 s; half molten bends almost twice as far | 120 |
 | `falls` | stone 6 cm and 5 m, rubber 1 m, sand | cracks at the bottom only; shatters; jumps back to 41 cm; heap | 59 |
 | `sizes` | the same wave with cells from 4 mm to 1 m; two sizes side by side | same time in units of its fall (1.15 to 1.32); no unit of mass lost | |
 | `budget` | 48,384 particles poured in, limit 4,000 | settles at 4,730 larger ones, 59 % of the allowed work, 0 units of mass lost | 44 |
-| `cost` | everything at once, 15,500 particles / 3,900 particles | see below | 102 / 41 |
+| `cost` | everything at once, 15,500 particles / 4,000 particles | see below | 102 to 122 / 38; eight ticks sent together 35 |
 
 **The same numbers everywhere.** All nine hashes are equal on two graphics drivers that share no code for this: lavapipe (LLVM)
 and SwiftShader (Subzero), both on x86-64. Not proven yet: an ARM processor, a real phone chip.
@@ -61,13 +61,26 @@ that never share a line of memory, the lower one for neighbours that do. The lim
 | all at once | 15,542 | 1.5 to 3.8 |
 | all at once, smaller | about 4,000 | 0.5 to 1.2, worst tick 1.48 |
 
-So about 4,000 particles of 3 cm surely fit, 10,000 fit only if the lower figure is the true one. `limits.awake_matter` has to come from
+Before this session's work on memory traffic the big pass kept 848 bytes per thread in slow memory, now 352, and the grid passes wrote 15
+values where they now write 4; no number changed. So about 4,000 particles of 3 cm surely fit, 10,000 fit only if the lower figure is the true one. `limits.awake_matter` has to come from
 a time that the phone itself measures.
 
 ## Requests to other workstreams
 
-- **WS1:** page "Check this phone" should call `matter::check(scene, 40)` for `scene` in `0..matter::SCENES` and show the number beside the
-  known one (table above). It takes about a second on a phone. That is the proof that phone and PC compute the same matter
+- **WS1:** two rows on the page "Check this phone". They are the proof that phone and PC compute the same matter, and the first real
+  milliseconds of a phone. Everything for it is ready in `src/matter/scenes.goose` and tested in `tests/matter/cost_test.goose`:
+
+  ```goose
+  var m = matter::Matter { .. };
+  matter::create(m, 10000);
+  var same = true;                                              // row 1: "Matter is the same as on the PC"
+  for scene in 0..matter::SCENES { if matter::check_in(m, scene, 40, false).hash != matter::check_known(scene) { same = false; } }
+  matter::cost_start(m);                                        // row 2: "Water, fire and solids at once: … ms", limit 1.5
+  let start = host::now_ms();
+  matter::cost_run(m, 8, 8);
+  let ms = (host::now_ms() - start) / 8.0;
+  matter::solver_close(m);
+  ```
 - **WS3:** `ground_at(p)` with exact distance and recipe, only `+ - *`; then `shaders/matter/walls.glsl` goes away
 - **WS5:** solid blocks have to look like walls to matter (distance and speed), and give back the push; `law_ask`/`law_keep` in
   `law.glsl` already work for a bond, `law_bond` will only wrap them

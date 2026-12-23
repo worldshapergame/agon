@@ -27,8 +27,13 @@ What turned out different while building, and why:
 | New particles on the chip | wait in the second half of `link[]` and become particles at the end of the tick; gaps are closed every 32 ticks |
 | Budget number | follows the work that is left when every particle has the size that is wanted there, not the work of now (that overshot tenfold), and goes down only if the work with a 6 % smaller number still fits (else everything near the eye splits at once, again and again). Both are counted exactly, 4 ticks old |
 
-**Known limits.** (1) A layer thinner than one cell builds up no pressure: water stands up to a cell above an edge (6 cm on level 0)
-and does not enter gaps narrower than two cells. (2) Matter on one grid shares its motion: a stone made of particles sinks slowly in water.
+**Known limits.** (1) Water stands up to a cell above an edge (6 cm on level 0) before it runs over, and does not enter gaps
+narrower than two cells. Half of the reason is found: in the cell diagonal to an edge, `look_for_walls` puts a slanted plane through the
+edge itself, which bars the way straight over it. Tried on 2026-12-23: no plane where an edge stands out, and a first look a little
+beside the middle of the cell, so that two walls are never equally far. The water then runs over faster (0.70 instead of 0.95 of a cell stays,
+72 instead of 49 particles after 4 s), the mean height in a still basin becomes right (25.3 instead of 23.6 cm for 25), but the surface
+stands 1 cm too high and a block that is built in throws the water up to 83 instead of 43 cm. Not taken yet: walls that appear have to push out
+more gently first. The other half is the grid: contact begins about a cell early. Finer cells help in the same measure. (2) Matter on one grid shares its motion: a stone made of particles sinks slowly in water.
 Stones are WS5's blocks, which the water sees as walls. (3) Particle solids are soft; what is brittle crumbles to grains instead
 of breaking into pieces, for the same reason. (4) While much is poured in at once the work is above the limit for about half a second.
 (5) A closed pocket does not use up its air.
