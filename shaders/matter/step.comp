@@ -15,11 +15,8 @@ layout(local_size_x = 64) in;
 #endif
 #include "particle.glsl"
 
-#if HEAT == 1
-const int SUM = 7;                                      // words per used cell and node
-#else
-const int SUM = 5;
-#endif
+// Per used cell: motion and mass for its 27 nodes, then for each line of three nodes how full, how warm, how well it conducts.
+const int SUM = 54;
 const float HEAT_UNIT = 1048576.0, CONDUCT_UNIT = 4294967296.0;
 
 // How much a particle at f (0 to 1 in its cell) counts for the node before, of and behind its cell.
@@ -39,7 +36,7 @@ void main() {
     if ((place.w & IS_SHARED) != 0u) place.y = uint(cell_in(int(place.y), (o.pos + region_half(region_of(o.kind)) * 268435456) >> 21));
     at[i] = place;
     int level = int(place.w & IS_LEVEL);
-    announce(i, o, place, law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16), level, 0);
+    announce(i, o, place, law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16), level, level_of(level), 0);
 }
 #endif
 
@@ -88,20 +85,11 @@ void main() {
         conduct += near(c * CONDUCT_UNIT); warm += near((db.w * c) * HEAT_UNIT);
 #endif
     }
-    int s = (q * 27 + a * 9 + b * 3) * SUM;
-    sum[s] = s0.x; sum[s + 1] = s0.y; sum[s + 2] = s0.z; sum[s + 3] = s0.w; sum[s + 4] = room.x;
+    int s = q * SUM + k * 3;
+    sum[s] = s0; sum[s + 1] = s1; sum[s + 2] = s2;
+    sum[s + 27] = ivec4(room, 0);
 #if HEAT == 1
-    sum[s + 5] = warm.x; sum[s + 6] = conduct.x;
-#endif
-    s += SUM;
-    sum[s] = s1.x; sum[s + 1] = s1.y; sum[s + 2] = s1.z; sum[s + 3] = s1.w; sum[s + 4] = room.y;
-#if HEAT == 1
-    sum[s + 5] = warm.y; sum[s + 6] = conduct.y;
-#endif
-    s += SUM;
-    sum[s] = s2.x; sum[s + 1] = s2.y; sum[s + 2] = s2.z; sum[s + 3] = s2.w; sum[s + 4] = room.z;
-#if HEAT == 1
-    sum[s + 5] = warm.z; sum[s + 6] = conduct.z;
+    sum[s + 28] = ivec4(warm, 0); sum[s + 29] = ivec4(conduct, 0);
 #endif
 }
 #endif
@@ -111,7 +99,7 @@ void main() {
     int g = int(gl_WorkGroupID.x);
     if (g >= int(work[W_BLOCK + step_])) return;
     int block = int(work[W_BLOCKS + g]), slot = block >> 3;
-    ivec3 l = ivec3(block >> 2 & 1, block >> 1 & 1, block & 1) * 4 + ivec3(gl_LocalInvocationID);
+    ivec3 l = ivec3(block >> 2 & 1, block >> 1 & 1, block & 1) * 4 + ivec3(gl_LocalInvocationID.zyx);      // z runs fastest in memory
     Corner c = corner_of(slot, l);
     uint now = stamp_of(tick_, step_);
     ivec4 m = ivec4(0);
@@ -121,11 +109,11 @@ void main() {
         if (i < 0) continue;
         uint used = list[i].y;
         if ((used & ~INDEX) != now) continue;
-        int s = (int(used & INDEX) * 27 + k) * SUM;
-        m += ivec4(sum[s], sum[s + 1], sum[s + 2], sum[s + 3]);
-        r.x += sum[s + 4];
+        int s = int(used & INDEX) * SUM, line = s + 27 + k / 3 * 3, at_ = k % 3;
+        m += sum[s + k];
+        r.x += sum[line][at_];
 #if HEAT == 1
-        r.y += sum[s + 5]; r.z += sum[s + 6];
+        r.y += sum[line + 1][at_]; r.z += sum[line + 2][at_];
 #endif
     }
     int n = slot * 512 + l.x * 64 + l.y * 8 + l.z;
@@ -176,7 +164,8 @@ Near gather(int cell, vec3 f, Corner c) {
     return o;
 }
 // Moving on is only possible where the grid exists for everything around the new cell. Else it waits for the next tick.
-int moved_to(int cell, Corner c, ivec3 by) {
+int moved_to(int cell, ivec3 by) {
+    Corner c = corner_of(cell >> 9, cell_local(cell));
     ivec3 l = cell_local(cell) + by;
     int to = cell_at(c, l);
     if (to < 0) return -1;
@@ -283,34 +272,40 @@ void main() {
     int level = int(place.w & IS_LEVEL);
     Level here = level_of(level);
     if (step_ % here.every != 0) return;
-    Bit o = bit_load(i);
+    // First everything from the grid, then the particle itself: so the chip has to hold only one of them at a time.
     float a = real(place.z);
     bool shared_ = (place.w & IS_SHARED) != 0u, up_acts = shared_ && step_ % level_of(level + 1).every == 0;
-    Law l = law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16);
     int cell = int(place.x);
-    Corner c = corner_of(cell >> 9, cell_local(cell)), c2 = c;
-    vec3 f = part(o.pos), v = o.v;
+    ivec3 from = state[(i + base_) * 7].xyz, half_ = ivec3(0);
+    vec3 f = part(from);
+    Near g, g2;
+    if (a < 1.0) g = gather(cell, f, corner_of(cell >> 9, cell_local(cell)));
+    if (shared_) {
+        half_ = region_half(region_of(state[(i + base_) * 7 + 6].y)) * 268435456;
+        if (up_acts) {
+            ivec3 p = from + half_;
+            vec3 f2 = vec3(float(p.x & 2097151), float(p.y & 2097151), float(p.z & 2097151)) * 0.000000476837158203125;
+            g2 = gather(int(place.y), f2, corner_of(int(place.y) >> 9, cell_local(int(place.y))));
+        }
+    }
+    Bit o = bit_load(i);
+    Law l = law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16);
+    vec3 v = o.v;
     Mat G = o.G;
     float fill = -1.0, warm = 0.0, low = 1.0;
     vec4 slope = vec4(0.0, 0.0, 0.0, 1.0);
-    if (a < 1.0) { Near g = gather(cell, f, c); v = g.v; G = g.G; fill = g.fill; warm = g.warm; low = g.low; slope = g.slope; }
-    ivec3 half_ = ivec3(0);
+    if (a < 1.0) { v = g.v; G = g.G; fill = g.fill; warm = g.warm; low = g.low; slope = g.slope; }
     if (shared_) {
         // Near a coarser level the motion comes from both grids, each with its share. Between the steps of the coarser
         // level that share simply keeps its motion.
-        half_ = region_half(region_of(o.kind)) * 268435456;
-        c2 = corner_of(int(place.y) >> 9, cell_local(int(place.y)));
         vec3 v2 = o.v;
         Mat G2 = o.G;
         if (up_acts) {
-            ivec3 p = o.pos + half_;
-            vec3 f2 = vec3(float(p.x & 2097151), float(p.y & 2097151), float(p.z & 2097151)) * 0.000000476837158203125;
-            Near g = gather(int(place.y), f2, c2);
-            v2 = exact_rcp(here.to_up) * g.v; G2 = scaled(g.G, exact_rcp(here.to_up_grad));
+            v2 = exact_rcp(here.to_up) * g2.v; G2 = scaled(g2.G, exact_rcp(here.to_up_grad));
             float w = a < 0.4 ? 0.0 : a > 0.6 ? 1.0 : (a - 0.4) * 5.0;
-            fill = fill < 0.0 ? g.fill : fill + w * (g.fill - fill);
-            warm = warm + a * (g.warm - warm);
-            if (a >= 1.0) { slope = g.slope; low = g.low; }
+            fill = fill < 0.0 ? g2.fill : fill + w * (g2.fill - fill);
+            warm = warm + a * (g2.warm - warm);
+            if (a >= 1.0) { slope = g2.slope; low = g2.low; }
         }
         v = v + a * (v2 - v);
         G.a = G.a + a * (G2.a - G.a); G.b = G.b + a * (G2.b - G.b); G.c = G.c + a * (G2.c - G.c);
@@ -325,21 +320,21 @@ void main() {
     }
     if (held(o.wear)) v = vec3(0.0);
     else if (brick_has_walls(cell)) {
-        Around w = walls_at(cell, f);
+        Planes w = walls_of(cell);
         float push = l.slip > 0.0 ? l.press * (exact_rcp(o.J) - 1.0) : 0.0;
-        for (int k = 0; k < 3; k++) if (w.dist[k] < 1.5) wall_stop(v, G, o.v, w.w[k], w.dist[k], l.slip, push);
+        for (int k = 0; k < 3; k++) { Wall one = wall_in(w, k); float dist = wall_far(one, f); if (dist < 1.5) wall_stop(v, G, o.v, one, dist, l.slip, push); }
     }
     ivec3 move = near(vec3(within(v.x, 0.9), within(v.y, 0.9), within(v.z, 0.9)) * 16777216.0);
     v = vec3(move) * P24;
     ivec3 pos = o.pos + ((move + 8) >> 4), by = (pos >> 20) - (o.pos >> 20);
     if (by != ivec3(0)) {
-        int to = moved_to(cell, c, by);
+        int to = moved_to(cell, by);
         if (to < 0) pos = o.pos; else place.x = uint(to);
     }
     if (shared_) {
         ivec3 by2 = ((pos + half_) >> 21) - ((o.pos + half_) >> 21);
         if (by2 != ivec3(0)) {
-            int to = moved_to(int(place.y), c2, by2);
+            int to = moved_to(int(place.y), by2);
             if (to < 0) { pos = o.pos; place.x = uint(cell); } else place.y = uint(to);
         }
     }
@@ -360,6 +355,6 @@ void main() {
     bit_store(i, o);
     at[i] = place;
     int next = step_ + here.every;
-    if (next < 6) announce(i, o, place, l, level, next);
+    if (next < 6) announce(i, o, place, l, level, here, next);
 }
 #endif

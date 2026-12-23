@@ -56,7 +56,7 @@ struct Work {                                  // what one tick cost, exact
 fn solver_open(m: Matter&) {
     let g .= m.gpu;
     let sizes: u64[12] = [
-        MOST as u64 * 2 * 112, (MOST + 3 * POOL) as u64 * 80, BRICKS as u64 * 512 * 8, USED as u64 * 27 * 28, BRICKS as u64 * 640 * 16, BRICKS as u64 * 160,
+        MOST as u64 * 2 * 112, (MOST + 3 * POOL) as u64 * 80, BRICKS as u64 * 512 * 8, USED as u64 * 54 * 16, BRICKS as u64 * 640 * 16, BRICKS as u64 * 160,
         BRICKS as u64 * 512 * 32, W_WORDS as u64 * 4, 0, MOST as u64 * 16, MOST as u64 * 112, F_WORDS as u64 * 4,
     ];
     g.state = gfx::buffer(sizes[0]);   g.entries = gfx::buffer(sizes[1]);   g.lists = gfx::buffer(sizes[2]);    g.sums = gfx::buffer(sizes[3]);
