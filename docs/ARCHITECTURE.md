@@ -1710,8 +1710,8 @@ export fn agon_frame_begin() -> bool {
     if check::is_open() && check::events(lists.events) { let done, exact = check::outcome(); app::leave_check(g, done, exact); }
     if app::wants_check(g) != check::is_open() { if check::is_open() { check::close(); } else { check::open(); } }
     if wish == app::Wish.Quit { return false; }
+    if app::untested(g) { app::tested(g, gfx::check_self()); }                  // first start, or another driver (§11 rule 9); takes seconds, so before a world begins
     if wish != app::Wish.Stay { follow(); wish = app::Wish.Stay; }
-    if app::untested(g) { app::tested(g, gfx::check_self()); }                  // first start, or another driver (§11 rule 9)
     if check::is_open() { return true; }                      // the page Check this phone stands in place of everything else
     net::poll(n, s, host::now_ms());
     ui::begin(u, lists.events, host::screen(), host::safe_insets(), host::scale());
@@ -1771,8 +1771,16 @@ fn follow() {                                                 // what the player
     if wish == app::Wish.Leave { host::leave(); }
     if wish != app::Wish.OpenWorld && wish != app::Wish.NewWorld { return; }
     let choice = app::fresh(g); if wish == app::Wish.NewWorld && choice.seed != 0 { session::new_world(s, choice.seed, 0); }
-    let worked = open_world(wish == app::Wish.NewWorld);
-    app::opened(g, worked); born = worked && wish == app::Wish.NewWorld;
+    let begins = wish == app::Wish.NewWorld || never_saved();
+    let worked = open_world(begins);
+    app::opened(g, worked); born = worked && begins;
+}
+// Agon was ended before the first tick of a new world: its file is only a head of 16 bytes. Nothing is in it, so the world begins again.
+fn never_saved() -> bool {
+    var file: u8[>..] = []; var found = session::About { .. };
+    if !file_of(file) || session::about(file, found) { return false; }
+    var name: u8[>..] = []; app::world_file(g, name); var bytes: u8[>..] = [];
+    return host::storage_read(name, bytes) && bytes.len <= 16 && host::storage_remove(name);
 }
 fn file_of(out: u8[>..]&) -> bool { var name: u8[>..] = []; app::world_file(g, name); return host::storage_path(name, out); }     // the session opens it itself
 fn open_world(fresh: bool) -> bool { var file: u8[>..] = []; return file_of(file) && session::open(s, w, m, c, d, file, fresh); }

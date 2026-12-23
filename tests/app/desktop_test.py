@@ -50,7 +50,7 @@ def well(game):
 
 
 with screenshot.Game((640, 480), 1.0, FILES, program=PROGRAM, validate=True) as game:
-    game.find('Start', 20)
+    game.find('Start', 60)
     until(lambda: saved(FILES / 'worlds/World 1.agon'), 'the first world was not saved')
     (HERE / 'gift of a friend.agon').write_bytes((FILES / 'worlds/World 1.agon').read_bytes())
     again(game, 'gift of a friend.agon')                 # a name without its folder: another program has another current folder
@@ -63,10 +63,20 @@ with screenshot.Game((640, 480), 1.0, FILES, program=PROGRAM, validate=True) as 
 well(game)
 assert 'world gift of a friend\n' in (FILES / 'device.txt').read_text()
 
+# Agon was ended before a new world had its first tick: the file is only a head. The world begins again, and nothing is reported as broken.
+never = FILES / 'worlds/Never saved.agon'
+never.write_bytes((FILES / 'worlds/World 1.agon').read_bytes()[:16])
+(FILES / 'device.txt').write_text((FILES / 'device.txt').read_text().replace('world gift of a friend\n', 'world Never saved\n'))
+with screenshot.Game((640, 480), 1.0, FILES, program=PROGRAM, validate=True) as game:
+    game.find('Continue', 60)
+    until(lambda: saved(never), 'the world that was never saved did not begin again')
+well(game)
+assert not any('cannot be opened' in line for line in game.lines), game.lines
+
 # Without a folder of its own the program belongs to the user, and the desktop learns what it opens.
 HOME.mkdir()
 with screenshot.Game((640, 480), 1.0, HERE / 'other', program=PROGRAM, more={'AGON_FILES': '', 'HOME': str(HOME), 'XDG_DATA_HOME': str(HOME / '.local/share'), 'XDG_CONFIG_HOME': str(HOME / '.config')}) as game:
-    game.find('Start', 20)
+    game.find('Start', 60)
     entry, types = HOME / '.local/share/applications/com.brainiac.agon.desktop', HOME / '.local/share/mime/packages/com.brainiac.agon.xml'
     until(lambda: entry.exists() and types.exists(), f'no file types in {sorted(HOME.rglob("*"))}')
 well(game)

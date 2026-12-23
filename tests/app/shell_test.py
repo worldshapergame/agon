@@ -44,7 +44,7 @@ def well(game):
 
 with screenshot.Game((800, 600), 1.0, FILES, program=PROGRAM, validate=True, screen=(1300, 900)) as game:
     # The first start: a world is there already, one tap leads into it.
-    game.find('Start', 20)
+    game.find('Start', 60)
     assert 'Continue' not in ' '.join(game.buttons())
     until(lambda: (WORLDS / 'World 1.agon').exists(), 'the first world')
     assert 'exact yes' in (FILES / 'device.txt').read_text()

@@ -23,7 +23,7 @@ def water(game):
 
 
 with screenshot.Game((412, 800), 1.0, Path.cwd() / 'agon', program=steps.BUILD / 'pc/linux/agon', validate=True, more={'AGON_LOSE': '25'}) as game:
-    game.find('Start', 20)
+    game.find('Start', 60)
     end = time.time() + 5
     while (before := water(game)) < 0.05:                    # the first pictures are still on their way to the screen
         assert time.time() < end, f'water in {before:.1%} of the picture before the loss'
