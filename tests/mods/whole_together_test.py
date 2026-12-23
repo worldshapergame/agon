@@ -52,7 +52,7 @@ def sees(play, after=0):
 def together(play):
     """From wherever we are to the page Play together."""
     for _ in range(6):
-        if play.has('Open this world') or play.has('Close it') or play.has('Leave'):
+        if play.has('Open this world') or play.has('Stop sharing') or play.has('Leave'):
             return
         if play.has('Play together'):
             play.game.tap('Play together')
@@ -85,7 +85,7 @@ def main():
         ana.until(lambda: sees(ana)[1] == 3.7, 'the gravity of the mod')
         together(ana)
         ana.game.tap('Open this world')
-        ana.until(lambda: ana.has('Close it'), 'an open world')
+        ana.until(lambda: ana.has('Stop sharing'), 'an open world')
         well('Ana plays with two mods and opens her world', True, sees(ana))
 
         ben.turn_on('mine', 'mine')
@@ -97,6 +97,8 @@ def main():
         ben.game.type('127.0.0.1')
         time.sleep(0.3)
         ben.game.tap('Join this address')
+        ana.until(lambda: ana.has('Let in'), 'the question of the game whether somebody may come in')
+        ana.game.tap('Let in')
         begun = time.time()
         ben.until(lambda: ben.has('Not now'), 'the question about the mods of Ana')
         ben.picture('question')
@@ -115,6 +117,9 @@ def main():
         well('both see the same number, half a second apart at most:', abs(a - b) <= 60, a, b)
         ben.picture('guest')
 
+        well('Ben has arrived: the page is gone, and the panel of the mod is there', not ben.has('Leave') and ben.has('Say hello'))
+        together(ben)
+        time.sleep(0.3)
         well('while a page is open no panel of a mod lies over it', ben.has('Leave') and not ben.has('Say hello'))
         while ben.has('Leave') or ben.has('Mods'):                 # back to the world: the page Play together, then the menu
             ben.game.key('Escape')
@@ -137,7 +142,10 @@ def main():
         well('no tick was another one on the two devices', not other, *other[:3])
 
         together(ben)
+        line = len(ben.game.lines)
         ben.game.tap('Leave')
+        home = int(ben.says('ben.mine: mine from', after=line).split()[-1])
+        well('Ben leaves, and his own world is there again at once, at', own - 60 <= home < own + 400, home, f'(he left it at about {own})')
         time.sleep(1.5)
         line = len(ben.game.lines)
         time.sleep(1.2)
