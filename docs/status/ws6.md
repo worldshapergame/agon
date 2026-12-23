@@ -1,6 +1,15 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-23, 23:20 UTC)
+## Handover (read this first; refreshed 2026-12-23, 23:50 UTC)
+
+| Number (all run on 2026-12-23) | Before this chat's work of the evening | Now |
+| --- | --- | --- |
+| Rays in WS3's landscape, by count, from 1.7 m / 60 m | 8.0 / 7.7 ms | 4.1 / 4.2 ms |
+| All of the picture with them, by count (limit 8.2) | about 11.5 ms (reckoned, not run) | 7.4 … 7.9 ms |
+| Colour difference to the truth, `noon` / `evening` / `optics` | 0.55 / 2.09 / 0.35 | 0.57 / 2.09 / 0.35 |
+| Colour difference in the moving pool, squares of 16: half / 95 of 100 are under | 1.95 / 4.24 | 1.44 / 3.57 |
+| Floor in the shade under water beside the truth: red / green / blue | 1.14 / 1.07 / 0.96 | 0.96 / 1.01 / 1.00 |
+| Render tests | 8 of 8 | 8 of 8 (on `71d12d5`) |
 
 - **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`8715c3b`, v0.0.16) is merged into it
 - **Landed:** everything up to 17:17. **Not landed:** what came after `cdebc75`: sharp caustics, cheap rays, water
@@ -25,7 +34,7 @@
   - **Lines of light under water are sharp** (earlier today): 0.980 of them in the right places in still water, 0.912 in moving water (1 is perfect)
 - **Not in these milliseconds:** waiting for memory outside the chip; a view full of water. That one costs 0.5 to 0.9 ms more, so it may go over 8.2
   (reckoned from single counts, not run). **No phone was measured**
-- **Not there yet from others** (looked at 23:25): WS2's data layer and WS3's `trace.glsl` are not in `freebuff-base`
+- **Not there yet from others** (looked at 23:48): WS2's data layer and WS3's `trace.glsl` are not in `freebuff-base`
 - **Next, in this order**
   1. See the picture in the running app and on a phone, with the real milliseconds of every pass (`gfx::times`), as soon as the app shows it
   2. When WS2's data layer is there: the body of `read_light` in `src/render/light.goose` becomes `return data::item(d, "light", name, v);`
