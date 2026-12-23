@@ -21,7 +21,7 @@ struct Limits {                                // these are the numbers of a pho
 let P_LEVELS: i64 = 32;                        // level 0 here: cells of 15 micrometres, the exact world's level -12
 let P_TO_WORLD: i32 = -12;
 let P_QUEUES: i64 = 32;   let P_SWEEP: i64 = 72;   let P_SWEEP_ONCE: i64 = 75;   let P_SPARE: i64 = 80;   let P_COUNTS: i64 = 100;
-let P_LEVEL: i64 = 256;   let P_CLEAR: i64 = 1024;   let P_AT_LISTS: i64 = 1051648;
+let P_LEVEL: i64 = 256;   let P_AT_ONCE_IN: i64 = 768;   let P_CLEAR: i64 = 1024;   let P_AT_LISTS: i64 = 1051648;
 let Q_BLOCKS: u32 = 0;   let Q_PAGES: u32 = 1;   let Q_BLOCKS_NOW: u32 = 2;   let Q_PAGES_NOW: u32 = 3;
 let RINGS: i64[4] = [4096, 16384, 2048, 8192];
 let SPARE: i64[2] = [4096, 1024];              // so many free bricks and lists are kept ready
@@ -32,7 +32,7 @@ struct Window { lowest: i64[3] = [0; 3], known: bool = false }         // its lo
 root struct Pages {
     ready: bool = false, limits: Limits = Limits { .. },
     memory: gfx::Handle = gfx::Handle { .. }, pool: gfx::Handle = gfx::Handle { .. },
-    plan: gfx::Handle = gfx::Handle { .. }, come: gfx::Handle = gfx::Handle { .. }, touch: gfx::Handle = gfx::Handle { .. },
+    plan: gfx::Handle = gfx::Handle { .. }, come: gfx::Handle = gfx::Handle { .. }, touch: gfx::Handle = gfx::Handle { .. }, near: gfx::Handle = gfx::Handle { .. },
     sweep: gfx::Handle[3] = [gfx::Handle { .. }; 3],
     blocks: gfx::Handle = gfx::Handle { .. }, bake: gfx::Handle = gfx::Handle { .. }, ask: gfx::Handle = gfx::Handle { .. },
     frame: u32 = 0, world: u32 = 0, version: u32 = 0, clears: i64 = -1,
@@ -111,6 +111,7 @@ fn open_pages() {
         pages.plan = gfx::compute("world/plan.comp");
         pages.come = gfx::compute("world/windows.comp MODE=0", 64);
         pages.touch = gfx::compute("world/windows.comp MODE=1", 64);
+        pages.near = gfx::compute("world/near.comp");
         pages.sweep[0] = gfx::compute("world/sweep.comp MODE=0");
         pages.sweep[1] = gfx::compute("world/sweep.comp MODE=1");
         pages.sweep[2] = gfx::compute("world/sweep.comp MODE=2");
@@ -207,6 +208,8 @@ fn make_pages(w: World&, view: const core::View&) {
     gfx::barrier();
     tell_edits(w, first, eye);
     gfx::barrier();
+    gfx::run(pages.near, [], 32);
+    gfx::barrier();
     sweep();
     work();
     if jump { look_around(view); }
@@ -259,9 +262,20 @@ fn allow(times: i32) {                         // so many times the usual work i
     }
 }
 fn tell_edits(w: World&, first: i32, eye: const Spot&) {
-    if w.touched.len == 0 { return; }
+    var at_once: u32[256] = [0; 256];          // see P_AT_ONCE_IN in pages.glsl
+    for i in 0..32 {                           // the last of the 4 boxes of a level: the 4 x 4 x 4 pages around the eye, as in near.comp
+        at_once[i * 8 + 6] = 1 << 24;
+        for k in 0..3 {
+            let g = i as i32 + P_TO_WORLD + 6;
+            let from = floor_of(in_window(eye, k, g, pages.windows[i].lowest[k]) * 8.0 + 0.5) - 2;
+            at_once[i * 8 + 6] = at_once[i * 8 + 6] | (clamped(from, 0, 255) << (8 * k)) as! u32;
+            at_once[i * 8 + 7] = at_once[i * 8 + 7] | (clamped(from + 3, 0, 255) << (8 * k)) as! u32;
+        }
+    }
+    if w.touched.len == 0 { gfx::write_buffer(pages.memory, (P_AT_ONCE_IN * 4) as u64, bytes_of(at_once)); return; }
     let all = w.touched.len > MOST_TOUCHED;
     let from_level = first as i64;
+    var runs: Area[>..] = [];
     for i in from_level..32 {
         let level = i as i32 + P_TO_WORLD;
         let g = level + 6;
@@ -277,14 +291,31 @@ fn tell_edits(w: World&, first: i32, eye: const Spot&) {
                 if one.hi[k] < -5.0 || one.lo[k] > 37.0 { out = true; }
             }
             if out { continue; }
+            // Something new can lie where no ray has needed fine pages so far, in open air or close to the eye. Its few blocks are made at once,
+            // from the level on that shows it well up to the coarse ones where rays come from, or it would be seen some frames later.
+            if !all && level >= t.coarsest - 3 && in_reach(t, if t.coarsest - 3 - P_TO_WORLD > first { t.coarsest - 3 - P_TO_WORLD } else { first }) { one.lo[3] = 1.0; }
             var same = -1;                     // many at once: one box around the rest
             for j in 0..boxes.len { if (boxes[j].size[3] > 1) == small { same = j; } }
             if boxes.len < 8 || same < 0 && boxes.len < 9 { boxes.push(one); continue; }
             let last .= boxes[if same < 0 { 8 } else { same }];
             if last.size[3] > one.size[3] { last.size[3] = one.size[3]; }
+            last.lo[3] = 0.0;                  // too much for one frame
             for k in 0..3 { if one.lo[k] < last.lo[k] { last.lo[k] = one.lo[k]; } if one.hi[k] > last.hi[k] { last.hi[k] = one.hi[k]; } }
         }
         if all { boxes.clear(); boxes.push(Area { size: [32, 32, 32, 0], lo: [-9.0; 4], hi: [41.0; 4], .. }); }
+        var n = i * 8;
+        for &b in boxes {
+            if b.size[3] < 1 || b.size[3] > 1 && b.lo[3] == 0.0 { continue; }
+            var one: u32[2] = [1 << 24, 0];
+            for k in 0..3 {
+                one[0] = one[0] | (clamped(floor_of(b.lo[k] * 8.0 - 0.2), 0, 255) << (8 * k)) as! u32;
+                one[1] = one[1] | (clamped(floor_of(b.hi[k] * 8.0 + 0.2), 0, 255) << (8 * k)) as! u32;
+            }
+            at_once[n] = one[0];
+            at_once[n + 1] = one[1];
+            n += 2;
+            if n == i * 8 + 6 { break; }       // more in one frame: those wait for a ray
+        }
         for &b in boxes {
             // Free blocks up to 4 blocks away from it leap less far than before.
             var count = 1.0;
@@ -299,10 +330,19 @@ fn tell_edits(w: World&, first: i32, eye: const Spot&) {
             }
             b.lowest[3] = i as i32;
             if b.size[3] == 1 && count > 200.0 { b.size[3] = 0; }       // larger ones wait until a ray meets them; the old shape is shown until then
-            if b.size[0] > 0 && b.size[1] > 0 && b.size[2] > 0 { run_area(pages.touch, b); }
+            if b.size[0] > 0 && b.size[1] > 0 && b.size[2] > 0 { runs.push(b); }
         }
     }
+    gfx::write_buffer(pages.memory, (P_AT_ONCE_IN * 4) as u64, bytes_of(at_once));
+    gfx::barrier();
+    for &r in runs { run_area(pages.touch, r); }
     w.touched.clear();
+}
+fn in_reach(t: const Touched&, i: i32) -> bool {                      // does the window of level i hold some of it?
+    if i > 31 { return true; }
+    let g = i + P_TO_WORLD + 6;
+    for k in 0..3 { if in_window(t.hi, k, g, pages.windows[i].lowest[k]) < 0.0 || in_window(t.lo, k, g, pages.windows[i].lowest[k]) > 32.0 { return false; } }
+    return true;
 }
 fn clamped(x: i32, lo: i32, hi: i32) -> i32 { return if x < lo { lo } else if x > hi { hi } else { x }; }
 fn in_window(s: const Spot&, k: i64, g: i32, low: i64) -> f32 {        // in blocks from the lowest one of the window

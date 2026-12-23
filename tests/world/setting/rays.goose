@@ -27,15 +27,15 @@ fn exact(w: const world::World&, at: core::FinePos, c: const Camera&, out: Exact
     out.sun.clear();
     let sun = normalize(float3 { c.sun[0], c.sun[1], c.sun[2] });
     for y in 0..c.height { for x in 0..c.width {
-        let px = (x as f32 + 0.5 - c.width as f32 * 0.5) * c.angle;
-        let py = (y as f32 + 0.5 - c.height as f32 * 0.5) * c.angle;
+        let px = (x + 0.5 - c.width * 0.5) * c.angle;
+        let py = (y + 0.5 - c.height * 0.5) * c.angle;
         let d = normalize(float3 { c.ahead[0] + c.right[0] * px - c.up[0] * py, c.ahead[1] + c.right[1] * px - c.up[1] * py, c.ahead[2] + c.right[2] * px - c.up[2] * py });
         let h, met = world::ray_from(w, at, d, 1.0e6);
-        out.far.push(if met { h.t as f64 } else { -1.0 });
+        out.far.push(if met { h.t } else { -1.0 });
         if !met || dot(h.n, sun) <= 0.05 { out.sun.push(-2.0); continue; }
         let off = h.t * c.angle * 1.5 + 0.0002;
         let s, shaded = world::ray_from(w, world::fine_of(world::moved(world::spot_of(h.at), [(h.n.x * off * 524288.0) as! i64, (h.n.y * off * 524288.0) as! i64, (h.n.z * off * 524288.0) as! i64])), sun, 20000.0);
-        out.sun.push(if shaded { s.t as f64 } else { -1.0 });
+        out.sun.push(if shaded { s.t } else { -1.0 });
     } }
 }
 

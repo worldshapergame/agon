@@ -9,7 +9,7 @@ Rays need the distance to matter hundreds of times per pixel. Working out terrai
 chip keeps **pages**: cubes of 8³ cells with ready distances, fine near the eye, coarse far away. Rays ask for the pages they
 need, the chip fills them, and nothing is ever loaded or waited for.
 
-A page is exactly a **frame** of the exact world: page level L is frame level L − 4. So a page holds the same numbers that
+A page is exactly a **frame** of the exact world: page level L is frame level L − 4 (in the shaders levels count from 0, so 12 less). So a page holds the same numbers that
 matter and tools see, at 9³ places.
 
 **Levels go below 0 too.** §6.1 begins at level 0 (cells of 3.9 mm), which is as fine as a pixel from 4 m on. Nearer than 2 m
@@ -24,7 +24,7 @@ One buffer (`AT_WORLD + 1`, `shaders/world/pages.glsl`) and one 3D texture `R16f
 | --- | --- | --- |
 | head | 1,024 words | sizes, frame number, the eye's free ball, queues with the numbers for indirect work, per level where its window lies |
 | windows | 32 × 32³ words | for every level a cube of 32³ blocks (a block: 8³ pages) around the eye: one word per block |
-| lists | 4,096 × 512 words | one word per page, only for blocks with a surface that somebody looked at |
+| lists | 4,096 × 1,024 words | two words per page (its state; its plate or its dust), only for blocks with a surface that somebody looked at. In use: 350 to 1,350, so fewer would do |
 | records | 32,768 × 64 words | per baked page: 4 recipes, 2 bits for each of 9³ places, who owns it, when it was last seen, bricks of clear matter, room for heat |
 | clear | 2,048 words | one bit per recipe: light goes through it |
 | pool | 288³ texels | 32,768 bricks of 9³ distances in cells, −4 to 4 |
@@ -36,6 +36,12 @@ there).
 - A free block knows how far the next matter is from its middle, up to 4 blocks. So a ray leaps, and blocks in open air need no
   neighbours that are known.
 - A free page knows the distance at its middle and which way it grows. Soft shadows read that like a distance.
+- **The plate** (second word of a baked page): two parallel planes. All of the surface in the page lies between them, also what only finer
+  levels show, and what lies up to 1.5 cells beside the page. So a ray knows after one look whether it can meet something here, and where.
+- **Dust**: edits that are too small for a level lie in a block or page. The word says how many levels finer the largest of them is, so a ray
+  that needs nothing so fine passes. A free one also says in which of its 8 parts the dust lies, a baked one how many cells it reaches out
+  of the plate. `blocks.comp` and `bake.comp` find that in the grids of the index, without looking at every small edit
+  (`w_find_dust`, `w_look_for_dust` in `edits.glsl`).
 
 ## 3. One frame (`world::prepare_frame`)
 
@@ -45,27 +51,42 @@ Everything runs on the chip. The processor gives the camera, and the boxes of ne
 | --- | --- |
 | `plan.comp` | takes what the rays of the last frame asked for, sets how much work follows, up to the limit per frame |
 | `windows.comp MODE=0` | windows moved with the eye: blocks that came in are unknown |
-| `windows.comp MODE=1` | edits: blocks and pages in their boxes become stale, those that can be done at once go into the first queue; free blocks near them leap less far |
+| `windows.comp MODE=1` | edits: blocks and pages in their boxes become stale, those that can be done at once go into the first queue; free blocks near them leap less far. Levels too coarse for the edit get dust, and are made again when a ray meets them |
+| `near.comp` | the net: on every level the 4 × 4 × 4 pages around the eye are always there |
 | `sweep.comp` | only when few bricks are left: those not seen for the longest time become free |
 | `blocks.comp` | one group per block: 512 distances, one per page; free, solid, or a list |
 | `bake.comp` | one group per page: 729 distances and recipes |
 
 **Limits per frame** (data, phone): 256 blocks, 1,000 pages. What does not fit waits; the picture is coarser there meanwhile.
 
-**Edits first.** A block or page in the box of an edit that was seen lately is done in the same frame, before the picture. So a
-stroke is visible in the next frame. What is too much for one frame stays stale: the old shape is shown until its turn comes, never
-a hole.
+**Edits first.** A block or page in the box of an edit is done in the same frame, before the picture. So a stroke is visible in the next
+frame, from close to the eye up to far away, on the ground and in open air (`world/live`). Three rules keep that cheap and right:
+
+- Only the pages in the box are made at once (`P_AT_ONCE_IN` in `pages.glsl`, up to three boxes for a level and frame). The other pages of
+  their blocks wait for a ray. Before that rule one small ball made thousands of pages at once, now 65 to 200.
+- Something new can lie where no ray has needed fine pages. So its blocks are made even if nobody asked for them: from three levels finer
+  than the coarsest one that shows it, up to the coarse ones where rays come from.
+- What is too much for one frame waits, and its old surface is shown meanwhile, but only if somebody sees it just now. Never an old "all free"
+  or "all matter": such a page is unknown until it is made, and rays take a coarser one, which is new already.
+
+**The net.** Rays take coarse pages only far away. So close to the eye there were none, and an eye that turned to where nobody had looked saw
+holes for a frame. `near.comp` keeps 64 pages on every level (one group of 64 for a level, some hundred bricks): every place within 390 km is in
+one whose cells are at most about a tenth as wide as it is far away. That is coarse, but only for a frame or two, and never a hole.
 
 **Never a wrong "free".** Whether a page is free is decided from one distance at its middle. The landscape is a formula, not a
-true distance: between two places it can rise more than its slope says. `w_bulge` gives an upper limit for that from the layers of
-the style; Flatten says itself how far its answer holds (`watch` in `shape.goose`, now also on the chip). A page that is baked and turns
+true distance: between two places it can rise more than its slope says. `w_doubt` (terrain.glsl) gives an upper limit for that from the
+layers of the style; Flatten says itself how far its answer holds (`watch` in `shape.goose`, now also on the chip). A page that is baked and turns
 out to have no surface gives its brick back.
 
 **After a jump** (start, teleport) all windows are empty. Then `ask.comp` sends one ray per 8 × 8 pixels through the picture and the
 passes run, a few times over, before the first picture. So not even the first frame has holes.
 
-**When the pool gets full**, the windows reach less far (`P_REACH`), in small steps: the whole picture gets a little coarser
-instead of some places flickering. It goes back by itself.
+**When the pool gets full**, all cells get a little larger in small steps (`P_SHARP`, `listen` in `pages.goose`): the whole picture gets a
+little coarser instead of some places flickering. It goes back by itself. A ray takes cells of 0.5 to 1 times this number, in widths of a
+pixel. It is at least 1.4; 2.0 looks nearly like the exact picture and needs 27,000 bricks from 1.7 m, 1.4 would need 43,700.
+
+**What far cells look like.** Every cell takes the material that lies on the ground there, and the noise that makes borders uneven is never
+switched off. So the share of grass, soil and rock stays right however large the cells are, and no line runs through the picture where a level ends.
 
 ## 4. Rays: `shaders/world/trace.glsl`
 
@@ -78,10 +99,20 @@ Places are metres from the anchor of `core::View`, as everywhere in the picture.
 | `trace_clear_way(from, along, begin, end, wide)` | how far a whole beam goes before anything can be in it |
 | `trace_normal(p, wide)` | out of the matter, no finer than the ray is wide |
 | `trace_recipe(p)` | what is there |
+| `trace_open_from(from, round, along, begin, end, disc)` | from where on the way to a light is free for a whole ball of places: one ray for 8 × 8 pixels, the ray of each pixel then ends there |
 | `trace_open(from, along, begin, end, disc, through)` | share of a round light that is seen; `through`: clear matter does not stand in the way, `trace_met_clear` says if there was any |
 
-**Which level.** The finest window that holds the place, or a coarser one if the ray is wide. If a page is missing the ray asks for it
-and takes the next coarser one, level by level. What no level knows is empty for this one frame.
+**From coarse to fine.** The finest level a ray needs follows from its width and from the windows. It begins two levels coarser (a ray to the
+sun, which begins at a surface, does not). One look tells it what lies there:
+
+- free, or it passes beside the plate: it leaves the whole page behind, and tries a coarser level next;
+- it meets the plate: it goes to that place at once and looks one level finer. On the finest level it needs, or where finer ones would
+  change the surface by less than 0.3 of its width, it asks for distances between the two planes;
+- dust that it would see: it looks finer, but only in the parts of the page where the dust lies.
+
+If a page is missing the ray asks for it and takes the next coarser one, level by level. What no level knows is empty for this one frame.
+Above the highest place of the world (`P_TOP`) nothing is looked for. A ray that skims over the ground for long takes coarser and
+coarser pages from its 25th look on, so it always arrives and never leaves a hole.
 
 **Clear matter.** One field that is negative in water and stone alike cannot tell a ray in the water where the stone begins. So a
 page with clear matter has one more brick for each clear recipe in it: the distance of that body alone. The first brick then holds
@@ -100,12 +131,25 @@ All on lavapipe with the validation layer on.
 
 | Test | Proves |
 | --- | --- |
-| `world/pages` | places in ready pages have the distance of the exact world (to what 9³ samples can show) and its recipe; no page or block that is called free has matter in it, for all kinds of layers and random edits, on all levels |
-| `world/rays` | rays through pages end where the exact rays of `world::raycast` end, to a fraction of a pixel, from 1 cm to 1,000 km; none goes through matter |
-| `world/live` | a camera that walks, flies and jumps: never a pixel of sky where matter is; a stroke is in the next frame; the pool never runs out; what is not seen is reused; nothing is asked when nothing moves |
+| `world/pages` | **done**, 12 views. Places in ready pages have the distance of the exact world (to what 9³ samples can show) and its recipe; no page or block that is called free has matter in it, for all kinds of layers and random edits, on all levels |
+| `world/rays`, `world/rays_edits` | **done.** Every pixel of 14 small pictures (landscape from 5 cm to 5 km, thin poles, random edits of 1 cm to 1.9 km) is also asked with `world::ray_from`: no ray goes through matter, ends too early or finds nothing where something is; the sun is seen where it should be; no picture costs more than a limit |
+| `world/live` | **done.** An eye that runs, turns, flies at 320 m/s, rises to 200 km in 25 frames and jumps up to 1,000,000 km: some rays of every frame are compared with the exact world: never sky where matter is. Balls 0.4 to 900 m away are there in the next frame after they are added, and gone in the next one after they are removed. Hardly anything is made when nothing moves |
 | pictures | the same views through pages and straight from the exact world, looked at side by side |
 
-Cost: passes and pages per frame are counted; cycles by Arm's compiler if it can be had. A real phone has not been tried.
+**Cost.** `world/view` counts looks and samples at the size of the phone (1200 × 540), also how long 16 rays that run together wait for the
+longest. `tests/world/tools/cost.py` asks Arm's compiler (2026.7, Mali-G715) for the cycles and counts with 7 cores at 890 MHz:
+
+| Eye above the ground | Looks: eye, sun | Samples of the eye | Eye and sun together |
+| --- | --- | --- | --- |
+| 1.7 m | 7.2, 4.7 (before plates: 43.9, 86.8) | 7.4 (38.6) | 2.7 ms |
+| 60 m | 9.0, 6.2 | 10.0 | 3.3 ms |
+| 300 m | 7.6, 6.7 | 10.0 | 3.1 ms |
+| 2 km | 8.8, 4.3 | 15.2 | 3.1 ms |
+| 20 km | 5.1, 2.3 | 14.6 | 2.1 ms |
+
+Not in it: one beam for 8 × 8 pixels (about half a look per pixel), normals (3.5 cycles each), bounce rays. docs/PLAN.md §5.1 counts 2.3 to 3.4 ms for all
+rays, 4.5 ms with cache misses. **These are counts, not measurements: no phone has been tried.** `bake.comp` got slower with plates and dust; how
+much on the phone is not known.
 
 ## 7. Not in this step
 

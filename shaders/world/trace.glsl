@@ -310,7 +310,13 @@ bool r_look(inout float t, float width, out uint kind, out int lowest) {
     r_level = r_level < 0 ? min(lowest - 1 - r_level, P_LEVELS - 1) : clamp(r_level, lowest, P_LEVELS - 1);
     kind = t_look(r_from + r_along * t, r_level, r_way == 0 ? T_ASK : r_way == 1 ? T_NOT : T_FIRST);
     if (kind == P_NOTHING) {
-        if (r_known_till > t) { r_least = r_known; r_till = r_known_till; r_level = r_known; return false; }           // finer ones are still on the way
+        vec3 way = (r_ahead - t_in.at) * r_per;
+        r_go = (max(min(way.x, min(way.y, way.z)), 0.0) + 0.001) * t_in.size;
+        if (r_known_till > t) {                // finer ones are still on the way: the coarser one stands in, but only where this one is missing. The next can be there, with something in it that the coarser one does not show
+            r_till = min(t + r_go, r_known_till);
+            r_least = r_level = r_known;
+            return false;
+        }
         if (r_way == 0) { r_way = 1; r_known = r_level; }
         if (r_way == 1 && r_level > lowest) { r_level--; return false; }
         r_level = r_way == 1 ? r_known + 1 : r_level + 1;      // then coarser ones than it began with
@@ -318,10 +324,12 @@ bool r_look(inout float t, float width, out uint kind, out int lowest) {
         return false;
     }
     vec3 way = (r_ahead - t_in.at) * r_per;
+    float missing = r_go;                      // here the next finer one is missing
     r_go = max(min(way.x, min(way.y, way.z)), 0.0) * t_in.size;
-    if (r_way == 2) { r_least = r_level; r_till = t + r_go; }
-    r_way = 0;
     bool dusty = (t_in.word & (kind == P_FREE ? P_DUSTY : P_DUSTY_BAKED)) != 0u;
+    if (r_way == 2) { r_least = r_level; r_till = t + (kind == P_HERE || dusty ? min(missing, r_go) : r_go); }
+    if (t < r_till) r_go = min(r_go, r_till - t);
+    r_way = 0;
     if (dusty && t_dust() >= lowest + TRACE_UP) {              // something can be here that this level is too coarse for
         uint out_ = (t_in.word >> 18) & 3u;
         float a = 0.0;

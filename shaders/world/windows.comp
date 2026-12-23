@@ -11,7 +11,7 @@ layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
 layout(push_constant) uniform Push {
     ivec4 lowest;                              // the first of these blocks, counted from the eye's; the level
     ivec4 size;                                // how many; 1: do it in this frame, 1 + n: too small for this level, only one that is n levels finer shows it
-    vec4 lo, hi;                               // MODE 1: the box, in blocks from `lowest`
+    vec4 lo, hi;                               // MODE 1: the box, in blocks from `lowest`; lo.w: 1: its blocks are made even if no ray has asked for them
 };
 
 void main() {
@@ -22,10 +22,16 @@ void main() {
     p_mem[at] = P_NOTHING;
 #else
     uint word = p_mem[at], kind = word & P_KIND, dust = uint(max(size.w - 1, 0));
-    if (kind == P_NOTHING) return;
     const float ROUND = 5.0 / 64.0;            // pages hold distances up to 4 cells, and one more for rounding
     vec3 low = vec3(g), mid = low + 0.5;
     bool in_it = all(lessThan(low, hi.xyz + ROUND)) && all(greaterThan(low + 1.0, lo.xyz - ROUND));
+    // What was all free or all matter is not known any more: unlike an old surface, that would hide what is new there. Rays take a coarser
+    // level meanwhile, which is new already.
+    bool now = in_it && lo.w > 0.0 || in_it && size.w == 1 && kind == P_SOLID;
+    if (in_it && dust == 0u && kind != P_HERE) { kind = P_NOTHING; p_mem[at] = word = P_NOTHING | (word & P_ASKED); }
+    if (now && kind != P_SOLID && (word & P_ASKED) != 0u) p_mem[at] = word = word | P_AT_ONCE;           // a ray has asked for it: its turn comes in this frame
+    if (kind == P_NOTHING) { if (now) p_ask_now(at, word, Q_BLOCKS_NOW); return; }
+    bool lately = kind == P_HERE && p_mem[P_NOW] - p_mem[p_mem[P_AT_OWNERS] + (word & P_NUMBER) * 2u + 1u] < 16u;
     if (kind == P_FREE) {
         float far = length(max(max(lo.xyz - mid, mid - hi.xyz), 0.0));
         if (dust != 0u && in_it) word = P_STALE | P_DUSTY | (word & ~0xfff000u) | (p_more_dust_there(dust | (p_parts(lo.xyz - low, hi.xyz - low) << 4), (word >> 12) & 0xfffu) << 12);
@@ -39,7 +45,7 @@ void main() {
             vec3 corner = low + vec3(x, y, z) * 0.125, middle = corner + 0.0625;
             if (all(lessThan(corner, hi.xyz + ROUND)) && all(greaterThan(corner + 0.125, lo.xyz - ROUND))) {
                 uint of = page & P_KIND;
-                if (dust == 0u) { if (of != P_NOTHING) p_mem[p] = page | P_STALE; continue; }
+                if (dust == 0u) { p_mem[p] = of == P_HERE && lately ? page | P_STALE : P_NOTHING; continue; }         // the old surface only if somebody sees it just now
                 if (of != P_NOTHING) page |= P_STALE;
                 if (of == P_HERE) page = 0xc0000u | (page & ~(P_ERROR | P_DUSTY_BAKED)) | (min((page >> 20) & 15u, dust - 1u) << 20) | p_little(p_more_dust(dust, p_dust(page, 0u, true)));
                 else {
@@ -47,6 +53,7 @@ void main() {
                     if (of == P_FREE || of == P_NOTHING && (page & P_REST) != 0u) page |= P_DUSTY;
                 }
                 p_mem[p] = page;
+                if (of == P_NOTHING && lo.w > 0.0) p_ask_now(p, page, Q_PAGES_NOW);
             }
             if ((page & P_KIND) == P_FREE) {
                 float far = length(max(max(lo.xyz - middle, middle - hi.xyz), 0.0)) * 64.0;
@@ -59,6 +66,6 @@ void main() {
     if (!in_it || dust != 0u) return;
     p_mem[at] = word | P_STALE;
     // Only what somebody saw lately has to be new in this frame.
-    if (size.w != 0 && (kind != P_HERE || p_mem[P_NOW] - p_mem[p_mem[P_AT_OWNERS] + (word & P_NUMBER) * 2u + 1u] < 16u)) p_ask_now(at, word | P_STALE, Q_BLOCKS_NOW);
+    if (size.w != 0 && (now || lately)) p_ask_now(at, word | P_STALE, Q_BLOCKS_NOW);
 #endif
 }

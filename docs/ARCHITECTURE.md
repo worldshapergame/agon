@@ -908,7 +908,7 @@ distances instead of triangles. **Trivox distant terrain is not used** (`PLAN.md
   1 m, level 20 is 4 km. There is no last level.
 - **Page**: 8³ cells of one level, stored as 9³ samples (16-bit decimals) in one 3D texture, so neighbouring
   pages meet without a gap. Beside it: up to four recipes with 2 bits per cell, and heat. About 1.7 KB in
-  total.
+  total. Its word also has a **plate**: two parallel planes that hold all of its surface.
 - **Block**: 8³ pages. For every page a word: where it lies, or that it is empty, or that nobody has needed
   it yet.
 - **Window**: for every level a cube of 32³ blocks around the camera. For every block a word: its page list,
@@ -944,7 +944,10 @@ missing, the picture is a little coarser there for a frame or two. There is neve
 Slots that no ray has used for the longest time are used again first.
 
 - **Edits.** The box of an edit marks the blocks and pages it touches, on all levels where it is not smaller
-  than half a cell. They are baked again first, so a stroke is visible in the next frame.
+  than half a cell. They are baked again first, so a stroke is visible in the next frame. Only these pages are
+  made at once, whether a ray asked for them or not.
+- **A net under all rays.** On every level the 4 × 4 × 4 pages around the eye are always there
+  (`shaders/world/near.comp`). So an eye that turns fast sees something coarser for a frame, never a hole.
 - **Your own strokes are shown at once**: a preview edit exists only for the picture until the real one
   arrives (§12.1).
 - **Pieces that rest** are baked with the ground. **Pieces that move** have pages in their own frame, which
@@ -961,8 +964,9 @@ Slots that no ray has used for the longest time are used again first.
 ### 6.3 Rays (`shaders/world/trace.glsl`)
 
 One function for all rays: from the eye, to the sun, to lamps, after a bounce, for sensors' line of sight in
-the picture. It steps by the stored distance, skips empty blocks in leaps of 1 to 8, and stops when the
-distance is smaller than a pixel's width at that place.
+the picture. It looks at a coarse page first. If it passes beside the plate, it leaves the whole page behind;
+if it meets the plate, it goes there at once and looks finer. Only on the finest level that it needs it steps
+by the stored distance, and stops when that is smaller than a pixel's width.
 
 | Ray | Detail | Steps (mean) | Per inner pixel |
 | --- | --- | --- | --- |
@@ -977,6 +981,10 @@ same place and up to 3 for bounce rays, which go in all directions. Arithmetic a
 and over a picture both come out about equal. So all rays of a frame are **14 to 21 million core cycles** at
 540 × 1200, 2.3 to 3.4 ms on the slowest target before cache misses. Bounce rays use pages three levels
 coarser for one reason: all of them together fit into about 16 MB, so most reads stay in the chip.
+
+The table was made before the code. Counted with the real shaders at 1200 × 540 (`docs/plans/ws3-pages.md` §6):
+5 to 9 looks for the eye and 2 to 7 for the sun per pixel, but a look costs more than a step was meant to
+(1.3 cycles). Eye and sun together come out at 2.1 to 3.3 ms; start, bounce and normals are not in that.
 
 ### 6.4 True infinite distance
 

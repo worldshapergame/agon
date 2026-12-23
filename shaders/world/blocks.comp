@@ -49,6 +49,14 @@ uint dust_in(ivec3 g, WorldFrame f) {
     }
     return found;
 }
+// Is this page, counted from the lowest one of the window, one that has to be there in this frame?
+bool now_too(int level, uvec3 page) {
+    for (uint i = P_AT_ONCE_IN + uint(level) * 8u; i < P_AT_ONCE_IN + uint(level) * 8u + 8u; i += 2u) {
+        uvec3 lo = (uvec3(p_mem[i]) >> uvec3(0u, 8u, 16u)) & 255u, hi = (uvec3(p_mem[i + 1u]) >> uvec3(0u, 8u, 16u)) & 255u;
+        if (p_mem[i] >> 24 != 0u && all(greaterThanEqual(page, lo)) && all(lessThanEqual(page, hi))) return true;
+    }
+    return false;
+}
 uint dust_word(uint found) { return (found & 0x7fffu) == 0u ? 0u : uint(findLSB(found)) + 1u | ((found >> 16) << 4); }        // as in the second word of a free page
 
 void main() {
@@ -143,7 +151,9 @@ void main() {
     }
     if (b_kind == P_SOLID) { if (me == 0u) p_mem[b_at] = P_SOLID | (b_most & P_REST); return; }
     if (b_list == P_NONE) { if (me == 0u) p_mem[b_at] = b_word & ~P_ASKED; return; }           // none left: the next frame tries again
-    bool had = (b_word & P_KIND) == P_HERE;
+    bool had = (b_word & P_KIND) == P_HERE, at_once = queue == Q_BLOCKS_NOW || (b_word & P_KIND) != P_SOLID && (b_word & P_AT_ONCE) != 0u;
+    uint l = P_LEVEL + uint(b.index) * P_LEVEL_WORDS, n = b_at - P_WINDOWS;
+    uvec3 in_window = ((uvec3(n, n >> 5, n >> 10) - uvec3(p_mem[l], p_mem[l + 1u], p_mem[l + 2u]) - uvec3(p_mem[l + V_LOWEST], p_mem[l + V_LOWEST + 1u], p_mem[l + V_LOWEST + 2u])) & 31u) * 8u;
     for (uint y = 0u; y < 8u; y++) {
         uvec3 g = uvec3(me & 7u, y, me >> 3);
         uint i = g.x | (g.y << 3) | (g.z << 6), at = P_AT_LISTS + (b_list << 10) + i * 2u, old = had ? p_mem[at] : P_NOTHING;
@@ -156,7 +166,7 @@ void main() {
         if (sure >= HALF) { p_mem[at] = distance_at(i) > 0.0 ? says : P_SOLID | (m[y].recipe & P_REST); continue; }
         // It could have a surface. An old brick is shown until the new one is there. If there is none after all, bake.comp says what is known here.
         if ((old & P_KIND) != P_HERE) { old = P_NOTHING | (says & P_REST); p_mem[at] = old; }
-        if (queue == Q_BLOCKS_NOW) p_ask_now(at, old, Q_PAGES_NOW);
+        if (at_once && now_too(b.index, in_window + g)) p_ask_now(at, old, Q_PAGES_NOW);          // the other ones wait for a ray
     }
     if (me == 0u) {
         uint o = p_mem[P_AT_OWNERS] + b_list * 2u;

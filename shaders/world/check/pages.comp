@@ -54,6 +54,8 @@ void main() {
             uint first = p_mem[P_FIRST];
             block = P_WINDOWS + ((first + rnd() % (32u - first)) << 15) + (rnd() & 32767u);
         }
+        // Levels finer than the finest one in use are left as they were: nobody looks at them, and they start anew when they are needed.
+        if (block < P_WINDOWS || (block - P_WINDOWS) >> 15 < p_mem[P_FIRST]) block = 0u;
         if (block != 0u) {
             uint word = p_mem[block], kind = word & P_KIND;
             PBlock b = p_block_of(block);

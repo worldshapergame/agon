@@ -43,6 +43,8 @@ const uint V_BLOCK_LO = 0u, V_RING = 4u, V_PAGES = 7u, V_BLOCK_HI = 8u, V_LOWEST
 //   the block of the eye, counted in the world, lower halves; where the eye lies on the ring, in pages, 0 to 256; pages per metre;
 //   upper halves; the lowest block of the window, counted from the eye's block
 
+const uint P_AT_ONCE_IN = 768u;                // 4 boxes for every level: the pages that have to be there in this very frame: three for edits, and the pages of near.comp.
+//   Two words each: the lowest one, counted from the lowest page of the window, 3 x 8 bits, and << 24: 1; the highest one
 const uint P_CLEAR = 1024u;                    // 2,048 words: a bit for every recipe that light goes through
 const uint P_WINDOWS = 3072u;                  // P_LEVELS x 32 x 32 x 32 words
 const uint P_AT_LISTS = 1051648u;              // lists of 512 pages: two words for every page of a block. The second one is the plate of a baked page, or the dust in a free one
@@ -55,6 +57,7 @@ const uint P_NOTHING = 0u;                     // nobody knows yet
 const uint P_FREE = 0x10000000u;               // a block: up to where from its middle nothing can be, in 1/16 block (8 bits); a page: that in cells (5 bits from bit 9 on), and for soft shadows how far it is, in 1/8 cell (8 bits), and which way it gets farther (2 x 7 bits)
 const uint P_SOLID = 0x20000000u;              // all matter: its recipe
 const uint P_HERE = 0x30000000u;               // a block: its list; a page: its brick (18 bits), how far dust reaches (2 bits), how much finer levels would change it (4 bits), and how many more bricks for clear matter (2 bits)
+const uint P_AT_ONCE = 0x08000000u;            // a block that waits in a queue and is not all matter: its pages in the boxes of P_AT_ONCE_IN are made in the same frame as it
 const uint P_REST = 0x0fffffffu, P_NUMBER = 0x00ffffffu, P_BRICK = 0x0003ffffu, P_ERROR = 0x00f00000u;
 
 // Dust: edits lie in a block or page that are too small for its level, so what it says is not all. How many levels finer the largest of them

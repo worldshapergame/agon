@@ -52,6 +52,7 @@ PARTS = {
 EYE = ('if (!sure) { if (r_level >= P_LEVELS) return false; continue; }\n', '            if (b.enter >= b.leave) {\n                if (b.side < 0 &&', '} else if (!finest) { r_deeper(t)', 'if (there) {')
 SUN = ('if (!sure) { if (r_level >= P_LEVELS) break; continue; }\n', '            if (b.enter >= b.leave) { if (b.side < 0 &&', 'else if (r_level > lowest && p_page_error(t_in.word) * t_in.cell > 0.3 * max(wide, begin))', None)
 WAYS = {
+    'before the first round': lambda kind, meets, coarse, there: [],
     'free': lambda kind, meets, coarse, there: [(kind, 'kind = P_FREE;\n'), (there, 'if (false) {')],
     'beside the plate': lambda kind, meets, coarse, there: [(kind, 'kind = P_HERE;\n'), (meets, meets.replace('b.enter >= b.leave', 'true').replace('b.side < 0', 'false')), (there, 'if (false) {')],
     'to a finer level': lambda kind, meets, coarse, there: [(kind, 'kind = P_HERE;\n'), (meets, meets.replace('b.enter >= b.leave', 'false')), (coarse, coarse.replace('!finest', 'true') if 'finest' in coarse else 'else if (true)'), (there, 'if (false) {')],
@@ -64,7 +65,7 @@ def cost(box, malioc, glslc, name, once, quiet, edits=False, way=None):
         for old, new in [('bool t_ready = false, t_notes;', 'const bool t_notes = false; bool t_ready = false;'), ('    t_notes = ((TRACE_TURN + t_now) & 7u) == 0u;', '')]:
             assert old in text, old
             text = text.replace(old, new)
-    old = '    if (kind == P_NOTHING) {\n        if (r_known_till'            # in a picture that is ready no page is missing
+    old = '    if (kind == P_NOTHING) {\n        vec3 way'                    # in a picture that is ready no page is missing
     assert old in text
     text = text.replace(old, old.replace('kind == P_NOTHING', 'false'))
     if not edits:                               # no small edits lie in the pages it meets; asking for that is still counted
@@ -77,7 +78,9 @@ def cost(box, malioc, glslc, name, once, quiet, edits=False, way=None):
             text = text.replace(old, new)
     if way:                                     # what the next round would need has to come out, or the compiler leaves it away
         text = text.replace('r_climb(above, t);', 'r_climb(above, t); r_till = t;')
-    if once:                                    # every loop once: then the compiler can add up the whole way
+    if way == 'before the first round':
+        text = re.sub(r'for \(int step_ = 0; step_ < (TRACE_STEPS|48|64) && t < end; step_\+\+\)', 'r_till = t + end + dot(r_per, r_ahead) + r_near; for (int step_ = 0; false; )', text)
+    elif once:                                    # every loop once: then the compiler can add up the whole way
         for old, new in [('i < 3 * P_LEVELS', 'i < 1'), ('step_ < TRACE_STEPS && t < end', 'step_ < 1'), ('i < 24', 'i < 1'), ('i < 12 && a < b.leave', 'i < 1'),
                          ('step_ < 48 && t < end', 'step_ < 1'), ('step_ < 64 && t < end', 'step_ < 1'), ('i < ((t_in.word >> 24) & 3u)', 'i < 0u'), ('i < more', 'i < 0u')]:
             assert old in text, old
@@ -126,18 +129,19 @@ def main():
     empty = got['nothing']['arith']
     look, sample = got['a look']['arith'] - empty, got['a sample']['arith'] - got['nothing of a sample']['arith']
     # A round costs as much as the dearest of its three ways. What a ray does once, or on the few levels that count: the round of all, without its look.
-    round_ = {'eye': max(got[f'the eye, {way}']['arith'] for way in WAYS) - empty, 'light': max(got[f'the sun, {way}']['arith'] for way in WAYS) - empty}
-    once = {'eye': got['the eye, one round of all']['arith'] - empty - look, 'light': got['the sun, one round of all']['arith'] - empty - look}
+    first = {'eye': got['the eye, before the first round']['arith'], 'light': got['the sun, before the first round']['arith']}
+    round_ = {'eye': max(got[f'the eye, {way}']['arith'] for way in WAYS) - first['eye'], 'light': max(got[f'the sun, {way}']['arith'] for way in WAYS) - first['light']}
+    once = {'eye': got['the eye, one round of all']['arith'] - round_['eye'], 'light': got['the sun, one round of all']['arith'] - round_['light']}
     print(f'alone: a look {look:.2f}, a round of the eye {round_["eye"]:.2f}, of the sun {round_["light"]:.2f}, a sample {sample:.2f}, the rest of the eye {once["eye"]:.2f}, of the sun {once["light"]:.2f}')
-    if len(sys.argv) < 2:
-        return
-    whole = 0.0
-    for kind, (looks, waiting, levels, blocks, pages, samples, waiting_samples) in tally(sys.argv[1]).items():
-        arith, lines = waiting * round_[kind] + waiting_samples * sample + once[kind], levels + blocks + pages
-        cycles = max(arith, lines, samples * 0.125)
-        whole += cycles
-        print(f'{kind:6} arithmetic {arith:6.2f}, lines of memory {lines:5.2f}, textures {samples * 0.125:5.2f} core cycles for a pixel: {cycles * 1200 * 540 / MILLI:.2f} ms')
-    print(f'both {whole * 1200 * 540 / MILLI:.2f} ms (docs/PLAN.md section 5 counts 2.3 to 3.4 ms for all rays of a picture)')
+    for path in sys.argv[1:]:
+        whole = 0.0
+        print(path)
+        for kind, (looks, waiting, levels, blocks, pages, samples, waiting_samples) in tally(path).items():
+            arith, lines = waiting * round_[kind] + waiting_samples * sample + once[kind], levels + blocks + pages
+            cycles = max(arith, lines, samples * 0.125)
+            whole += cycles
+            print(f'{kind:6} arithmetic {arith:6.2f}, lines of memory {lines:5.2f}, textures {samples * 0.125:5.2f} core cycles for a pixel: {cycles * 1200 * 540 / MILLI:.2f} ms')
+        print(f'both {whole * 1200 * 540 / MILLI:.2f} ms (docs/PLAN.md section 5 counts 2.3 to 3.4 ms for all rays of a picture)')
 
 
 main()
