@@ -13,7 +13,11 @@ void main() {
     if (at.x >= width || at.y >= height) return;
     vec3 to_sun = normalize(vec3(sun[0], sun[1], sun[2])), dir = way_of(at), eye = vec3(p_f(P_EYE), p_f(P_EYE + 1u), p_f(P_EYE + 2u)), n = vec3(0.0, 1.0, 0.0);
     TraceMet met;
-    bool there = trace_find(eye, dir, 0.0, 1.0e9, angle, 0u, met);
+    // As in the renderer: first one beam for 8 x 8 pixels, up to where it could meet something; then every pixel from there on.
+    float begin = trace_clear_way(eye, way_of((at & ~7) + 4), 0.0, 1.0e9, angle * 6.4) * 0.999;
+    if ((at.x & 7) + (at.y & 7) > 0) { t_looks = 0; t_samples = 0; }           // one of the 64 pays for it
+    t_logged = 0;
+    bool there = trace_find(eye, dir, begin, 1.0e9, angle, 0u, met);
     int looks = t_looks, samples = t_samples;
     float lit = 0.0, shade = 0.0, open = 1.0, width_ = angle * met.far, cell = 0.0;
     int level = -1;
