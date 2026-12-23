@@ -1,6 +1,7 @@
 // tests/net/peer (WS8): one device of tools/nettest.py: a host or a guest in a process of its own, with real sockets and 60 frames per second.
 //   peer KEY=VALUE...   name=Ana   host=1 or to=127.0.0.1:5000   seconds=30   seed=3   play=player, wild or quiet   file=ana.ticks
 //                       goes_on=1 (a host lets the others go on without it)   gives=1 (who leads gives the world back to player 0 three seconds after it came)
+//                       piece=100000 piece_at=5 (places a saved piece of so many bytes, which only this device has, after so many seconds)
 //                       leave=12 back=15 (seconds after its start)   spoil=10 (changes its own world by hand then)   edits=0 (a host builds so many shapes first)
 // It writes every tick that it has run into `file` (age 4, tick 8, state 8, time 8, own delay 4: 32 bytes), and at the end one line of JSON.
 import std;
@@ -23,6 +24,7 @@ import play from "../session/toy/play";
 var d = data::Store { .. };       var w = world::World { .. };      var m = matter::Matter { .. };    var c = logic::Circuit { .. };
 var s = session::Session { .. };  var n = net::Net { .. };          var r = rng { 1 };
 var none: u64[1] = [1];           var strokes: u32 = 0;
+var piece: u32 = 0;               var piece_since = 0.0;              var piece_ms = -1.0;    // its own saved piece: the command that placed it, when, how long until it stood there
 var log: u8[>..] = [];
 var given: f64[4096] = [0.0; 4096];                                     // when own command number i was given
 var delays: f64[>..] = [];        var delay = 0.0;                      // milliseconds from giving a command to its effect in the own world
@@ -99,6 +101,7 @@ fn frame(now: f64, how: const u8[:], i: i64, guest: bool) {
     if guest && n.state == net::State.In { if s.tick == from { stood += 1;  standing += 1;  longest = max(longest, standing); } else { standing = 0; } }
     var done: u32[>..] = [];  var refused: session::Refusal[>..] = [];
     session::finished(s, done, refused);
+    if piece != 0 && piece_ms < 0.0 && contains(done, piece) { piece_ms = (clock() - piece_since) * 1000.0; }
     for own in done { let took = clock() * 1000.0 - given[own % 4096];  if took < 60000.0 { delay = took;  delays.push(took); } }
     let e = clock();
     net::flush(n, s, now);
@@ -109,6 +112,13 @@ fn frame(now: f64, how: const u8[:], i: i64, guest: bool) {
     let others = (e - b + g - f) * 1000.0;
     net_ms += mine;  net_worst = max(net_worst, mine);  run_ms += others;  run_worst = max(run_worst, others);
     frames += 1;
+}
+fn place_a_piece(size: i64) {                                               // one that only this device has, and that no packer makes smaller
+    var content: u8[>..] = [];  var file: u8[>..] = [];  let nothing: u32[..1] = [];
+    for i in 0..size { content.push(rand_int(r, 256) as! u8); }
+    session::piece_wrap(content, nothing, s, c, file);
+    piece_since = clock();
+    piece = session::submit(s, session::Command.PlacePiece { id: core::PieceId { .. }, file: session::learn(s, file), to: world::Piece { at: core::FinePos { cell: core::CellPos { y: 40, .. }, .. }, loose: true, .. } });
 }
 fn at_part(list: f64[>..]&, part: f64) -> f64 { if list.len == 0 { return 0.0; }  sort(list);  return list[min((list.len * part) as! i64, list.len - 1)]; }
 
@@ -156,6 +166,7 @@ fn ::main() {
             if n.state == net::State.In { in_ms += 1000.0 / 60.0; }
         }
         if spoils >= 0 && since >= spoils && w.items.len > 0 && s.differed.len == 0 && s.compared > 0 { let x .= w.items[0];  x.e.recipe = x.e.recipe ^ 1;  spoils = -1; }
+        if number("piece", 0) > 0 && piece == 0 && since >= number("piece_at", 5) && s.ready && (!guest || n.state == net::State.In) { place_a_piece(number("piece", 0)); }
         frame(now * 1000.0, how, i, guest);
         i += 1;
         next += 1.0 / 60.0;
@@ -165,12 +176,12 @@ fn ::main() {
     }
     down += n.peers[0].bytes_in;  up += n.peers[0].bytes_out;
     let compared = s.compared;  let differed = s.differed.len;  let state = n.state;  let rtt = n.peers[0].rtt;  let lost = n.peers[0].packets_lost;  let sent = n.peers[0].packets_out;  let worlds = s.worlds;
-    let last = s.tick;  let leads = n.hosting;  let slot = s.me.slot;
+    let last = s.tick;  let files = s.pieces.len;  let leads = n.hosting;  let slot = s.me.slot;
     net::leave(n, s);
     if option("file", text) { let ok = write_file(text, log); }
     print("{\"name\": \"", n.name, "\", \"frames\": ", frames, ", \"late\": ", late, ", \"ticks\": ", ticks, ", \"last\": ", last, ", \"net_ms\": ", net_ms / frames, ", \"net_worst\": ", net_worst, ", \"run_ms\": ", run_ms / frames, ", \"run_worst\": ", run_worst,
         ", \"joins\": ", joins, ", \"join_ms\": ", took_to_join, ", \"down\": ", down, ", \"up\": ", up, ", \"in_ms\": ", in_ms, ", \"compared\": ", compared, ", \"differed\": ", differed, ", \"worlds\": ", worlds,
-        ", \"start_ms\": ", start_ms, ", \"slot\": ", slot, ", \"leads\": ", if leads { 1 } else { 0 }, ", \"led_at\": ", led_at, ", \"stood\": ", stood, ", \"longest\": ", longest, ", \"rtt\": ", rtt, ", \"lost\": ", lost, ", \"sent\": ", sent,
+        ", \"files\": ", files, ", \"piece_ms\": ", piece_ms, ", \"start_ms\": ", start_ms, ", \"slot\": ", slot, ", \"leads\": ", if leads { 1 } else { 0 }, ", \"led_at\": ", led_at, ", \"stood\": ", stood, ", \"longest\": ", longest, ", \"rtt\": ", rtt, ", \"lost\": ", lost, ", \"sent\": ", sent,
         ", \"delay\": ", at_part(delays, 0.5), ", \"delay95\": ", at_part(delays, 0.95), ", \"delay_worst\": ", at_part(delays, 1.0), ", \"commands\": ", delays.len, ", \"problem\": \"", problem, "\"}");
     if problem.len > 0 { exit(3); }
 }

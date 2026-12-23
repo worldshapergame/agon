@@ -162,8 +162,10 @@ let CHECK_ENTRIES: i32 = 102144;               // particles and their mirror ima
 let CHECK_WORDS: i32 = 28;                     // of one particle in the buffer; 25 are used
 
 struct CheckPush { n: i32 = 0, gravity: f32 = 0.0 }
+struct CheckStep { n: i32 = 0, gravity: f32 = 0.0, record: i32 = 0 }             // record: the whole records are written too, not only what the next step needs
+let CHECK_GRAVITY: f32 = 0.0012111111;         // 9.81 m/s2 in cells per step
 
-fn check_scene_push() -> u8[..128] { return flat(CheckPush { n: CHECK_COUNT, gravity: 0.0012111111 }); }   // 9.81 m/s2 in cells per step
+fn check_scene_push() -> u8[..128] { return flat(CheckPush { n: CHECK_COUNT, gravity: CHECK_GRAVITY }); }
 
 fn check_scene_particles(out: i32[>..]&) {
     check_scene_block(out, 4, 4, 4, 16, 28, 48, 0, 65536, 76800);
@@ -193,10 +195,10 @@ fn check_ready(shaders: const Handle[:]) -> bool {         // they are compiled,
 fn check_scene_ready(s: const CheckScene&) -> bool { return check_ready([s.start, s.cells[0], s.nodes, s.particles]) && check_ready(s.sort); }
 fn check_scene_open(s: CheckScene&) { check_scene_shaders(s); check_scene_begin(s); }
 fn check_scene_shaders(s: CheckScene&) {                  // returns at once, they are compiled beside the game
-    s.start = compute("common/check/fast.comp PASS=0", 8);
-    s.cells = [compute("common/check/fast.comp PASS=1", 8), compute("common/check/fast.comp PASS=4", 8), compute("common/check/fast.comp PASS=5", 8)];
-    s.nodes = compute("common/check/fast.comp PASS=2", 8);
-    s.particles = compute("common/check/fast.comp PASS=3", 8);
+    s.start = compute("common/check/fast.comp PASS=0", 12);
+    s.cells = [compute("common/check/fast.comp PASS=1", 12), compute("common/check/fast.comp PASS=4", 12), compute("common/check/fast.comp PASS=5", 12)];
+    s.nodes = compute("common/check/fast.comp PASS=2", 12);
+    s.particles = compute("common/check/fast.comp PASS=3", 12);
     s.sort = [compute("common/check/sort.comp PASS=0", 8), compute("common/check/sort.comp PASS=1", 8), compute("common/check/sort.comp PASS=2", 8)];
 }
 fn check_scene_begin(s: CheckScene&) {                    // from tick 0, also for the second time
@@ -204,31 +206,33 @@ fn check_scene_begin(s: CheckScene&) {                    // from tick 0, also f
     s.step = 0;
     check_scene_empty(s);
     s.state = buffer(CHECK_COUNT as u64 * CHECK_WORDS as u64 * 4);
-    let sizes: u64[8] = [(CHECK_CELLS * 16 + CHECK_COUNT * 8) as u64 * 64, (CHECK_CELLS + CHECK_COUNT * 8) as u64 * 4, CHECK_CELLS as u64 * 4, 3 * 512 * 4,    // entries, chains, counts, live
-        512 * 324 * 16, CHECK_CELLS as u64 * 16, CHECK_CELLS as u64 * 4, (CHECK_COUNT + 8192) as u64 * 4];                    // windows, nodes, heat, order
+    let sizes: u64[8] = [(CHECK_CELLS * 16 + CHECK_COUNT * 8) as u64 * 64, (CHECK_CELLS + CHECK_COUNT * 8) as u64 * 4, CHECK_CELLS as u64 * 4, (3 * 512 + 8192) * 4,    // entries, chains, counts, live and the counts of sort.comp
+        512 * 324 * 16, CHECK_CELLS as u64 * 16, CHECK_CELLS as u64 * 4, CHECK_COUNT as u64 * 48];                    // windows, nodes, heat, what a step needs of each particle
     for i in 0..8 { s.others[i] = buffer(sizes[i]); }
     check_scene_use(s);
     var particles: i32[>..] = [];
     check_scene_particles(particles);
     write_buffer(s.state, 0, bytes_of(particles));
-    run(s.start, check_scene_push(), (CHECK_COUNT as u32 + 63) / 64);
+    run(s.start, flat(CheckStep { n: CHECK_COUNT, gravity: CHECK_GRAVITY }), (CHECK_COUNT as u32 + 63) / 64);
     barrier();
 }
 fn check_scene_use(s: const CheckScene&) {                // other tests use the same numbers
     put(AT_CHECK, s.state);
     for i in 0..8 { put(AT_CHECK + 1 + i as! u32, s.others[i]); }
 }
-fn check_scene_step(s: CheckScene&, named: bool = false) { // 1/360 s; named: each pass is measured on its own
-    let push = check_scene_push();
+// 1/360 s. named: each pass is measured on its own; record: after this step somebody looks (a picture, a hash). In the last step of a tick always.
+fn check_scene_step(s: CheckScene&, named: bool = false, record: bool = true) {
+    let sort_push = check_scene_push();
+    let push = flat(CheckStep { n: CHECK_COUNT, gravity: CHECK_GRAVITY, record: if record || s.step == 5 { 1 } else { 0 } });
     let groups = (CHECK_COUNT as u32 + 63) / 64;
     let sorts = s.step == 0;                              // once in a tick, beside the passes for the cells and the nodes, which do not touch it
-    if sorts { if named { pass("sort"); } run(s.sort[0], push, groups); barrier(); }
+    if sorts { if named { pass("sort"); } run(s.sort[0], sort_push, groups); barrier(); }
     if named { pass("cells"); }
-    if sorts { run(s.sort[1], push, 1); }
+    if sorts { run(s.sort[1], sort_push, 1); }
     run(s.cells[s.way], push, 512);
     barrier();
     if named { pass("nodes"); }
-    if sorts { run(s.sort[2], push, groups); }
+    if sorts { run(s.sort[2], sort_push, groups); }
     run(s.nodes, push, 512);
     barrier();
     if named { pass("particles"); }
@@ -237,7 +241,7 @@ fn check_scene_step(s: CheckScene&, named: bool = false) { // 1/360 s; named: ea
     s.step += 1;
     if s.step == 6 { s.step = 0; s.tick += 1; }
 }
-fn check_scene_tick(s: CheckScene&, named: bool = false) { for i in 0..6 { check_scene_step(s, named); } }
+fn check_scene_tick(s: CheckScene&, named: bool = false) { for i in 0..6 { check_scene_step(s, named, false); } }
 fn check_scene_empty(s: CheckScene&) {
     destroy(s.state);
     for h in s.others { destroy(h); }

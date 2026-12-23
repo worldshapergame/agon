@@ -16,3 +16,6 @@ They find the project folder by themselves. First `mkdir -p /tmp/ws1`: pictures 
 | `adr.c`, `mesa-get.sh`, `mesa-build.sh` | what `adr.sh` needs: the small program, and how Mesa 26.3.3 (Turnip) was fetched and built. About 4 minutes on 4 cores: `bash tools/ws1/mesa-get.sh && bash tools/ws1/mesa-build.sh`, then `bash tools/ws1/adr-make.sh`; the result lies in `build/adreno/`, not in Git |
 | `blocks.py as.txt` | that machine code in pieces between its jumps, with the cost of each |
 | `lists_test.goose`, `simcells.py`, `simfinal.py` | write out what lies in the cells of the solver scene, and count the work of one step from it |
+| `traffic.py [tick …]` | from the same lists: megabytes that a step moves through memory, and waves of instructions |
+| `same.py folder folder` | two versions of the solver: all particles at four moments, bit for bit, from the lists of each |
+| `solver-b.patch` | the solver without stored mirror images: tried, right, not taken (`docs/plans/ws1-speed.md` §3). `git apply` brings it in |

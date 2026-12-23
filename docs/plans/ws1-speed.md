@@ -1,7 +1,7 @@
 # WS1 — Speed on a real phone (`src/gfx/check.goose`, `src/main/check.goose`, `shaders/common/check/`)
 
 Owner: WS1. Began on 2026-12-23 with the first report of a real phone. Goals: `docs/PLAN.md` §5. How the test page works:
-`docs/plans/ws1-check-this-phone.md`. **State: 0.0.12, waits for a report of the phone.**
+`docs/plans/ws1-check-this-phone.md`. **State: 0.0.13, waits for a report of the phone.**
 
 ## 1. What was wrong
 
@@ -50,7 +50,10 @@ Ruled out: registers that spill into memory (none of the passes does), memory sp
   - **Nothing is calculated that nobody reads** (0.0.12): a block without matter ends at once; behind a wall lie only mirror images, and of
     their three planes of nodes only one or two reach a particle; walls and images cost only the particles that are near one.
   - **Once in a tick the particles are sorted** (`sort.comp`, 0.0.12): water and solids apart, then by the number of near walls, then by blocks.
-    A group is as slow as its slowest thread, and neighbours read the same nodes. The state itself stays where it is.
+    A group is as slow as its slowest thread, and neighbours read the same nodes.
+  - **A step moves only what the next one needs** (0.0.13). The whole record of a particle is 112 bytes. Now a step reads and writes 16 of them for
+    water (place, kind, mass, heat) and 48 for what remembers a shape, and the sort brings these small records into the order in which they are
+    taken: neighbours in the world are neighbours in memory. The whole records are written once, in the last step before somebody looks (a picture, a hash).
   - A mirror image at a straight wall is one coordinate from the other side and some turned signs, without the whole formula; only the
     slope needs that. Factors that are powers of two are multiplied once and not for each node: they never change how a number is
     rounded.
@@ -132,7 +135,37 @@ Measured in the window (1080 x 2400, software graphics, the whole page, one afte
 | Picture to picture on the page, half (longest) | 86.1 (150) | 74.0 (98) |
 | Picture to picture on the start page, half | 19.8 | 17.0 |
 
+**0.0.13 against 0.0.12: memory.** After the third less of 0.0.12 the arithmetic is near its floor, and the memory comes to the front. Counted from
+the real contents of the cells (`tools/ws1/traffic.py`), what one step moves through the memory of the phone, and how long that takes for the six steps
+of a tick at the 15.6 GB in a second that the phone reported. Nothing else can be faster than this time:
+
+| | a step, before | now | a tick, before | now |
+| --- | --- | --- | --- | --- |
+| Tick 1 | 10.9 MB | 7.8 MB | 4.2 ms | 3.0 ms |
+| Tick 40 | 13.5 MB | 10.3 MB | 5.2 ms | 4.0 ms |
+| Tick 90 | 12.8 MB | 9.6 MB | 4.9 ms | 3.7 ms |
+| Tick 180 | 12.8 MB | 9.6 MB | 4.9 ms | 3.7 ms |
+
+A quarter less. The goal of a tick is 3.8 ms, so before this it was out of reach whatever the chip can calculate. The arithmetic stays the same (the pass over the
+particles has 4 % more instructions, 2,226 instead of 2,144, of which most waves of water skip a part).
+
+Measured in the window, 0.0.12 and 0.0.13 in turns: a tick 79 to 114 ms and 76 to 92, picture to picture on the start page 18.0 to 20.7 and 18.5, on the page 98.7 to 110.7
+and 103.3. **That is no difference:** the arrangement that did not change swung between 60 and 104 ms meanwhile. A processor has large caches and hardly waits for
+this memory. What the phone gains, only the phone can tell; what is certain is the quarter less that it has to move.
+
+**Tried and not taken: no stored mirror images** (`tools/ws1/solver-b.patch`). 36 % of the entries in the cells are mirror images behind straight walls. They
+can be worked out from the particle on the other side, and all 25,536 particles stay the same bit for bit up to tick 180. That takes another 0.2 to 0.8 ms of memory
+from a tick, but the pass over the cells then needs 7 to 19 % more instructions, about as much time again, and its shader is much harder to read. When the
+report of the phone says that memory is the slow part, it is ready.
+
+**What would take a third off the cells: a law that is the same in the mirror.** What an image gives to a node behind the wall is what the particle gives to the node
+in front of it, with turned signs, except for two roundings: the middle weight is `1 - a - c` in one order, and the place of an image at a high wall is
+rounded. With `1 - (a + c)` and places as whole numbers no image would be needed at all: the nodes at a wall add up both sides. That changes the known hashes, so it
+is a question to WS4 (see `docs/status/ws1.md`), not to an arrangement.
+
 ## 4. How it is checked
+
+- `tools/ws1/lists_test.goose` and `same.py`: the whole state of all particles at ticks 1, 40, 90 and 180 is the same in two versions, bit for bit, whatever their order in memory.
 
 - `tests/gfx/check_test.goose`: all ways and the first arrangement give the known sums. `tests/gfx/screen_test.goose`: the drawing on
   screens turned by 0, 90, 180 and 270 degrees. `tests/gfx/lost_test.goose`: the same picture, bit for bit, after a lost driver.

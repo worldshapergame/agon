@@ -428,7 +428,8 @@ bool pipelines_open(void) {
     return thread != NULL;
 }
 
-void pipelines_close(void) {
+// The thread finishes what it is making, and ends. Before anything goes that it uses: the device, and the pass of the screen (vk_frame.c).
+void pipelines_rest(void) {
     if (thread) {
         SDL_LockMutex(mutex);
         ending = true;
@@ -440,6 +441,9 @@ void pipelines_close(void) {
         SDL_DestroyCondition(changed);
         thread = NULL; mutex = NULL; changed = NULL;
     }
+}
+
+void pipelines_close(void) {
     size_t bytes = 0;
     if (cache && cache_grew && files_folder()[0] && vkGetPipelineCacheData(vk.device, cache, &bytes, NULL) >= 0 && bytes) {
         void *data = malloc(bytes);

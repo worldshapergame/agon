@@ -42,18 +42,21 @@ struct Entry { ivec4 at, v, a, b; };           // 64 bytes: one line of the cach
 #else
 #define IN_PARTICLES
 #endif
-layout(std430, binding = AT_CHECK + 0) buffer States { ivec4 state[]; };                // 7 per particle: 25 whole numbers
+// The whole record of a particle, 7 x 16 bytes. It is written only in a step after which somebody looks: the last one of a tick, or before a picture.
+layout(std430, binding = AT_CHECK + 0) buffer States { ivec4 state[]; };
 // 16 places for each cell: particles and their mirror images. Behind them what finds no place there: 8 per particle, itself and at most 7 images.
 layout(std430, binding = AT_CHECK + 1) IN_CELLS buffer Entries { Entry entry[]; };
 layout(std430, binding = AT_CHECK + 2) IN_CELLS buffer Chains { int chain[]; };         // for more than 16 in one cell: per cell the last one, then per spilled one the one before
-layout(std430, binding = AT_CHECK + 8) readonly buffer Orders { int order[]; };         // which particle comes when: sort.comp
+// What a step needs to know of a particle, in the order of sort.comp. First 16 bytes for each: place and kind (from bit 26 of x), mass and heat as in
+// an entry. Water needs nothing more. Then 32 for each: stretch and volume, only read and written for what remembers a shape.
+layout(std430, binding = AT_CHECK + 8) buffer Hots { ivec4 hot[]; };
 layout(std430, binding = AT_CHECK + 3) buffer Counts { int count[]; };                  // entries of each cell; the 64 cells of a block side by side
 // Three numbers per block: something is in its window; something is in its cells; its nodes: 1: matter reaches them now, 2: they are not zero.
 layout(std430, binding = AT_CHECK + 4) buffer Lives { int live[]; };
 layout(std430, binding = AT_CHECK + 5) IN_NODES buffer Windows { ivec4 window[]; };
 layout(std430, binding = AT_CHECK + 6) IN_PARTICLES buffer Nodes { vec4 node[]; };      // motion, fill
 layout(std430, binding = AT_CHECK + 7) IN_PARTICLES buffer Heats { float warm[]; };
-layout(push_constant) uniform Pc { int n; float gravity; };  // layout: gfx.CheckPush
+layout(push_constant) uniform Pc { int n; float gravity; int record; };  // layout: gfx.CheckStep
 #include "common.glsl"
 #define NODE_V(i) node[i].xyz
 #define NODE_FILL(i) node[i].w
@@ -200,14 +203,13 @@ void main() {
 }
 
 #else
+#if PASS == 0
 State load(int i) {
     ivec4 a = state[i * 7], b = state[i * 7 + 1], c = state[i * 7 + 2], d = state[i * 7 + 3], e = state[i * 7 + 4], f = state[i * 7 + 5], g = state[i * 7 + 6];
     return State(a.xyz, b.xyz, c.xyz, d.xyz, e.xyz, f.xyz, ivec3(c.w, d.w, e.w), a.w, b.w, g.x, g.y);
 }
-void store(int i, State s) {                                       // mass and kind never change here
-    state[i * 7] = ivec4(s.pos, s.volume); state[i * 7 + 1] = ivec4(s.move, s.heat); state[i * 7 + 2] = ivec4(s.grad_a, s.stretch_o.x);
-    state[i * 7 + 3] = ivec4(s.grad_b, s.stretch_o.y); state[i * 7 + 4] = ivec4(s.grad_c, s.stretch_o.z); state[i * 7 + 5] = ivec4(s.stretch_d, 0);
-}
+#endif
+int both_of(State s) { return int(uint(s.mass >> 8) << 23 | uint(s.heat)); }                    // mass in steps of 1/256, and heat
 void enter(int j, Seen o, int both) {                              // both: mass (in steps of 1/256) and heat of the particle, the same for its images
     ivec3 c = o.pos >> 20, b = c >> 2, l = c & 3;
     int block = (b.x * BLOCKS + b.y) * BLOCKS + b.z, cell = block * 64 + (l.x * 4 + l.y) * 4 + l.z, k = atomicAdd(count[cell], 1);
@@ -254,9 +256,12 @@ void main() {
 #if PASS == 0
     State s = load(id);
 #else
-    id = order[id];
-    Around g = gather(state[id * 7].xyz);
-    State s = load(id);
+    ivec4 h = hot[id];
+    State s;
+    s.pos = ivec3(h.x & 67108863, h.yz); s.kind = h.x >> 26; s.heat = h.w & 8388607; s.mass = int(uint(h.w) >> 23) << 8;
+    Around g = gather(s.pos);
+    s.stretch_d = ivec3(4194304); s.stretch_o = ivec3(0); s.volume = 4194304;                    // water has no stretch, and its volume follows from the nodes
+    if (s.kind != 0) { ivec4 a = hot[n + id * 2], b = hot[n + id * 2 + 1]; s.stretch_d = a.xyz; s.volume = a.w; s.stretch_o = b.xyz; }
     vec3 at = place(s.pos);
     int walls = near_walls(at);
     if (walls != 0) {                                              // in the order of solver.glsl; most waves have nothing to do here
@@ -269,9 +274,15 @@ void main() {
         }
     }
     s = advance(s, g, gravity);
-    store(id, s);
+    hot[id] = ivec4(s.pos.x | s.kind << 26, s.pos.yz, both_of(s));
+    if (s.kind != 0) { hot[n + id * 2] = ivec4(s.stretch_d, s.volume); hot[n + id * 2 + 1] = ivec4(s.stretch_o, 0); }
+    if (record != 0) {
+        state[id * 7] = ivec4(s.pos, s.volume); state[id * 7 + 1] = ivec4(s.move, s.heat); state[id * 7 + 2] = ivec4(s.grad_a, s.stretch_o.x);
+        state[id * 7 + 3] = ivec4(s.grad_b, s.stretch_o.y); state[id * 7 + 4] = ivec4(s.grad_c, s.stretch_o.z); state[id * 7 + 5] = ivec4(s.stretch_d, 0);
+        state[id * 7 + 6] = ivec4(s.mass, s.kind, 0, 0);
+    }
 #endif
-    int both = int(uint(s.mass >> 8) << 23 | uint(s.heat));
+    int both = both_of(s);
     Seen o = seen(s);
     enter(id * 8, o, both);
     if (near_walls(place(o.pos)) != 0) images(id * 8, o, both);

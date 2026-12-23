@@ -153,6 +153,22 @@ address, right, and a secret of this session (parcel 11). Without that no guest 
 Parcels: 11 the family (nearby and ask 1, right for new people 1, secret 16, how many 1; per person: place, right, has the world: 1 each, key 32, address 18),
 12 give me the lists after this tick (8), 13 the lists after this tick (8; then size and bytes of each).
 
+## 6d. Files of pieces (`src/session/fetch.goose`)
+
+`PlacePiece` names a piece by the first 8 bytes of its hash. The file travels to whoever lacks it, once.
+
+| Who has it | What happens |
+| --- | --- |
+| Only the guest that places it | The host asks that guest (parcel 5), gets the file (6), checks the hash. The order waits in the host's inbox meanwhile; the guest's other orders go on |
+| The host, not all guests | The host asks every guest "do you have this?" (7). A guest says yes (8), or asks for the file and says yes afterwards. The order waits until all have it: 2 seconds for a guest that does not answer, **up to a minute for one that is just getting the file**. The piece comes later then, but nobody stands still. Measured before with 2 seconds for everybody: a guest on a bad line stood still for 53 seconds because of a piece of 2 MB |
+| A guest still lacks it when its tick comes | It waits with that tick, as for a missing list |
+| Nobody (or it is no piece, or nothing came for 10 seconds) | The host puts the number 0 in its place. Nobody has number 0, so everybody refuses the order alike |
+
+- A file goes in parts of 32 KB, at most 16 MB; the host takes at most 4 at the same time. Only from somebody who may build.
+- Nobody keeps a list of who has what between connections: whoever connects again is asked again.
+- A guest that gets the whole state again keeps its own files.
+- Not used yet: `Person.body`, the look of a player, is a piece, too. Until somebody sets it there is nothing to fetch.
+
 ## 7. Interfaces
 
 The functions of the contract; between `session` and `net` those of §10.10 (`parcel`, `posted`, `take_parcel`, `take_packed`, `packed`, `receive`, `waiting`,

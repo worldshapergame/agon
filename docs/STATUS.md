@@ -5,10 +5,10 @@ Updated: 2026-12-23 (milestone M0: the program starts on Android, Windows and Li
 | Item | State |
 | --- | --- |
 | Stage | Milestone M0 is reached by WS1: phone and PC start, all documents are in the APK. The game itself does not exist yet. |
-| Version | `0.0.12` |
-| Latest APK in the root | `Agon-v0.0.12.apk` |
+| Version | `0.0.14` |
+| Latest APK in the root | `Agon-v0.0.14.apk` |
 | What it shows | Start screen, list of worlds with trash, new world, settings, About with all documents to read, and the page **Check this phone**, which tests the phone in about a minute. **In place of a world** runs a test scene of the matter solver: 25,536 particles of water, rubber and sand. Worlds can be made, named and deleted, but there is nothing in them yet. |
-| PC builds | `python3 scripts/build_pc.py all` makes `Agon-v0.0.12-windows-x64.zip` and `Agon-v0.0.12-linux-x64.tar.gz`. They are not in Git. |
+| PC builds | `python3 scripts/build_pc.py all` makes `Agon-v0.0.14-windows-x64.zip` and `Agon-v0.0.14-linux-x64.tar.gz`. They are not in Git. |
 | Screenshots | `images/INDEX.md`, newest first. |
 | Docs | All agree with `ARCHITECTURE.md`, contracts version 4. |
 | Common base | Branch `freebuff-base`. Every new chat starts from it, `scripts/land.py` brings work into it. |
@@ -34,7 +34,7 @@ Windows PC or a real network yet.
 
 | Question | Answered by | Where |
 | --- | --- | --- |
-| Do real phone and PC GPUs calculate the solver with equal results, and how fast? **Equal: yes** on an Adreno 810. **Speed: no**, 78.9 ms for a tick instead of 3.8 in the first arrangement; the new one has not been on the phone yet | WS4 step 1, WS1 step 6 | `ARCHITECTURE.md` §4.4, §11 |
+| Do real phone and PC GPUs calculate the solver with equal results, and how fast? **Equal: yes** on an Adreno 810. **Speed: no**, 78.9 ms for a tick instead of 3.8 in the first arrangement; since then a third less arithmetic (0.0.12) and a quarter less memory traffic (0.0.13), not yet on the phone | WS4 step 1, WS1 step 6 | `ARCHITECTURE.md` §4.4, §11 |
 | Does the same water on two size levels side by side stay exact and calm at the border? | WS4 step 2 | `ARCHITECTURE.md` §4.7 |
 | Does a beam of blocks and bonds bend and snap as the textbook says, within the budget? | WS5 step 1 | `ARCHITECTURE.md` §4.8 |
 | Is the picture calm with so few rays? | WS6 step 2 | `ARCHITECTURE.md` §7, `PLAN.md` §11 |

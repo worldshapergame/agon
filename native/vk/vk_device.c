@@ -258,6 +258,7 @@ bool device_gone(void) {
 
 static bool open_again(void) {
     bool was_exact = vk.exact;
+    pipelines_rest();
     vkDeviceWaitIdle(vk.device);
     frames_close();
     pipelines_close();
@@ -302,6 +303,7 @@ void gfx_device_info(DeviceInfo *out) {
 
 void gfx_close(void) {
     if (vk.device) {
+        pipelines_rest();
         vkDeviceWaitIdle(vk.device);
         frames_close();
         pipelines_close();

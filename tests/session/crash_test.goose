@@ -1,5 +1,5 @@
-// tests/session/crash (WS8): a process that plays and saves without a pause is killed at 40 random moments (kill -9), also while it tidies
-// up its file. Each time the file opens to the last save that was finished, or to the one that was just being finished. Then a full
+// tests/session/crash (WS8): a process that plays and saves without a pause is killed 40 times (kill -9): 20 times at any moment, also while it tidies
+// up its file, and 20 times just while it saves. Each time the file opens to the last save that was finished, or to the one that was just being finished. Then a full
 // disk: the game goes on, says so, and saves again as soon as there is room.
 import std;
 import vec;
@@ -27,7 +27,7 @@ var r = rng { 99 };
 let FILE = "killed.agon";
 let files: u64[1] = [1];
 var strokes: u32 = 0;
-let DONE = 0;   let READY = 1;   let FIRST = 10;                    // notes: how many saves were finished in this round; the child runs; tick and state of each
+let DONE = 0;   let READY = 1;   let SAVING = 2;   let FIRST = 10;   // notes: how many saves were finished in this round; the child runs; a part of a save is in the file; tick and state of each
 
 fn wild(n: i64) { for i in 0..n { for k in 0..rand_int(r, 6) { session::submit(s, play::wild(s, w, c, r, 0, strokes, files)); }  play::tick(s, w, m, c); } }
 // Never ends by itself. Every save is noted when it begins and when it is finished.
@@ -37,15 +37,16 @@ fn child(round: u64) {
     assert(session::open(s, w, m, c, d, FILE, !file_exists(FILE) && !file_exists(str(FILE, ".old"))));
     var saves = 0;
     var now = 0.0;
-    var open = false;
+    var open = false;  var whole = s.end;
     note(READY, round);
     loop {
         wild(1);
         now += 20000.0;
         let before = s.saving;
         session::autosave(s, w, m, c, now);
-        if s.saving && !before { note(FIRST + saves * 2, s.tick as u64);  note(FIRST + saves * 2 + 1, play::state(s, w, m, c));  open = true; }
-        if !s.saving && open { open = false;  saves += 1;  note(DONE, saves as u64);  if saves % 3 == 0 { session::tidy_file(s, 0); } }
+        if s.saving && !before { note(FIRST + saves * 2, s.tick as u64);  note(FIRST + saves * 2 + 1, play::state(s, w, m, c));  open = true;  whole = s.end; }
+        if open && s.saving && s.end > whole { note(SAVING, 1); }     // a part of it is in the file
+        if !s.saving && open { open = false;  note(SAVING, 0);  saves += 1;  note(DONE, saves as u64);  if saves % 3 == 0 { session::tidy_file(s, 0); } }
         if saves > 50000 { return; }
     }
 }
@@ -59,13 +60,21 @@ fn ::main() {
     var state: u64 = 0;
     var middle = 0;   var just = 0;   var saves: u64 = 0;   var tidying = 0;
     for round: u64 in 1..41 {
-        note(DONE, 0);
+        note(DONE, 0);  note(SAVING, 0);
         let id = fork();
         if id < 0 { print("no second process on this system");  return; }
         if id == 0 { child(round);  assert(false); }
         for i in 0..20000 { if noted(READY) == round { break; }  sleep_ms(1); }
         assert(noted(READY) == round);
-        assert(kill(id, 500 + rand_int(r, 90000)) == 0);
+        var wait = 500 + rand_int(r, 90000);
+        if round % 2 == 0 {                                         // in the middle of a save, not by luck: some saves later, as soon as a part of one is in the file
+            let after = rand_int(r, 4) as! u64;
+            let until = session::seconds() + 20;
+            while session::seconds() < until && (noted(DONE) < after || noted(SAVING) == 0) {}
+            assert(session::seconds() < until);
+            wait = rand_int(r, 300);
+        }
+        assert(kill(id, wait) == 0);
         let done = noted(DONE) as! i64;
         saves += done as u64;
         if file_exists(str(FILE, ".part")) { tidying += 1; }

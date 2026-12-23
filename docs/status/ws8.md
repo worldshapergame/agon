@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-23, 20:20 UTC)
+## Handover (read this first; refreshed 2026-12-23, 21:18 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
@@ -35,21 +35,40 @@
      `nettest.py` counted its time from before it was open
   6. **The whole suite passed on this state:** 40 tests in 277 s on 4 cores (graphics and the rest at the same time, two tests each)
   7. Not done: the `State` of world code every 10 seconds (needs world code from WS2); sending and repairing one region alone; *Others may keep a copy*
+- **The player's body: done** (plan `docs/plans/ws8-player.md`, `src/player/`, `tests/player/`): walks, runs, sneaks, jumps, climbs, flies, goes up steps, slides down what is too
+  steep; keys, mouse and fingers; camera; poses in the short forms (4.7 bytes each in a minute of walking). **In the game nobody can walk yet:** the main program has to say
+  when Play mode is on (two lines, see the request to WS1). Tested on the toy world, because the real world of WS3 is not in the base
+  **Tested:** my 22 tests, and the 20 others: all passed, but not all in one run. The build machine had become slow (up to 65 % of its processor went to other machines, `steal` in
+  `/proc/stat`), so four tests that depend on time needed a second or third try
+- **Piece D, first half: saved pieces over the net: done** (plan `docs/plans/ws8-packets-and-joining.md` §6d, `src/session/fetch.goose`, `tests/net/pieces_test.goose`, `tools/nettest.py --pieces`)
+  1. `PlacePiece` with a file that only one device has: the file travels to everybody who lacks it, once. Before, everybody else refused the command
+  2. Four real processes, each places a piece of 100 KB of its own: there after 0.9 s (Wi-Fi), 3.5 s (the host: waits for the slowest guest), 5.2 s (bad line), 7.8 s (its line broke
+     for 5 s in the middle). All worlds equal, everybody has all four files
+  3. The first version let a guest on a bad line stand still for 53 seconds, because the host waited only 2 seconds for it. Now the piece comes later and nobody stands still
+  4. A piece that waits is overtaken by later commands of the same player. If the host vanishes meanwhile, `finished` says `Gone` for it; whoever leads next keeps its own
+  5. On a line that loses one packet in ten a file goes with only about 35 KB/s. A better way to find the right speed there is not begun
+- **For WS1, done:** `tests/session/crash` no longer passes or fails by luck. 20 of its 40 kills now come as soon as a part of a save is really in the file. 13 runs one after the
+  other: all passed, 15 to 25 kills each time in the middle of a save (before 1 to 11), and it is faster
+- **Landing:** only with `scripts/land.py` (`docs/WORKSTREAMS.md` §1 rule 12). `2b8154e` came into the base by hand, because the script of that time did not know GitHub;
+  its version and its APK were made by WS1 with 0.0.12
 - **Next, in this order** (each at most an hour, then test, note, push)
-  1. The player's body: `src/player/`, plan `docs/plans/ws8-player.md`. It rounds places to 1/256 cell and looks to 1/4,096 turn, so that the short forms are used
-  2. Piece D: pieces over the net; the sheets Play together and Join (with WS7), the list of mods itself (with WS2)
+  1. Piece D, second half: the sheets Play together and Join. **The plan is written, no code yet:** `docs/plans/ws8-sheets.md`. `scripts/standin/ui.goose` of WS1 can already show and
+     use them. Found while planning: in the real game nobody has set `Net.name` and `Net.world` yet, and the host has an empty name for the others
+  2. The list of mods itself (with WS2)
 - **To go on:**
   ```bash
   git fetch origin freebuff/fef96017860ac1528c913175 && git merge --ff-only FETCH_HEAD    # in a new chat: the work so far
   python3 scripts/fetch_toolchain.py                    # once per machine, about 2 minutes. The first build after it takes 8 minutes on 2 cores
   python3 scripts/contracts.py check                    # 3 s: every package matches its contract
-  python3 scripts/test.py net                           # the three network tests, about two minutes: first this
-  python3 scripts/test.py session net                   # my 16 tests, 5.5 minutes on 2 cores
+  python3 scripts/test.py net                           # the four network tests, about two minutes: first this
+  python3 scripts/test.py session net player            # my 23 tests, 5 to 10 minutes on 4 cores
   python3 tools/nettest.py --short                      # a host and three guests as real processes, 25 s (without --short: seven guests, 45 s)
   python3 tools/nettest.py --spoil                      # the control: a guest with a changed world must be noticed
+  python3 tools/nettest.py --pieces                     # everybody places a saved piece that only it has; 45 s
   python3 tools/nettest.py --away                       # the host is killed, another one goes on, the owner comes back; 36 s. These modes may run at the same time
   python3 tools/replay.py --make /tmp/a.agonplay && python3 tools/replay.py /tmp/a.agonplay     # a recording with the real packages
-  python3 scripts/test.py                               # everything: 11 minutes on 2 cores, before every landing
+  python3 scripts/test.py                               # everything: 11 minutes on 2 cores
+  python3 scripts/land.py --check                       # merges the base, tests everything, builds the APK; without --check it also lands. Change no file meanwhile
   freebuff git push freebuff/fef96017860ac1528c913175
   ```
 
@@ -88,14 +107,18 @@ packages of WS3 and WS5 are not in the base yet. No phone was measured.
 | `tests/net/wire`: 100,000 invented, repeated, changed or shortened packets | none was taken |
 | The host is killed (`nettest.py --away`, `kill -9`; guests on Wi-Fi, mobile and bad) | the next host leads after 5.2 to 5.3 s; 4 runs, one of them `--wild`: every tick equal, nobody needed a new state |
 | The same in one program (`tests/net/heir`), 0 to 20 % lost, 5 to 80 ms each way | vanished: plays on after 5.3 to 6.4 s. Left on purpose: 0.2 to 1.0 s. The owner takes it back: 0.5 to 1.5 s. About 10,700 ticks compared per run, all equal |
+| The body (`tests/player`) | walks 4.0, runs 8.0, sneaks 1.5 m/s; jumps 1.2 m at 30, 60, 90, 144 and 240 Hz; 60,000 frames at random between 200 bodies: at most 10 mm inside of one; 2^50 cells away exactly the same walk |
 | 300 times nonsense with the right key, from guests and from the host | no crash; the one who writes it is sent away |
 
 ## Additions to the contract (nothing that was there has changed)
 
+`player`: `Player.playing` (Play mode is on), `Player.jumps` (the jump button of the UI is held), `player::fingers(p, u)` (before `frame`: which fingers the UI has),
+`Player.hands.stick` (from where to where the left thumb pulls, for drawing the stick). `Pose.at` is the place of the feet; the ways to stand are in `player.goose` (`STANDS` to `BUILDS`).
+
 For the next host (`net` calls them): `session::standing`, `welcome_back`, `goes_on`, `going_on`, `lists_after`, `lead`, `last_list`. For the sheets:
 `net::give(n, s, who)` hands the world over and stays (*Take it back*); `net::leave` hands over by itself if the rule allows it.
 
-`session::expect`, `send_again`, `first_list`, `is_wanted`, `pack_commands`, `take_commands`, `has_deed`, `arriving` for `net`. **The host must call
+`session::piece_parcel` and the parcels 5 to 8 for files of pieces (`take_parcel` hands them on). `session::expect`, `send_again`, `first_list`, `is_wanted`, `pack_commands`, `take_commands`, `has_deed`, `arriving` for `net`. **The host must call
 `session::autosave` every frame**, also in a world without a file: it makes the snapshot for somebody who joins.
 
 `session::trouble`, `about`, `section`, `new_world`; `travel` and `between_ticks` for the clock of guests; `Playback`, `play_back`, `feed`, `compare`,
@@ -111,6 +134,13 @@ For the next host (`net` calls them): `session::standing`, `welcome_back`, `goes
 - **WS1:** `app::world_file` as a whole path (files opened from other apps copied first); `session::new_world(seed, style)` before `open` for a fresh
   world; the list of worlds can use `session::about` and `session::section(file, "picture")`; Play mode for `player::frame`; a way to flush
   appended files to the disk; a button "Report a problem" that writes `session::recording` to a file and shares it
+- **WS1, with the sheets (`docs/plans/ws8-sheets.md` §2):** two lines in `src/main/game.goose`: after `net::frame`, `if net::closed(n) { app::back(g); }`; and in every frame `net::door(n, s, u)`, the
+  small card that asks whether somebody may come in. Both functions come with the sheets
+- **WS1:** in `src/main/game.goose`, before `player::frame`: `p.playing = b.mode == build::Mode.Play; player::fingers(p, u);`. Without that the body only follows the camera
+- **WS3:** `world::distance` must leave out the pieces 1 to 16 (the bodies of the players) for walking, else everybody stands in their own body as soon as bodies have a look. The body asks for
+  8 to 25 distances per frame. To stand on something that moves, it would need to know which piece it stands on
+- **WS3, WS4:** where is a liquid? Without an answer on the CPU nobody swims (`swim_speed` is there, unused)
+- **WS7:** the stick and the jump button of `UI_SPEC.md` §9 have to be drawn; Play mode reads the fingers itself, `build` should leave them alone then
 - **WS1:** when a phone that hosts goes to the background, call `net::give` with another player, or `net::leave`; else the others wait five seconds
 - **WS2:** the new rule `goes_on` (*Others may continue without me*, 0 or 1) belongs in the list of `docs/MODDING.md`
 - **WS2:** `data::write`, so that the session's section can get new fields without a new version

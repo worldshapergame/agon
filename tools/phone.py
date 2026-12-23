@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A phone to try the APK on: the one on the cable, or a virtual one. Owner: WS1.
 
-  phone.py on [android-16]       starts a virtual phone (about 40 s), installs the newest build and starts it. android-11 is the
+  phone.py on [android-16]       starts a virtual phone (from 40 s to many minutes, as the computer is), installs the newest build and starts it. android-11 is the
                                  one that also runs programs for phones: with it the real APK is tried, only much slower
   phone.py install               builds and installs again, and starts it
   phone.py do "tap 180 740; …"   what a player would do; the steps are below
@@ -51,7 +51,7 @@ hw.battery=yes
 hw.camera.back=none
 hw.camera.front=none
 hw.cpu.arch=x86_64
-hw.cpu.ncore=4
+hw.cpu.ncore=CORES
 hw.gps=no
 hw.gpu.enabled=yes
 hw.gpu.mode=lavapipe
@@ -113,7 +113,7 @@ def switch_on(system):
     for name in ('libX11.so.6', 'libX11-xcb.so.1', 'libxcb.so.1', 'libXau.so.6', 'libXdmcp.so.6', 'libbsd.so.0', 'libmd.so.0', 'libXext.so.6'):
         (HOME / 'lib' / name).symlink_to(x11 / name)
     (HOME / 'avd/agon.ini').write_text(f'avd.ini.encoding=UTF-8\npath={avd}\ntarget={SYSTEMS[system]}\n')
-    (avd / 'config.ini').write_text(CONFIG + f'target={SYSTEMS[system]}\n')
+    (avd / 'config.ini').write_text(CONFIG.replace('CORES', os.environ.get('AGON_PHONE_CORES', '2')) + f'target={SYSTEMS[system]}\n')
     with open(avd / 'userdata-qemu.img', 'wb') as f:      # by itself the emulator insists on 7 GB of free space
         f.truncate(2500 << 20)
     subprocess.run(['mke2fs', '-q', '-t', 'ext4', '-F', '-L', 'data', avd / 'userdata-qemu.img'], check=True, env=dict(os.environ, PATH=os.environ['PATH'] + ':/usr/sbin:/sbin'))
@@ -126,15 +126,17 @@ def switch_on(system):
     STATE.write_text(json.dumps({'pid': guard.pid, 'serial': f'emulator-{number}', 'port': port, 'system': system}))
     phone = Device(f'emulator-{number}', port)
     print(f'starting {system} …', flush=True)
-    for _ in range(240):
+    begun = time.time()
+    while time.time() - begun < 1200:                     # 40 s on a quick computer; where each step out of a virtual machine is dear, many minutes
         time.sleep(0.5)
         if guard.poll() is not None:
             sys.exit('the virtual phone does not start:\n' + LOG.read_text()[-3000:])
         if phone.shell('getprop sys.boot_completed', check=False).strip() == '1':
+            print(f'started in {time.time() - begun:.0f} s', flush=True)
             break
     else:
         switch_off()
-        sys.exit('the virtual phone did not start within two minutes')
+        sys.exit('the virtual phone did not start within 20 minutes')
     # Nothing that covers the game or slows it down. Bluetooth does not work in here, and Android would complain about it again and again.
     phone.shell('settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed; settings put system accelerometer_rotation 0; '
                 'settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; '
@@ -213,9 +215,8 @@ class Phone(screenshot.Player):
     def install(self):
         """The real APK where it runs; on a virtual phone with a PC chip the same program for that chip."""
         arm = 'arm64-v8a' in self.device.shell('getprop ro.product.cpu.abilist')
-        steps.run([sys.executable, steps.ROOT / 'scripts/build_android.py', '--no-bump' if arm else '--emulator'], 'building the APK')
-        version = (steps.ROOT / 'version.txt').read_text().strip()
-        self.apk = steps.ROOT / f'Agon-v{version}.apk' if arm else steps.BUILD / 'Agon-emulator.apk'
+        steps.run([sys.executable, steps.ROOT / 'scripts/build_android.py', '--try' if arm else '--emulator'], 'building the APK')
+        self.apk = steps.BUILD / ('Agon-try.apk' if arm else 'Agon-emulator.apk')
         self.device.adb('install', '-r', self.apk)
 
     def start(self):

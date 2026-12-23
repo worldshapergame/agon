@@ -11,7 +11,10 @@ import binary;
 namespace session;
 
 let MOST_PIECE = 16777216;              // bytes of one file, unpacked
-struct Known { hash: u64 = 0, at: i64 = 0, size: i64 = 0 }                  // a file in Session.contents
+struct Known {                          // a file in Session.contents
+    hash: u64 = 0, at: i64 = 0, size: i64 = 0,
+    has: u32 = 0, told: u32 = 0, gets: u32 = 0, since: i64 = 0,             // host: which guests have it, were asked, are getting it; since when an order waits for them
+}
 
 fn piece_wrap(content: const u8[:], parts: const u32[:], s: const Session&, c: const logic::Circuit&, out: u8[>..]&) {
     var raw: u8[>..] = [];

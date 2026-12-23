@@ -114,14 +114,20 @@ fn piece(w: const World&, id: core::PieceId) -> Piece, bool {
     if i < 0 { return Piece { .. }, false; }
     return w.things[i].p, true;
 }
-fn distance(w: const World&, at: core::FinePos) -> i32 {                    // flat ground at y = 0, and every live ball
-    var d = clamp(at.cell.y * 65536 + at.sub[1] * 2, -2000000000, 2000000000) as i32;
+var asked: i64 = 0;                                                 // how often `distance` was asked
+fn distance(w: const World&, at: core::FinePos) -> i32 {                    // flat ground at y = 0, every live ball and every live block
+    asked += 1;
+    var d = clamp(at.cell.y * 65536 + (at.sub[1] as i64) * 2, -2000000000, 2000000000) as i32;
     for &i in w.items {
         if !i.live || i.e.on.id != 0 { continue; }
         match i.e.shape {
             Ball b => {
                 let x = (at.cell.x - i.e.at.cell.x) as f64;  let y = (at.cell.y - i.e.at.cell.y) as f64;  let z = (at.cell.z - i.e.at.cell.z) as f64;
-                let far = clamp(sqrt(x * x + y * y + z * z) * 65536.0 - b.r, -2.0e9, 2.0e9) as i32;
+                let far = clamp(sqrt(x * x + y * y + z * z) * 65536.0 - b.r, -2.0e9, 2.0e9) as! i32;
+                match i.e.op { Add => { d = min(d, far); }, Remove => { d = max(d, -far); }, _ => {} }
+            },
+            Block b => {
+                let far = to_block(i.e, b.half, b.r, at);
                 match i.e.op { Add => { d = min(d, far); }, Remove => { d = max(d, -far); }, _ => {} }
             },
             _ => {},
@@ -130,6 +136,15 @@ fn distance(w: const World&, at: core::FinePos) -> i32 {                    // f
     return d;
 }
 fn sqrt(x: f64) -> f64 { return ::sqrt(x); }
+fn to_block(e: const Edit&, half: i32[3], r: i32, at: core::FinePos) -> i32 {      // half: with its rounding r, in cells, 16+16 bits
+    var v = [(at.cell.x - e.at.cell.x) + (at.sub[0] - e.at.sub[0]) / 32768.0, (at.cell.y - e.at.cell.y) + (at.sub[1] - e.at.sub[1]) / 32768.0, (at.cell.z - e.at.cell.z) + (at.sub[2] - e.at.sub[2]) / 32768.0];
+    let x = -e.turn.q[0] / 16384.0;  let y = -e.turn.q[1] / 16384.0;  let z = -e.turn.q[2] / 16384.0;  let s = e.turn.q[3] / 16384.0;       // turned back
+    let c = [y * v[2] - z * v[1] + s * v[0], z * v[0] - x * v[2] + s * v[1], x * v[1] - y * v[0] + s * v[2]];
+    v = [v[0] + 2.0 * (y * c[2] - z * c[1]), v[1] + 2.0 * (z * c[0] - x * c[2]), v[2] + 2.0 * (x * c[1] - y * c[0])];
+    var out = 0.0;  var inside = -1.0e9;
+    for i in 0..3 { let k = abs(v[i]) - (half[i] - r) / 65536.0;  inside = max(inside, k);  if k > 0.0 { out += k * k; } }
+    return clamp((::sqrt(out) + min(inside, 0.0)) * 65536.0 - r, -2.0e9, 2.0e9) as! i32;
+}
 fn connected(w: const World&, on: core::PieceId, from: core::FinePos, same_recipe: bool, reach: i32, out: PickedBrick[>..]&) {
     out.push(PickedBrick { at: core::CellPos { x: from.cell.x & -8, y: from.cell.y & -8, z: from.cell.z & -8 }, cells: [0xffff; 8], .. });
 }
