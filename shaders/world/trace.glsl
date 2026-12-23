@@ -66,6 +66,10 @@ void t_setup() {
     t_notes = ((TRACE_TURN + t_now) & 7u) == 0u;
 #endif
 }
+int t_dust() {                                 // the level that shows the largest thing which is too small for the page or block of the last look
+    uint n = p_dust(t_in.word, t_in.plate, t_in.page);
+    return n == 0u ? -100 : t_in.level - int(n);
+}
 int t_power(float x) { return (floatBitsToInt(x) >> 23) - 127; }       // x > 0: 2^this <= x < twice that
 // The finest level that is needed at a place: its window holds the place, and its cells are about as wide as the ray.
 int t_level_of(vec3 q, float width) {
@@ -203,7 +207,7 @@ uint t_near(vec3 q, float width, float enough, uint inside, bool through, out fl
             up = true;
             continue;
         }
-        if (t_level > top && !up && (kind == P_FREE ? (t_in.word & P_DUST) != 0u : kind == P_HERE && (t_in.word & P_ERROR) == 0u)) {
+        if (t_level > top && !up && t_dust() >= top) {
             t_level = highest = top;           // something can be here that this level is too coarse for
             first = true;
             continue;
@@ -258,30 +262,7 @@ void r_start(vec3 o, vec3 along) {
     r_till = 0.0;
     r_known_till = 0.0;
 }
-// Edits lie in what it looks at that are too small for this level: a beam wider than a ray may not pass here.
-bool r_dust(uint kind) { return (t_in.word & (kind == P_FREE ? P_DUST : kind == P_HERE ? P_LITTLE : 0u)) != 0u; }
 void r_deeper(float t) { r_known = r_level; r_known_till = t + r_go; r_level -= int(T_TRY(3, 1.0)); }
-// Looks at the place `t` metres along the ray. False: nobody knows it yet on this level, look again; or, when r_level is P_LEVELS, on none.
-bool r_look(float t, float width, out uint kind, out int lowest) {
-    // The finest level whose window reaches so far, or whose cells are as wide as the ray: as `t_level_of`, from one number.
-    lowest = max(t_power(max(width * t_sharp, (r_near + t) * (2.0 * t_reach)) + 1.0e-9), max(t_first, t < r_till ? r_least : 0));
-    r_level = r_level < 0 ? min(lowest + int(T_TRY(0, float(TRACE_BEGIN))), P_LEVELS - 1) : clamp(r_level, lowest, P_LEVELS - 1);
-    kind = t_look(r_from + r_along * t, r_level, r_way == 0 ? T_ASK : r_way == 1 ? T_NOT : T_FIRST);
-    if (kind == P_NOTHING) {
-        if (r_known_till > t) { r_least = r_known; r_till = r_known_till; r_level = r_known; return false; }           // finer ones are still on the way
-        if (r_way == 0) { r_way = 1; r_known = r_level; }
-        if (r_way == 1 && r_level > lowest) { r_level--; return false; }
-        r_level = r_way == 1 ? r_known + 1 : r_level + 1;      // then coarser ones than it began with
-        r_way = 2;
-        return false;
-    }
-    vec3 way = (r_ahead - t_in.at) * r_per;
-    r_go = max(min(way.x, min(way.y, way.z)), 0.0) * t_in.size;
-    if (r_way == 2) { r_least = r_level; r_till = t + r_go; }
-    r_way = 0;
-    if (r_level > lowest + TRACE_UP && r_dust(kind)) { r_deeper(t); return false; }            // something can be here that this level is too coarse for
-    return true;
-}
 // Where the ray is between the two planes of the plate, in metres from here. wide: so far around the ray it counts as well.
 struct Between { float enter, leave, thick; int side; float above; };  // thick: of the plate, in metres; side: 1: the ray begins above it, -1: below, 0: inside; above: cells from it to the ray where it leaves the page
 Between r_between(float wide) {
@@ -298,6 +279,48 @@ Between r_between(float wide) {
     h += rise * r_go / t_in.cell;
     b.above = ends.y < ends.x ? 0.5 : max(h - ends.y, ends.x - h);
     return b;
+}
+// In something free with dust: how far it is to the first of its 8 parts where that lies, in metres; r_go: the ray meets none.
+float r_to_dust() {
+    uint parts = (t_in.page ? t_in.plate >> 4 : t_in.word >> 12) & 255u;
+    bvec3 far = greaterThan(t_in.at, vec3(0.5));
+    uint at = (far.x ? 1u : 0u) | (far.y ? 2u : 0u) | (far.z ? 4u : 0u);
+    vec3 way = (0.5 - t_in.at) * r_per * t_in.size;            // to the three planes between the parts
+    way = mix(way, vec3(r_go), lessThanEqual(way, vec3(0.0)));
+    float a = 0.0;
+    for (int i = 0; i < 4 && a < r_go; i++) {
+        if (((parts >> at) & 1u) != 0u) return a;
+        a = min(way.x, min(way.y, way.z));
+        if (way.x == a) { at ^= 1u; way.x = r_go; } else if (way.y == a) { at ^= 2u; way.y = r_go; } else { at ^= 4u; way.z = r_go; }
+    }
+    return r_go;
+}
+// Looks at the place `t` metres along the ray. False: nobody knows it yet on this level, look again; or, when r_level is P_LEVELS, on none.
+bool r_look(inout float t, float width, out uint kind, out int lowest) {
+    // The finest level whose window reaches so far, or whose cells are as wide as the ray: as `t_level_of`, from one number.
+    lowest = max(t_power(max(width * t_sharp, (r_near + t) * (2.0 * t_reach)) + 1.0e-9), max(t_first, t < r_till ? r_least : 0));
+    r_level = r_level < 0 ? min(lowest + int(T_TRY(0, float(TRACE_BEGIN))), P_LEVELS - 1) : clamp(r_level, lowest, P_LEVELS - 1);
+    kind = t_look(r_from + r_along * t, r_level, r_way == 0 ? T_ASK : r_way == 1 ? T_NOT : T_FIRST);
+    if (kind == P_NOTHING) {
+        if (r_known_till > t) { r_least = r_known; r_till = r_known_till; r_level = r_known; return false; }           // finer ones are still on the way
+        if (r_way == 0) { r_way = 1; r_known = r_level; }
+        if (r_way == 1 && r_level > lowest) { r_level--; return false; }
+        r_level = r_way == 1 ? r_known + 1 : r_level + 1;      // then coarser ones than it began with
+        r_way = 2;
+        return false;
+    }
+    vec3 way = (r_ahead - t_in.at) * r_per;
+    r_go = max(min(way.x, min(way.y, way.z)), 0.0) * t_in.size;
+    if (r_way == 2) { r_least = r_level; r_till = t + r_go; }
+    r_way = 0;
+    if (t_dust() >= lowest + TRACE_UP) {       // something can be here that this level is too coarse for
+        uint out_ = (t_in.word >> 18) & 3u;
+        float a = 0.0;
+        if (kind == P_FREE) a = r_to_dust();
+        else if (out_ < 3u) { Between b = r_between(float(out_) * t_in.cell); a = b.enter < b.leave ? b.enter : r_go; }
+        if (a < r_go) { r_deeper(t); if (a > 0.0) t += a + t_in.cell * 0.001; return false; }
+    }
+    return true;
 }
 void r_climb(float above, float t) {          // t: where the ray goes on
     if (t < r_known_till) return;              // still in the coarser page that said: look closer
@@ -426,7 +449,7 @@ float trace_clear_way(vec3 from, vec3 along, float begin, float end, float wide)
         int lowest;
         if (!r_look(t, wide * t, kind, lowest)) { if (r_level >= P_LEVELS) return t; continue; }
         if (kind == P_SOLID) return t;
-        if (r_dust(kind)) { if (r_level <= lowest) return t; r_deeper(t); continue; }
+        if (t_dust() > lowest - 3) { if (r_level <= lowest) return t; r_deeper(t); continue; }             // the rays after this beam are up to 8 times as thin
         float above = t_in.page ? 2.0 : 5.0;
         if (kind == P_HERE) {                  // a plate knows of what lies up to 1.5 cells beside its page, and the beam is not wider than that
             Between b = r_between((t + r_go) * wide);
@@ -457,8 +480,8 @@ float trace_open_from(vec3 from, float round_, vec3 along, float begin, float en
         uint kind;
         int lowest;
         if (!r_look(t, max(round_ + t * disc, begin), kind, lowest)) { if (r_level >= P_LEVELS) return end; continue; }
-        float above = t_in.page ? 2.0 : 5.0, go = r_go;
-        if (r_dust(kind)) {
+        float above = t_in.page ? 2.0 : 5.0;
+        if (t_dust() >= max(t_power(max(max(t * disc, begin) * t_sharp, (r_near + t) * (2.0 * t_reach)) + 1.0e-9), t_first)) {       // the ray of a pixel would see it
             if (r_level > lowest) { r_deeper(t); continue; }
             last = t + r_go;
         } else if (kind == P_SOLID) last = t + r_go;

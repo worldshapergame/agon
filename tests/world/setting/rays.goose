@@ -45,6 +45,15 @@ fn compare_rays(name: const u8[:], w: world::World&, at: core::FinePos, turn: f6
     var seen = Seen { .. };
     var light = Seen { .. };
     show(w, v, c, frames, seen);
+    var one: u8[>..] = [];
+    if env("AGON_DEAR", one) {                 // the steps of the ray that costs most on its way to the sun
+        var most = 0;  var which: i64 = 0;
+        var count: i64[8] = [0; 8];
+        for i in 0..seen.cost.len { let n = seen.cost[i] / 65536; count[if n < 70 { n / 10 } else { 7 }] += 1; if n > most { most = n; which = i; } }
+        print("      looks to the sun, 0 to 9, 10 to 19, ...: ", count[0], " ", count[1], " ", count[2], " ", count[3], " ", count[4], " ", count[5], " ", count[6], " ", count[7], "; most ", most, " at ", which % WIDE, " ", which / WIDE, ", ", seen.far[which], " m away");
+        c.finest = which as! i32;
+        show(w, v, c, 1, light);
+    }
     c.finest = -103;                           // only how much of the sun is seen
     show(w, v, c, 1, light);
     var right = Exact { .. };
@@ -75,7 +84,7 @@ fn compare_rays(name: const u8[:], w: world::World&, at: core::FinePos, turn: f6
         }
         if bad.len > 0 && shown < 6 { shown += 1; print("      ", x, " ", y, ": ", bad, ": ", far, " m, exact ", low, " to ", high, " m, shade ", right.sun[i], ", level ", seen.level[i]); }
     } }
-    print("  ", name, ": ", asked, " rays, ", hits, " meet matter; through ", through, ", early ", early, ", holes ", hole, "; ", suns, " to the sun: wrongly lit ", lit, ", wrongly dark ", dark, "; looks ", seen.tally[1] / (seen.tally[0] + 0.001), ", to the sun ", seen.tally[9] / (seen.tally[8] + 0.001));
+    print("  ", name, ": ", asked, " rays, ", hits, " meet matter; through ", through, ", early ", early, ", holes ", hole, "; ", suns, " to the sun: wrongly lit ", lit, ", wrongly dark ", dark, "; looks and samples ", seen.looks + seen.samples, ", to the sun ", seen.light);
     if through + early + hole > asked / 2000 || lit + dark > suns / 500 { rays_wrong += 1; print("  WRONG"); }
 }
 

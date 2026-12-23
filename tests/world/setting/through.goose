@@ -218,7 +218,7 @@ fn census() {
             for k in 0..512 {
                 let page = binary::u32le(lists, (list * 1024 + k * 2) * 4);
                 p[(page >> 28) & 3] += 1;
-                if (page >> 28) & 3 == 3 { used[1] += 1; if now - binary::u32le(records, ((page & 0xfffff) * 64 + 5) * 4) < 16 { used[3] += 1; } }
+                if (page >> 28) & 3 == 3 { used[1] += 1; if now - binary::u32le(records, ((page & 0x3ffff) * 64 + 5) * 4) < 16 { used[3] += 1; } }
                 if page >> 31 != 0 { p[4] += 1; }
                 if (page >> 30) & 1 != 0 { p[5] += 1; }
             }

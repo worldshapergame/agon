@@ -114,7 +114,7 @@ void main() {
     if (!mine) return;
     looks += beam_looks;
     samples += beam_samples;
-    if (at.y * width + at.x == finest) for (int i = 0; i < t_logged; i++) hit[width * height + i] = t_log[i];
+    if (at.y * width + at.x == finest) for (int i = 0; i <= t_logged; i++) hit[width * height + i] = i == t_logged ? vec4(0.0) : t_log[i];
     hit[at.y * width + at.x] = vec4(there ? met.far : -1.0, there ? float(met.recipe) : t_ended, float(level), float(min(looks, 255)) + 256.0 * float(min(samples, 255)) + 65536.0 * float(min(t_looks + t_samples, 255)));
     pixel[at.y * width + at.x] = shaded(dir, to_sun, there ? met.far * 16.0 : 0.0, met.recipe, n, lit, shade, open);
     if (finest < -100) pixel[at.y * width + at.x] = part_of(-100 - finest, lit, shade, open, n);

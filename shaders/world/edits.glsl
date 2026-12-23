@@ -45,7 +45,15 @@ const float W_PER28 = 0.0000000037252902984619140625, W_PER30 = 0.00000000093132
 W_STORE uint w_list[W_MOST], w_key[W_MOST];    // entry | number of its range; its place in the order of the edits
 W_STORE int w_count;
 #ifdef WORLD_PICTURE
-W_STORE bool w_dust;                           // near this frame are edits that are too small for its detail: finer levels show more
+W_STORE int w_dust;                            // near this frame are edits that are too small for its detail: the largest of them needs so many levels finer; 0: none
+#endif
+#ifdef WORLD_DUST
+// Who makes pages also wants to know where. The frame and a bit around it are cut into WORLD_DUST ^ 3 cubes, each as wide as 2^W_CUBE cells of the
+// frame's level. The first one lies before the frame, the last one after it.
+shared uint w_little[WORLD_DUST * WORLD_DUST * WORLD_DUST];    // for each cube: in which of its 8 parts dust lies, and << 8 one bit for every number of levels
+shared uint w_thins[24];                       // entries whose box can be larger than a cube
+shared int w_thin;
+shared bool w_wide_dust;                       // there are cubes, and larger things, with nothing but dust in them: `w_look_for_dust` has to look closer
 #endif
 W_STORE bool w_rest;                           // later ones follow that found no room
 uint w_after, w_after_part;                    // everything up to this one was in an earlier part of the list
@@ -165,6 +173,46 @@ bool w_touches(uvec2 c[3], Spot lo, Spot hi, int g) {
     for (int k = 0; k < 3; k++) if (int(w_minus(c[k], w_grid_cell(lo, k, g)).y) < 0 || int(w_minus(w_grid_cell(hi, k, g), c[k]).y) < 0) return false;
     return true;
 }
+#ifdef WORLD_PICTURE
+bool w_leaping = false;                        // see below
+void w_note_dust(int levels) { if (w_dust == 0 || levels < w_dust) w_dust = levels; }
+#ifdef WORLD_DUST
+int w_cube_of(WorldFrame f, uvec2 c[3], int g, out uint parts) {           // number of the cube that holds a cell which is not larger; -1: too far away
+    ivec3 at;
+    int by = f.level + W_CUBE - g;
+    uint half_ = 0u;
+    for (int k = 0; k < 3; k++) {
+        uvec2 n = w_minus(w_right(c[k], by), w_grid_cell(f.at, k, f.level + W_CUBE));
+        at[k] = int(n.x) + 1;
+        if (int(n.y) != int(n.x) >> 31 || at[k] < 0 || at[k] >= WORLD_DUST) return -1;
+        if (by > 0) half_ |= ((c[k].x >> (by - 1)) & 1u) << k;
+    }
+    parts = by > 0 ? 1u << half_ : 255u;
+    return at.x + (at.y + at.z * WORLD_DUST) * WORLD_DUST;
+}
+void w_mark_dust(WorldFrame f, uvec2 c[3], int g, int levels) {
+    uint parts;
+    int at = w_cube_of(f, c, g, parts);
+    if (at >= 0) atomicOr(w_little[at], parts | (128u << min(levels, 15)));
+}
+#endif
+// Parts of a cell in which everything is too small.
+void w_find_dust(WorldFrame f, uvec2 c[3], Spot lo, Spot hi, int g, uint codes) {
+    for (int n = 0; n < 8; n++) {
+        int code = int((codes >> (n * 4)) & 15u), levels = f.detail - (g + 1 - code);
+        if (code == 0 || levels <= 0) continue;
+        uvec2 d[3] = uvec2[3](w_left(c[0], 1), w_left(c[1], 1), w_left(c[2], 1));
+        for (int k = 0; k < 3; k++) d[k].x |= uint((n >> k) & 1);
+        if (!w_touches(d, lo, hi, g - 1)) continue;
+        w_note_dust(levels);
+#ifdef WORLD_DUST
+        if (w_leaping) continue;
+        if (g - 1 < f.level + W_CUBE) w_mark_dust(f, d, g - 1, levels);
+        else w_wide_dust = true;
+#endif
+    }
+}
+#endif
 void w_take_from(WorldFrame f, uint cell, uvec2 c[3], Spot lo, int g) {
     uint what = w_mem[cell + 2u];
     if (what == 0u) return;
@@ -178,7 +226,17 @@ void w_take_from(WorldFrame f, uint cell, uvec2 c[3], Spot lo, int g) {
         if ((v & later) != 0u) continue;
         uint order = w_mem[e + E_ORDER];
 #ifdef WORLD_PICTURE
-        if (f.detail > int(w_mem[e + E_WHAT] >> 24) - 64) { w_dust = true; continue; }
+        int levels = f.detail + 64 - int(w_mem[e + E_WHAT] >> 24);
+        if (levels > 0) {
+            w_note_dust(levels);
+#ifdef WORLD_DUST
+            if (w_leaping) continue;
+            if (g <= f.level + W_CUBE) w_mark_dust(f, c, g, levels);
+            else if (w_thin < 24) w_thins[w_thin++] = e;
+            else w_thin = 25;                  // too many: then it can be anywhere
+#endif
+            continue;
+        }
 #endif
         int n = int(w_mem[e + E_WHAT] & 255u) <= W_REMOVE ? w_range_for(order) : 0;
         if (w_see(f, e, w_ranges[n], s)) w_keep(e | uint(n), order);
@@ -197,7 +255,6 @@ uint w_parts_for(uint parts, int most) {
 #ifdef WORLD_PICTURE
 // How far one place is from everything, for shaders that make pages. What lies in cells smaller than those of the grid `w_lowest`
 // is not looked at one by one: its cell counts as a box. So the answer costs the same in a town of a million things.
-bool w_leaping = false;
 Spot w_leap_from; int w_lowest;
 W_STORE float w_boxes;                         // how far the nearest of those boxes is, in cells of level 0
 void w_box(uvec2 c[3], int g) {
@@ -211,11 +268,56 @@ void w_box(uvec2 c[3], int g) {
     w_boxes = min(w_boxes, sqrt(all) * w_power(g));
 }
 #endif
+#ifdef WORLD_DUST
+// Every invocation takes some of the cubes, one in `by`.
+void w_look_for_dust(WorldFrame f, uint me, uint by) {
+    int g = f.level + W_CUBE;
+    for (uint i = me; i < uint(w_little.length()); i += by) {
+        uvec3 at = uvec3(i, i / uint(WORLD_DUST), i / uint(WORLD_DUST * WORLD_DUST)) % uint(WORLD_DUST);
+        uvec2 c[3];
+        for (int k = 0; k < 3; k++) c[k] = w_plus(w_grid_cell(f.at, k, g), w_long(int(at[k]) - 1));
+        uint cell = w_cell_at(g, c);
+        if (cell == 0u) continue;
+        uint codes = w_mem[cell + 3u], what = w_mem[cell + 2u], found = 0u;
+        int least = 16;
+        for (int n = 0; n < 8; n++) {
+            int code = int((codes >> (n * 4)) & 15u), levels = f.detail - (g + 1 - code);
+            if (code == 0) continue;
+            least = min(least, levels);
+            found |= (1u << n) | (128u << clamp(levels, 1, 15));
+        }
+        if (what != 0u) {
+            bool only = (what & W_ONLY) != 0u;
+            uint count = only ? 1u : w_mem[what] & 134217727u;
+            for (uint n = 1u; n <= min(count, 32u); n++) {
+                int levels = f.detail + 64 - int(w_mem[((only ? what & ~W_ONLY : w_mem[what + n]) & ~7u) + E_WHAT] >> 24);
+                least = min(least, levels);
+                found |= 255u | (128u << clamp(levels, 1, 15));
+            }
+            if (count > 32u) found |= 256u;
+        }
+        if (least > 0) atomicOr(w_little[i], found);           // with something larger in it `w_gather` has been here
+    }
+}
+// The box of one of `w_thins`, in cells of the frame. Returns how many levels finer it is, 1 to 15; 0: far away.
+int w_thin_box(WorldFrame f, uint e, out vec3 lo, out vec3 hi) {
+    int coarsest = int(w_mem[e + E_WHAT] >> 24) - 64;
+    WSeen s;
+    if (!w_see(WorldFrame(f.at, f.level, coarsest), e, 4, s)) return 0;
+    vec3 middle = -(vec3(s.whole) * s.k + s.rest), wide = (vec3(ivec3(w_i(e + E_HALF), w_i(e + E_HALF + 1u), w_i(e + E_HALF + 2u)) >> s.down) + float(1 + s.thin)) * s.k;
+    lo = middle - wide;
+    hi = middle + wide;
+    return min(f.detail - coarsest, 15);
+}
+#endif
 uint w_left_parts[64];                         // on the way down through the grids: parts of the cell that are still to look into
 void w_gather(WorldFrame f, int range) {
 #ifdef WORLD_PICTURE
     w_boxes = 1.0e30;
-    w_dust = false;
+    w_dust = 0;
+#ifdef WORLD_DUST
+    if (!w_leaping) { w_thin = 0; w_wide_dust = false; }
+#endif
 #endif
     uvec2 used = uvec2(w_mem[W_GRIDS], w_mem[W_GRIDS + 1u]);
     if (used == uvec2(0u)) return;
@@ -245,7 +347,7 @@ void w_gather(WorldFrame f, int range) {
         int g = top;
         w_left_parts[g - W_GRIDS_FROM] = w_parts_for(w_mem[cell + 3u], g + 1 - f.detail);
 #ifdef WORLD_PICTURE
-        if (w_parts_for(w_mem[cell + 3u], 15) != w_left_parts[g - W_GRIDS_FROM]) w_dust = true;
+        if (w_parts_for(w_mem[cell + 3u], 15) != w_left_parts[g - W_GRIDS_FROM]) w_find_dust(f, c, lo, hi, g, w_mem[cell + 3u]);
 #endif
         while (true) {
             uint parts = w_left_parts[g - W_GRIDS_FROM];
@@ -272,7 +374,7 @@ void w_gather(WorldFrame f, int range) {
             c = d;
             w_left_parts[g - W_GRIDS_FROM] = w_parts_for(w_mem[inner + 3u], g + 1 - f.detail);
 #ifdef WORLD_PICTURE
-            if (w_parts_for(w_mem[inner + 3u], 15) != w_left_parts[g - W_GRIDS_FROM]) w_dust = true;
+            if (w_parts_for(w_mem[inner + 3u], 15) != w_left_parts[g - W_GRIDS_FROM]) w_find_dust(f, c, lo, hi, g, w_mem[inner + 3u]);
 #endif
         }
     }
