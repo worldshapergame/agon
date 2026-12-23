@@ -1,8 +1,8 @@
 // src/session/past.goose (WS8): the orders of the last ticks as bytes: for guests that missed some, for the next host, for replays.
 //
 // Two blocks of 18,000 ticks take turns, so at least the last five minutes are always there, once they have passed: a broken connection is
-// kept for one, and an autosave comes every minute, so that a recording can begin there. Every 60 ticks a mark says where the players'
-// last poses were, so that reading can begin there.
+// kept for one, and an autosave comes every minute, so that a recording can begin there. Every 60 ticks a mark keeps the trail, which is what
+// the short forms of orders are compared with, so that reading can begin there.
 import std;
 import core;
 import binary;
@@ -14,8 +14,6 @@ let MARK: i64 = 60;
 fn forget_past(s: Session&) {
     s.past.clear();  s.older.clear();  s.lists.clear();  s.older_lists.clear();
     s.past_first = s.tick + 1;  s.older_first = s.tick + 1;
-    s.trail = Trail { .. };  s.ahead_trail = Trail { .. };
-    for &p in s.crowd { s.trail.at[p.who.slot] = p.at;  s.ahead_trail.at[p.who.slot] = p.at; }
     s.marks.clear();  s.older_marks.clear();
 }
 fn keep_list(s: Session&, t: i64) {
@@ -61,7 +59,7 @@ fn list(s: const Session&, tick: i64) -> const Order[:], bool {                 
     return listed[..], true;
 }
 var passed: Order[>..] = [];
-// Where the last poses of the players were before the list of this tick: what is needed to read it. False: too old.
+// The trail before the list of this tick: what is needed to read it. False: too old.
 fn trail_before(s: const Session&, tick: i64) -> Trail, bool {
     if tick == s.past_first + s.lists.len { return s.trail, true; }
     let new = tick >= s.past_first;

@@ -40,20 +40,38 @@ fn number(key: const u8[:], otherwise: i64) -> i64 { var t: u8[>..] = [];  if !o
 
 fn give(x: session::Command) { let own = session::submit(s, x);  given[own % 4096] = clock() * 1000.0; }
 
-// What a player does: walks all the time, draws for two of six seconds with 20 points per second, builds a shape every three seconds, takes one back now and then.
+// What a player does: walks at up to 4.5 metres per second with short rests, looks around, draws for two of six seconds with 20 points per second,
+// builds a shape every three seconds, takes one back now and then. A walk speeds up and turns like that of a body, and a hand trembles a little.
+var x = 0.0;   var z = 0.0;   var vx = 0.0;   var vz = 0.0;                                       // cells, cells per second
+var yaw = 0.0; var pitch = 0.0; var yaw_speed = 0.0; var pitch_speed = 0.0;                         // parts of a turn, per second
+var hand = 0.0; var hand_speed = 14.0;                                                          // direction of the drawing hand; cells per second
 var at = core::FinePos { cell: core::CellPos { y: 40, .. }, .. };
+fn fine(v: f64) -> i64, i16 { let all = floor(v * 256.0) as! i64;  return all >> 8, ((all & 255) * 128) as! i16; }
 fn act_like_a_player(i: i64) {
+    let dt = 1.0 / 60.0;
+    if i % 40 == 0 { yaw_speed = if rand_int(r, 3) == 0 { 0.0 } else { (rand_flt(r) - 0.5) * 0.5 };  pitch_speed = (rand_flt(r) - 0.5) * 0.1 - pitch * 0.4; }
+    yaw += (yaw_speed + (rand_flt(r) - 0.5) * 0.02) * dt;                 // half a turn takes two seconds
+    pitch = clamp(pitch + pitch_speed * dt, -0.24, 0.24);
+    let speed = if i % 400 < 330 { 72.0 } else { 0.0 };
+    let ax = cos(yaw * 6.283185) * speed - vx;   let az = sin(yaw * 6.283185) * speed - vz;
+    let a = max(sqrt(ax * ax + az * az), 0.0001);
+    let step = min(a, 200.0 * dt);                                        // 12 metres per second faster in every second
+    vx += ax / a * step;   vz += az / a * step;
+    x += vx * dt;          z += vz * dt;
     if i % 2 == 0 {
-        at.cell.x += rand_range(r, -1, 4);
-        at.cell.z += rand_range(r, -1, 3);
-        if at.cell.x > 1500 { at.cell.x = -1500; }
-        if at.cell.z > 1500 { at.cell.z = -1500; }
-        at.sub = [(rand_int(r, 256) * 128) as i16, 0, (rand_int(r, 256) * 128) as i16];
-        give(session::Command.Pose { at: at, look: [((i * 40) % 32768) as i16, 200], stance: 1 });
+        let cx, sx = fine(x);   let cz, sz = fine(z);
+        at = core::FinePos { cell: core::CellPos { x: cx, y: 40, z: cz }, sub: [sx, 0, sz] };
+        give(session::Command.Pose { at: at, look: [((yaw * 4096.0) as! i64 << 4) as! i16, ((pitch * 4096.0) as! i64 << 4) as! i16], stance: 1 });
     }
     let k = i % 360;
     if k == 0 { strokes += 1;  give(session::Command.StrokeStart { stroke: strokes, brush: session::Stroke { recipe: 1, radius: 196608, amount: 65536, .. }, on: core::PieceId { .. }, at: at }); }
-    if k > 0 && k < 120 && k % 3 == 0 { give(session::Command.StrokePoint { stroke: strokes, step: [rand_range(r, 0, 1200) as i16, rand_range(r, -300, 600) as i16, rand_range(r, 0, 1200) as i16], pressure: 200 }); }
+    if k > 0 && k < 120 && k % 3 == 0 {
+        hand += (rand_flt(r) - 0.3) * 0.5;
+        hand_speed = clamp(hand_speed + (rand_flt(r) - 0.5) * 4.0, 4.0, 30.0);
+        let way = hand_speed * 1024.0 / 20.0;
+        fn shaken(v: f64) -> i16 { return (v + (rand_flt(r) - 0.5) * 24.0) as! i16; }
+        give(session::Command.StrokePoint { stroke: strokes, step: [shaken(cos(hand) * way), shaken(sin(hand) * way), shaken(0.0)], pressure: 200 });
+    }
     if k == 120 { give(session::Command.StrokeEnd { stroke: strokes }); }
     if i % 180 == 170 { give(session::Command.AddShape { id: core::EditId { .. }, edit: play::shape(r, core::PieceId { .. }) }); }
     if i % 900 == 890 { give(session::Command.Undo { whose: s.me, entry: play::recent(s, s.me.slot, r) }); }

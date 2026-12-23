@@ -18,12 +18,17 @@
 - **Why `tests/net/wire` failed before:** the test itself was wrong. Its host player does things at random, and in tick 15815 an `Undo` took back that
   player's own last deed: the rule `players` from 1 to 8. So the world was full again. Seen with a print of the orders of that tick. Now nobody acts
   before the last guest is in
+- **New since then:**
+  1. **Fewer repeated bytes.** The packets for files were full, the note before was wrong: 951 of 4,489 KB went twice, because a packet that was only overtaken by
+     others counted as lost. Now this device waits longer after such a mistake, and what has arrived does not go again: 3,565 KB for 3,300 KB of files, 76 KB twice
+  2. **Smaller orders:** a pose takes 4.4 bytes on average, a point of a stroke 5.0, carrying 3.7, with the head of its group (before 17, 16, about 30). A guest sends
+     2.4 to 2.7 KB/s, on a fast line in the same network up to 3.7, because it sends 60 packets per second there. The form of lists is number 2 (`PACKED`)
+  3. On lines that lose more than one packet in 20 the host sends every list three times instead of twice: the guest on the bad line stood still for 21 to 36
+     frames of about 1,960, before 71 to 141
 - **Next, in this order** (each at most an hour, then test, note, push)
-  1. Fewer repeated bytes for files: 3.3 MB took 1.4 s and 4.49 MB on the line. Smaller orders: a place of a player takes 17 bytes and a point of a
-     stroke 16; `MULTIPLAYER.md` §4 wants 7 and 4. Upload is 3.0 to 3.9 KB/s, the budget 3
-  2. Piece C: the next host when the host goes away; only what is missing is sent (now a guest gets the whole snapshot); coming back after more than a minute
-  3. The player's body: `src/player/`
-  4. Piece D: pieces over the net; the sheets Play together and Join (with WS7), the list of mods itself (with WS2)
+  1. Piece C: the next host when the host goes away; only what is missing is sent (now a guest gets the whole snapshot); coming back after more than a minute
+  2. The player's body: `src/player/`. It rounds places to 1/256 cell and looks to 1/4,096 turn, so that the short forms are used
+  3. Piece D: pieces over the net; the sheets Play together and Join (with WS7), the list of mods itself (with WS2)
 - **To go on:**
   ```bash
   git fetch origin freebuff/fef96017860ac1528c913175 && git merge --ff-only FETCH_HEAD    # in a new chat: the work so far
@@ -46,7 +51,7 @@ packages of WS3 and WS5 are not in the base yet. No phone was measured.
 | What | Result |
 | --- | --- |
 | The same orders on two devices | 4 players, 3,000 random ticks, 566,689 bytes of orders: every tick equal. One changed bit was noticed every time |
-| Size of an order in a list | place of a player 17 bytes (the first one 22), point of a stroke 16, start of a stroke 36, shape 40, knob 13; an empty tick 1 byte |
+| Size of an order in a list, with the head of its group | place of a player 4.4 bytes on average (the first one 23), point of a stroke 5.0, carrying 3.7 (first 29), start of a stroke 30, shape 34, knob 7; an empty tick nothing |
 | Saved, opened again, played on | 16 different runs of up to 7,593 ticks with 25 to 42 saves each: every following tick equal. Up to 565 regions lay only in the file |
 | Size of a save | 600 shapes in 145 regions: 58,256 bytes; again without a change 23,920; with one more shape 24,272 |
 | Tidying up | 595,328 bytes became 162,608 |
@@ -62,13 +67,13 @@ packages of WS3 and WS5 are not in the base yet. No phone was measured.
 
 | What | Result |
 | --- | --- |
-| Host and 7 guests, 45 s, all walk and build; cable, Wi-Fi, mobile, far, bad (60 to 140 ms each way, 10 % lost) | 13,990 ticks of guests compared with the host's: all equal, and 437 check values |
-| Joining in the middle | cable 183 ms, Wi-Fi 183 to 217, mobile 517 to 617, far 1,117, bad 1,817; the world was 60 to 100 KB |
-| How far a guest is behind the host | 84 ms on cable and Wi-Fi, 117 mobile, 167 far, 217 bad |
+| Host and 7 guests, 45 s, all walk and build; cable, Wi-Fi, mobile, far, bad (60 to 140 ms each way, 10 % lost) | 13,943 ticks of guests compared with the host's: all equal, and 432 check values |
+| Joining in the middle | cable 151 to 284 ms, Wi-Fi 201 to 284, mobile 651 to 1,012, far 1,134 to 1,653, bad 1,618 to 2,167; the world was 60 to 100 KB. Measured on 2 cores, before on 4 |
+| How far a guest is behind the host | 61 to 88 ms on cable and Wi-Fi, 112 to 128 mobile, 165 to 179 far, 213 to 214 bad |
 | From an own command to its effect in the own world (the preview hides it) | 100 ms on cable and Wi-Fi, 183 mobile, 283 far, 334 bad |
 | Connection gone for 5 s, back from another address | goes on by itself, no tick missing |
-| Bytes, with the heads of UDP and IP | a guest gets 9.5 to 15 KB/s (with the world it joined; 8 players), and sends 3.3 to 3.6 KB/s |
-| Time per frame for the network, debug build | host with 7 guests 0.09 ms, worst 2.4; guest 0.03 ms, worst 2.5 (keys, once at joining) |
+| Bytes, with the heads of UDP and IP | a guest gets 4.7 to 9.6 KB/s (with the world it joined; 8 players), and sends 2.4 to 2.8 KB/s, on fast lines up to 3.7. The host sends about 50 KB/s to seven |
+| Time per frame for the network, debug build | host with 7 guests 0.16 to 0.24 ms, worst 12; guest 0.05 to 0.12 ms, worst 11 (keys, once at joining). On 2 cores that 8 programs share; before on 4 cores 0.09 and 0.03 |
 | A guest whose world is changed by hand (`--spoil`) | wrong for 28 ticks, noticed at the next check value, right again after half a second |
 | `tests/net/wire`: 100,000 invented, repeated, changed or shortened packets | none was taken |
 | 300 times nonsense with the right key, from guests and from the host | no crash; the one who writes it is sent away |

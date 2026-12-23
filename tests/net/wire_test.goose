@@ -95,7 +95,7 @@ fn nonsense(n: net::Net&) {
         n.text.push(if orders { 1 } else { 2 });
         let place = if orders { n.lists_start + n.lists.len - p.orders.base } else { net::out_end(p.parcels) };      // where the other side waits for more
         session::put_whole(n.text, if rand_int(pair::r, 10) == 0 { (1 as u64) << rand_int(pair::r, 64) as! u64 } else { place as! u64 });
-        binary::write_u16le(n.text, (one.len + 1) as! u16);
+        session::put_whole(n.text, (one.len + 1) as! u64);
         n.text.push(one.len as! u8);
         n.text.append(one);
     }

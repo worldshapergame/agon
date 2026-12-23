@@ -133,7 +133,7 @@ fn parcel(s: const Session&, to: core::PlayerId, index: i32, out: u8[>..]&) -> P
         put(out, g.first - 1);
         put_whole(out, g.size as! u64);
         put_whole(out, (number * IMAGE_PART) as! u64);
-        if number == 0 { out.push(to.slot);  put(out, s.image_trail.at); }
+        if number == 0 { out.push(to.slot);  put(out, s.image_trail); }
         out.append(s.image[number * IMAGE_PART..min(g.size, (number + 1) * IMAGE_PART)]);
         return Parcel { id: id }, true;
     }
@@ -193,7 +193,7 @@ fn take_part(s: Session&, bytes: const u8[:], r: binary::Reader&) -> bool {
     if at == 0 {
         s.arriving.clear();
         let slot, d = binary::read_u8(r);
-        if !d || slot > 15 || !get(r, s.image_trail.at) { return false; }
+        if !d || slot > 15 || !get(r, s.image_trail) { return false; }
         s.image_me = core::PlayerId { slot: slot };
     }
     s.arriving.append(bytes[r.pos..]);

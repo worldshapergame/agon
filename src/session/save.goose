@@ -66,7 +66,7 @@ fn put_session(out: u8[>..]&, s: Session&) {
     for &j in s.jobs { put(out, j); }
     put(out, s.busy);  put(out, s.doing);  put(out, s.rest);  put(out, s.step);
     put_text(out, s.fresh);
-    put(out, s.trail.at);
+    put(out, s.trail);
     var ids: u32[>..] = [];
     each(s.lies) { id, at => ids.push(id); };
     sort(ids);
@@ -144,14 +144,13 @@ fn get_session(r: binary::Reader&, s: Session&) -> bool {
     for i in 0..jobs as! i64 { var j = Job { .. };  if !get(r, j) || j.slot > 15 { return false; }  s.jobs.push(j); }
     if !(get(r, s.busy) && get(r, s.doing) && get(r, s.rest) && get(r, s.step)) { return false; }
     let fresh, n = get_text(r, 1 << 28);
-    if !n || !get(r, s.trail.at) { return false; }
+    if !n || !get(r, s.trail) { return false; }
     if !sane_deeds(fresh) { return false; }
     s.fresh.append(fresh);
     if s.busy {
         let i = if s.jobs.len > 0 { entry_index(s, s.jobs[0].slot, s.doing) } else { -1 };
         if i < 0 || s.rest < 0 || s.rest > s.notes[i].size || s.step < 0 { return false; }
     }
-    for &p in s.trail.at { if !sane(p) { return false; } }
     if !get(r, s.lies_kept) || s.lies_kept < 0 { return false; }
     let named, q = get_whole(r);
     if !q || named > 100000000 { return false; }
@@ -485,6 +484,7 @@ fn load_state(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circu
     s.touched = false;
     s.ready = true;
     forget_past(s);
+    s.ahead_trail = s.trail;                                                    // of the file: the next list is packed as if the world had never been closed
     for slot in 0..16 { s.heard[slot] = s.seats[slot].last; }
     s.own = max(s.own, s.seats[s.me.slot].last);
     return true;

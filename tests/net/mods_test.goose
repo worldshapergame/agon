@@ -92,8 +92,9 @@ fn ::main() {
         if have == 3 { break; }
     }
     let ms = pair::now - begun;
-    print("3 files, 3,300,010 bytes, one packet in fifty lost, 20 to 35 ms each way: whole after ", ms as! i64, " ms with ", pair::h.peers[0].bytes_out - from, " bytes sent, ", (3300.0 / ms * 10.0) as! i64 / 10.0, " MB/s; window ", pair::h.peers[0].window as! i64, ", ", pair::h.peers[0].packets_out - packets, " packets, ", pair::h.peers[0].packets_lost - gave_up, " given up, ", pair::gone - gone, " really lost both ways");
+    print("3 files, 3,300,010 bytes, one packet in fifty lost, 20 to 35 ms each way: whole after ", ms as! i64, " ms with ", pair::h.peers[0].bytes_out - from, " bytes sent, ", pair::h.peers[0].parcels.repeated, " of them once more, ", (3300.0 / ms * 10.0) as! i64 / 10.0, " MB/s; window ", pair::h.peers[0].window as! i64, ", ", pair::h.peers[0].packets_out - packets, " packets, ", pair::h.peers[0].packets_lost - gave_up, " given up, ", pair::gone - gone, " really lost both ways");
     assert(have == 3 && pair::g.kept.len == 0 && pair::g.blobs.len == 0);
+    assert(pair::h.peers[0].parcels.repeated < 250000);                     // what is only late does not go twice
 
     // Its set calculates something else: no. The right one: in.
     net::ready(pair::g, 78);

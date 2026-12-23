@@ -25,7 +25,7 @@ were lost. There are two in each direction, so there is one mechanism for all of
 
 | Flow | Host → guest | Guest → host | How it is sent |
 | --- | --- | --- | --- |
-| **orders** | `TICKS`: the packed list of every tick | `INPUT`: own commands, packed like a list | at once, before anything else, each piece in two packets in a row; so one lost packet costs no time |
+| **orders** | `TICKS`: the packed list of every tick | `INPUT`: own commands, packed like a list | at once, before anything else, each piece in two packets in a row, so one lost packet costs no time; the host takes three when more than one packet in 20 is lost |
 | **parcels** | `STREAM`: the state, regions, check values, mods, names | `STREAM`: who I am, what I miss | once, as fast as the line allows without making it slow |
 
 - An entry of a flow is its size and its bytes. The host has one flow of orders for all guests; a guest begins at the tick after its state.
@@ -42,7 +42,7 @@ kind and version (1): version x 8 + kind      connection (8)      packet number,
 
 | Frame | Content |
 | --- | --- |
-| 1 `ORDERS` | place in the flow (whole), size (2), bytes |
+| 1 `ORDERS` | place in the flow (whole), size (whole), bytes |
 | 2 `STREAM` | the same for parcels |
 | 3 `ACK` | newest packet number that came (whole), how many ms ago (1), up to which place all orders are here (whole), a list of bits for the packets before the newest (size 1, then 2, 8 or 64 bytes) |
 
@@ -72,7 +72,8 @@ has moved there.
 
 - Orders: after every second tick, on a fast line (round trip under 12 ms) after every tick. A guest sends a deed (a stroke begins, a shape, undo ...) in the
   frame it is made; walking, drawing and carrying go every second frame.
-- A piece counts as lost when a packet three numbers later was confirmed, or after 1.25 round trips and 20 ms. An answer that comes later still counts:
+- A piece counts as lost when a packet three numbers later was confirmed and it is 8 ms later than usual, or after 1.25 round trips and 20 ms. If it turns up
+  after all, it was only overtaken: then this device waits so much longer from now on (`patience`, slowly forgotten again). An answer that comes later still counts:
   the piece has arrived, and the round trip is measured with it. (Without that a line that becomes slower stays "lost" forever: found by `tests/net/wire`.)
 - Parcels: only so many bytes are on their way at once (the window). It grows while the round trip stays within 15 ms of the shortest one seen, and
   shrinks when it is 40 ms longer or more than one packet in 20 is lost. At most 64 packets per frame and guest.
@@ -91,7 +92,7 @@ Guests that join at the same time share one snapshot.
 **Repair.** A guest whose check value differs from the host's says so (parcel 4). The host sends the state of now, the guest runs on meanwhile, takes the
 state when it is whole, and runs the lists after it once more. It ignores check values until then.
 
-**The host goes back to a save point.** In the flow of orders stands an empty entry and then one of 12 bytes: the tick of the next list and how often this
+**The host goes back to a save point.** In the flow of orders stands an entry of 13 bytes that is no list: 255, the tick of the next list and how often this
 world went back (`Session.age`). Every guest gets the state as if it joined. It reads no list of a world that it has not got yet, and leaves out
 lists that are older than its state.
 
