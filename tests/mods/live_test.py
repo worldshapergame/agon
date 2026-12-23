@@ -34,6 +34,10 @@ def main():
         (OUT / 'assets').symlink_to(steps.BUILD / 'assets')
     (OUT / 'agonc').unlink(missing_ok=True)
     play(OUT, program, 'alone')
+    (OUT / 'agonc').write_text('#!/bin/sh\nkill -SEGV $$\n')        # one that crashes at once
+    (OUT / 'agonc').chmod(0o755)
+    play(OUT, program, 'crash')
+    (OUT / 'agonc').unlink()
     shutil.copy2(build.agonc('linux'), OUT / 'agonc')
     play(OUT, program)
 

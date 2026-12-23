@@ -118,9 +118,9 @@ fn code_poll() {
         },
         Compiling => {
             var text: u8[>..] = [];
-            let done, _ = host::compile_done(work_id, text);
+            let done, worked = host::compile_done(work_id, text);
             if !done { return; }
-            keep_messages(text);
+            keep_messages(text, worked);
             work = Work.Made;
         },
         Made => {
@@ -174,7 +174,8 @@ fn with_last_good(out: u8[>..]&) -> bool {
 }
 
 // The messages of agonc: error|note, number of the mod, file, line, sentence, with tabs between them. They are kept with its id.
-fn keep_messages(text: const u8[:]) {
+fn keep_messages(text: const u8[:], worked: bool) {
+    var answered = worked;                                        // else it only counts when agonc itself named a mistake
     var ids: u8[..48][>..] = [];
     heard.clear();
     var own: u8[>..] = [];
@@ -186,9 +187,12 @@ fn keep_messages(text: const u8[:]) {
         let mod, rest, two = split_once(a, '\t');
         let n, ok = parse_int(mod);
         if !one || !two || !ok { format(heard, "error\t\t\t0\t", line, "\n"); continue; }     // not from agonc itself: it is missing, for example
+        if kind == "error" { answered = true; }
         format(heard, kind, "\t", if n >= 0 && n < ids.len { ids[n][..] } else { "" }, "\t", rest, "\n");
     }
+    if !answered && heard.len == 0 { format(heard, "error\t\t\t0\tthe compiler of mods stopped without an answer. Turn a mod off and on to try again.\n"); }
     if heard.len == 0 { heard.push('\n'); }
+    if !answered { return; }                                      // nothing about the mods: it is not kept, so the next start tries again
     host::storage_write_later(code_file(work_key, "said.txt"), heard);
 }
 fn read_said(text: const u8[:]) {

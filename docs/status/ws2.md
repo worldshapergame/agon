@@ -1,6 +1,6 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-23, 22:46 UTC.
+Updated: 2026-12-23, 23:30 UTC.
 
 ## Start here
 
@@ -10,7 +10,13 @@ of the host), the checker with JSON schemas and eight templates, **the whole gam
 **two whole games playing together with mods** (real `session` and `net`, two windows on one computer, 12 checks), and **the whole game with mods as an Android app**
 on a virtual phone (20 checks). Commands and numbers are in the table below.
 
-**Next:** what stands under "Half done" and "Not built". The largest pieces: shader hooks, and "always trust this host" as soon as `net` can say who a host is.
+**Next, in this order:**
+
+1. WS8 has taken over `ws2-for-ws8.patch` by hand (its commit `644ec67`, version 0.0.16) and answered every question; read "For WS2 (Modsmith)" in its `docs/status/ws8.md`.
+   Merge its newest work into the joined copy, take its side in every conflict, do not apply `ws2-for-ws8.patch` any more and delete it, apply `docs/status/ws8-for-ws2.patch`
+   (its button is called *Stop sharing*, and the host is asked *Let in*), and run `whole_together_test.py` there.
+2. "Always trust mods from this host": `net::host_key(n)` gives a key that nobody can copy. `src/mods/together.goose`, the question to the guest.
+3. What stands under "Half done" and "Not built". The largest piece there: shader hooks.
 
 **The whole game runs mods only in the joined copy** ("The joined copy" below), until the owners take four small patches: `ws2-for-ws1.patch` (the build, starting
 the compiler on Android, closing the page Mods),
@@ -46,11 +52,12 @@ On this branch alone `whole_test.py`, `whole_together_test.py` and `whole_phone_
 | What mods cost in the running game | `python3 tests/mods/bridge_test.py --time` | 20 mods: 0.015 to 0.023 ms per frame on average, 0.063 to 0.096 ms in a tick with 29 orders. Without mods 0.0003 ms |
 | **The whole game with real mods**, in the joined copy: the page Mods, turning on, code, rules, a material, building, a panel with a button, a saved file, a mistake, closing, starting again | `python3 tests/mods/whole_test.py` (`--pictures` saves what the window shows, `--show` the log) | 18 checks passed, 36 s. New code runs 307 ms after the tap, rules after 100 ms; the longest picture while a mod is turned on: 37 to 85 ms in four runs on a computer without a graphics chip (4,584 ms before the patch for WS3); the world remembers `State` over a restart |
 | **Two whole games together**, in the joined copy: Ana opens her world with two mods, Ben joins without any | `python3 tests/mods/whole_together_test.py` (`--pictures`, `--show`) | 12 checks passed. Ben is asked 0.1 to 0.5 s after "Join this address", and has fetched and compiled the mods 0.9 to 2.0 s after his yes. Both see the same number, his tap reaches her world, a saved file changes both after 1.3 to 1.8 s, no tick differed, he leaves without her mods, and his own world goes on where he left it |
-| **The whole game with mods as an Android app**, in the joined copy: Android 16, a virtual phone with a PC processor, used with a finger | `python3 tools/phone.py on android-16`, then `python3 tests/mods/whole_phone_test.py` (`--pictures`, `--show`), at last `python3 tools/phone.py off` | 20 checks passed, 1 min 39 s; the phone starts in 58 s. New code runs 1.0 to 1.5 s after the tap, rules after 0.3 to 0.5 s, a saved file after 1.8 to 2.1 s (every tap goes through `adb`, and the phone draws without a graphics chip). Compiled there, run there. The page Mods, searching with Android's keyboard, Back, going to the home screen and coming back, swiping away, starting again |
+| **The whole game with mods as an Android app**, in the joined copy: Android 16, a virtual phone with a PC processor, used with a finger | `python3 tools/phone.py on android-16`, then `python3 tests/mods/whole_phone_test.py` (`--pictures`, `--show`), at last `python3 tools/phone.py off` | 20 checks passed, 1 min 40 s; the phone starts in 58 to 103 s. New code runs 1.0 to 1.5 s after the tap, rules after 0.3 to 0.5 s, a saved file after 1.8 to 2.1 s (every tap goes through `adb`, and the phone draws without a graphics chip). Compiled there, run there. When other machines on the same host took much processor time, single taps got lost and Android ended the game while it closed (it gives an app about two seconds); the test says so with a NOTE and checks that nothing is lost. The page Mods, searching with Android's keyboard, Back, going to the home screen and coming back, swiping away, starting again |
+| **Code of mods as arm64 in the real APK** (`build_android.py --try`), Android 11, virtual phone with a translator, once by hand | not a test in the repository | The mod ran: gravity 9.81, a ball built and taken away, its button, `on_stop`, clean end. The compiler itself had to be started by hand: in this translator no program can start another one, even `fork` alone crashes. **So nobody has seen `agonc` being started by the game on an arm64 phone** |
 | The whole game still starts, now with the real `mods::boot` and `mods::poll` | `python3 scripts/test.py app` (alone: see below) | passed, 46 s |
 | Contracts | `python3 scripts/contracts.py check` | passed: 8 packages, 10 stand-ins |
 
-`python3 scripts/test.py data mods` runs the contracts and all of these tests together: 15 tests, 99 s (22:43 UTC).
+`python3 scripts/test.py data mods` runs the contracts and all of these tests together: 15 tests, all passed at 23:29 UTC; 99 to 173 s, as busy as the computer is.
 
 `scripts/test.py app` failed once ("the window stays empty after it was hidden") while two other heavy tests ran on the same four
 processors, and passed alone, with and without my change. It waits a fixed 1.5 s for the window. Run it alone.
@@ -68,7 +75,7 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 - After a guest left, its game still shows the copy of the host's world, not its own world (WS1 with WS8). Its own world is safe:
   after a new start it goes on where the guest left it.
 - World code that calls `note`, `tell` or `sound` too often is not slowed down yet (`MULTIPLAYER.md` §12).
-- "Always trust mods from this host" is not built: a name is easy to copy, `net` has to say for certain who the host is.
+- "Always trust mods from this host" is not built yet. Since WS8's `644ec67` it can be: `net::host_key`.
 - The pages were seen drawn by WS1's small stand-in for `ui`, in a window of 900 x 700 and on a virtual phone (411 x 914 points). There the search field reaches 6 points
   into the button below it, because the stand-in gives a field with its name 70 points and my rows have 56. The real `ui` (WS7) does not exist yet.
 - Whether a panel of a mod is folded is forgotten when the game ends.
@@ -87,7 +94,8 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
     python3 tools/phone.py on android-16 (it builds the APK), then: python3 tests/mods/whole_phone_test.py --pictures, then: python3 tools/phone.py off
 
 The build takes a minute and a half. On 2026-12-23 at 21:50 everybody's newest work fitted together without a conflict: WS1 `322043a`, WS3 `e0f95ef`, WS4 `f3aed06`,
-WS6 `d4565e6…`, WS8 `729c2b3`. The four patches are made for exactly these commits. In it 14 packages are real; `logic`, `ui`, `build` and `solid` are still stand-ins.
+WS6 `d4565e6…` (`6701a07`), WS8 `729c2b3`. The patches are made for these commits. At 23:05 those for WS1, WS3 (`263c963`) and WS4 (`f4a00b6`) still fitted the newest work; the one
+for WS8 is taken over and not needed any more. The newest work of WS3, WS4, WS6 (`7c3a2ca`) and WS8 was not joined yet. In it 14 packages are real; `logic`, `ui`, `build` and `solid` are still stand-ins.
 The three tests of the whole game passed there: 18 of 18, 12 of 12, and 20 of 20 on the virtual phone. The program for Windows builds with the patch too; nobody has started it.
 
 ## What the checker says is missing (joined copy, 2026-12-23)
@@ -105,7 +113,7 @@ Shader hooks, engine patches, the editor. `agonc shader` and `agonc patch` answe
 
 ## Never checked
 
-A real phone, a real Windows PC. Playing together on Android. Playing together over a real network, with bad lines, or with more than one guest, in the whole game.
+A real phone (above all: that the game starts `agonc` there), a real Windows PC. Playing together on Android. Playing together over a real network, with bad lines, or with more than one guest, in the whole game.
 
 ## Requests to other workstreams
 
@@ -116,7 +124,7 @@ A real phone, a real Windows PC. Playing together on Android. Playing together o
    New in it since 22:46 UTC, found on the virtual phone:
     - **No code mod could run on Android.** SDL cannot start programs there ("That operation is not supported"), so `agonc` never ran. `native/platform/compile.c` asks the
       system itself now (`posix_spawn`), on Android and on Linux; Windows keeps SDL. Also: it reads what the compiler says after it has looked whether it ended. Before, its last
-      words could get lost.
+      words could get lost. When it crashes, the log names the signal, and the page Mods says that it stopped without an answer (that part is in `src/mods/code.goose`).
     - `src/main/game.goose` calls `mods::steps`, `mods::closes` and `mods::room`: the cross of the page Mods did nothing, Back left the whole page at once, and panels of
       mods lay over open pages. The three functions stand in the block of `mods` in `docs/ARCHITECTURE.md`; that is in the patch too.
    **WS1 with WS8, not in the patch:** the world goes on while another app is in front (150 ticks in 6 s with the home screen in front). `docs/ARCHITECTURE.md` §8.1 says that it pauses.
@@ -143,7 +151,7 @@ A real phone, a real Windows PC. Playing together on Android. Playing together o
     `radius`, `kelvin_per_second`, `speed`, `strength`, `material`, `litres_per_second`, `kelvin`. They are missing in `parts/`.
 11. **WS8:** the bridge reads `Person.look` as 1/32768 of half a turn, first sideways, then up. Please confirm.
 12. **Whoever owns them:** `docs/STATUS.md` and `README.md` still say that implementation has not started.
-13. **WS8, please take `docs/status/ws2-for-ws8.patch`**, tried with two whole games:
+13. **WS8: taken over at 23:01 UTC, thank you.** What follows is what the patch held, tried with two whole games:
     - After a tick with `UseMods { world_hash }`, `open_tick` answers false until `reload` brought data with this hash, on the host too. When the
       data already has it, nothing waits. Only then does no tick run with other data than on the other devices. (Not proven by a test: two whole games agreed without it
       too, as long as only code changed and no matter lay in the world.)

@@ -215,13 +215,14 @@ fn a_short_start() {                                              // no crash: c
     assert(!mods::held);
 }
 
-fn without_compiler() {                                           // the Python side took it away: argument "alone"
+fn without_compiler(sentence: const u8[:]) {                      // the Python side took it away, or put one there that crashes: argument "alone" or "crash"
     put("mods/ana.tick/world.goose", TICKS);
     mods::scan();
     mods::turn_on(at("ana.tick"));
     quiet(400.0);
     assert(units == 0 && mods::said.len == 1);
-    same(mods::said[0].text, "the compiler is missing in this version of Agon");
+    same(mods::said[0].text, sentence);
+    assert(host_has(str("cache/code/", mods::work_key, "/job.txt")) && !host_has(str("cache/code/", mods::work_key, "/said.txt")));      // the next start tries again
     quiet(600.0);
     assert(units == 0);                                           // and it does not try for ever
 }
@@ -232,7 +233,11 @@ fn ::main() {
     mods::base_dir.clear();
     data::say(mods::base_dir, "base");
     assert(mods::boot(all));
-    if args().len > 1 { without_compiler(); print("ok"); return; }
+    if args().len > 1 {
+        without_compiler(if args()[1] == "alone" { "the compiler is missing in this version of Agon" } else { "the compiler of mods stopped without an answer. Turn a mod off and on to try again." });
+        print("ok");
+        return;
+    }
     data_live();
     code_live();
     stopped();

@@ -1,5 +1,5 @@
 diff --git a/native/platform/compile.c b/native/platform/compile.c
-index cd62f30..be55675 100644
+index cd62f30..aeb03d9 100644
 --- a/native/platform/compile.c
 +++ b/native/platform/compile.c
 @@ -4,10 +4,80 @@
@@ -68,7 +68,7 @@ index cd62f30..be55675 100644
 +    int how = 0;
 +    pid_t got = waitpid(c->process, &how, WNOHANG);
 +    if (got == 0 || (got < 0 && errno == EINTR)) return false;
-+    *code = got > 0 && WIFEXITED(how) ? WEXITSTATUS(how) : -1;                 // -1: it crashed
++    *code = got < 0 ? -errno - 1000 : WIFEXITED(how) ? WEXITSTATUS(how) : -WTERMSIG(how);      // below 0: a signal ended it, below -1000: nobody knows how
 +    return true;
 +}
 +static void child_free(Child *c, bool running) {
@@ -118,7 +118,7 @@ index cd62f30..be55675 100644
          if (!n) break;
          if (jobs[slot].len + n > MOST_MESSAGE) continue;
          if (jobs[slot].len + n > jobs[slot].room) {
-@@ -66,14 +129,13 @@ bool host_compile_done(int32_t id, Out messages, bool *worked) {
+@@ -66,14 +129,14 @@ bool host_compile_done(int32_t id, Out messages, bool *worked) {
          memcpy(jobs[slot].text + jobs[slot].len, piece, n);
          jobs[slot].len += n;
      }
@@ -128,6 +128,7 @@ index cd62f30..be55675 100644
      if (!ended && !too_long) return false;
 -    if (too_long) { SDL_KillProcess(jobs[slot].process, true); out_text(messages, "the compiler took longer than two minutes and was stopped\n"); }
 +    if (too_long) out_text(messages, "the compiler took longer than two minutes and was stopped\n");
++    if (ended && code && !jobs[slot].len) host_logf(3, "agonc ended with code %d and said nothing", code);
 +    if (code == 127 && !jobs[slot].len) out_text(messages, "the compiler is missing in this version of Agon");          // so says Android
      out_bytes(messages, jobs[slot].text, (int64_t)jobs[slot].len);
      *worked = ended && code == 0;
