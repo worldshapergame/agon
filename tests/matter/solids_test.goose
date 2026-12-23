@@ -9,6 +9,7 @@ import data from "../../src/data";
 import solid from "../../src/solid";
 import matter from "../../src/matter";
 import std;
+extern fn c_close() = "gfx_close";
 
 let THICK: i32 = 8;                            // half cells
 let LONG: i32 = 24;
@@ -113,4 +114,5 @@ fn main() {
     assert(all[3].broken == 0 && all[4].off_at > 0);                    // the same wood: along the fibre it holds, across it breaks
     assert(all[5].broken == 0 && all[6].off_at > all[2].off_at);        // tires: holds at first, breaks later
     assert(sag[7] < sag[0] * 1.6 && after[7] > sag[7] * 0.2);           // half molten: softer
+    c_close();                                 // or a shader that is still being built in the background is cut off
 }

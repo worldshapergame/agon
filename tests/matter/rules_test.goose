@@ -8,6 +8,7 @@ import data from "../../src/data";
 import solid from "../../src/solid";
 import matter from "../../src/matter";
 import std;
+extern fn c_close() = "gfx_close";
 
 fn cooled(speed: f64) -> f64 {                 // by how many kelvin a glowing block of stone cools in eight ticks
     var m = matter::Matter { .. };
@@ -56,4 +57,5 @@ fn main() {
         assert(m.rules == usual);
     }
     else { print("the data layer is only a stand-in here: mods/agon.base/rules/world.json was not read"); }
+    c_close();                                 // or a shader that is still being built in the background is cut off
 }

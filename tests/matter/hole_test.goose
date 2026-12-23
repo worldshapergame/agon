@@ -10,6 +10,7 @@ import solid from "../../src/solid";
 import matter from "../../src/matter";
 import bay;
 import std;
+extern fn c_close() = "gfx_close";
 
 fn main() {
     assert(gfx::init(true));
@@ -47,4 +48,5 @@ fn main() {
     assert(abs(inside - room) < room * 0.03 && high < 0.25);                          // to the sea's line, 7 cm more or less; no drop half a cell above it
     assert(abs(last.level - before.level) < 0.04);
     assert(abs((last.mass - before.mass) as f64 / 65536.0 - inside) < before.mass / 65536.0 * 0.01);      // what the ditch holds came from the sea; the bay keeps its own, to 1 %
+    c_close();                                 // or a shader that is still being built in the background is cut off
 }

@@ -84,8 +84,8 @@ const float GAP = 0.1;
 const float CLINGS = 0.016666668;   // share of the slowest motion along a wall that the friction of a liquid takes away in 1/360 s
 bool brick_has_walls(int cell) { return brick[(cell >> 9) * BRICK].w != 0u; }
 // No arrays with a changing index here: on phones they live in slow memory and push everything else out there too.
-struct Planes { uvec4 a; uvec2 b; };
-Planes walls_of(int cell) { return Planes(wall[cell * 2], wall[cell * 2 + 1].xy); }
+struct Planes { uvec4 a; uvec2 b; int have; };
+Planes walls_of(int cell) { uvec4 b = wall[cell * 2 + 1]; return Planes(wall[cell * 2], b.xy, int(b.w)); }
 Wall wall_in(Planes w, int k) { uvec2 u = k == 0 ? w.a.xy : k == 1 ? w.a.zw : w.b; return wall_of(u.x, u.y); }
 float wall_far(Wall w, vec3 f) { return exact_dot(w.n, vec3(f.x - 0.5, f.y - 0.5, f.z - 0.5)) + w.at; }     // f: place in the cell
 // Never come closer to a wall than it is far. What is inside is let out slowly. Friction for what was taken away there and
@@ -127,10 +127,16 @@ void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float sl
 // ---- into the grid -------------------------------------------------------------------------------------------------------
 struct Seen { vec3 p, v; Mat D; float mass, room, warm, conduct; };     // p: counted from the first cell of the brick
 
+// Could it bring more than 1 to a node? Then step.comp rounds it the longer way (quick). For a node the weight is at most 0.42, and weight times
+// distance at most 0.14 per axis: with motion v and wish D it brings mass x (0.42 v + 0.25 D), below 1 while mass x length of both together is below 2.
+bool big(Seen s) {
+    float all = exact_dot(s.v, s.v) + exact_dot(s.D.a, s.D.a) + exact_dot(s.D.b, s.D.b) + exact_dot(s.D.c, s.D.c);
+    return s.mass > 2.3 || s.room > 2.3 || s.mass * s.mass * all > 4.0;
+}
 const float FAR = 2.0;          // cells: farther from a wall the image changes nothing that anyone looks at
 int floor_of(float x) { int i = int(x); return float(i) > x ? i - 1 : i; }
 // Into the list of its cell for one of the steps of this tick. The only atomic operations of a step are here.
-void put(int j, Seen s, Corner c, int target) {
+void put(int j, Seen s, Corner c, int target, uint mark) {
     ivec3 cell = ivec3(floor_of(s.p.x), floor_of(s.p.y), floor_of(s.p.z));
     int i = cell_at(c, cell);
     if (i < 0) return;
@@ -140,7 +146,7 @@ void put(int j, Seen s, Corner c, int target) {
         int q = int(atomicAdd(work[W_USED + target], 1u));
         if (q < USED) {
             work[W_CELLS + (target % 3) * USED + q] = uint(i);
-            atomicMax(work[W_ARGS_CELLS + target * 3], uint(q * 9 + 72) >> 6);
+            atomicMax(work[W_ARGS_CELLS + target * 3], uint(q * 3 + 66) >> 6);
         } else atomicOr(work[W_FAULT], FAULT_USED);
         list[CELLS + i] = stamp | uint(q < USED ? q : 0);
     }
@@ -148,7 +154,7 @@ void put(int j, Seen s, Corner c, int target) {
     j = entry_of(j, 0);
     entry[j] = floatBitsToUint(vec4(f, s.mass));
     entry[j + 16] = floatBitsToUint(vec4(s.v, s.room));
-    entry[j + 32] = uvec4(floatBitsToUint(s.D.a), next);
+    entry[j + 32] = uvec4(floatBitsToUint(s.D.a), (big(s) ? next | IS_BIG : next) | mark);
     entry[j + 48] = floatBitsToUint(vec4(s.D.b, s.warm));
     entry[j + 64] = floatBitsToUint(vec4(s.D.c, s.conduct));
 }
@@ -181,22 +187,22 @@ Seen mirrored(Seen s, Wall w, float dist, float weight) {
 // One thing and its mirror images behind up to three walls; for corners also the images of images. A wall only pushes: there
 // is an image only while the thing comes nearer or presses on the wall, that is, wants to grow in that direction (G: how it
 // moves now). So nothing sticks to a wall, and the force is zero at the moment it lets go. lets: a liquid comes off from this speed on.
-void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, float lets) {
+void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, float lets, uint mark) {
     ivec3 local = cell_local(cell);
     Corner c = corner_of(cell >> 9, local);
-    put(j, s, c, target);
+    put(j, s, c, target, mark);
     if (!brick_has_walls(cell)) return;
     Planes w = walls_of(cell);
     vec3 first = vec3(local), f = s.p - first;
     int on = 0;
-    for (int k = 0; k < 3; k++) {
+    for (int k = 0; k < w.have; k++) {
         Wall a = wall_in(w, k);
         float d = wall_far(a, f);
         if (d >= FAR) continue;
         vec3 n = a.n;
         // In a blunt corner both walls together fill the ground behind it once, when every image counts for the wall that it lies deepest behind.
         bool mine = true;
-        for (int j = 0; j < 3; j++) {
+        for (int j = 0; j < w.have; j++) {
             if (j == k) continue;
             Wall b = wall_in(w, j);
             float blunt = exact_dot(n, b.n);
@@ -216,9 +222,9 @@ void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, f
             if ((m & 6) == 6 && (yz > 0.1 || yz < -0.1)) continue;
         }
         Seen q = entry_load(j, first);
-        for (int k = 0; k < 3; k++) if ((m >> k & 1) != 0) { Wall a = wall_in(w, k); q = mirrored(q, a, wall_far(a, f), weight); }
+        for (int k = 0; k < w.have; k++) if ((m >> k & 1) != 0) { Wall a = wall_in(w, k); q = mirrored(q, a, wall_far(a, f), weight); }
         int e = extra_entry(target);
-        if (e >= 0) put(e, q, c, target);
+        if (e >= 0) put(e, q, c, target, IS_IMAGE);
     }
 }
 // Tells the grid about a particle for the step `target`: on its own grid and, near a coarser level, also on that one.
@@ -247,7 +253,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
         q.shape = shape; q.press = press;
         ivec3 local = cell_local(int(place.x));
         Seen s = Seen(vec3(local) + part(o.pos), o.v, law_ask(o.G, o.b, o.J, damage, q, slow), (1.0 - a) * mass, room, o.heat, conduct);
-        put_with_images(i, s, o.G, int(place.x), target, weight, lets);
+        put_with_images(i, s, o.G, int(place.x), target, weight, lets, 0u);
     }
     if (shared_ && target % level_of(level + 1).every == 0) {
         up.shape = shape * here.to_up * here.to_up; up.press = press * here.to_up * here.to_up;
@@ -257,7 +263,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
         vec3 v = here.to_up * o.v;
         Seen s = Seen(vec3(local) + f, v, law_ask(G, o.b, o.J, damage, up, exact_dot(v, v)), a * mass * 0.125, room * 0.125, o.heat, conduct);
         int e = extra_entry(target);
-        if (e >= 0) put_with_images(e, s, G, int(place.y), target, l.shape > 0.0 ? 0.0 : level_of(level + 1).weight * law_weight(l, o.J), lets);
+        if (e >= 0) put_with_images(e, s, G, int(place.y), target, l.shape > 0.0 ? 0.0 : level_of(level + 1).weight * law_weight(l, o.J), lets, 0u);
     }
 }
 #endif

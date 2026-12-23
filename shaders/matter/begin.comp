@@ -20,7 +20,7 @@ void main() {
     work[W_ROOM] = n < uint(MOST - 16384) ? 1u : 0u;    // gas for all or for none: who comes first must not matter
     work[W_LIVE + side()] = 0u;
     for (int s = 0; s < 6; s++) {
-        work[W_USED + s] = 0u; work[W_POOL + s] = 0u; work[W_BLOCK + s] = 0u;
+        work[W_USED + s] = 0u; work[W_POOL + s] = 0u; work[W_BLOCK + s] = 0u; work[W_NODES + s] = 0u;
         size_of_pass(W_ARGS_CELLS + s * 3, 0u);
         size_of_pass(W_ARGS_NODES + s * 3, 0u);
     }

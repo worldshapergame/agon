@@ -11,6 +11,7 @@ import solid from "../../src/solid";
 import matter from "../../src/matter";
 import bay;
 import std;
+extern fn c_close() = "gfx_close";
 
 fn show(t: i64, s: const bay::State&, work: const matter::Work&, ms: f64) {
     print("tick ", t, ": ", s.count, " particles, surface ", (s.level * 1000.0) as! i64, " mm, uneven ", (s.uneven * 1000.0) as! i64, " mm, speed ", (s.speed * 100.0) as! i64, " cm/s, on the beach ", (s.land * 1000.0) as! i64, " l up to x ", (s.shore * 100.0) as! i64, " cm, cliff up to ", (s.high * 100.0) as! i64, " cm, sea gave ", s.gave / 65536, " took ", s.took / 65536, ", off by ", s.mass + s.air - s.gave + s.took, " units; awake ", work.awake, ", held ", work.held, ", asleep ", work.asleep, ", ", ms, " ms per tick");
@@ -56,4 +57,5 @@ fn main() {
     assert(high > 0.8);                                                               // the swell is 0.6 m high above the line: it splashes higher
     assert(abs(last.level - still.level) < 0.04);                                     // the level is where it was
     assert(abs((last.mass - still.mass) as f64) < still.mass * 0.015);                // and so is the amount
+    c_close();                                 // or a shader that is still being built in the background is cut off
 }

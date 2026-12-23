@@ -8,6 +8,7 @@ import data from "../../src/data";
 import solid from "../../src/solid";
 import matter from "../../src/matter";
 import std;
+extern fn c_close() = "gfx_close";
 
 struct Thing { name: u8[..32] = "", first: i32 = 0, count: i32 = 0, low: f64 = 0.0, high: f64 = 0.0, middle: f64 = 0.0, wide: f64 = 0.0, broken: i32 = 0, touched: bool = false, jump: f64 = 0.0, part: f64 = 0.0 }
 
@@ -63,4 +64,5 @@ fn main() {
     assert(all[1].broken > all[1].count / 2 && all[1].wide > 0.3);      // a deep one: pieces fly
     assert(all[2].broken == 0 && all[2].jump > 0.2 && all[2].jump < 1.0);   // rubber jumps, and never higher than it came from
     assert(all[4].high < 0.3 && all[4].high > 0.1 && all[4].wide > 0.3);// a heap: neither a block nor a puddle
+    c_close();                                 // or a shader that is still being built in the background is cut off
 }

@@ -8,6 +8,7 @@ import solid from "../../src/solid";
 import matter from "../../src/matter";
 import std;
 import .fires;
+extern fn c_close() = "gfx_close";
 
 fn main() {
     var p: fires::Place[>..] = [];
@@ -19,4 +20,5 @@ fn main() {
     print("in 5 s under water the wood lost ", cooled, " K; without water it got ", warmed, " K hotter");
     assert(wet * 5 < dry && cooled > 200.0 && warmed > 200.0);  // under water the fire goes out and the wood cools
     assert(p[1].hottest < 374.0 && p[1].gas > 50);     // boiling water does not get hotter; it goes away as steam
+    c_close();                                 // or a shader that is still being built in the background is cut off
 }

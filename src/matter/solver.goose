@@ -17,10 +17,10 @@ let WORDS: i32 = 28;                           // of one particle on the graphic
 let ONE: i32 = 4194304;                        // a shape or volume of 1
 let CELL_UNITS: i32 = 1048576;
 
-let W_COUNT: i32 = 0;   let W_FAULT: i32 = 2;   let W_BORN: i32 = 11;   let W_FREE: i32 = 6;   let W_WISH: i32 = 8;   let W_USED: i32 = 16;   let W_POOL: i32 = 24;   let W_BLOCK: i32 = 32;
+let W_COUNT: i32 = 0;   let W_FAULT: i32 = 2;   let W_BORN: i32 = 11;   let W_FREE: i32 = 6;   let W_WISH: i32 = 8;   let W_USED: i32 = 16;   let W_POOL: i32 = 24;   let W_BLOCK: i32 = 32;   let W_NODES: i32 = 40;
 let W_ARGS: u64 = 48;   let W_ARGS_SPREAD: u64 = 51;   let W_ARGS_READY: u64 = 54;   let W_ARGS_BORN: u64 = 57;   let W_ARGS_EDGE: u64 = 60;   let W_ARGS_CELLS: u64 = 64;   let W_ARGS_NODES: u64 = 84;
 let W_BLOCKS: i32 = 128 + 3 * 32768;
-let W_LIVES: i32 = W_BLOCKS + 16 * 2048;
+let W_LIVES: i32 = W_BLOCKS + 32 * 2048;
 let W_FREES: i32 = W_LIVES + 2 * 2048;
 let W_TABLE: i32 = W_FREES + 2048;
 let W_REST: i32 = W_TABLE + 6 * 8192;
@@ -62,7 +62,7 @@ struct Source { at: core::CellPos = core::CellPos { .. }, size: f32 = 0.0 }     
 struct Late1 { tick: i64 = -1, found: u32 = 0, work: u32 = 0, hash: bool = false, still: bool = false }        // results on their way; still: nothing was awake, so nothing was calculated
 struct Stir { lo: f64[3] = [0.0; 3], hi: f64[3] = [0.0; 3] }   // a box in which something was changed: what rests there wakes. Cells of level 0
 struct Work {                                  // what one tick cost, exact
-    tick: i64 = -1, particles: i32 = 0, steps: i32 = 0, slots: i32 = 0, bricks: i32 = 0, cells: i32 = 0, blocks: i32 = 0, images: i32 = 0, born: i32 = 0, faults: u32 = 0,
+    tick: i64 = -1, particles: i32 = 0, steps: i32 = 0, slots: i32 = 0, bricks: i32 = 0, cells: i32 = 0, blocks: i32 = 0, nodes: i32 = 0, images: i32 = 0, born: i32 = 0, faults: u32 = 0,
     level: i32[24] = [0; 24], fast: f32[24] = [0.0; 24], hash: u64 = 0,
     // Of the particles so many are awake, stand still but carry others, and sleep: these cost nothing. steps: only of those that are awake
     awake: i32 = 0, held: i32 = 0, asleep: i32 = 0, held_steps: i32 = 0, hashed: bool = false,
@@ -104,7 +104,7 @@ fn solver_open(m: Matter&) {
     g.change[6] = gfx::compute("matter/change.comp PASS=6", push);
     g.step[1] = gfx::compute("matter/step.comp PASS=0 HEAT=1 SEA=0 EDGE=0", push);
     g.step[2] = gfx::compute("matter/step.comp PASS=1 HEAT=0 SEA=0 EDGE=0", push);
-    g.step[3] = gfx::compute("matter/step.comp PASS=1 HEAT=1 SEA=0 EDGE=0", push);
+    g.step[3] = gfx::compute("matter/step.comp PASS=4 HEAT=0 SEA=0 EDGE=0", push);
     g.step[4] = gfx::compute("matter/step.comp PASS=2 HEAT=0 SEA=0 EDGE=0", push);
     g.step[5] = gfx::compute("matter/step.comp PASS=2 HEAT=1 SEA=0 EDGE=0", push);
     g.step[6] = gfx::compute("matter/step.comp PASS=3 HEAT=0 SEA=0 EDGE=0", push);
@@ -438,7 +438,8 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     for s: i32 in 0..6 {
         push.step = s;
         let heat = if s == 0 { 1 } else { 0 };
-        gfx::run_indirect(g.step[2 + heat], gfx::flat(push), g.work, (W_ARGS_CELLS + s as u64 * 3) * 4);
+        gfx::run_indirect(g.step[2], gfx::flat(push), g.work, (W_ARGS_CELLS + s as u64 * 3) * 4);
+        if s == 0 { gfx::run_indirect(g.step[3], gfx::flat(push), g.work, (W_ARGS_CELLS + s as u64 * 3) * 4); }
         gfx::barrier();
         gfx::run_indirect(g.step[4 + heat], gfx::flat(push), g.work, (W_ARGS_NODES + s as u64 * 3) * 4);
         gfx::barrier();
@@ -486,6 +487,7 @@ fn tick_result(m: Matter&, tick: i64, wait: bool, out: Work&) -> bool {
         out.cells += cells;
         out.images += images;
         out.blocks += word(work, W_BLOCK + s) as i32;
+        out.nodes += word(work, W_NODES + s) as i32;
         full = larger(full, larger(cells as i64 * 1024 / (USED * 7 / 8), images as i64 * 1024 / (POOL * 7 / 8)));
     }
     for i in 0..LEVELS {

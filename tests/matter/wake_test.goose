@@ -11,6 +11,7 @@ import solid from "../../src/solid";
 import matter from "../../src/matter";
 import bay;
 import std;
+extern fn c_close() = "gfx_close";
 
 // Water in two sizes of cells. Once it sleeps, the eye goes to the other end: there it gets fine now, and here coarse.
 fn sizes(m: matter::Matter&, name: const u8[:], hashes: u64[>..]&) {
@@ -84,4 +85,5 @@ fn main() {
     let high2, arrives2 = wave(q, "wave, nothing may rest", false);
     matter::solver_close(q);
     assert(arrives > 0 && abs(arrives - arrives2) <= 5 && abs(high - high2) < 0.25);
+    c_close();                                 // or a shader that is still being built in the background is cut off
 }

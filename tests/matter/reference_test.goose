@@ -9,13 +9,14 @@ import data from "../../src/data";
 import solid from "../../src/solid";
 import matter from "../../src/matter";
 import std;
+extern fn c_close() = "gfx_close";
 
 fn main() {
     assert(gfx::init(true));
     let ticks: i32[3] = [1, 10, 40];
-    let known: u64[9] = [0x8215c98132f17bde, 0x63b46bf5210dc885, 0x925bfee7c7cd9ba7,
-        0x3cec9ab3c27847c5, 0x8812f63cd72eceb5, 0xefc4230f8993be8c,
-        0xf03055454c4fe56c, 0x67fa5f657f9c2e6e, 0x6c7633b6b8649e4a];
+    let known: u64[9] = [0x6f631df9a2fa6ce0, 0xa68118c1f5d4dafb, 0xe8a78984fe89233f,
+                         0xf0c42de8e6a24f59, 0x507c1a0d3a2e3b0e, 0x82a8537d10c5a3d7,
+                         0x59442edf0f1b7acb, 0x6a3f86dc09050934, 0x714ab7ae81e6c69b];
     var driver: u8[>..] = [];
     gfx::driver(driver);
     print("driver: ", driver);
@@ -38,4 +39,5 @@ fn main() {
     }
     matter::solver_close(m);
     assert(wrong == 0);
+    c_close();                                 // or a shader that is still being built in the background is cut off
 }

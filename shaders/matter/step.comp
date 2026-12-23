@@ -2,17 +2,14 @@
 // shaders/matter/step.comp (WS4): the matter step on all levels at once. docs/ARCHITECTURE.md §4.4, plan §6.
 // 0 enter: every particle into the lists of step 0     1 cells: every used cell adds up its particles for the 27 nodes around
 // 2 nodes: every node adds up the 27 cells around it   3 particles: gather, law, walls, move, enter the lists of the next step
+// 4 warmth: what 1 does, for heat
 // The first step of a tick also carries heat. Coarse levels act in every second step, or only in the first.
 // SEA=1: there are windows of the sea (sea.glsl); near their open sides the water follows the sea
 // EDGE, for the passes per particle: 1 only those near a coarser level, which act on both grids; 0 all others. In one shader a phone would run
 // out of registers and keep twice as much in slow memory, for all particles, although few of them lie there
-// build: PASS=0,1,2,3 HEAT=0,1 SEA=0,1 EDGE=0,1
+// build: PASS=0,1,2,3,4 HEAT=0,1 SEA=0,1 EDGE=0,1
 #extension GL_GOOGLE_include_directive : require
-#if PASS == 2
-layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
-#else
 layout(local_size_x = 64) in;
-#endif
 #if PASS == 0 || PASS == 3
 #define ENTERS
 #endif
@@ -71,58 +68,98 @@ void main() {
 #endif
 
 #if PASS == 1
-void list_block(Corner c, ivec3 p) {                    // the block of 4 x 4 x 4 nodes that a node lies in
-    int n = cell_at(c, p);
+// Somebody will read these nodes of the row a (across the row: lines b, in a line places c, from and up to): the block they lie in is needed.
+void need(Corner c, ivec3 l, ivec2 from, ivec2 to) {
+    int n = cell_at(c, ivec3(l.x, l.yz + from));
     if (n < 0) return;
-    ivec3 l = cell_local(n) >> 2;
-    int block = (n >> 9) * 8 + l.x * 4 + l.y * 2 + l.z;
+    ivec3 at_ = cell_local(n), b = at_ >> 2;
+    at_ = at_ & 3;
+    int block = (n >> 9) * 8 + b.x * 4 + b.y * 2 + b.z;
+    uint line = ((2u << (to.y - from.y)) - 1u) << at_.z, bits = 0u;
+    for (int k = from.x; k <= to.x; k++) { bits |= line << (at_.y * 4); at_.y++; }
+    bits = bits << ((at_.x & 1) * 16);
+    int word = W_NEEDED + block * 2 + (at_.x >> 1);
+    if ((work[word] & bits) != bits) atomicOr(work[word], bits);
     uint now = uint(tick_ * 6 + step_) + 1u;
     if (work[W_STAMP + block] == now || atomicExchange(work[W_STAMP + block], now) == now) return;
     uint q = atomicAdd(work[W_BLOCK + step_], 1u);
     work[W_BLOCKS + int(q)] = uint(block);
     atomicMax(work[W_ARGS_NODES + step_ * 3], q + 1u);
 }
-// One thread per line of three nodes.
+// Rounded to a whole number in two operations instead of five: BIAS moves a decimal to where it has no places left, and all the biases go
+// away at the end. Good up to 1 in the units of the sums; what could bring more to a node has the mark IS_BIG and takes the longer way.
+const float BIAS_F = 12582912.0;
+const int BIAS = 0x4B400000;
+ivec3 quick(vec3 v) { return floatBitsToInt(v + BIAS_F); }
+int quick(float x) { return floatBitsToInt(x + BIAS_F); }
+// One thread per three lines of three nodes: what they share of a particle is fetched and calculated once.
 void main() {
-    int id = int(gl_GlobalInvocationID.x), q = id / 9, k = id - q * 9, a = k / 3, b = k - a * 3;
+    int id = int(gl_GlobalInvocationID.x), q = id / 3, a = id - q * 3;
     if (q >= min(int(work[W_USED + step_]), USED)) return;
     int cell = int(work[W_CELLS + (step_ % 3) * USED + q]);
-    if (a != 1 && b != 1) {
-        ivec3 l = cell_local(cell);
-        Corner c = corner_of(cell >> 9, l);
-        list_block(c, l + ivec3(a, b, 0) - 1); list_block(c, l + ivec3(a, b, 2) - 1);
-    }
-    float unit = real(rule[R_HEAD + 1].w), ox = float(a) - 0.5, oy = float(b) - 0.5;
-    ivec4 s0 = ivec4(0), s1 = ivec4(0), s2 = ivec4(0);
-    ivec3 room = ivec3(0), warm = ivec3(0), conduct = ivec3(0);
-    int held_ = 0;
+    float unit = real(rule[R_HEAD + 1].w), ox = float(a) - 0.5;
+    ivec4 s0 = ivec4(0), s1 = ivec4(0), s2 = ivec4(0), s3 = ivec4(0), s4 = ivec4(0), s5 = ivec4(0), s6 = ivec4(0), s7 = ivec4(0), s8 = ivec4(0);
+    ivec3 r0 = ivec3(0), r1 = ivec3(0), r2 = ivec3(0);
+    int held_ = 0, quicks = 0;
+    uint readers = 0u;                                  // is there anybody who will read from the grid?
     uint j = list[cell] & INDEX;
     for (int n = 0; j != INDEX && n < 8192; n++) {
         int e = entry_of(int(j), 0);
         vec4 p = real(entry[e]), v = real(entry[e + 16]);
         uvec4 row = entry[e + 32];
-        vec4 da = real(row), db = real(entry[e + 48]), dc = real(entry[e + 64]);
-        j = row.w;
-        float w = pick(weights(p.x), a) * pick(weights(p.y), b), x = ox - p.x, y = oy - p.y, z = -0.5 - p.z;
-        vec3 wz = weights(p.z), dz = vec3(da.z, db.z, dc.z);
-        vec3 u = vec3(v.x + da.x * x + da.y * y + da.z * z, v.y + db.x * x + db.y * y + db.z * z, v.z + dc.x * x + dc.y * y + dc.z * z);
-        vec3 m = (w * p.w * unit) * wz, r = (w * v.w * unit) * wz;
-        s0 += ivec4(near(m.x * u), near(m.x)); u = u + dz;
-        s1 += ivec4(near(m.y * u), near(m.y)); u = u + dz;
-        s2 += ivec4(near(m.z * u), near(m.z));
-        if (v.w > 4.5) held_ |= (m.x > 0.0 ? 1 : 0) | (m.y > 0.0 ? 2 : 0) | (m.z > 0.0 ? 4 : 0);        // it is held: so are the nodes that it touches
-        else room += near(r);
-#if HEAT == 1
-        vec3 c = (w * dc.w) * wz;
-        conduct += near(c * CONDUCT_UNIT); warm += near((db.w * c) * HEAT_UNIT);
-#endif
+        vec3 da = uintBitsToFloat(row.xyz), db = uintBitsToFloat(entry[e + 48].xyz), dc = uintBitsToFloat(entry[e + 64].xyz);
+        j = row.w & INDEX;
+        readers |= ~row.w & IS_IMAGE;
+        float x = ox - p.x, y = -0.5 - p.y, z = -0.5 - p.z, wx = pick(weights(p.x), a) * unit;
+        vec3 wy = weights(p.y), wz = weights(p.z), dz = vec3(da.z, db.z, dc.z), dy = vec3(da.y, db.y, dc.y), my = (wx * p.w) * wy, ry = (wx * v.w) * wy;
+        vec3 line = vec3(v.x + da.x * x + da.y * y + da.z * z, v.y + db.x * x + db.y * y + db.z * z, v.z + dc.x * x + dc.y * y + dc.z * z);
+        // Motion and mass for the three nodes of a line. If it is held, so are the nodes that it touches; else how much room it takes there.
+#define LINE(B, A0, A1, A2, R0, BIT, WHOLE) { vec3 u = line, m = my.B * wz; line = line + dy; \
+        A0 += ivec4(WHOLE(m.x * u), WHOLE(m.x)); u = u + dz; \
+        A1 += ivec4(WHOLE(m.y * u), WHOLE(m.y)); u = u + dz; \
+        A2 += ivec4(WHOLE(m.z * u), WHOLE(m.z)); \
+        if (BIT != 0 && v.w > 4.5) held_ |= ((m.x > 0.0 ? 1 : 0) | (m.y > 0.0 ? 2 : 0) | (m.z > 0.0 ? 4 : 0)) * BIT; \
+        else R0 += WHOLE(ry.B * wz); }
+        if ((row.w & IS_BIG) != 0u) { LINE(x, s0, s1, s2, r0, 1, near) LINE(y, s3, s4, s5, r1, 8, near) LINE(z, s6, s7, s8, r2, 64, near) }
+        else { quicks++; LINE(x, s0, s1, s2, r0, 0, quick) LINE(y, s3, s4, s5, r1, 0, quick) LINE(z, s6, s7, s8, r2, 0, quick) }
     }
-    int s = sum_of(q, k * 3), line = sum_of(q, 27 + k * 3);
-    sum[s] = s0; sum[s + 16] = s1; sum[s + 32] = s2;
-    sum[line] = ivec4(room, held_);
-#if HEAT == 1
-    sum[line + 16] = ivec4(warm, 0); sum[line + 32] = ivec4(conduct, 0);
+    int bias = quicks * BIAS, s = sum_of(q, a * 9), r = sum_of(q, 27 + a * 9);
+    sum[s] = s0 - bias; sum[s + 16] = s1 - bias; sum[s + 32] = s2 - bias; sum[s + 48] = s3 - bias; sum[s + 64] = s4 - bias;
+    sum[s + 80] = s5 - bias; sum[s + 96] = s6 - bias; sum[s + 112] = s7 - bias; sum[s + 128] = s8 - bias;
+    sum[r] = ivec4(r0 - bias, held_ & 7); sum[r + 48] = ivec4(r1 - bias, held_ >> 3 & 7); sum[r + 96] = ivec4(r2 - bias, held_ >> 6);
+    if (readers == 0u) return;                          // only images: their nodes count only where somebody else reads them
+    ivec3 l = cell_local(cell) + ivec3(a - 1, 0, 0);
+    Corner c = corner_of(cell >> 9, cell_local(cell));
+    // The three lines lie in one block or in two, and so do the three places of a line.
+    int y = (l.y & 3) == 0 ? 0 : (l.y & 3) == 3 ? 1 : 2, z = (l.z & 3) == 0 ? 0 : (l.z & 3) == 3 ? 1 : 2;         // where the first block ends
+    y--; z--;
+    need(c, l, ivec2(-1), ivec2(y, z));
+    if (z < 1) need(c, l, ivec2(-1, z + 1), ivec2(y, 1));
+    if (y < 1) need(c, l, ivec2(y + 1, -1), ivec2(1, z));
+    if (y < 1 && z < 1) need(c, l, ivec2(y, z) + 1, ivec2(1));
+}
 #endif
+
+#if PASS == 4
+// Its warmth, only in the first step of a tick: how well it conducts, and that times how warm it is.
+void main() {
+    int id = int(gl_GlobalInvocationID.x), q = id / 3, a = id - q * 3;
+    if (q >= min(int(work[W_USED + step_]), USED)) return;
+    ivec3 warm0 = ivec3(0), warm1 = ivec3(0), warm2 = ivec3(0), conduct0 = ivec3(0), conduct1 = ivec3(0), conduct2 = ivec3(0);
+    uint j = list[int(work[W_CELLS + (step_ % 3) * USED + q])] & INDEX;
+    for (int n = 0; j != INDEX && n < 8192; n++) {
+        int e = entry_of(int(j), 0);
+        vec3 p = uintBitsToFloat(entry[e].xyz), wy = weights(p.y), wz = weights(p.z), c;
+        float heat = real(entry[e + 48].w), wx = pick(weights(p.x), a) * real(entry[e + 64].w);
+        j = entry[e + 32].w & INDEX;
+        c = (wx * wy.x) * wz; conduct0 += near(c * CONDUCT_UNIT); warm0 += near((heat * c) * HEAT_UNIT);
+        c = (wx * wy.y) * wz; conduct1 += near(c * CONDUCT_UNIT); warm1 += near((heat * c) * HEAT_UNIT);
+        c = (wx * wy.z) * wz; conduct2 += near(c * CONDUCT_UNIT); warm2 += near((heat * c) * HEAT_UNIT);
+    }
+    int r = sum_of(q, 27 + a * 9);
+    sum[r + 16] = ivec4(warm0, 0); sum[r + 32] = ivec4(conduct0, 0);
+    sum[r + 64] = ivec4(warm1, 0); sum[r + 80] = ivec4(conduct1, 0);
+    sum[r + 112] = ivec4(warm2, 0); sum[r + 128] = ivec4(conduct2, 0);
 }
 #endif
 
@@ -148,11 +185,26 @@ void take(uvec4 near_, int at_, uint now, int k) {      // what this cell counts
 // Written out, not a loop: with fixed numbers a phone needs less than half of the arithmetic, and its compiler does not see that by itself.
 #define TAKE(k) take(c.near, x[(k) / 9] + y[(k) / 3 % 3] + z[(k) % 3], now, k);
 #define TAKE9(k) TAKE(k) TAKE(k + 1) TAKE(k + 2) TAKE(k + 3) TAKE(k + 4) TAKE(k + 5) TAKE(k + 6) TAKE(k + 7) TAKE(k + 8)
+int nth(uint bits, int n) {                             // place of the bit number n of those that are set
+    int at_ = 0, k = bitCount(bits & 0xffffu);
+    if (n >= k) { n -= k; at_ = 16; }
+    k = bitCount(bits >> at_ & 0xffu); if (n >= k) { n -= k; at_ += 8; }
+    k = bitCount(bits >> at_ & 15u); if (n >= k) { n -= k; at_ += 4; }
+    k = bitCount(bits >> at_ & 3u); if (n >= k) { n -= k; at_ += 2; }
+    return n >= int(bits >> at_ & 1u) ? at_ + 1 : at_;
+}
+// One group per block of 4 x 4 x 4 nodes, one thread for each node that somebody will read. The others would only cost time, above all behind walls.
 void main() {
-    int g = int(gl_WorkGroupID.x);
+    int g = int(gl_WorkGroupID.x), t = int(gl_LocalInvocationIndex);
     if (g >= int(work[W_BLOCK + step_])) return;
     int block = int(work[W_BLOCKS + g]), slot = block >> 3;
-    ivec3 l = ivec3(block >> 2 & 1, block >> 1 & 1, block & 1) * 4 + ivec3(gl_LocalInvocationID.zyx);      // z runs fastest in memory
+    uint low = work[W_NEEDED + block * 2], high = work[W_NEEDED + block * 2 + 1];
+    barrier();
+    int first = bitCount(low), all = first + bitCount(high);
+    if (t == 0) { work[W_NEEDED + block * 2] = 0u; work[W_NEEDED + block * 2 + 1] = 0u; atomicAdd(work[W_NODES + step_], uint(all + 15) & ~15u); }
+    if (t >= all) return;
+    t = t < first ? nth(low, t) : 32 + nth(high, t - first);
+    ivec3 l = ivec3(block >> 2 & 1, block >> 1 & 1, block & 1) * 4 + ivec3(t >> 4, t >> 2 & 3, t & 3);      // z runs fastest in memory
     Corner c = corner_of(slot, l);
     uint now = stamp_of(run_, step_);
     ivec3 x, y, z;                                      // the cell behind the node, at it and before it
@@ -418,7 +470,7 @@ void main() {
     else if (brick_has_walls(cell)) {
         Planes w = walls_of(cell);
         float push = l.slip > 0.0 ? l.press * (exact_rcp(o.J) - 1.0) : 0.0, cling = CLINGS * float(here.every);
-        for (int k = 0; k < 3; k++) { Wall one = wall_in(w, k); float dist = wall_far(one, f); if (dist < 1.5) wall_stop(v, G, o.v, one, dist, l.slip, push, cling); }
+        for (int k = 0; k < w.have; k++) { Wall one = wall_in(w, k); float dist = wall_far(one, f); if (dist < 1.5) wall_stop(v, G, o.v, one, dist, l.slip, push, cling); }
     }
     ivec3 move = near(vec3(within(v.x, 0.9), within(v.y, 0.9), within(v.z, 0.9)) * 16777216.0);
     v = vec3(move) * P24;

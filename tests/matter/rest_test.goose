@@ -11,6 +11,7 @@ import solid from "../../src/solid";
 import matter from "../../src/matter";
 import bay;
 import std;
+extern fn c_close() = "gfx_close";
 
 fn still_life(m: matter::Matter&, wide: i32) { // a basin of water, a tray of sand, a cube of rubber and one of stone. wide: of the water, in half cells
     for name in ["water", "sand", "rubber", "stone"] { m.recipes.push(matter::test_recipe(name)); }
@@ -113,4 +114,5 @@ fn main() {
     }
     for h, i in one { if h != two[i] || h != three[i] { print("tick ", i * 10 + 9, ": ", h, " ", two[i], " ", three[i]); } }
     assert(one == two && one == three);
+    c_close();                                 // or a shader that is still being built in the background is cut off
 }

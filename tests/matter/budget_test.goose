@@ -9,6 +9,7 @@ import data from "../../src/data";
 import solid from "../../src/solid";
 import matter from "../../src/matter";
 import std;
+extern fn c_close() = "gfx_close";
 
 let LIMIT: i32 = 4000;                         // particles of a cell of 6 cm that the device can do
 
@@ -58,4 +59,5 @@ fn main() {
     assert(poured > LIMIT * 3);
     assert(late_most < LIMIT * 6 * 11 / 10);   // the work fits,
     assert(late_sum / 100 > LIMIT * 6 / 3 && m.budget > 1.0);          // and what the device can do is used
+    c_close();                                 // or a shader that is still being built in the background is cut off
 }

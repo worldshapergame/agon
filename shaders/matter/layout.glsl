@@ -75,6 +75,7 @@ const int W_SORTED = 12;      // particles that have their new place already
 const int W_USED = 16;        // per step: used cells
 const int W_POOL = 24;        // per step: images and shares
 const int W_BLOCK = 32;       // per step: blocks of nodes
+const int W_NODES = 40;       // per step: threads for their nodes, in whole rows of 16
 const int W_ARGS = 48;        // sizes: per particle
 const int W_ARGS_SPREAD = 51, W_ARGS_READY = 54, W_ARGS_BORN = 57;
 const int W_ARGS_EDGE = 60;   // particles near a coarser level: step.comp EDGE=1
@@ -85,7 +86,8 @@ const int W_LISTS = 128;
 const int W_CELLS = W_LISTS;                          // three pools of used cells
 const int W_BLOCKS = W_CELLS + 3 * USED;              // blocks of 4 x 4 x 4 nodes to add up
 const int W_STAMP = W_BLOCKS + BRICKS * 8;            // per block: the step it was last listed for
-const int W_LIVES = W_STAMP + BRICKS * 8;             // the bricks of this and of the last tick
+const int W_NEEDED = W_STAMP + BRICKS * 8;            // per block: which of its 64 nodes somebody will read in this step, two words; 0 between the steps
+const int W_LIVES = W_NEEDED + BRICKS * 16;           // the bricks of this and of the last tick
 const int W_FREES = W_LIVES + 2 * BRICKS;             // free bricks
 const int W_TABLE = W_FREES + BRICKS;                 // two tables: key + 1, brick, directions that are needed
 const int W_REST = W_TABLE + 2 * TABLE * 3;           // mass that joining left over, per recipe and level
@@ -189,6 +191,8 @@ ivec3 cell_local(int cell) { return ivec3(cell >> 6 & 7, cell >> 3 & 7, cell & 7
 // Upper 14 bits: number of the step, so that lists of old steps count as empty without ever being emptied. Eight numbers
 // per tick: 0 to 5 for the steps, one for the lists of what joins, one that is never used and means "emptied".
 const uint INDEX = 0x3ffffu;  // 18 bits: MOST + 3 POOL entries
+const uint IS_BIG = INDEX + 1u;                         // marks beside the number of the next entry: big() in particle.glsl;
+const uint IS_IMAGE = INDEX * 2u + 2u;                   // nobody who reads from the grid: an image, or water of the sea outside of a window
 const int JOINING = 6, EMPTIED = 7;
 uint stamp_of(int run, int which) { return uint((run * 8 + which) & 0x3fff) << 18; }
 int side() { return run_ & 1; }                         // which of the two tables of bricks belongs to this tick
