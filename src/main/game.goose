@@ -77,12 +77,12 @@ export fn agon_screen_begin() {
     }
 }
 export fn agon_frame_end() {
-    if check::is_open() { check::frame(dt); gfx::frame_end(); return; }
+    if check::is_open() { check::frame(dt); gfx::frame_end(); hear(true); return; }
     ui::camera(u, view); player::draw(p, s, view, u);
     world::prepare_frame(w, view, player::hidden(p, s));
     if LAND { picture = render::frame(r, w, m, c, view, dt); } else { check::behind(dt, app::room(g)); }
     ui::draw(u); gfx::frame_end();
-    audio::frame(a, view, session::events(s), lists.signals, dt); lists.signals.clear();
+    hear(false); lists.signals.clear();
     net::flush(n, s, host::now_ms());
     keep();
     if mods::poll() { reload_all(); }                         // files saved, switches used, builds finished
@@ -92,6 +92,14 @@ export fn agon_close() { net::leave(n, s); if app::in_world(g) { session::save(s
 fn reload_all() {
     matter::reload(m, d); logic::reload(c, d); world::reload(w, d); session::reload(s, d); player::reload(p, d);
     ui::reload(u, d); build::reload(b, d); if LAND { render::reload(r, d); } audio::reload(a, d); app::reload(g, d);
+}
+fn hear(alone: bool) {                                        // alone: the page Check this phone, behind which the world stands still
+    a.volume, a.effects = app::volume(g);
+    for &e in lists.events { match e { PointerDown d => { audio::wake(a); }, _ => {} } }
+    let tapped, ended = check::sounds();
+    if app::clicked(g) || tapped { audio::touch(a, "tap"); }
+    if ended { audio::touch(a, "chime"); audio::touch(a, "chime", 1.0, 1.26, 0.16); audio::touch(a, "chime", 1.0, 1.498, 0.32); }
+    if alone { audio::frame(a, view, [], [], dt); } else { audio::frame(a, view, session::events(s), lists.signals, dt); }
 }
 fn follow() {                                                 // what the player asked for
     if wish == app::Wish.ResetView { view = core::View { anchor: view.anchor, .. }; return; }
@@ -111,7 +119,7 @@ fn never_saved() -> bool {
     return host::storage_read(name, bytes) && bytes.len <= 16 && host::storage_remove(name);
 }
 fn file_of(out: u8[>..]&) -> bool { var name: u8[>..] = []; app::world_file(g, name); return host::storage_path(name, out); }     // the session opens it itself
-fn open_world(fresh: bool) -> bool { var file: u8[>..] = []; return file_of(file) && session::open(s, w, m, c, d, file, fresh); }
+fn open_world(fresh: bool) -> bool { audio::hush(a); var file: u8[>..] = []; return file_of(file) && session::open(s, w, m, c, d, file, fresh); }
 var born = false;                                             // a new world is saved after its first tick, so that it is there after a crash too
 fn keep() {
     if born && session::tick(s) > 1 {

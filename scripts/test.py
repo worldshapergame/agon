@@ -59,6 +59,7 @@ def environment(files):
                    VK_LAYER_PATH=f'{driver}/share/vulkan/explicit_layer.d', XDG_RUNTIME_DIR=str(files), MESA_SHADER_CACHE_DIR=str(steps.BUILD / 'mesa-cache'))
         env.setdefault('LP_NUM_THREADS', '2')            # two tests at a time, four cores
         env.setdefault('SDL_VIDEODRIVER', 'offscreen')   # a window without a screen; tests that want a real one start Xvfb
+        env.setdefault('SDL_AUDIO_DRIVER', 'dummy')      # a loudspeaker that nobody hears; tests/audio/game_test.py writes it into a file
     return env
 
 

@@ -919,7 +919,7 @@ it arrives in. What each phase calls is written out in §10.7. The GPU works in 
 matter of the ticks, pages, picture, screen. The screen image is fetched as late as possible.
 
 **Threads.** The engine is one Goose thread; that is enough, because the heavy work is on the GPU. Beside it
-run three small C threads that never touch the game's state: sound mixer, file writer, pipeline compiler.
+run small C threads that never touch the game's state: sound mixer, the one that opens the loudspeaker, file writer, pipeline compiler.
 
 ---
 ## 6. Pages: detail at every distance, without an end (`src/world/`, `shaders/world/`, WS3)
@@ -1230,6 +1230,8 @@ SDL3 audio stream at 48 kHz stereo. Goose decides **what** sounds: once per fram
 events of matter and circuits into up to 64 flat voice records (oscillator, noise, filter, place, loudness).
 The mixer thread in C makes the samples from them, so a late frame never crackles. No recorded sounds are
 needed; mods may bring `.ogg` and `.wav` files. Voices and event tables are the data kind `sounds` (§13).
+The loudspeaker opens with the first touch or sound, in a small thread of its own, so that no picture waits. It is closed after a
+quiet minute, and at once when another app is in front: an open one uses power also when it plays silence.
 Each device makes its own sound from its own events; nothing about sound goes over the network, except
 sounds that world code starts for everyone.
 
@@ -1646,6 +1648,8 @@ fn room(a: const App&) -> core::Rect;                            // the part of 
 fn world_file(a: const App&, out: u8[>..]&);                     // the file to open for OpenWorld
 fn fresh(a: const App&) -> Fresh;                                // for NewWorld
 fn in_world(a: const App&) -> bool;                              // a world is open, also behind the start screen
+fn clicked(a: App&) -> bool;                                     // a button was used in this picture: the root program lets it be heard
+fn volume(a: const App&) -> f32, f32;                            // the sliders "Everything" and "Effects", 0 to 1
 fn tell(a: App&, text: const u8[:]);                             // a short line at the top: messages, refused actions
 fn untested(a: const App&) -> bool;   fn tested(a: App&, exact: bool);                 // first start or another driver: the short test of the exact numbers
 fn wants_check(a: const App&) -> bool;   fn leave_check(a: App&, done: bool, exact: bool);   // the page Check this phone (src/main/check.goose)
@@ -1656,11 +1660,15 @@ fn close(a: App&, whole_screen: bool);                           // the program 
 // src/audio/audio.goose
 namespace audio;
 
-root struct Mixer { volume: f32 = 1.0 /* private: voices, event tables, decoded files */ }
+root struct Mixer { volume: f32 = 1.0, effects: f32 = 1.0 /* the two sliders; private: sounds, voices, event tables, decoded files */ }
 
 fn create(a: Mixer&) -> bool;
 fn reload(a: Mixer&, d: const data::Store&);                     // sounds/
-fn play(a: Mixer&, name: const u8[:], at: core::CellPos, volume: f32 = 1.0);
+fn play(a: Mixer&, name: const u8[:], at: core::CellPos, volume: f32 = 1.0);     // in the world; an unknown name is silent
+fn touch(a: Mixer&, name: const u8[:], volume: f32 = 1.0, pitch: f32 = 1.0, wait: f32 = 0.0);      // without a place: buttons, notes
+fn hush(a: Mixer&);                                              // another world is opened
+fn wake(a: const Mixer&);                                        // a finger is down: opens the loudspeaker before the first sound
+fn about(out: u8[>..]&);                                         // the loudspeaker in words, for the report
 fn frame(a: Mixer&, ear: const core::View&, matter_events: const matter::Event[:], signals: const logic::Signal[:],
          dt: f32);
 ```
@@ -1749,12 +1757,12 @@ export fn agon_screen_begin() {
     }
 }
 export fn agon_frame_end() {
-    if check::is_open() { check::frame(dt); gfx::frame_end(); return; }
+    if check::is_open() { check::frame(dt); gfx::frame_end(); hear(true); return; }
     ui::camera(u, view); player::draw(p, s, view, u);
     world::prepare_frame(w, view, player::hidden(p, s));
     if LAND { picture = render::frame(r, w, m, c, view, dt); } else { check::behind(dt, app::room(g)); }
     ui::draw(u); gfx::frame_end();
-    audio::frame(a, view, session::events(s), lists.signals, dt); lists.signals.clear();
+    hear(false); lists.signals.clear();
     net::flush(n, s, host::now_ms());
     keep();
     if mods::poll() { reload_all(); }                         // files saved, switches used, builds finished
@@ -1764,6 +1772,14 @@ export fn agon_close() { net::leave(n, s); if app::in_world(g) { session::save(s
 fn reload_all() {
     matter::reload(m, d); logic::reload(c, d); world::reload(w, d); session::reload(s, d); player::reload(p, d);
     ui::reload(u, d); build::reload(b, d); if LAND { render::reload(r, d); } audio::reload(a, d); app::reload(g, d);
+}
+fn hear(alone: bool) {                                        // alone: the page Check this phone, behind which the world stands still
+    a.volume, a.effects = app::volume(g);
+    for &e in lists.events { match e { PointerDown d => { audio::wake(a); }, _ => {} } }
+    let tapped, ended = check::sounds();
+    if app::clicked(g) || tapped { audio::touch(a, "tap"); }
+    if ended { audio::touch(a, "chime"); audio::touch(a, "chime", 1.0, 1.26, 0.16); audio::touch(a, "chime", 1.0, 1.498, 0.32); }
+    if alone { audio::frame(a, view, [], [], dt); } else { audio::frame(a, view, session::events(s), lists.signals, dt); }
 }
 fn follow() {                                                 // what the player asked for
     if wish == app::Wish.ResetView { view = core::View { anchor: view.anchor, .. }; return; }
@@ -1783,7 +1799,7 @@ fn never_saved() -> bool {
     return host::storage_read(name, bytes) && bytes.len <= 16 && host::storage_remove(name);
 }
 fn file_of(out: u8[>..]&) -> bool { var name: u8[>..] = []; app::world_file(g, name); return host::storage_path(name, out); }     // the session opens it itself
-fn open_world(fresh: bool) -> bool { var file: u8[>..] = []; return file_of(file) && session::open(s, w, m, c, d, file, fresh); }
+fn open_world(fresh: bool) -> bool { audio::hush(a); var file: u8[>..] = []; return file_of(file) && session::open(s, w, m, c, d, file, fresh); }
 var born = false;                                             // a new world is saved after its first tick, so that it is there after a crash too
 fn keep() {
     if born && session::tick(s) > 1 {

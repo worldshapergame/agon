@@ -47,7 +47,7 @@ here before going on.
 ## Next steps
 
 1. WS2 to WS8 can start: everything they compile against is in `freebuff-base`.
-2. WS1 goes on with sound (the mixer is made and tested, nothing sounds yet), and with the next report from the real phone.
+2. WS1 goes on with sound (buttons tick since 0.0.15; matter and circuits are still silent), and with the next report from the real phone.
 3. Milestones M0 to M6 in `docs/PLAN.md` §8 are the path from here to the playable game.
 
 ## Per-workstream state
