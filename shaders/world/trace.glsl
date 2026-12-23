@@ -6,7 +6,8 @@
 //
 // `wide`: how wide a ray is at a metre; for the eye a pixel. It needs nothing finer than that. `inside`: the clear recipe the ray goes
 // through, 0: air. A ray asks for pages that are missing and takes coarser ones meanwhile, so call these functions from a shader that
-// may write (the buffer of the pages is not `readonly`). In a fragment shader, define TRACE_TURN: any number that differs between
+// may write (the buffer of the pages is not `readonly`). Through water or glass: call `trace_find` again with inside = met.clear and
+// begin = met.next, until met.clear is 0 and met.recipe is not. In a fragment shader, define TRACE_TURN: any number that differs between
 // neighbouring pixels.
 //
 // A ray looks at a coarse page first. What it is told there is a plate, two parallel planes that all of the surface lies between
@@ -33,6 +34,7 @@ struct TraceMet {
     float left;                                // so far it still is from there to the surface
     uint recipe;                               // what is there; 0: air, so the ray leaves what it was in
     uint clear;                                // the same, if light goes through it; else 0
+    float next;                                // where a ray that goes on behind this surface begins, metres
 };
 
 // ── One place on one level ──────────────────────────────────────────────────────────────
@@ -347,7 +349,7 @@ void r_climb(float above, float t) {          // t: where the ray goes on
 // The next surface along the ray, between `begin` and `end` metres. False: there is none.
 bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint inside, out TraceMet met) {
     t_setup();
-    met = TraceMet(end, 0.0, 0u, 0u);
+    met = TraceMet(end, 0.0, 0u, 0u, end);
     vec3 o = from - t_eye;
     float t = inside == 0u ? t_out_of_ball(o, along, begin) : begin;
     float round_ = (abs(o.x) + abs(o.y) + abs(o.z)) * 2.4e-7;  // places are not known better than that
@@ -381,6 +383,7 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
             above = b.above;
             vec3 start = t_in.at, slope = along / t_in.size;
             float enough = max(width * 0.25, cell * 0.004);
+            float real = -0.02 * cell;         // light goes past a glass that it nearly touches, and through two that touch: with clear matter only what is really beyond the surface counts
             if (b.enter >= b.leave) {
                 if (b.side < 0 && t_value(start, inside, false, what) < 0.0) {         // below the plate can be matter: then the surface lies behind the ray, between two pages
                     if (!finest) { r_deeper(t); continue; }
@@ -392,13 +395,13 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
                 // line between them by much: as much as the page bends, and not more than the plate is thick.
                 a = b.enter;
                 v = t_value(clamp(start + slope * a, 0.0, 1.0), inside, false, what) * cell;
-                there = v < enough;
+                there = v < (inside == 0u && what == 0u ? enough : real);
                 if (!there) {
                     float n = (b.leave - a) / cell, off = min(p_page_error(t_in.word) * cell * n * n, b.thick), before = a, had = v;
                     uint what_last;
                     float last = t_value(clamp(start + slope * b.leave, 0.0, 1.0), inside, false, what_last) * cell;
                     bool even = off < max(0.4 * width, 0.25 * cell);
-                    if (last > 0.0 && (even || min(v, last) > off + enough)) a = b.leave;
+                    if (last > (inside == 0u && what_last == 0u ? 0.0 : real) && (even || min(v, last) > off + enough)) a = b.leave;
                     else {
                         bool through = even;
                         if (even) { a = b.leave; v = last; what = what_last; }
@@ -420,7 +423,7 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
                                 a = min(before + max(had * 0.95, enough), b.leave);
                                 v = t_value(clamp(start + slope * a, 0.0, 1.0), inside, false, what) * cell;
                             }
-                            if (v < enough) { if (v >= -enough) { there = true; break; } last = v; b.leave = a; what_last = what; through = true; }
+                            if (v < (inside == 0u && what == 0u ? enough : real)) { if (v >= -enough) { there = true; break; } last = v; b.leave = a; what_last = what; through = true; }
                         }
                         if (!there && a < b.leave) { r_go = a; above = 0.0; }          // not through yet: goes on from there
                     }
@@ -432,6 +435,7 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
             t_level = t_in.level;
             met.far = t + a;
             met.left = v;
+            met.next = met.far + max(v, 0.0) + max(width, 0.15 * cell);
             if (kind == P_FREE) return true;
             if (kind == P_SOLID) met.recipe = t_in.word & P_REST;
             else if (inside != 0u && t_brick(t_in.word & P_BRICK, at) > 0.5) {         // out of what it was in: into air, or into another clear thing
@@ -449,8 +453,11 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
     }
     if (t >= end || kind != P_HERE) return false;
     t_level = t_in.level;
+    met.next = t + wide * t;
     met.far = t;                               // out of steps beside a surface: it skims over it, so that is what one sees there. Never a hole
-    met.recipe = t_kind_at(t_in.word & P_BRICK, clamp(t_in.at, 0.0, 1.0));
+    uint what = 0u;
+    if (((t_in.word >> 24) & 3u) != 0u) t_value(clamp(t_in.at, 0.0, 1.0), inside, false, what);
+    met.recipe = what != 0u ? what : t_kind_at(t_in.word & P_BRICK, clamp(t_in.at, 0.0, 1.0));
     met.clear = p_is_clear(met.recipe) ? met.recipe : 0u;
     return true;
 }
@@ -517,11 +524,11 @@ float trace_open_from(vec3 from, float round_, vec3 along, float begin, float en
     return t < end ? end : min(last + 0.001 * round_, end);
 }
 
-// Away from the surface, to the side the ray comes from. width: of the ray there, in metres.
-vec3 t_normal(vec3 q, float width, uint inside) {
+// Away from the surface, to the side the ray comes from. width: of the ray there, in metres. through: only what light does not go through counts.
+vec3 t_normal(vec3 q, float width, uint inside, bool through) {
     float d;
     uint what;
-    if (t_near(q, width, 1.0e30, inside, false, d, what) != P_HERE) return vec3(0.0);
+    if (t_near(q, width, 1.0e30, inside, through, d, what) != P_HERE) return vec3(0.0);
     // The finest level that is there. All four places are moved into its page if one would lie beside it, by half a cell at most: the pages next to
     // it can be free, and then know only roughly how far the surface is.
     TraceIn here = t_in;
@@ -529,28 +536,35 @@ vec3 t_normal(vec3 q, float width, uint inside) {
     vec3 middle = clamp(here.at, vec3(min(e, 0.5)), vec3(max(1.0 - e, 0.5)));
     const vec3 CORNER[4] = vec3[4](vec3(1, -1, -1), vec3(-1, -1, 1), vec3(-1, 1, -1), vec3(1, 1, 1));
     vec3 n = vec3(0.0);
-    for (int i = 0; i < 4; i++) n += CORNER[i] * t_value(clamp(middle + CORNER[i] * e, 0.0, 1.0), inside, false, what);
+    for (int i = 0; i < 4; i++) n += CORNER[i] * t_value(clamp(middle + CORNER[i] * e, 0.0, 1.0), inside, through, what);
     float long_ = dot(n, n);
     return long_ > 0.0 ? n / sqrt(long_) : vec3(0.0);
 }
 vec3 trace_normal(vec3 from, vec3 along, float far, float width, uint inside) {        // of what trace_find met
     t_setup();
-    vec3 n = t_normal(from - t_eye + along * far, width, inside);
+    vec3 n = t_normal(from - t_eye + along * far, width, inside, false);
+    return n == vec3(0.0) ? -along : n;
+}
+vec3 trace_normal(vec3 from, vec3 along, TraceMet met, float wide, uint inside) {      // the same after a way through clear matter
+    t_setup();
+    float far = met.far + met.left;
+    bool dull = met.recipe != 0u && met.clear == 0u;           // of the stone in the water, not of the water: where stone, water and glass meet, the water has a corner and the stone has none
+    vec3 n = t_normal(from - t_eye + along * far, wide * far, dull ? 0u : inside, dull);
     return n == vec3(0.0) ? -along : n;
 }
 vec3 trace_normal(vec3 p, float width, uint inside) {
     t_setup();
     t_level = P_LEVELS;
-    vec3 n = t_normal(p - t_eye, width, inside);
+    vec3 n = t_normal(p - t_eye, width, inside, false);
     return n == vec3(0.0) ? vec3(0.0, 1.0, 0.0) : n;
 }
-uint trace_recipe(vec3 p, float width) {       // what is there, on a surface or in matter; 0: air
+uint trace_recipe(vec3 p, float width) {       // what lies there; 0: air. For the eye: is it in water?
     t_setup();
     float d;
     uint what;
     t_level = P_LEVELS;
     uint kind = t_near(p - t_eye, width, 1.0e30, 0u, false, d, what);
-    return kind == P_HERE ? t_kind_at(t_in.word & P_BRICK, t_in.at) : kind == P_SOLID ? t_in.word & P_REST : 0u;
+    return kind == P_HERE ? d > 0.0 ? 0u : what != 0u ? what : t_kind_at(t_in.word & P_BRICK, t_in.at) : kind == P_SOLID ? t_in.word & P_REST : 0u;
 }
 
 // Which share of a round light is seen from here: its middle lies along `along`, its radius is the angle `disc`. One ray, without

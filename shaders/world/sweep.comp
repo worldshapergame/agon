@@ -14,8 +14,12 @@ uint age_of(uint kind, uint n, out uint owner) {
         uint r = p_mem[P_AT_RECORDS] + n * R_WORDS;
         owner = p_mem[r + R_OWNER];
         seen = p_mem[r + R_SEEN];
-        // A brick of clear matter belongs to the record of the page's first brick, and is as old as that.
-        if (owner >= p_mem[P_AT_RECORDS]) seen = p_mem[p_mem[P_AT_RECORDS] + (owner - p_mem[P_AT_RECORDS]) / R_WORDS * R_WORDS + R_SEEN];
+        // A brick of clear matter belongs to the record of the page's first brick, and is as old as that. If no page points at that one, at this one neither.
+        if (owner >= p_mem[P_AT_RECORDS]) {
+            uint first = (owner - p_mem[P_AT_RECORDS]) / R_WORDS, page = p_mem[p_mem[P_AT_RECORDS] + first * R_WORDS + R_OWNER];
+            if (page < P_WINDOWS || page >= p_mem[P_AT_RECORDS] || (p_mem[page] & (P_KIND | P_BRICK)) != (P_HERE | first)) return 63u;
+            seen = p_mem[p_mem[P_AT_RECORDS] + first * R_WORDS + R_SEEN];
+        }
     } else {
         owner = p_mem[p_mem[P_AT_OWNERS] + n * 2u];
         seen = p_mem[p_mem[P_AT_OWNERS] + n * 2u + 1u];
@@ -60,7 +64,13 @@ void main() {
         uint k = atomicAdd(p_mem[s + S_COUNT], 1u);
         if (k >= p_mem[s + S_ROOM]) continue;
         p_mem[p_mem[s + S_AT] + k] = n;
-        if (age < 63u) p_mem[owner] = P_NOTHING;               // it has to be asked for again
+        if (age == 63u) continue;
+        p_mem[owner] = P_NOTHING;              // it has to be asked for again
+        // Without its clear matter a page would be wrong: it goes too.
+        if (kind == 0u && owner >= p_mem[P_AT_RECORDS]) {
+            uint first = (owner - p_mem[P_AT_RECORDS]) / R_WORDS;
+            p_mem[p_mem[p_mem[P_AT_RECORDS] + first * R_WORDS + R_OWNER]] = P_NOTHING;         // `age_of` made sure that it is this page
+        }
 #endif
     }
 #if MODE == 0

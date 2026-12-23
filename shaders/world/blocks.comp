@@ -6,6 +6,8 @@
 // Plan: docs/plans/ws3-pages.md §3.
 #define WORLD_DUST 10                          // a cube is a page
 const int W_CUBE = 0;
+#define WORLD_CLEAR 3
+#define WORLD_PLACES 8
 #include "make.glsl"
 layout(local_size_x = 64) in;
 layout(push_constant) uniform Push { uint queue; };            // Q_BLOCKS or Q_BLOCKS_NOW
@@ -101,6 +103,7 @@ void main() {
             world_ready();
             for (int y = 0; y < many; y++) {
                 vec3 p = from + vec3(0.0, y, 0.0);
+                w_here = y;
                 if (first) { m[y] = world_start(p); doubt[y] = w_doubt; }
                 world_apply(m[y], p);
             }
@@ -119,7 +122,9 @@ void main() {
         }
         for (int y = 0; y < 8; y++) {
             // All of the distance counts against the doubt, not only the 32 cells that are kept: high above cliffs it is still air.
-            float d = clamp(m[y].d * 8.0, -32.0, 32.0), all = min(abs(m[y].d) * 8.0 / m[y].steep, m[y].free * 8.0), sure = min(all - doubt[y].y * 8.0, PAGE_AWAY.y);
+            w_here = y;
+            float next = w_clears == 0 ? abs(m[y].d) : w_nearest();            // where water and stone meet there is a surface too
+            float d = clamp(next * 8.0, 0.0, 32.0) * (m[y].d < 0.0 ? -1.0 : 1.0), all = min(next * 8.0 / m[y].steep, m[y].free * 8.0), sure = min(all - doubt[y].y * 8.0, PAGE_AWAY.y);
             sure = max(max(sure, min(all - doubt[y].x * 8.0, PAGE_AWAY.x)), 0.0);
             b_pages[(me & 7u) | (uint(y) << 3) | ((me >> 3) << 6)] = uint(int(d * 1000.0) + 32768) | (uint(sure * 1000.0) << 16);
             atomicMin(b_low, int((d > 0.0 ? sure : -sure) * 16.0));

@@ -97,10 +97,11 @@ Places are metres from the anchor of `core::View`, as everywhere in the picture.
 | --- | --- |
 | `trace_find(from, along, begin, end, wide, inside, met)` | the next surface. `wide`: width of the ray at a metre. `inside`: the clear recipe it goes through, 0: air |
 | `trace_clear_way(from, along, begin, end, wide)` | how far a whole beam goes before anything can be in it |
-| `trace_normal(p, wide)` | out of the matter, no finer than the ray is wide |
-| `trace_recipe(p)` | what is there |
+| `trace_normal(from, along, met, wide, inside)` | of what `trace_find` met: away from the surface, to the side the ray comes from, no finer than the ray is wide |
+| `trace_normal(p, width, inside)` | the same at any place |
+| `trace_recipe(p, width)` | what lies there, 0: air. For the eye: is it in water? |
 | `trace_open_from(from, round, along, begin, end, disc)` | from where on the way to a light is free for a whole ball of places: one ray for 8 × 8 pixels, the ray of each pixel then ends there |
-| `trace_open(from, along, begin, end, disc, through)` | share of a round light that is seen; `through`: clear matter does not stand in the way, `trace_met_clear` says if there was any |
+| `trace_open(from, along, begin, end, disc, through)` | share of a round light that is seen; `through`: clear matter does not stand in the way |
 
 **From coarse to fine.** The finest level a ray needs follows from its width and from the windows. It begins two levels coarser (a ray to the
 sun, which begins at a surface, does not). One look tells it what lies there:
@@ -115,9 +116,19 @@ Above the highest place of the world (`P_TOP`) nothing is looked for. A ray that
 coarser pages from its 25th look on, so it always arrives and never leaves a hole.
 
 **Clear matter.** One field that is negative in water and stone alike cannot tell a ray in the water where the stone begins. So a
-page with clear matter has one more brick for each clear recipe in it: the distance of that body alone. The first brick then holds
-only what light does not go through. In air a ray takes the smallest of them, in water the way to the end of the water. Which recipes
-are clear, `world::clear_recipes` is told by whoever loads the recipes.
+page with clear matter has one more brick for each clear recipe in it: the distance of that body alone (`WORLD_CLEAR` in `edits.glsl`,
+`R_MORE` in `pages.glsl`). The first brick then holds only what light does not go through. In air a ray takes the smallest of them, in
+water the way to the end of the water. Which recipes are clear, `world::clear_recipes` is told by whoever loads the recipes.
+
+How a ray goes on: `trace_find` again with `inside = met.clear` and `begin = met.next`, until `met.recipe` is not 0 and `met.clear` is.
+`shaders/world/check/clear.comp` does it, in 40 lines, with a simple picture. Four things to know:
+
+- Beside clear matter only a real way through it counts. A ray that nearly touches ice does not see a thin sheet of ice there.
+- The normal of a stone in water is that of the stone, not that of the hole in the water: where stone, water and glass meet, the water has a
+  corner and the stone has none. With the wrong one, dark lines ran along the bottom of a glass tank.
+- At most three clear recipes in one page. A fourth one counts as not clear there. Fillets (`blend`) are made only between matter of the same
+  sort: not between water and stone. What the landscape itself is made of counts as not clear.
+- A page and its clear bricks live and go together. If one is taken away because bricks run short, all go.
 
 ## 5. Interfaces that are added
 
@@ -134,6 +145,7 @@ All on lavapipe with the validation layer on.
 | `world/pages`, `world/pages_edits` | **done**, 12 views. Places in ready pages have the distance of the exact world (to what 9³ samples can show) and its recipe; no page or block that is called free has matter in it, for all kinds of layers and random edits, on all levels |
 | `world/rays`, `world/rays_edits` | **done.** Every pixel of 14 small pictures (landscape from 5 cm to 5 km, thin poles, random edits of 1 cm to 1.9 km) is also asked with `world::ray_from`: no ray goes through matter, ends too early or finds nothing where something is; the sun is seen where it should be; no picture costs more than a limit |
 | `world/live`, `world/building` | **done.** An eye that runs, turns, flies at 320 m/s, rises to 200 km in 25 frames and jumps up to 1,000,000 km: some rays of every frame are compared with the exact world: never sky where matter is. Balls 0.4 to 900 m away are there in the next frame after they are added, and gone in the next one after they are removed. Hardly anything is made when nothing moves |
+| `world/clear` | **done.** Rays that go on through water, glass and ice: a glass tank with a stone, a bubble and ice in it, from outside and from in the water, and four heaps of 36 balls and blocks of 2 cm to 2 km. The ray of one pixel in nine is compared with what the shapes themselves say, all along its way. Then with a pool 21 times smaller than on a phone, on a flight: no brick may belong to two pages |
 | pictures | the same views through pages and straight from the exact world, looked at side by side |
 
 **Cost.** `world/view` counts looks and samples at the size of the phone (1200 × 540), also how long 16 rays that run together wait for the
@@ -141,11 +153,14 @@ longest. `tests/world/tools/cost.py` asks Arm's compiler (2026.7, Mali-G715) for
 
 | Eye above the ground | Looks: eye, sun | Samples of the eye | Eye and sun together |
 | --- | --- | --- | --- |
-| 1.7 m | 7.3, 5.1 (before plates: 43.9, 86.8) | 7.8 (38.6) | 2.8 ms |
-| 60 m | 9.1, 6.1 | 10.3 | 3.4 ms |
+| 1.7 m | 7.3, 4.9 (before plates: 43.9, 86.8) | 7.8 (38.6) | 2.8 ms |
+| 60 m | 9.1, 6.1 | 10.3 | 3.3 ms |
 | 300 m | 7.6, 6.7 | 10.0 | 3.1 ms |
 | 2 km | 8.8, 4.3 | 15.2 | 3.1 ms |
 | 20 km | 5.1, 2.3 | 14.6 | 2.1 ms |
+
+Where no clear matter is, it costs nothing extra (counted again after it came). A ray through a tank of water looks for up to eight surfaces
+instead of one, and costs as much more; what the renderer allows of that is its decision.
 
 Not in it: one beam for 8 × 8 pixels (about half a look per pixel), normals (2.65 cycles each), bounce rays. docs/PLAN.md §5.1 counts 2.3 to 3.4 ms for all
 rays, 4.5 ms with cache misses. **These are counts, not measurements: no phone has been tried.** `bake.comp` got slower with plates and dust; how

@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 21:11 UTC. Everything is committed; nothing runs in the background.
+Updated: 2026-12-23 22:13 UTC. Everything is committed; nothing runs in the background.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -14,14 +14,17 @@ Updated: 2026-12-23 21:11 UTC. Everything is committed; nothing runs in the back
   same: `halves` and `halves_edits` 0 of 93,000 places differ. `distance`, `raycast`, `ray_from`, `sdf`, `connected`, `at_level` on the processor.
 - **The far view (step 3, pages)** from 1.7 m to 20 km above the ground, looked at beside exact pictures: shapes and materials match.
 - **Rays are cheap enough by count.** At the phone's size (1200 x 540), by Arm's compiler for the Mali-G715 with 7 cores, eye and sun together:
-  1.7 m **2.8 ms**, 60 m **3.4 ms**, 300 m 3.1, 2 km 3.1, 20 km 2.1. docs/PLAN.md §5 allows 2.3 to 3.4 ms, 4.5 with cache misses. How: plates (a
+  1.7 m **2.8 ms**, 60 m **3.3 ms**, 300 m 3.1, 2 km 3.1, 20 km 2.1. docs/PLAN.md §5 allows 2.3 to 3.4 ms, 4.5 with cache misses. How: plates (a
   page says between which two planes its surface lies), coarse pages first, one ray to the sun for 8 x 8 pixels, dust that says where and how
   small the small edits are, nothing is looked for above the highest place. **Counts, not measurements: no phone has been tried.**
 - **Building:** what is added or removed is right in the very next frame, from 40 cm to 900 m away. Before, small things in open air came 2 to 3
   frames late, and one small ball made thousands of pages that nobody needed (now 65 to 200).
 - **No holes** while running, turning fast, flying at 320 m/s, rising to 200 km in 25 frames, or in the first frame after a jump of up to 1,000,000 km.
+- **Clear matter (water, glass, ice):** rays go through it and find what is in it and behind it, from things of 2 cm to lakes of 2 km: 0 of 34,560
+  rays wrong. It costs nothing where there is none. How to use it: `ws3-pages.md` §4; an example: `shaders/world/check/clear.comp`. Two flaws the
+  new test found on the way are gone: a ray that nearly touched ice saw thin sheets of it, and a brick could belong to two pages when bricks ran short.
 - **Tests with assertions** for pages: `world/rays`, `world/rays_edits` (every pixel's ray against the exact one), `world/pages` and `world/pages_edits`
-  (does every ready page tell the truth, 12 views), `world/live` (moving), `world/building`. `scripts/test.py world`: all pass.
+  (does every ready page tell the truth, 12 views), `world/live` (moving), `world/building`, `world/clear` (water and glass). `scripts/test.py world`: all pass.
 
 **Not good yet**
 
@@ -38,15 +41,15 @@ of pages came from slopes that asked a free page next door; all four places of a
 
 **Next, in this order**
 
-1. Clear matter in pages (plan `ws3-pages.md` §5): water and glass as bricks of their own.
-2. Sharpness when bricks run short, while moving. Previews. Fewer lists (4,096 take 16 MB, at most 1,350 were in use).
-3. The whole suite, then land with `scripts/land.py` (push first; afterwards go back to the commit before the APK).
-4. Grab, storage (step 5), pieces (4), travel (6).
+1. Sharpness when bricks run short, while moving. Previews. Fewer lists (4,096 take 16 MB, at most 1,350 were in use).
+2. The whole suite, then land with `scripts/land.py` (push first; afterwards go back to the commit before the APK).
+3. Grab, storage (step 5), pieces (4), travel (6).
 
-**Tools** (this computer has 2 cores: run two things at a time, not more)
+**Tools** (this computer has 4 cores now, 2 before the last restart: run three or four things at a time, not more)
 
-- Build tests: `python3 tests/world/tools/build.py rays rays_edits pages pages_edits live building view look`. Run one: `TEST=live AGON_ONLY=moves THREADS=1
-  tests/world/tools/look.sh /tmp/x.png x 280`. Parts (`AGON_ONLY`): live: moves, rise, jumps; pages: land, all; rays: ditch, land, poles.
+- Build tests: `python3 tests/world/tools/build.py rays rays_edits pages pages_edits live building clear view look`. Run one: `TEST=live AGON_ONLY=moves THREADS=1
+  tests/world/tools/look.sh /tmp/x.png x 280`. Parts (`AGON_ONLY`): live: moves, rise, jumps; pages: land, all; rays: ditch, land, poles; clear: tank, random, short.
+  `KEEP=folder` before `look.sh` keeps every picture a test makes.
   `halves`, `halves_edits`, `smooth`, `ask`, `truth`, `index`, `memory`: `tests/world/tools/quick.sh world/halves`. **Read what they print: the exit code of
   both scripts is 0 even when a test fails.**
 - Pictures: `tests/world/tools/look.sh out.png "hills 1 0 0 60 40 -6 60 1200 540"` (exact) and

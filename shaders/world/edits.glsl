@@ -681,6 +681,56 @@ float w_joined(float a, float b, float r) {    // two surfaces that meet, with a
     float t = r - hi;
     return lo - t * t * exact_rcp(w_root(u * u + t * t) + u);
 }
+#ifdef WORLD_CLEAR
+// One distance that is negative in water and in stone alike cannot tell a ray in the water where the stone begins. So as soon as an edit with
+// clear matter comes, the distance to every clear recipe is kept apart, and that to everything light does not go through. All places of a
+// group see the same edits, so they all name the recipes alike. A fillet is made only between matter of the same sort.
+bool p_is_clear(uint recipe);
+uint w_clear[WORLD_CLEAR];                     // which recipes; more than these count as not clear
+int w_clears = 0, w_here = 0;                  // how many; which of the places of this invocation comes now: set it before world_start and world_apply
+float w_apart[WORLD_PLACES][WORLD_CLEAR + 1];  // for every place: what is not clear, and each of them
+uint w_dull[WORLD_PLACES];                     // what lies at the surface of what is not clear
+bool w_kept[WORLD_PLACES];                     // are the numbers of this place there already?
+int w_sort_of(uint recipe) {                   // 0: not clear, or one too many
+    for (int i = 0; i < w_clears; i++) if (w_clear[i] == recipe) return i + 1;
+    return 0;
+}
+void w_apart_start(float d, uint skin) {       // so far nothing here was clear
+    w_apart[w_here][0] = d;
+    for (int j = 1; j <= WORLD_CLEAR; j++) w_apart[w_here][j] = W_FAR;
+    w_dull[w_here] = skin;
+    w_kept[w_here] = true;
+}
+void w_meet(WMix m, WItem i, int op) {         // for every edit, wherever the place lies
+    if (op != W_REMOVE && i.recipe != 0u && w_clears < WORLD_CLEAR && p_is_clear(i.recipe) && w_sort_of(i.recipe) == 0) w_clear[w_clears++] = i.recipe;
+    if (w_clears > 0 && !w_kept[w_here]) w_apart_start(m.d, m.skin);
+}
+float w_nearest() {                            // to any surface, also those between water and stone
+    float d = W_FAR;
+    for (int j = 0; j <= w_clears; j++) d = min(d, abs(w_apart[w_here][j]));
+    return d;
+}
+// Before the edit changes the place. now: Flatten: what the distance will be.
+void w_keep_apart(WMix m, WItem i, int op, float b, float now) {
+    int k = w_sort_of(op == W_FLATTEN && i.recipe == 0u ? m.recipe : i.recipe);
+    float dull = w_apart[w_here][0], taken = W_FAR;
+    if (op == W_FLATTEN) {
+        for (int j = 0; j <= w_clears; j++) w_apart[w_here][j] = max(w_apart[w_here][j], now);
+        if (now < m.d - 0.05) w_apart[w_here][k] = min(w_apart[w_here][k], max(now, -m.d));           // the ground it adds
+        return;
+    }
+    for (int j = 0; j <= w_clears; j++) {
+        float d = w_apart[w_here][j];
+        if (op == W_REMOVE) { w_apart[w_here][j] = -w_joined(-d, b, i.blend); continue; }
+        if (j == k) continue;
+        taken = min(taken, max(d, b));
+        w_apart[w_here][j] = max(d, -b);
+    }
+    if (op == W_REMOVE) { if (-b > dull && !p_is_clear(m.recipe)) w_dull[w_here] = m.recipe; return; }
+    w_apart[w_here][k] = op == W_ADD ? w_joined(w_apart[w_here][k], b, i.blend) : min(w_apart[w_here][k], taken);
+    if (k == 0 && b <= abs(dull)) w_dull[w_here] = i.recipe;
+}
+#endif
 #ifdef WORLD_PICTURE
 // Flatten lifts or cuts the ground only inside of its brush, so close to its rim the value outside says nothing about what is behind it.
 // The same as `watch` in src/world/shape.goose.
@@ -710,6 +760,10 @@ void w_mix_in(inout WMix m, WItem i, vec3 p) {
     if ((i.kind & 256u) == 0u) return;
     float b = m.part;
     m.part = W_FAR;
+#ifdef WORLD_CLEAR
+    w_meet(m, i, op);
+    if (w_clears > 0 && op != W_FLATTEN) w_keep_apart(m, i, op, b, 0.0);
+#endif
     if (op == W_ADD) {
         if (b < 0.0 || b < m.d) m.recipe = i.recipe;           // the newer one wins where it is; in a fillet the nearer one
 #ifdef WORLD_PICTURE
@@ -738,6 +792,9 @@ void w_mix_in(inout WMix m, WItem i, vec3 p) {
         if (d < 0.0 && m.d >= 0.0 && i.recipe != 0u) m.recipe = i.recipe;
 #ifdef WORLD_PICTURE
         if (abs(d - m.d) > 0.25) m.skin = d < m.d && i.recipe != 0u ? i.recipe : m.recipe;
+#endif
+#ifdef WORLD_CLEAR
+        if (w_clears > 0) w_keep_apart(m, i, op, b, d);
 #endif
         m.d = d;
     }
@@ -826,6 +883,10 @@ WMix world_start(vec3 at) {                    // the landscape
     m.free = W_FAR;
     m.steep = 1.0;
     m.skin = w_skin;
+#endif
+#ifdef WORLD_CLEAR
+    w_kept[w_here] = false;
+    if (w_clears > 0) w_apart_start(m.d, m.skin);
 #endif
     return m;
 }

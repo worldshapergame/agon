@@ -30,6 +30,8 @@ void note(int what, float said, float is, vec3 p) {
     if (i < 64u) { wrong[i * 2u] = vec4(c_index, what, said, is); wrong[i * 2u + 1u] = vec4(p, uintBitsToFloat(c_word)); }
 }
 
+bool clear_too() { for (uint i = 0u; i < 64u; i++) if (p_mem[P_CLEAR + i] != 0u) return true; return false; }
+
 void main() {
     uint me = gl_LocalInvocationIndex;
     dice = seed * 7919u + gl_WorkGroupID.x * 977u;
@@ -109,8 +111,17 @@ void main() {
     if (c_kind == BAKED) {
         uint n = c_word & P_BRICK;
         float is = t_brick(n, p / 8.0);
+        if ((c_word & 0x03000000u) != 0u) {    // clear matter: every brick holds only a part. In air the nearest of them counts; where they meet: world/clear
+            if (v <= 0.0 || v > 1.4) return;   // farther away than that a page leaves out what does not reach it
+            uint what;
+            t_in.word = c_word;
+            is = t_value(p / 8.0, 0u, false, what);
+            if (corner && abs(is - v) > 0.004) note(1, is, v, off);
+            return;
+        }
         atomicAdd(found[base], 1u);
         if (corner) {
+            if (abs(is) > 1.4 && abs(v) > 1.4 && is * v > 0.0 && clear_too()) return;      // clear matter near the page, but not in it: the page does not know of it
             if (abs(is - v) > 0.004) note(1, is, v, off);
             else if (v >= 0.0 && v < 1.5 && t_kind_at(n, p / 8.0) != m.skin) note(4, float(t_kind_at(n, p / 8.0)), float(m.skin), off);
         } else if (abs(v) < 1.0) {

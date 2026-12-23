@@ -5,6 +5,8 @@
 // world. A page that turns out to have no surface needs no brick. Plan: docs/plans/ws3-pages.md §3.
 #define WORLD_DUST 6                           // a cube is 2 cells wide: 4 in the page, and one before and after it
 const int W_CUBE = 1;
+#define WORLD_CLEAR 3                          // at most so many clear recipes in a page: there is room for three more bricks
+#define WORLD_PLACES 9
 #include "make.glsl"
 layout(local_size_x = 9, local_size_y = 9) in;                 // every invocation takes the 9 places above each other: they share the ground
 layout(push_constant) uniform Push { uint queue; };            // Q_PAGES or Q_PAGES_NOW
@@ -23,6 +25,8 @@ shared uint k_missed;                          // the largest stone near the sur
 shared int k_up[3];                            // the sum of all slopes near the surface: which way it looks on the whole
 shared uint k_free;                            // 1: it is free, and nobody knew; << 1 the dust in it
 shared int k_out;                              // how far dust reaches out of the plate, 1/4096 cell
+shared uint k_has;                             // which clear recipes come near this page: << 1 + n
+shared uint k_more[WORLD_CLEAR];               // their bricks
 shared int k_ends[2];                          // the plate: between which heights along that way the surface lies, 1/4096 cell from the middle
 
 void main() {
@@ -46,6 +50,7 @@ void main() {
         k_ends[1] = -(1 << 20);
         k_out = 0;
         k_free = 0u;
+        k_has = 0u;
     }
     for (uint i = me; i < uint(w_little.length()); i += 81u) w_little[i] = 0u;
     memoryBarrierShared();
@@ -62,20 +67,30 @@ void main() {
         world_ready();
         for (int y = 0; y < 9; y++) {
             vec3 p = vec3(g.x, y, g.y);
+            w_here = y;
             if (first) { w_missed = 0.0; m[y] = world_start(p); if (w_missed > 0.0 && abs(m[y].d) < 2.0) atomicMax(k_missed, uint(w_missed * 4096.0) + 1u); }
             world_apply(m[y], p);
         }
         first = false;
     } while (world_more());
-    float v[9];
+    float v[9], dull[9];                       // distances to all matter, and to what light does not go through
     for (int y = 0; y < 9; y++) {
+        w_here = y;
+        float next = w_clears == 0 ? abs(m[y].d) : w_nearest();                // where water and stone meet there is a surface too
+        next = clamp(next, 0.0, W_REACH) / m[y].steep * (m[y].d < 0.0 ? -1.0 : 1.0);
+        atomicMin(k_low, int(next * 4096.0));
+        atomicMax(k_high, int(next * 4096.0));
+        uint skin = m[y].skin, name = 8u;
         v[y] = clamp(m[y].d, -W_REACH, W_REACH) / m[y].steep;
-        atomicMin(k_low, int(v[y] * 4096.0));
-        atomicMax(k_high, int(v[y] * 4096.0));
-        uint name = 8u;
-        if (abs(v[y]) < 1.8) for (uint i = 0u; i < 8u; i++) {
-            uint there = atomicCompSwap(k_names[i], P_NONE, m[y].skin);         // what a ray meets lies on the outside, and that can be thinner than a cell
-            if (there == P_NONE || there == m[y].skin) { atomicAdd(k_votes[i], 1u); name = i; break; }
+        dull[y] = v[y];
+        if (w_clears > 0) {                    // the first brick holds only what light does not go through
+            dull[y] = clamp(w_apart[y][0], -W_REACH, W_REACH) / m[y].steep;
+            skin = w_dull[y];
+            for (int j = 1; j <= w_clears; j++) if (w_apart[y][j] < 1.5) atomicOr(k_has, 1u << j);
+        }
+        if (abs(dull[y]) < 1.8) for (uint i = 0u; i < 8u; i++) {
+            uint there = atomicCompSwap(k_names[i], P_NONE, skin);         // what a ray meets lies on the outside, and that can be thinner than a cell
+            if (there == P_NONE || there == skin) { atomicAdd(k_votes[i], 1u); name = i; break; }
         }
         k_places[g.x + uint(y) * 9u + g.y * 81u] = uint(int(v[y] * 4096.0) + 32768) | (name << 16);
         ivec3 off = ivec3(g.x, y, g.y) - 4;
@@ -90,6 +105,13 @@ void main() {
         bool near = k_low < 6144 && k_high > -6144;
         k_brick = P_NONE;
         if (near) k_brick = (k_word & P_KIND) == P_HERE ? k_word & P_BRICK : p_take(0u);
+        for (int j = 0; j < WORLD_CLEAR; j++) k_more[j] = P_NONE;
+        for (int j = 0, n = 0; j < w_clears && k_brick != P_NONE; j++) {       // a brick for every clear recipe: the one it had, or a new one
+            if ((k_has & (2u << j)) == 0u) continue;
+            uint had = (k_word & P_KIND) == P_HERE ? p_mem[p_mem[P_AT_RECORDS] + k_brick * R_WORDS + R_MORE + uint(n++)] : 0u;
+            k_more[j] = had != 0u ? had & P_BRICK : p_take(0u);
+            if (k_more[j] == P_NONE) k_brick = P_NONE;         // without it the page would be wrong
+        }
         if (k_brick != P_NONE) {
             uint r = p_mem[P_AT_RECORDS] + k_brick * R_WORDS;
             for (int i = 0; i < 8; i++) k_map[i] = 0u;
@@ -139,12 +161,14 @@ void main() {
     uint wide = p_mem[P_POOL], mask = (1u << wide) - 1u;
     ivec3 corner = ivec3(k_brick & mask, (k_brick >> wide) & mask, k_brick >> (2u * wide)) * 9;
     for (int y = 0; y < 9; y++) {
-        imageStore(pool, corner + ivec3(g.x, y, g.y), vec4(v[y]));
+        imageStore(pool, corner + ivec3(g.x, y, g.y), vec4(dull[y]));
+        for (int j = 0; j < w_clears; j++) if (k_more[j] != P_NONE)
+            imageStore(pool, ivec3(k_more[j] & mask, (k_more[j] >> wide) & mask, k_more[j] >> (2u * wide)) * 9 + ivec3(g.x, y, g.y), vec4(clamp(w_apart[y][j + 1], -W_REACH, W_REACH) / m[y].steep));
         uint i = g.x + uint(y) * 9u + g.y * 81u, name = (k_places[i] >> 16) & 15u;
         if (name < 8u) atomicOr(k_kinds[i >> 4], k_map[name] << ((i & 15u) * 2u));
         if (abs(v[y]) > 1.5) continue;
         // How much would finer levels change this? Between the places the distance is taken as straight; where it bends it is not.
-        if (abs(v[y]) < 0.9 && name < 8u) atomicOr(k_seen, 1u << k_map[name]);
+        if (abs(dull[y]) < 0.9 && name < 8u) atomicOr(k_seen, 1u << k_map[name]);
         int here = int(k_places[i] & 65535u), all = 0;
         ivec3 at = ivec3(g.x, y, g.y), by = ivec3(1, 9, 81);
         for (int n = 0; n < 3; n++) {
@@ -178,6 +202,13 @@ void main() {
             int there = int((high - (abs(v[y]) <= loose ? 0.0 : v[y] * up_long)) * 4096.0);
             atomicMin(k_ends[0], there);
             atomicMax(k_ends[1], there);
+        }
+        // Where clear matter is, the plate holds the surface of all of them. No place in a cell is farther than 0.87 from one of its corners.
+        for (int j = 0; j <= w_clears && w_clears > 0; j++) {
+            float next = abs(w_apart[y][j]) / m[y].steep;
+            if (next > (border ? 1.5 : 0.9) + loose) continue;
+            atomicMin(k_ends[0], int((high - next * up_long) * 4096.0));
+            atomicMax(k_ends[1], int((high + next * up_long) * 4096.0));
         }
         for (int n = 0; n < 3; n++) {
             if (at[n] == 8) continue;
@@ -215,12 +246,21 @@ void main() {
     if (me == 0u) {
         p_mem[r + R_OWNER] = k_at;
         if ((k_word & P_KIND) != P_HERE) p_mem[r + R_SEEN] = p_mem[P_NOW];
-        for (uint i = 0u; i < 3u; i++) p_mem[r + R_MORE + i] = 0u;
+        uint more = 0u;
+        for (int j = 0; j < w_clears; j++) {
+            if (k_more[j] == P_NONE) continue;
+            uint own = p_mem[P_AT_RECORDS] + k_more[j] * R_WORDS;
+            p_mem[own + R_RECIPES] = w_clear[j];
+            p_mem[own + R_OWNER] = r + R_MORE + more;
+            for (uint i = 0u; i < 3u; i++) p_mem[own + R_MORE + i] = 0u;       // it may have been the first one of a page
+            p_mem[r + R_MORE + more++] = P_HERE | k_more[j];
+        }
+        for (uint i = more; i < 3u; i++) p_mem[r + R_MORE + i] = 0u;
         bool none = k_ends[0] > k_ends[1];
         p_mem[k_at + 1u] = none ? P_NO_PLATE : p_plate(up, ends.x, ends.y);
-        if (k_missed != 0u || bitCount(k_seen) > 1) error = 0.5;               // stones that are too small for it, or a border between two materials
+        if (k_missed != 0u || bitCount(k_seen) > 1 || more > 0u) error = 0.5;               // stones that are too small for it, or a border between two materials
         if (w_dust > 0) error = max(error, w_power(-w_dust));
         uint out_ = w_dust == 0 ? 0u : none || w_thin > 24 ? 3u : uint(clamp((k_out + 4095) >> 12, 0, 3));
-        p_mem[k_at] = P_HERE | k_brick | (out_ << 18) | (p_error_code(error) << 20) | p_little(uint(w_dust));
+        p_mem[k_at] = P_HERE | k_brick | (out_ << 18) | (more << 24) | (p_error_code(error) << 20) | p_little(uint(w_dust));
     }
 }

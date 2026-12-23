@@ -2,6 +2,7 @@
 # look.sh out.png "hills 1 0 0 1.7 40 -4 60 256 144" [seconds] (WS3): draws one picture of the exact world with the test program
 # world/look that is already built. The words: style, seed, x and z in metres, height above the ground, turn, tilt, field of
 # view, width, height. TEST=view: through pages, with world/view. THREADS=2 when two run at the same time.
+[ -n "$KEEP" ] && KEEP=$(realpath -m "$KEEP")
 cd "$(dirname "$0")/../../.."
 here=$PWD
 test=${TEST:-look}
@@ -17,4 +18,5 @@ AGON_LOOK="$2" AGON_QUIET=1 AGON_FILES=$box/files LD_LIBRARY_PATH=$here/build/li
  timeout ${3:-60} $here/build/test/world-$test/test 2>&1 | grep -v "graphics:"
 p=$(find $box -name $test.png -type f | head -1); [ -n "$p" ] && cp "$p" "$out"
 p=$(find $box -name levels.png -type f | head -1); [ -n "$p" ] && cp "$p" "${out%.png}-levels.png"   # view: which level every pixel took
+[ -n "$KEEP" ] && mkdir -p "$KEEP" && find $box -name '*.png' -type f -exec cp {} "$KEEP" \;          # KEEP=folder: every picture the test made
 rm -rf "$box"
