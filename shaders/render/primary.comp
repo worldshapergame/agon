@@ -44,7 +44,7 @@ void main() {
         pu += du * met.far; pv += dv * met.far; pe += de * met.far;
         if (!clear && !is_mirror(k)) { look = here; break; }
         if (face == 0 && clear) { first = met.far; first_out = n; first_look = here; }
-        vec3 out_ = n, came = along;
+        vec3 out_ = normal_of(met, p), came = along;                          // (at p as it is now: how the surface turns is told from there)
         int was = inside;
         at_face(k, met.what, out_, -1.0, along, inside, took, n);
         // (Igehy, "Tracing Ray Differentials", 1999)

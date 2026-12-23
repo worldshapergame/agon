@@ -1,8 +1,10 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-23, 17:03 UTC)
+## Handover (read this first; refreshed 2026-12-23, 17:08 UTC)
 
 - **Branch:** `freebuff/d4560a5ba9518a96c2095639`, here and on GitHub under the same name, with the same commit ids
+- **Landed:** in the local `freebuff-base` with pictures and APK (`scripts/land.py`), and in GitHub's `freebuff-base` with WS4's solver (sources only:
+  pictures and the APK are too big for the way that is open to this chat)
 - **Done and tested**
   - Exact truth renderer (`tests/render/truth/`), three scenes with their truth pictures
   - Spectral core, metals, glass, water, gloss and the eye in Goose; sky and sun
