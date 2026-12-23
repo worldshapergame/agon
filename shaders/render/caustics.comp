@@ -245,7 +245,7 @@ void main() {
         float side = dot(out_, along) > 0.0 ? -1.0 : 1.0;
         n = out_ * side;                                                     // against the light
         p -= n * met.left;
-        Look k = looks[look_at(met)];
+        Look k = look_of(look_at(met));
         bool clear = is_clear(k);
         if (looks_) {
             if (clear || is_mirror(k)) { atomicOr(tile_marks[slot][(square >> 5) & 1u], 1u << (square & 31u)); COUNT(FOUND); }
@@ -259,7 +259,7 @@ void main() {
             pa += da * met.far; pa += along * (dot(pa, n) / c);
             pb += db * met.far; pb += along * (dot(pb, n) / c);
         }
-        if (inside_of != NOTHING) took = times(took, fading(looks[look_at(Met(0.0, inside_of, 0.0))].more * met.far));
+        if (inside_of != NOTHING) took = times(took, fading(more_of(look_at(Met(0.0, inside_of, 0.0))) * met.far));
         if (!clear && !is_mirror(k)) { landed = face > 0; break; }
         moving = moving || moves(met);
         const float FEW = 0.02;                                              // (as far as wavelengths part)

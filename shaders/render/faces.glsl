@@ -26,7 +26,7 @@ void at_face(Look k, int what, vec3 out_, float luck, inout vec3 along, inout in
 }
 // Light that leaves something clear spreads out, so what lies in it looks darker by the square of its index. What comes from the
 // eye's side goes in and out, and that cancels; sunlight that was followed from the sun into it only comes out.
-float out_of(int inside) { float index = inside == NOTHING ? 1.0 : looks[look_at(Met(0.0, inside, 0.0))].body.x; return 1.0 / (index * index); }
+float out_of(int inside) { float index = inside == NOTHING ? 1.0 : index_at(look_at(Met(0.0, inside, 0.0))); return 1.0 / (index * index); }
 // How far the surface turns towards a place that is a little off
 vec3 turn_to(Met met, vec3 p, vec3 off, vec3 out_) {
     vec3 other = normal_of(met, p + off);

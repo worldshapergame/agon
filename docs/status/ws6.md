@@ -1,6 +1,6 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-23, 20:56 UTC)
+## Handover (read this first; refreshed 2026-12-23, 21:12 UTC)
 
 - **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. It goes on from `029417e` of `freebuff/d4560a5ba9518a96c2095639`
 - **Landed:** everything up to 17:17. **Not landed:** the caustics work, from `cdebc75` on. GitHub's `freebuff-base` has been moved on by
@@ -25,15 +25,15 @@
   - Truth renderer: all workers and all seeds drew the same light, only shifted. Repaired. The full `truth check` passes (98 s, two cores)
   - All 8 render tests pass. `render/caustics` now also tries 8 heights of a floor: at 7 heights of 100 the lines had vanished for a while,
     and no test had seen it
-  - Milliseconds by Arm's compiler: **5.5 … 10.6** (plan: 5.8 and 8.2). Loops over cells are now counted as often as they really run; before they
-    counted once, so the old 5.3 … 10.7 was too low. No phone was measured
+  - **Milliseconds by Arm's compiler: 5.4 … 7.5** (plan: 5.8 and 8.2). At the start of this chat 5.3 … 10.7. Really saved at the high end: 2.0 ms
+    (looks in 64 bytes instead of 128, vectors turned, cells found at the first place). 1.1 ms less is only better counting: pixels
+    that are written lie side by side. Loops over cells are now counted as often as they run; before they counted once. In the plan's 8.2 rays have
+    4.5 ms, here 3.4: with 4.5 it is 8.6. No phone was measured
 - **Not done**
-  - The high end of the milliseconds, 10.6, is still above 8.2: rays 3.4 (WS3's), `light` 2.1, `primary` 1.3, `bounce` 1.2, `gather` 1.0, caustics 0.8
   - Never seen in the running app or on a phone
   - WS2's data layer and WS3's `trace.glsl` are not in `freebuff-base` yet (looked at 20:52: only `.gitkeep`)
 - **Next, in this order**
-  1. The high end of the milliseconds. Look for `v[axis]` with an axis only known then, and for numbers that do not fit into the registers
-     ("spilled" in `budget.py`): both go through memory. Turning vectors halved the cost of a cell
+  1. See the picture in the running app and on a phone, with the real milliseconds of every pass (`gfx::times`), as soon as the app shows it
   2. Merge `freebuff-base`, land
   3. When WS2's data layer is there: the body of `read_light` in `src/render/light.goose` becomes `return data::item(d, "light", name, v);`
   4. When WS3's `trace.glsl` is there: `shaders/render/world.glsl` onto it. What it says is left to a surface has to be the true distance,

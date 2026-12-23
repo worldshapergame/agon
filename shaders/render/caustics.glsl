@@ -68,8 +68,13 @@ uint four_of(uvec2 key) { return key.y >> 17; }
 uint other_four_of(uvec2 key) { return key.y & (CELLS / 4u - 1u); }
 uint find_cell(uvec2 key) {
     uint four = four_of(key);
-    bvec4 is = equal(cell_keys[four], uvec4(key.x));
-    if (!any(is)) { four = other_four_of(key); is = equal(cell_keys[four], uvec4(key.x)); }
+    uvec4 keys = cell_keys[four];
+    bvec4 is = equal(keys, uvec4(key.x));
+    if (!any(is)) {
+        if (any(equal(keys, uvec4(0u)))) return NO_CELL;                    // (there is room: it would lie here. One that was put elsewhere when there was none is made anew here)
+        four = other_four_of(key);
+        is = equal(cell_keys[four], uvec4(key.x));
+    }
     return is.x ? four * 4u : is.y ? four * 4u + 1u : is.z ? four * 4u + 2u : is.w ? four * 4u + 3u : NO_CELL;
 }
 uint make_cell(uvec2 key) {                     // finds it, or takes the first free place

@@ -34,7 +34,7 @@ void main() {
     ivec2 pixel = pixel_of(quad);
     Surface s = surface_of(pixel);
     uint word = pixel.y * frame.size.x + pixel.x;
-    Look k = looks[min(s.look, frame.count.w - 1u)];
+    Look k = look_of(min(s.look, frame.count.w - 1u));
     int how = ray_of(quad, s.facts);
     // Which of the 16 parts of all ways, and where in it: the parts swap every frame, the place in them after 16
     uint t = frame.count.x, turn = ((t & 1u) << 3) | ((t & 2u) << 1) | ((t & 4u) >> 1) | ((t & 8u) >> 3);
@@ -52,7 +52,7 @@ void main() {
         along = reflect(straight, n);
         from = frame.eye.xyz + straight * g.first + n * 1.0e-3;
         float on;
-        weight = bands(dielectric(-dot(straight, n), looks[g.first_look & 4095u].body.x, on));
+        weight = bands(dielectric(-dot(straight, n), index_at(g.first_look & 4095u), on));
     } else if (how == RAY_GLOSS) {
         mat3 a = axes(s.n);
         v = v * a;
@@ -88,7 +88,7 @@ void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(pixel, frame.size.xy))) return;
     Surface s = surface_of(pixel);
-    Look k = looks[min(s.look, frame.count.w - 1u)];
+    Look k = look_of(min(s.look, frame.count.w - 1u));
     bool sky = s.look == NO_LOOK;
     float up = dot(s.n, frame.sun.xyz), cosine = -dot(s.n, s.along);
     bool lit = !sky && up > 0.0 && frame.sunlight[1].x > 0.0;

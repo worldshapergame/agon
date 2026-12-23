@@ -91,7 +91,7 @@ fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
     add_own(r, "tone", gfx::compute("render/tone.comp PASS=0"));
     add_own(r, "final", gfx::graphics("render/final.vert", "render/final.frag"));
     r.facts = gfx::buffer(16 * 15 + 32 * 5 + 64);
-    r.looks = gfx::buffer(128 * (MOST_LOOKS + 1) as u64);
+    r.looks = gfx::buffer(64 * (MOST_LOOKS + 1) as u64);
     r.bodies = gfx::buffer(16 + 32 * 32 + 32 * 256);
     r.orders = gfx::buffer(32 * (16 * 32 * 4 + 32 * 2));
     r.memory = gfx::buffer(16 + 32 + 131072 * 36);
@@ -280,7 +280,12 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     }];
     gfx::write_buffer(r.facts, 0, bytes_of(facts));
     if r.stand_in_changed { let all = [r.stand_in]; gfx::write_buffer(r.bodies, 0, bytes_of(all)); r.stand_in_changed = false; }
-    if r.looks_changed && r.look_list.len > 0 { gfx::write_buffer(r.looks, 0, bytes_of(r.look_list)); r.looks_changed = false; }
+    if r.looks_changed && r.look_list.len > 0 {
+        var packed: u16[>..] = [];
+        for k in r.look_list { let p = packed_look(k); packed.append(p); }
+        gfx::write_buffer(r.looks, 0, bytes_of(packed));
+        r.looks_changed = false;
+    }
     gfx::put(32, r.facts);
     gfx::put(33, r.looks);
     gfx::put(34, r.bodies);

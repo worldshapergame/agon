@@ -37,15 +37,15 @@ Bands light_along(vec3 from, vec3 along, float begin, float wide, bool wanted, b
     bool landed = false, open_ = false;
     float end = wanted ? FAR : 0.0;
     far = 0.0;
-    Look k = looks[0];
+    Look k;
     for (int face = 0; face < 6; ++face) {
         if (!find(from, along, begin, end, wide, inside, met)) { open_ = true; break; }
         p = from + along * met.far;
         far += met.far;
         vec3 out_ = normal_of(met, p);
         p -= (dot(out_, along) > 0.0 ? -out_ : out_) * met.left;
-        k = looks[look_at(met)];
-        if (inside != NOTHING) took = times(took, fading(looks[look_at(Met(0.0, inside, 0.0))].more * met.far));
+        k = look_of(look_at(met));
+        if (inside != NOTHING) took = times(took, fading(more_of(look_at(Met(0.0, inside, 0.0))) * met.far));
         if (!is_clear(k) && !is_mirror(k)) { landed = true; n = dot(out_, along) > 0.0 ? -out_ : out_; break; }
         at_face(k, met.what, out_, random3(seed + uvec3(0u, 0u, 101u + uint(face))).x, along, inside, took, n);
         from = p;

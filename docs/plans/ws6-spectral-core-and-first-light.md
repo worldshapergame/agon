@@ -121,23 +121,27 @@ phone), if neighbours read the same memory … if each reads elsewhere (`python3
 | `sky.comp PASS=0,1` | 32 × 16, only when the air changes | how light goes about in the air | – |
 | `sky.comp PASS=2` | 24 × 48, only when the sun moves | the sky's table | – |
 | `start.comp` | 68 × 150 | how far eye rays may jump | 0.0 |
-| `primary.comp` | 540 × 1200 | eye rays, through glass and water | 0.4 … 1.3 |
-| `light.comp PASS=0` (bounce) | 270 × 600 | bounce and reflection | 0.4 … 1.2 |
+| `primary.comp` | 540 × 1200 | eye rays, through glass and water | 0.4 |
+| `light.comp PASS=0` (bounce) | 270 × 600 | bounce and reflection | 0.4 … 0.7 |
 | `learn.comp PASS=0,1` | 131,072 short, 4,096 long | remembered light | 0.0 … 0.2 |
 | `filter.comp` | 270 × 600 | bounce light on one surface, and over time | 0.2 |
-| `caustics.comp PASS=0,1,2` | 384; 10,240; 131,072 short | squares, paths, cells (PASS=3: as 1, and counts for the test) | 0.2 … 0.7 |
-| `light.comp PASS=1` (light) | 540 × 1200 | sun on the pixel's surface, bounce, caustics, sky, glow, haze | 0.8 … 2.1 |
-| `gather.comp` | 540 × 1200, each 2 × 2 | the last frames, at output size | 0.8 … 1.0 |
+| `caustics.comp PASS=0,1,2` | 384; 10,240; 131,072 short | squares, paths, cells (PASS=3: as 1, and counts for the test) | 0.2 … 0.6 |
+| `light.comp PASS=1` (light) | 540 × 1200 | sun on the pixel's surface, bounce, caustics, sky, glow, haze | 0.7 … 0.9 |
+| `gather.comp` | 540 × 1200, each 2 × 2 | the last frames, at output size | 0.8 |
 | `tone.comp PASS=1` (meter) | 135 × 300 | how bright it is | 0.0 … 0.1 |
 | `tone.comp PASS=0` (tone) | 32³, only when the eye changes | the cube of colours | 0.0 |
 | `final.vert/.frag` | 1080 × 2400 | the colour from the cube, dither | 0.3 |
 | rays | 23 to 34 steps for each inner pixel, as `PLAN.md` §5 counts | steps through WS3's pages, and of caustics | 2.4 … 3.4 |
-| **together** | | | **5.5 … 10.6** |
+| **together** | | | **5.4 … 7.5** |
 
-`PLAN.md` §5 gives the picture 5.8 ms by the count and 8.2 ms with cache misses.
+`PLAN.md` §5 gives the picture 5.8 ms by the count and 8.2 ms with cache misses. In those 8.2 ms rays have 4.5; here they have 3.4 at most, as
+nobody knows yet how WS3's pages lie in memory. With 4.5 for rays the high end is 8.6. A pixel that is written is counted as lying beside its
+neighbours', which it always does (Arm, "The Valhall shader core", Load/store unit); counted as before, the high end is 8.6 instead of 7.5.
 
 **For shaders:** never pick x, y or z of a vector by a number that is only known then (`p[axis]`). The chip then goes through memory: this
 cost half of what giving light to a cell cost. Turn the vector so that the wanted one is always `z` (`turned()` in `caustics.glsl`).
+A chip reads 16 bytes at once, so what every pixel needs of a table belongs together in few of them: a look is 64 bytes, of which most
+surfaces need 32 (`looks.glsl`). With 128 bytes the high end was 1.7 ms higher.
 
 A bounce ray is a thread of its own and not one pixel in four of `light.comp`: a chip works on 16 pixels at once and would
 wait for the four that trace.
@@ -165,7 +169,7 @@ fixed length if memory gets short.
 | `src/render/render.goose` | The contract of §10.4: images, table of passes, one frame |
 | `src/render/spectral.goose`, `shaders/render/spectral.glsl` | 8 wavelengths, colours and spectra |
 | `src/render/sky.goose`, `shaders/render/sky.glsl`, `sky.comp` | air, sun, sky |
-| `src/render/optics.goose`, `looks.goose`, `shaders/render/{optics,surface,faces}.glsl` | recipes as light sees them: metals, glass, water, gloss |
+| `src/render/optics.goose`, `looks.goose`, `shaders/render/{looks,optics,surface,faces}.glsl` | recipes as light sees them: metals, glass, water, gloss |
 | `src/render/display.goose`, `shaders/render/{appearance.glsl,tone.comp,final.*}` | the eye and the screen |
 | `src/render/light.goose`, `mods/agon.base/light/*.json` | the kind `light`: `sky`, `sun`, `eye`, `look`, `quality`, with words for every field |
 | `src/render/stand_in.goose`, `shaders/render/world.glsl` | the stand-in and the door |

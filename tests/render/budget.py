@@ -10,8 +10,12 @@ cycles are a millisecond (docs/PLAN.md §5). Pictures are 540 x 1200 inside and 
 How it counts. The world is not mine, so every pass is compiled with a world that answers at once; what is left is this
 package's own work. What only some pixels do (glass, varnish, thin edges) is counted by itself and added by its share;
 --parts shows it. Rays are added by their steps: docs/PLAN.md §5 counted 23 to 34 steps for each inner pixel in real terrain,
-of 0.93 cycles each. Memory: a read of a buffer costs one 16th of what the compiler says if neighbours read the same 64
-bytes, and all of it if each reads elsewhere; both ends are shown. THIS IS NOT A MEASUREMENT ON A PHONE.
+of 0.93 cycles each. Memory: the chip reaches 64 bytes in a cycle, and threads that run together share them ("The Valhall shader
+core", Arm 102203, Load/store unit). So a read of a buffer costs one 16th of what the compiler says if neighbours read the same
+64 bytes, and all of it if each reads elsewhere; both ends are shown. A pixel that is written lies beside those of its neighbours,
+always: 16 of 4 bytes are 64 bytes, of a group of 8 x 8 they lie in two such pieces at most. That is what it costs at the high end
+(the compiler says 2 cycles for each write). Not in here: waiting for memory outside the chip. The plan's 8.2 ms has 4.5 ms for rays
+in it, with such waiting; here rays have 3.4 at most. THIS IS NOT A MEASUREMENT ON A PHONE.
 """
 import concurrent.futures
 import json
@@ -49,19 +53,22 @@ float open_to(vec3 from, vec3 along, float begin, float end, float disc, bool th
 #endif
 '''
 
+# What only some materials have: a metal's or a clear thing's second eight numbers; light of its own
+RARE_LOOKS = [('looks at metal or something clear', '@looks.glsl if (k.body.w > 0.0 || k.face.w > 0.5)', 'if (false)', 0.15), ('looks at something that glows', '@looks.glsl if ((w.y & 0x8000u) != 0u)', 'if (false)', 0.05)]
 # name, shader, threads in a frame, and what only some threads do: what it is, how to take it out of the shader (old text, new text), and
-# the share of all threads that do it. The shares are guesses for a scene with water, glass, varnish and much sky.
+# the share of all threads that do it. The shares are guesses for a scene with water, glass, varnish and much sky. A fifth entry names the
+# part inside which it lies: its share is one of those.
 PASSES = [
     ('start', 'start.comp', PIXELS / 64, []),
     ('primary', 'primary.comp', PIXELS, [
-        ('goes on through glass or from a mirror', 'if (!clear && !is_mirror(k)) { look = here; break; }', 'look = here; break;', 0.2),
-        ('is kept as turned', 'if (!straight_on) {', 'if (false) {', 0.2)]),
+        ('goes on through glass or from a mirror', 'if (!clear && !is_mirror(k)) { look = here;', 'if (true) { look = here;', 0.2),
+        ('is kept as turned', 'if (!straight_on) {', 'if (false) {', 0.2), *RARE_LOOKS]),
     ('bounce', 'light.comp PASS=0', QUADS, [
         ('ray for the first face of glass', 'if (how == RAY_GLASS) {', 'if (false) {', 0.1),
         ('ray for metal or varnish', 'else if (how == RAY_GLOSS) {', 'else if (false) {', 0.1),
         ('goes on through glass or from a mirror', '@ray.glsl if (!is_clear(k) && !is_mirror(k)) {', 'if (true) {', 0.1),
         ('sees sharply what is lit by way of glass', '@ray.glsl if (sharp) sun += ', 'if (false) sun += ', 0.2),
-        ('makes or keeps remembered light', '@memory.glsl if (asks) {', 'if (false) {', 0.25)]),
+        ('makes or keeps remembered light', '@memory.glsl if (asks) {', 'if (false) {', 0.25), *RARE_LOOKS]),
     ('learn 0', 'learn.comp PASS=0', 131072, []),
     ('learn 1', 'learn.comp PASS=1', 4096, []),
     ('filter', 'filter.comp', QUADS, [('something that comes into sight', 'if (old.a < 4.0) {', 'if (false) {', 0.1)]),
@@ -72,15 +79,19 @@ PASSES = [
         ('behind glass', 'if (glass) {', 'if (false) {', 0.2),
         ('air on the way', 'if (!sky && hazy > 0.0) {', 'if (false) {', 0.5),
         ('sunlight by way of glass or mirrors', '@caustics.glsl if (whole == NO_CELL) return vec3(0.0);', 'return vec3(0.0);', 0.3),
-        ('sky', 'if (sky) {', 'if (false) {', 0.2)]),
+        ('looks for a cell in the second place', '@caustics.glsl if (any(equal(keys, uvec4(0u)))) return NO_CELL;', 'return NO_CELL;', 0.05, 'sunlight by way of glass or mirrors'),
+        ('sky', 'if (sky) {', 'if (false) {', 0.2), *RARE_LOOKS]),
     ('caustics 0', 'caustics.comp PASS=0', 384, []),
-    ('caustics 1', 'caustics.comp PASS=1', 10240, [('gives light to a cell, for each cell', '                for (; x <= end; x += step_) {', '                for (; false; ) {', 6.5)]),      # (study/counts.py: 13 small and large ones for each path that lands, and some walked over; 4,733 of 10,240 threads are such paths)
+    ('caustics 1', 'caustics.comp PASS=1', 10240, [('gives light to a cell, for each cell', '                for (; x <= end; x += step_) {', '                for (; false; ) {', 6.5),
+        ('looks in the second place', '@caustics.glsl if (any(equal(keys, uvec4(0u)))) return NO_CELL;', 'return NO_CELL;', 0.05, 'gives light to a cell, for each cell'),
+        ('makes one, at the first try', '@caustics.glsl if (slot != NO_CELL) return slot;', 'return slot;', 0.3, 'gives light to a cell, for each cell')]),      # (study/counts.py: 13 small and large ones for each path that lands, and some walked over; 4,733 of 10,240 threads are such paths)
     ('caustics 2', 'caustics.comp PASS=2', 131072, [('a cell in use', 'if (cell_keys[i >> 2][i & 3u] == 0u) return;', 'return;', 0.4)]),
     ('gather', 'gather.comp', FOURS, [('something that comes into sight', 'if (few) {', 'if (false) {', 0.15), ('an edge', 'if (edge) light', 'if (false) light', 0.25)]),
     ('meter', 'tone.comp PASS=1', PIXELS / 16, []),
     ('tone', 'tone.comp PASS=0', 32 ** 3, []),                          # only while the eye gets used to another light
     ('final', 'final.frag', OUTER[0] * OUTER[1], []),
 ]
+WRITTEN = dict(start=1, primary=4, bounce=2, filter=2, light=1, gather=5, tone=1)                 # pixels of images, by each thread
 RAY_STEPS, STEP = (23, 34), 0.93
 CAUSTIC_STEPS = 2048 * 28 + 8192 * 3.5 * 28                             # looks from the sun, and paths that meet 3 or 4 faces: not in the plan's count
 
@@ -126,11 +137,16 @@ def main():
     jobs, rows = {}, []
     with tempfile.TemporaryDirectory() as box, concurrent.futures.ThreadPoolExecutor(4) as pool:
         for name, shader, threads, some in PASSES:
-            cuts = [(old, new) for _, old, new, _ in some]
-            jobs[name] = [pool.submit(count, box, malioc, glslc, shader, cuts)] + [pool.submit(count, box, malioc, glslc, shader, cuts[:i] + cuts[i + 1:]) for i in range(len(cuts))] + [pool.submit(count, box, malioc, glslc, shader, [])]
+            cuts = [(old, new) for _, old, new, *_ in some]
+            names = [s[0] for s in some]
+            kept = [{i, names.index(s[4])} if len(s) > 4 else {i} for i, s in enumerate(some)]       # what stays in the shader for each part to be counted
+            jobs[name] = [pool.submit(count, box, malioc, glslc, shader, cuts)] + [pool.submit(count, box, malioc, glslc, shader, [c for i, c in enumerate(cuts) if i not in k]) for k in kept] + [pool.submit(count, box, malioc, glslc, shader, [])]
         for name, shader, threads, some in PASSES:
             (usual, facts), *more, (_, facts_all) = (j.result() for j in jobs[name])
-            extra = [(what[0], what[3], [max(a - b, 0.0) for a, b in zip(m[0], usual)]) for what, m in zip(some, more)]
+            names, extra = [s[0] for s in some], []
+            for what, m in zip(some, more):
+                around = names.index(what[4]) if len(what) > 4 else None
+                extra.append((what[0], what[3] * (some[around][3] if around is not None else 1.0), [max(a - b, 0.0) for a, b in zip(m[0], more[around][0] if around is not None else usual)]))
             cycles = [u + sum(share * e[i] for _, share, e in extra) for i, u in enumerate(usual)]
             rows.append(dict(name=name, threads=threads, usual=usual, extra=extra, cycles=cycles, **facts_all))
     milli = CORES * CLOCK / 1000
@@ -138,7 +154,8 @@ def main():
     low = high = 0.0
     for r in rows:
         a, b, t = r['cycles']
-        best, worst = max(a, b / 16, t) * r['threads'] / milli, max(a, b, t) * r['threads'] / milli
+        own = min(2.0 * WRITTEN.get(r['name'], 0), b)
+        best, worst = max(a, b / 16, t) * r['threads'] / milli, max(a, b - own + own * 2 / 16, t) * r['threads'] / milli
         low, high = low + best, high + worst
         print(f'{r["name"]:11}{r["threads"]:8.0f}  {a:20.2f} ({r["usual"][0]:5.2f}) {b:12.2f} {t:8.2f} {r["registers"]:15} {r["spilled"]:6} {r["half"]:5.0f} %   {best:6.2f} ... {worst:.2f}')
         if '--parts' in sys.argv:
