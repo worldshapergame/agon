@@ -12,6 +12,7 @@ struct RuleRow {
     // world
     gravity: f64 = 9.81,                // metres per second squared, downwards
     air_temperature: f64 = 293.15,      // kelvin
+    heat_speed: f64 = 60.0,             // so many times faster than in nature: fires, melting and cooling
     day_length: f64 = 1200.0,           // seconds from noon to noon; 0: the sun stands still
     day_start: f64 = 0.35,              // time of day at tick 0: 0 midnight, 0.5 noon
     sea_level: f64 = 0.0,               // metres above the terrain style's own water level
@@ -77,6 +78,7 @@ fn rule_table() -> RuleInfo[..64] {
         if x.item == "roles" { x.hi = 4.0; }            // 4: nobody
         else if x.name == "gravity" { x.lo = -1000.0; x.hi = 1000.0; }
         else if x.name == "air_temperature" { x.hi = 60000.0; }
+        else if x.name == "heat_speed" { x.hi = 1000.0; }
         else if x.name == "sea_level" { x.lo = -1.0e9; x.hi = 1.0e9; }
         else if x.name == "hottest" || x.name == "area" || x.name == "day_length" { x.hi = 1.0e9; }
         else if x.name == "players" { x.lo = 1.0; x.hi = 16.0; }

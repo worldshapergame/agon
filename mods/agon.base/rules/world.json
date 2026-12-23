@@ -4,6 +4,9 @@
     "world": {
       "gravity": "9.81 m/s²",               // downwards; the Moon has 1.62
       "air_temperature": "20 °C",           // where nothing heats or cools the air
+      // Heat runs 60 times faster than in nature, so that fires and melting happen at playing speed. Cooling is 60 times
+      // faster too: everything about heat has this one factor, so the balance between warming and cooling stays the real one.
+      "heat_speed": 60,
       "day_length": "20 min",               // from noon to noon; 0: the sun stands still
       "day_start": 0.35,                    // time of day when a world is new: 0 midnight, 0.5 noon
       "sea_level": "0 m",                   // above the water level of the terrain style
