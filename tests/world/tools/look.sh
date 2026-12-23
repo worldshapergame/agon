@@ -5,6 +5,8 @@
 cd "$(dirname "$0")/../../.."
 here=$PWD
 test=${TEST:-look}
+new=$(find shaders/world shaders/common src/world tests/world -name '*.g*' -newer build/test/world-$test/built -o -name '*.comp' -newer build/test/world-$test/built 2>&1 | head -3)
+[ -n "$new" ] && { echo "not built since these changed: $new; first: python3 tests/world/tools/build.py $test"; exit 1; }
 box=$(mktemp -d /tmp/look.XXXX); mkdir -p $box/files $box/a/b/c/run
 ln -s $here/mods $box/mods; ln -s $here/build/assets $box/a/b/c/assets
 D=$(python3 -c "import sys; sys.path.insert(0,'scripts'); import fetch_toolchain; print(fetch_toolchain.path('lavapipe'))")/usr

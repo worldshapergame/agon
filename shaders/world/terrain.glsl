@@ -421,7 +421,7 @@ void w_even_out(WorldFrame f) {                // once per frame, before w_colum
 }
 WColumn w_column(WorldFrame f, float x, float z) {
     WColumn c = w_walk(f, x, z, w_mem[W_COLUMNS], true, w_from_far);
-    if (f.level <= 5) c.rag = w_value(w_noise(W_RAG, f.at, x, z, f.level).v);
+    c.rag = w_value(w_noise(W_RAG, f.at, x, z, f.level).v);    // also where cells are larger than its waves: then every cell gets one of its values, and from afar the share of each material is right
     return c;
 }
 
@@ -440,15 +440,10 @@ float w_missed = 0.0;                          // the largest stone that was lef
 #endif
 uint w_cover(WColumn c, float d, float high) {
     float deep = d < 0.0 ? -d : 0.0;
-#ifdef WORLD_PICTURE
-    w_skin = 0u;
-#endif
     for (uint i = 0u; i < w_mem[W_COVERS]; i++) {
         uint v = w_mem[W_AT_COVERS] + i * C_WORDS;
         float wave = c.rag * w_f(v + C_RAGGED);
-#ifndef WORLD_PICTURE
         if (deep > w_f(v + C_DEPTH) * (1.0 + 0.6 * c.rag)) continue;
-#endif
         if (high < w_f(v + C_ABOVE) + wave || high >= w_f(v + C_BELOW) + wave) continue;
         if (c.slope > w_f(v + C_FLATTER) * (1.0 + 0.3 * c.rag) || c.slope < w_f(v + C_STEEPER) * (1.0 + 0.3 * c.rag)) continue;
         float bands = w_f(v + C_BANDS);
@@ -456,10 +451,6 @@ uint w_cover(WColumn c, float d, float high) {
             float t = (high + wave) * bands + w_f(v + C_PHASE);
             if (t - float(w_floor(t)) >= w_f(v + C_SHARE)) continue;
         }
-#ifdef WORLD_PICTURE
-        if (w_skin == 0u) w_skin = w_mem[v + C_RECIPE];
-        if (deep > w_f(v + C_DEPTH) * (1.0 + 0.6 * c.rag)) continue;
-#endif
         return w_mem[v + C_RECIPE];
     }
     return 0u;
@@ -627,6 +618,10 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
         recipe = w_mem[l + L_RECIPE];
     }
     if (!stone) recipe = w_cover(c, solid * cell, up);
+#ifdef WORLD_PICTURE
+    // What one sees next to here lies on the ground, not at the height of this place: that can be a large cell above or below it.
+    if (abs(d) < 4.0) w_skin = w_cover(c, 0.0, c.high);
+#endif
 #ifdef WORLD_PICTURE
     if (stone || cut) w_skin = recipe;
     w_doubt = (doubt * lean + behind) * per;

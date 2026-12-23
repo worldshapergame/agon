@@ -39,6 +39,7 @@ fn main() {
             setting::compare_rays("land, from 60 m", w, setting::place(0.0, ground + 60.0, 0.0), 40.0, -14.0, 1.0, 25);
             setting::compare_rays("land, a ditch from 60 m", w, setting::place(0.0, ground + 60.0, 0.0), 43.5, -24.0, 1.0, 40);
             setting::compare_rays("land, from 2 km", w, setting::place(0.0, ground + 2000.0, 0.0), 40.0, -30.0, 1.0, 25);
+            setting::compare_rays("land, from 5 km to the horizon", w, setting::place(0.0, ground + 5000.0, 0.0), 40.0, 0.0, 1.0, 25);
             setting::compare_rays("land, from 5 cm", w, setting::place(0.0, ground + 0.05, 0.0), 200.0, -20.0, 1.0, 25);
         }
         // Thin things on the ground: poles, balls and plates, from two pixels to large, and their shadows.

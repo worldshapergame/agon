@@ -244,6 +244,12 @@ float t_out_of_ball(vec3 o, vec3 along, float t) {             // around the eye
     float b = dot(v, along), c = dot(v, v) - t_ball * t_ball;
     return c < 0.0 ? t + sqrt(b * b - c) - b : t;
 }
+// Above `t_top` there is no matter at all. From where on, and up to where, can a ray meet something? falls: how much it goes down in a metre; a
+// beam: its steepest part.
+void t_below_top(float height, float falls, inout float t, inout float end) {              // height: of its beginning, from the eye
+    if (height > t_top) { if (falls > 0.0) t = max(t, (height - t_top) / falls); else end = t; }
+    else if (falls < 0.0) end = min(end, (t_top - height) / -falls);
+}
 // ── Along a ray ─────────────────────────────────────────────────────────────────────────
 
 vec3 r_from, r_along, r_per, r_ahead;           // the ray: from the eye; 1 / along; 1 where it goes to the larger side
@@ -337,7 +343,7 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
     vec3 o = from - t_eye;
     float t = inside == 0u ? t_out_of_ball(o, along, begin) : begin;
     float round_ = (abs(o.x) + abs(o.y) + abs(o.z)) * 2.4e-7;  // places are not known better than that
-    if (along.y > 0.0 && inside == 0u) end = min(end, (t_top - o.y) / along.y);                  // above everything there is
+    if (inside == 0u) t_below_top(o.y, -along.y, t, end);
     uint kind = P_NOTHING;
     r_start(o, along, int(T_TRY(0, float(TRACE_BEGIN))));
     for (int step_ = 0; step_ < TRACE_STEPS && t < end; step_++) {
@@ -446,7 +452,7 @@ float trace_clear_way(vec3 from, vec3 along, float begin, float end, float wide)
     t_setup();
     vec3 o = from - t_eye;
     float t = t_out_of_ball(o, along, begin);
-    if (along.y > 0.0) end = min(end, (t_top - o.y) / (along.y * (1.0 - min(wide / along.y, 0.5))));
+    t_below_top(o.y, wide - along.y, t, end);
     r_start(o, along, int(T_TRY(0, float(TRACE_BEGIN))));
     for (int step_ = 0; step_ < 48 && t < end; step_++) {
         uint kind;
@@ -478,7 +484,7 @@ float trace_open_from(vec3 from, float round_, vec3 along, float begin, float en
     t_setup();
     vec3 o = from - t_eye;
     float t = begin, last = begin;
-    if (along.y > 0.0) end = min(end, (t_top - o.y + round_) / along.y);
+    t_below_top(o.y - round_, -along.y, t, end);
     r_start(o, along, int(T_TRY(0, float(TRACE_BEGIN))));
     for (int step_ = 0; step_ < 48 && t < end; step_++) {
         uint kind;
@@ -552,7 +558,7 @@ float trace_open(vec3 from, vec3 along, float begin, float end, float disc, bool
     t_setup();
     vec3 o = from - t_eye;
     float t = begin, lowest_ = 1.0, d_before = -1.0, t_before = t;
-    if (along.y > 0.0) end = min(end, (t_top - o.y) / along.y);
+    t_below_top(o.y, -along.y, t, end);
     r_start(o, along, int(T_TRY(7, 0.0)));
     for (int step_ = 0; step_ < 64 && t < end; step_++) {
         float wide = max(t * disc, 1.0e-6);    // of the cone, from its middle

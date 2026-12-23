@@ -555,7 +555,7 @@ fn part_of(at: const Spot&, corner: const Spot&, k: i64, grid: i32) -> u32 {    
 
 fn column(w: const World&, f: const Frame&, evens: const Evens&, x: f32, z: f32, wide: bool, parts: Parts&) -> Column {
     var c = walk(w, f, x, z, w.columns, evens, true, wide, parts);
-    if f.level <= 5 { c.rag = value(noise(w.rag, f.at, x, z, f.level).v); }
+    c.rag = value(noise(w.rag, f.at, x, z, f.level).v);        // also where cells are larger than its waves: from afar the share of each material is right
     return c;
 }
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """build.py view look ... (WS3): makes test programs of this folder ready for look.sh: the shaders, the Goose code, the program. Quicker than
 scripts/test.py, because it leaves out the game and all other tests. It runs nothing."""
+import concurrent.futures
 import pathlib
 import sys
 import time
@@ -23,11 +24,20 @@ if not steps.fresh(archive, objects, make):
     steps.run(make, 'collecting native/')
     steps.made(archive, objects, make)
 middle = time.time()
-for name in sys.argv[1:]:
+
+
+def make_one(name):
     box = steps.BUILD / 'test' / f'world-{name}'
     box.mkdir(parents=True, exist_ok=True)
     try:
         test.compile_goose(ROOT / f'tests/world/{name}_test.goose', box, (command, libraries, archive))
     except steps.Failed as problem:
-        sys.exit(str(problem)[:3000])
+        return str(problem)[:3000]
+    (box / 'built').touch()                     # look.sh asks whether something is newer
+
+
+with concurrent.futures.ThreadPoolExecutor(2) as two:      # each of them runs the compilers as programs of their own
+    wrong = [said for said in two.map(make_one, sys.argv[1:]) if said]
+if wrong:
+    sys.exit('\n'.join(wrong))
 print(f'built {" ".join(sys.argv[1:])}: shaders and native {middle - start:.1f} s, tests {time.time() - middle:.1f} s')

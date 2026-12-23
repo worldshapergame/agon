@@ -7,6 +7,7 @@
 //   early     it ended before all of them: something that is not there
 //   hole      it met nothing at all, and all of them did
 // and for the light: the sun is seen where all of them are in the shade, or the other way round.
+// What a ray costs has a limit too, about twice what the dearest of these pictures needs: a ray that goes in circles is not seen otherwise.
 import vec;
 import core;
 import world;
@@ -86,5 +87,6 @@ fn compare_rays(name: const u8[:], w: world::World&, at: core::FinePos, turn: f6
     } }
     print("  ", name, ": ", asked, " rays, ", hits, " meet matter; through ", through, ", early ", early, ", holes ", hole, "; ", suns, " to the sun: wrongly lit ", lit, ", wrongly dark ", dark, "; looks and samples ", seen.looks + seen.samples, ", to the sun ", seen.light);
     if through + early + hole > asked / 2000 || lit + dark > suns / 500 { rays_wrong += 1; print("  WRONG"); }
+    else if seen.looks + seen.samples > 40.0 || seen.light > 25.0 { rays_wrong += 1; print("  WRONG: right, but far too dear"); }
 }
 
