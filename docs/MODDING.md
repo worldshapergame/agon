@@ -706,9 +706,9 @@ rows, the world stays visible behind it. The same screen on a phone and on a PC.
   world reloads in a few seconds. Turning a mod on offers to turn on what it `needs`; turning one off
   names the mods that depend on it.
 - **Search** as you type in name, author, text and tags. Chips do the same without typing. Filters
-  combine: `tag:matter author:philipi is:on has:code needs:… game:… api:… permission:… label:…
-  pack:… size:<1MB cost:>0.5ms`. `is:` knows `on`, `off`, `update`, `conflict`, `error`, `mine`,
-  `new`, `unused`. A filter can be saved as a chip.
+  combine: `tag:matter author:philipi is:on has:code size:<1MB cost:>0.5ms`, also `for: needs: game:
+  api: version: permission: label: pack:`. A `-` in front means without: `-has:code`. `is:` knows `on`,
+  `off`, `update`, `conflict`, `error`, `mine`, `new`, `unused`. A search can be saved as a chip.
 - **Sort** by name, last changed, last used, author, size, cost, or **load order**.
 - **Load order** view shows the switched-on mods from first to last; drag to move. Later mods win.
   Mods are kept after what they `need`; a move that would break that is refused with the reason.

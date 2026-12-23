@@ -5,12 +5,9 @@ import core from "../../src/core";       import host from "../../src/host";     
 import world from "../../src/world";     import solid from "../../src/solid";     import matter from "../../src/matter";   import logic from "../../src/logic";
 import render from "../../src/render";   import ui from "../../src/ui";           import audio from "../../src/audio";     import build from "../../src/build";
 import session from "../../src/session"; import net from "../../src/net";         import player from "../../src/player";   import mods from "../../src/mods";
+import .device;
 
-fn put(path: const u8[:], text: const u8[:]) {                    // ' stands for a double quote
-    var t: u8[>..] = [];
-    data::js(t, text);
-    assert(host::storage_write(path, t));
-}
+fn put(path: const u8[:], text: const u8[:]) { device::put(path, text); }                 // ' stands for a double quote
 fn read(path: const u8[:]) -> u8[>..] { var t: u8[>..] = []; host::storage_read(path, t); return t; }
 fn is_json(text: const u8[:]) -> bool {
     var nodes: data::Node[>..] = [];
