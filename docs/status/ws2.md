@@ -1,6 +1,32 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-23, after the piece "code and live". Updated after every piece.
+Updated: 2026-12-23, 18:16 UTC. Saved in the middle of the piece "bridge".
+
+## Start here
+
+**Done and checked:** the data layer, compiling mods on the device, the library, packs and load order, search, and mods that arrive and
+change while the game runs. Commands and numbers are in the table below.
+
+**In the middle of:** the bridge between running mods and the game (`src/mods/turns.goose`, `bridge.goose`, `memory.goose`,
+`tests/mods/bridge_test.py`). It is written and type-checks, but it is **not confirmed**. In its last complete run 4 of 7 checks passed (all 52
+functions, actions of players, events, `State`). The fifth found a real mistake: a mod heard `on_stop` twice when it was turned off
+while newer code was still compiling. That is fixed, but nothing was run since then. The checks for wrong names and for the six
+examples have never shown a result.
+
+**Next, in this order:**
+
+1. `python3 tests/mods/bridge_test.py` until all 7 checks pass. The first run compiles the game: about 40 s, then about 8 s.
+2. Then the older tests again, because `native/mod/mod.c` and `src/data/data.goose` changed with the bridge:
+   `python3 scripts/test.py data mods`, `python3 tests/mods/unit_test.py`, the same with `windows` and with `android`, and alone
+   `python3 scripts/test.py app`.
+3. Move the bridge into the table below with its numbers, commit, push.
+4. Measure what the bridge costs per tick and frame with 20 mods. `bridge_test.py --time` only compiles with `-O2`; it measures nothing yet.
+5. `pages.goose` (manager, packs, settings), then `together.goose` (`sync`, `manifest`, `Shared` for guests), then
+   `scripts/check_moddable.py` with JSON schemas and templates, then the whole game with real mods.
+
+**To go on in another chat:** check out `freebuff/2bb7d87818c7409148ab1168`. Set `ZIG_GLOBAL_CACHE_DIR` to a folder of your own first, or
+compiling fails with a permission error. `freebuff git push` needs a GitHub repository connected to the chat. This chat has none, so it
+pushed through the connected GitHub account, which takes at most about 49,000 characters per file.
 
 - **State:** running. Branch `freebuff/2bb7d87818c7409148ab1168`
 - **Plans:** `docs/plans/ws2-data-layer-and-on-device-compile.md`, `docs/plans/ws2-manager-packs-and-bridge.md`
@@ -31,18 +57,10 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 
 ## Half done
 
+- The bridge, see above. In the test it runs with doubles for the packages that do not exist yet (`tests/mods/doubles.py`). The game itself
+  does not call it before WS1 builds `native/mod` in (request 1).
 - `src/mods/mods.goose`: `boot` and `poll` are real. `frame` (pages), `sync` and `manifest` (playing together) are still empty.
-- The C text of the running mods is made and kept up to date in the game (`mods_unit`), but nobody loads it there yet: that is the
-  bridge.
-
-## Next, each about an hour
-
-1. `bridge.goose` and `memory.goose`: first the queue, State and faults (the ten `mods_*` functions that `native/mod/mod.c` calls),
-   then the 52 `mx_*`; `tests/mods/bridge_test.py`
-2. `pages.goose` (manager, packs, settings) with `tests/mods/pages_test.py`
-3. `together.goose` (`sync`, `manifest`)
-4. `scripts/check_moddable.py`, JSON schemas, templates
-5. The whole game with real mods
+- `Shared` reaches the screens of the host, not yet those of guests.
 
 ## Not built
 
@@ -66,4 +84,9 @@ A real phone, a real Android system, a real Windows PC.
 6. **WS7:** `sends` of a page holds `<mod>:<name>`. A function of `mods` will take it; it is not defined yet.
 7. **WS8, WS1:** mods must hear before a world closes (`on_stop`). `mod_detach` only runs at the end of the app.
 8. **Everyone:** `const for` may make 100,000 nodes in the whole game.
-9. **Whoever owns them:** `docs/STATUS.md` and `README.md` still say that implementation has not started.
+9. **WS4:** units the bridge sends in `matter::Brush`, because the contract names none: `heat` 1/256 K, `charge` millivolts, `move`
+   1/2^24 cell of its level per step, `amount` 65536 for all of it.
+10. **WS5:** lasting effects are parts of the kinds `effect_heat`, `effect_wind`, `effect_pull`, `effect_spring`, `effect_drain` with the knobs
+    `radius`, `kelvin_per_second`, `speed`, `strength`, `material`, `litres_per_second`, `kelvin`. They are missing in `parts/`.
+11. **WS8:** the bridge reads `Person.look` as 1/32768 of half a turn, first sideways, then up. Please confirm.
+12. **Whoever owns them:** `docs/STATUS.md` and `README.md` still say that implementation has not started.

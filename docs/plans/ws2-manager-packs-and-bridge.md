@@ -24,7 +24,8 @@ The data layer and compiling on the device have their own plan: `ws2-data-layer-
 | `search.goose` | The words and filters of the search field, sorting |
 | `code.goose` | The life of the code: job for `agonc`, cache, the unit, sentences about mistakes, mods that were stopped |
 | `live.goose` | The start, saved files that take effect at once, the start after a crash |
-| `bridge.goose` | The 52 `mx_*` exports and the queue of handler calls |
+| `turns.goose` | The queue of handler calls, the answers, the change from one unit to the next, faults, costs |
+| `bridge.goose` | The 52 `mx_*` exports |
 | `memory.goose` | `State`, `Shared` and `Local` between two units, in the world file, on the way to guests |
 | `shapes.goose` | The structs that cross to the mods, same text as `mods/sdk/agon.goose` |
 | `pages.goose` | The pages |
@@ -101,7 +102,7 @@ taken over from a host): every mod gets its `State` from there and `on_start` ag
 
 ### 2.7 The bridge
 
-- Places: metres × 16 → whole cell and 1/32768 parts, never through the camera. Sizes choose the level: the smallest one in which the radius is at most 256 cells.
+- Places: metres × 16 → whole cell and 1/32768 parts, never through the camera. Sizes choose the level: the finest one in which the radius is at most 16 cells ("about 1/16 of the size", `ARCHITECTURE.md` §4.7).
 - Commands are only taken in the world's turn. A screen function that would change the world is already refused by `agonc`; this is the second wall.
 - Unknown names do nothing and are logged once per mod and name.
 - Ids: 1, 2 and 4 in the upper half say shape, part or effect, piece.

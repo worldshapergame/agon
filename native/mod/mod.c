@@ -76,7 +76,7 @@ static void run_memory(const Call *c) {
 // Lets the engine name one call after the other until it has no more for this phase.
 static void run(int32_t phase) {
     static Call c;
-    if (!unit) return;
+    if (!unit && phase != AT_WORLD) return;                       // a mod that just left may still have commands for the world
     while (mods_next(phase, (void *)&c)) {
         bool in_order = c.mod < 0 || c.mod >= MOST_MODS || !out_of_order[c.mod];
         if (c.event >= KEEP) { if (in_order) run_memory(&c); continue; }

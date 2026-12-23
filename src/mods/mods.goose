@@ -19,6 +19,9 @@ import .order;
 import .search;
 import .code;
 import .live;
+import .memory;
+import .turns;
+import .bridge;
 namespace mods;
 
 root struct Lists { events: host::Event[>..] = [], signals: logic::Signal[>..] = [] }   // of this frame; one, owned by the main program

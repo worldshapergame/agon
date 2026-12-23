@@ -88,6 +88,27 @@ fn owner(d: const Store&, name: const u8[:]) -> i32 {             // the mod an 
     if long { for i in d.sources.len { if d.sources[i].id == id { return i as! i32; } } }
     return 0;
 }
+fn has(d: const Store&, kind: const u8[:], name: const u8[:]) -> bool {      // is there an item with this full name
+    let k = find_kind(d, kind);
+    for &i in d.items { if k > 0 && i.kind == k && i.name == name && i.row >= 0 { return true; } }
+    return false;
+}
+fn each_name<F>(d: const Store&, kind: const u8[:], source: i32) {      // F(full name) for every item of this kind that this source added
+    let k = find_kind(d, kind);
+    for &i in d.items { if k > 0 && i.kind == k && i.source == source && i.row >= 0 { F(i.name[..]); } }
+}
+// A folder that a mod opened for others (docs/MODDING.md §5): the struct belongs to the mod, so only its form is known here. form: what
+// shape() of fields.goose wrote about one row; out: the rows as bytes, for unraw() in the program of the mods.
+fn rows(d: const Store&, kind: const u8[:], form: const u8[:], out: u8[>..]&) -> bool {
+    var map = Map { .. };
+    var at = 0;
+    if !open_kept(form, map, at) { return false; }
+    let start = next_chunk(form, at);
+    if start.len != map.forms[TOP].size { return false; }
+    for _ in map.forms.len { map.about.push(About { .. }); }
+    var lines: Line[>..] = [];
+    return build(d, kind, "", map, start, lines, out);
+}
 fn setting(d: const Store&, source: i32, name: const u8[:]) -> f64, bool {      // a choice is its number, a switch 0 or 1, a colour 0xAARRGGBB
     for &s in d.settings { if s.source == source && s.name == name { return s.value, true; } }
     return 0.0, false;
