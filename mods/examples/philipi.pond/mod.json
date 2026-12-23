@@ -1,0 +1,10 @@
+// mods/philipi.pond/mod.json
+{
+  "name": "Pond",
+  "version": "1.0.0",
+  "author": "Philipi",
+  "about": "Fish for your water. Other mods can add their own: put a file into a folder called fish.",
+  "api": 1,
+  "tags": ["water", "nature", "library"],
+  "opens": ["fish"],
+}

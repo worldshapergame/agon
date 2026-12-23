@@ -1,0 +1,8 @@
+// mods/philipi.pond/fish/pond.json
+// The same way as materials and parts: add, change, remove. Any mod may have a folder fish/ like this one.
+{
+  "add": {
+    "koi": { "name": "Koi", "speed": "0.8 m/s" },
+    "eel": { "name": "Eel", "like": "koi", "speed": 2.5 },
+  },
+}

@@ -1,6 +1,7 @@
 // src/data/parse.goose (WS2): reads JSON as people write it: with // and /* */ comments and trailing commas. Every value
 // knows its line. All values of all files lie in one flat list, texts decoded in one pool. Plan: docs/plans/ws2-data-layer-and-on-device-compile.md.
 import std;
+import .words;
 namespace data;
 
 struct Span { at: i32 = 0, len: i32 = 0 }                         // a text in a pool
@@ -16,7 +17,6 @@ struct Doc { nodes: const Node[:], pool: const u8[:] }            // to read in
 struct Scan { text: const u8[:], at: i64 = 0, line: i32 = 1 }
 
 let DEEPEST: i64 = 32;
-let QUOTE: u8 = 34;                                               // scripts/contracts.py cannot read this one as a character
 
 fn words(d: Doc, s: Span) -> const u8[:] { return d.pool[s.at..s.at + s.len]; }
 fn key_of(d: Doc, node: i32) -> const u8[:] { return words(d, d.nodes[node].key); }
@@ -226,12 +226,3 @@ fn parse(text: const u8[:], nodes: Node[>..]&, pool: u8[>..]&) -> i32, i32, u8[.
         }
     }
 }
-
-// Builds a sentence from parts, as long as there is room. In sentences of this package ' stands for a double quote, see clear().
-fn say<B, P>(out: B&, a: P) { for c in a { if out.len < out.cap { out.push(c); } } }
-fn say<B, P, Q>(out: B&, a: P, b: Q) { say(out, a); say(out, b); }
-fn say<B, P, Q, R>(out: B&, a: P, b: Q, c: R) { say(out, a); say(out, b); say(out, c); }
-fn say<B, P, Q, R, S>(out: B&, a: P, b: Q, c: R, d: S) { say(out, a, b); say(out, c, d); }
-fn say<B, P, Q, R, S, T>(out: B&, a: P, b: Q, c: R, d: S, e: T) { say(out, a, b, c); say(out, d, e); }
-fn say<B, P, Q, R, S, T, U>(out: B&, a: P, b: Q, c: R, d: S, e: T, f: U) { say(out, a, b, c); say(out, d, e, f); }
-fn clear<B, P>(out: B&, a: P) { for c in a { if out.len < out.cap { out.push(if c == 39 { QUOTE } else { c }); } } }     // the finished sentence
