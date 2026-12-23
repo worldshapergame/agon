@@ -1,14 +1,13 @@
 """tests/app/check_test.py (WS1): the whole game in a real window, used like a player would, with Vulkan's own checker on.
 The page Check this phone: tapped, watched, its report compared. The window: made wide while it runs, hidden, shown again,
 photographed with F12, closed."""
-import re
-import shutil
 import sys
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'scripts')]
+sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'scripts'), str(Path(__file__).resolve().parent)]
+import report
 import screenshot
 import steps
 
@@ -59,11 +58,16 @@ def read_png(path):
     return w, h, bytes(rgb)
 
 
+def title(rgb):
+    """The upper left corner of a picture 700 x 400: only the title stands there, and it does not move as the water does."""
+    return b''.join(rgb[y * 700 * 3:y * 700 * 3 + 200 * 3] for y in range(60))
+
+
 with screenshot.Game((450, 900), 1.25, FILES, program=steps.BUILD / 'pc/linux/agon', validate=True, screen=(960, 900)) as game:
     game.wait('screen: 450 x 900', 15)
     time.sleep(1.5)
     (HERE / 'start.png').write_bytes(screenshot.png(*game.shot()))
-    game.tap(180, 675)                                   # the large button
+    game.tap('Check this computer')                      # on the start screen
     game.wait('the check begins', 5)
     game.wait('the check is done', 90)
     time.sleep(0.5)
@@ -81,26 +85,31 @@ with screenshot.Game((450, 900), 1.25, FILES, program=steps.BUILD / 'pc/linux/ag
     line = game.wait('screenshots/', 15)
     w, h, own = read_png(FILES / line.split('agon: ')[1])
     assert (w, h) == (700, 400) == wide[:2], (w, h, wide[:2])
-    left = [b''.join(p[y * 700 * 3:y * 700 * 3 + 200 * 3] for y in range(60)) for p in (own, wide[2])]   # title: it does not move
-    print('screenshot of the program against the screen:', differs(*left), 'of', len(left[0]), 'numbers differ')
-    assert differs(*left) < 300
+    print('screenshot of the program against the screen:', differs(title(own), title(wide[2])), 'of', len(title(own)), 'numbers differ')
+    assert differs(title(own), title(wide[2])) < 300
 
     # Out of sight nothing is drawn, and the program goes on afterwards.
     game.screen.hide(True)
     time.sleep(1)
     game.screen.hide(False)
-    time.sleep(1.5)
-    again = game.shot()
-    assert again[:2] == (700, 400) and differs(again[2][:700 * 3 * 30], wide[2][:700 * 3 * 30]) < 300, 'the window stays empty after it was hidden'
+    back = time.time()
+    while True:
+        again = game.shot()
+        now = differs(title(again[2]), title(wide[2])) if again[:2] == (700, 400) else -1
+        if 0 <= now < 300:
+            break
+        (HERE / 'again.png').write_bytes(screenshot.png(*again))
+        assert time.time() < back + 5, f'the window stays empty after it was hidden: {now} numbers of the title differ, see again.png'
+        time.sleep(0.05)
+    upper = differs(again[2][:700 * 3 * 30], wide[2][:700 * 3 * 30])
+    print(f'after it was hidden the window is back within {time.time() - back:.2f} s; of the upper 30 lines {upper} numbers differ')
 
 output = game.output()                                   # with what it says while it closes
 print(output)
 assert game.process.returncode == 0, f'exit code {game.process.returncode}'
 assert 'ERROR: ' not in output and 'warning: ' not in output, 'the program complains'
-report = (FILES / 'check.txt').read_text()
-print(report)
-for name in ('Exact numbers', 'Order of work', 'Image formats', 'Files'):
-    assert f'{name}: ok\n' in report, name
-assert 'Same world: ok, 180 ticks' in report and len(re.findall(r'^Tick \d+: [0-9a-f]{16} ok$', report, re.M)) == 6 and 'WRONG' not in report
+text = (FILES / 'check.txt').read_text()
+print(text)
+report.check(text)
 assert not (FILES / 'check').exists(), 'the file test leaves something behind'
 assert (FILES / 'cache/pipelines.bin').stat().st_size >= 32 and 'window 450 x 900' in (FILES / 'log.txt').read_text()

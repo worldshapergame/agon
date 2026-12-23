@@ -20,8 +20,8 @@ import fetch_toolchain
 ROOT = Path(__file__).resolve().parent.parent
 REPO = '/workspace/repo.git'
 BASE = 'freebuff-base'
-# Philipi, 2026-12-23: "Version stays 0.0.3 for now". When that ends, set this to False: then every landing adds 1 to the build.
-HOLD_VERSION = True
+# True: the version stays as it is. It did until 2026-12-23, when Philipi asked for the next one; since then every landing adds 1 to the build.
+HOLD_VERSION = False
 MADE = re.compile(r'^(Agon-v[\d.]+\.apk|version\.txt|images/INDEX\.md)$')  # files that tools make; in a conflict they are made again
 
 

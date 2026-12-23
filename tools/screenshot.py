@@ -5,11 +5,12 @@
   screenshot.py … --size 1080x2400 --scale 3        a window like a phone: pixels, and pixels per point
   screenshot.py … --do "tap 180 740; wait 'the check is done' 180; sleep 1"
   screenshot.py … --wine                            the Windows program instead of the Linux program
-  screenshot.py --keep file.png --name … --text …   takes over a picture from elsewhere (a phone, the emulator)
+  screenshot.py … --phone                           the APK on a phone, a real one or a virtual one (tools/phone.py)
+  screenshot.py --keep file.png --name … --text …   takes over a picture from elsewhere
   screenshot.py --index                             writes images/INDEX.md again from the pictures
 
-Steps for --do: tap X Y, press X Y, move X Y, release, right X Y, wheel N, key NAME, wait 'TEXT IN THE LOG' SECONDS, sleep SECONDS,
-size W H. Places are in points, as in the UI. The program runs in a window of an X server without a monitor (Xvfb), and the
+Steps for --do: tap X Y, tap 'TEXT OF A BUTTON', right X Y, move X Y, press X Y, release, wheel N, key NAME, type TEXT,
+wait 'TEXT IN THE LOG' SECONDS, sleep SECONDS, size W H. Places are in points, as in the UI. The program runs in a window of an X server without a monitor (Xvfb), and the
 picture is taken from that server: it is what a monitor would show, not what the program says about itself.
 
 Names: <minutes left until 2036-01-01, 7 digits>-<date>-<time>-<what it checks>.png, so that sorting by name puts the newest
@@ -207,16 +208,32 @@ class Screen:
         """The largest window: that of the program."""
         root, parent, list_, count = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.POINTER(ctypes.c_ulong)(), ctypes.c_uint()
         self.x.XQueryTree(self.display, self.root, *(ctypes.byref(v) for v in (root, parent, list_, count)))
-        return ctypes.c_void_p(list_[count.value - 1])
+        windows = [ctypes.c_void_p(list_[i]) for i in range(count.value)]
+        return max(reversed(windows), key=lambda w: (lambda p: p[2] * p[3])(self.place_of(w)))
+
+    def place_of(self, window):
+        root, x, y, w, h, border, depth = ctypes.c_void_p(), *(ctypes.c_int() for _ in range(6))
+        self.x.XGetGeometry(self.display, window, *(ctypes.byref(v) for v in (root, x, y, w, h, border, depth)))
+        return x.value, y.value, w.value, h.value
 
     def place(self):
         """(x, y, width, height) of the window."""
-        root, x, y, w, h, border, depth = ctypes.c_void_p(), *(ctypes.c_int() for _ in range(6))
-        self.x.XGetGeometry(self.display, self.window(), *(ctypes.byref(v) for v in (root, x, y, w, h, border, depth)))
-        return x.value, y.value, w.value, h.value
+        return self.place_of(self.window())
 
     def resize(self, width, height):
         self.x.XResizeWindow(self.display, self.window(), int(width), int(height))
+        self.x.XSync(self.display, 0)
+
+    def ask_to_close(self):
+        """What the X of a window does."""
+        self.x.XInternAtom.restype = ctypes.c_ulong
+        self.x.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+        self.x.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_long, ctypes.c_void_p]
+        window, event = self.window(), (ctypes.c_long * 24)()
+        event[0], event[4] = 33, window.value                # ClientMessage
+        event[5], event[6] = self.x.XInternAtom(self.display, b'WM_PROTOCOLS', 0), 32
+        event[7] = self.x.XInternAtom(self.display, b'WM_DELETE_WINDOW', 0)
+        self.x.XSendEvent(self.display, window, 0, 0, event)
         self.x.XSync(self.display, 0)
 
     def hide(self, away):
@@ -248,25 +265,89 @@ class Screen:
 
 # ── The program on it ───────────────────────────────────────────────────────────────────
 
-class Game:
-    """Agon in a window on such a screen. Use with `with`: at the end the window is closed as a player would do it."""
+class Player:
+    """What a player can do, as text: do("tap 180 740; wait 'done' 60"). Every step is a method; `lines` is the log."""
+    STEPS = ()
 
-    def __init__(self, size=(1280, 720), scale=1.0, files=None, program=None, validate=False, wine=False, more=None, screen=None):
+    def do(self, text):
+        for step in [s.strip() for s in text.split(';') if s.strip()]:
+            what, *a = shlex.split(step)
+            if what not in self.STEPS:
+                raise RuntimeError(f'unknown step: {step}. There are: {", ".join(self.STEPS)}')
+            getattr(self, what)(*[float(v) if re.fullmatch(r'-?[\d.]+', v) else v for v in a])
+
+    def sleep(self, seconds):
+        time.sleep(seconds)
+
+    def wait(self, text, seconds=60):
+        """Waits for a line in the log. Returns it."""
+        end, seen = time.time() + seconds, 0
+        while True:
+            over = self.over()                           # first this, then the log: the last lines count too
+            while seen < len(self.lines):
+                if text in self.lines[seen]:
+                    return self.lines[seen]
+                seen += 1
+            if over:
+                raise RuntimeError(f'the program ended ({over}) before it said "{text}":\n' + self.output())
+            if time.time() > end:
+                raise RuntimeError(f'the program did not say "{text}" within {seconds} s:\n' + self.output())
+            time.sleep(0.05)
+
+    def buttons(self):
+        """{text: (x, y)} of everything that can be tapped now: `ui` says it with AGON_DETAILS=1 whenever it changes."""
+        found = {}
+        for line in reversed(self.lines[:]):
+            if line.endswith('buttons:'):
+                break
+            if m := re.search(r'^(?:agon: |[DIWE] )(.*?) \t(-?\d+) (-?\d+)$', line):
+                found[m[1]] = int(m[2]), int(m[3])
+        return found
+
+    def find(self, text, seconds=10):
+        """The place of a button, by its text or how that begins. Waits until it is there."""
+        end = time.time() + seconds
+        while True:
+            all_ = self.buttons()
+            for name, place in all_.items():
+                if name == text:
+                    return place
+            for name, place in all_.items():
+                if name.startswith(text):
+                    return place
+            if time.time() > end or self.over():
+                raise RuntimeError(f'there is no button "{text}", only {list(all_)}:\n' + self.output())
+            time.sleep(0.05)
+
+    def output(self):
+        return '\n'.join(self.lines[-80:])
+
+
+class Game(Player):
+    """Agon in a window on such a screen. Use with `with`: at the end the window is closed as a player would do it."""
+    STEPS = ('tap', 'right', 'move', 'press', 'release', 'wheel', 'key', 'type', 'wait', 'size', 'sleep')
+
+    def __init__(self, size=(1280, 720), scale=1.0, files=None, program=None, validate=False, wine=False, more=None, screen=None, arguments=()):
         self.scale = scale
         self.screen = Screen(*(screen or size))          # larger than the window when it will grow
         self.own = tempfile.mkdtemp(prefix='agon-shot-') if files is None else None
-        self.files = Path(files or self.own)
+        self.files = Path(files or self.own).resolve()
+        self.files.mkdir(parents=True, exist_ok=True)
         env = steps_environment(self.files)
-        env.update(DISPLAY=self.screen.name, SDL_VIDEODRIVER='x11', AGON_WINDOW=f'{size[0]}x{size[1]}', SDL_VIDEO_X11_SCALING_FACTOR=str(scale), LP_NUM_THREADS='3', AGON_QUIET='1')
+        env.update(DISPLAY=self.screen.name, SDL_VIDEODRIVER='x11', AGON_WINDOW=f'{size[0]}x{size[1]}', SDL_VIDEO_X11_SCALING_FACTOR=str(scale), LP_NUM_THREADS='3', AGON_QUIET='1', AGON_DETAILS='1')
         env.pop('AGON_VALIDATE', None)
         if validate:
             env['AGON_VALIDATE'] = '1'
         env.update(more or {})
-        command = [str(program or steps.BUILD / 'pc/linux/agon')]
-        if wine:
-            command, env = wine_command(env, size, scale)
         self.lines = []
-        self.process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', cwd=self.files)
+        try:
+            command = [str(program or steps.BUILD / 'pc/linux/agon')]
+            if wine:
+                command, env = wine_command(env, program)
+            self.process = subprocess.Popen([*command, *(str(a) for a in arguments)], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace', cwd=self.files)
+        except BaseException:
+            self.screen.close()                          # else the X server would stay behind
+            raise
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
 
@@ -274,67 +355,49 @@ class Game:
         for line in self.process.stdout:
             self.lines.append(line.rstrip('\n'))
 
-    def wait(self, text, seconds=60):
-        """Waits for a line in the log. Returns it."""
-        end, seen = time.time() + seconds, 0
-        while True:
-            while seen < len(self.lines):
-                if text in self.lines[seen]:
-                    return self.lines[seen]
-                seen += 1
-            if self.process.poll() is not None:
-                self.reader.join(2)
-                if seen < len(self.lines):
-                    continue
-                raise RuntimeError(f'the program ended ({self.process.returncode}) before it said "{text}":\n' + self.output())
-            if time.time() > end:
-                raise RuntimeError(f'the program did not say "{text}" within {seconds} s:\n' + self.output())
-            time.sleep(0.05)
+    def over(self):
+        if self.process.poll() is None:
+            return None
+        self.reader.join(2)
+        return f'exit code {self.process.returncode}'
 
-    def output(self):
-        return '\n'.join(self.lines[-80:])
-
-    def at(self, x, y):
+    def move(self, x, y):
         left, top, _, _ = self.screen.place()
         self.screen.move(left + x * self.scale, top + y * self.scale)
 
-    def tap(self, x, y, button=1):
-        self.at(x, y)
+    def press(self, x, y, button=1):
+        self.move(x, y)
         time.sleep(0.15)                                 # as long as a finger rests: at least one picture lies between
         self.screen.button(button, True)
-        time.sleep(0.25)
+
+    def release(self, button=1):
         self.screen.button(button, False)
+
+    def tap(self, x, y=None, button=1):
+        if y is None:
+            x, y = self.find(x)
+        self.press(x, y, button)
+        time.sleep(0.25)
+        self.release(button)
         time.sleep(0.15)
 
-    def do(self, text):
-        for step in [s.strip() for s in text.split(';') if s.strip()]:
-            what, *a = shlex.split(step)
-            n = [float(v) if re.fullmatch(r'-?[\d.]+', v) else v for v in a]
-            if what == 'tap':
-                self.tap(*n)
-            elif what == 'right':
-                self.tap(*n, button=3)
-            elif what == 'move':
-                self.at(*n)
-            elif what == 'press':
-                self.at(*n)
-                self.screen.button(1, True)
-            elif what == 'release':
-                self.screen.button(1, False)
-            elif what == 'wheel':
-                for _ in range(abs(int(n[0]))):
-                    self.screen.button(4 if n[0] > 0 else 5, True)
-                    self.screen.button(4 if n[0] > 0 else 5, False)
-            elif what == 'key':
-                self.screen.key(a[0])
-            elif what == 'wait':
-                self.wait(a[0], n[1] if len(n) > 1 else 60)
-            elif what == 'size':
-                self.screen.resize(*n)
-            elif what == 'sleep':
-                time.sleep(n[0])
-            else:
-                raise RuntimeError(f'unknown step: {step}')
+    def right(self, x, y):
+        self.tap(x, y, button=3)
+
+    def wheel(self, steps):
+        for _ in range(abs(int(steps))):
+            for down in (True, False):
+                self.screen.button(4 if steps > 0 else 5, down)
+
+    def key(self, name):
+        self.screen.key(name)
+
+    def type(self, text):
+        for c in str(text):
+            self.screen.key({' ': 'space', '-': 'minus', '.': 'period', '/': 'slash'}.get(c, c))
+
+    def size(self, width, height):
+        self.screen.resize(width, height)
 
     def shot(self):
         """(width, height, rgb) of the window, as far as it lies on the screen."""
@@ -347,7 +410,7 @@ class Game:
         """Ends the program like the close button does. Returns its exit code."""
         try:
             if self.process.poll() is None:
-                self.process.terminate()                 # SDL turns this into "the player closes the window"
+                self.screen.ask_to_close()
                 try:
                     self.process.wait(30)
                 except subprocess.TimeoutExpired:
@@ -372,8 +435,17 @@ def steps_environment(files):
     return test.environment(files)
 
 
-def wine_command(env, size, scale):
-    raise SystemExit('--wine: not there yet')
+def wine_command(env, program):
+    """Windows programs on Linux: Wine, with its own Windows folder in the temporary files."""
+    wine, prefix = fetch_toolchain.path('wine') / 'bin/wine', Path(tempfile.gettempdir()) / f'agon-wine-{os.getuid()}'
+    env = dict(env, WINEPREFIX=str(prefix), WINEDEBUG='-all', WINEDLLOVERRIDES='mscoree=;mshtml=;winemenubuilder.exe=', XDG_RUNTIME_DIR=tempfile.gettempdir())
+    env['AGON_FILES'] = 'Z:' + env['AGON_FILES']         # Wine's name for the folders of Linux
+    env['LD_LIBRARY_PATH'] = str(fetch_toolchain.path('lavapipe') / 'usr/lib/x86_64-linux-gnu')
+    env.pop('SDL_VIDEODRIVER', None)
+    if not (prefix / 'system.reg').exists():
+        prefix.mkdir(mode=0o700, exist_ok=True)          # Wine itself does not want to make it in a folder of somebody else
+        subprocess.run([wine, 'wineboot', '-i'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
+    return [str(wine), str(program or steps.BUILD / 'pc/windows/agon.exe')], env
 
 
 def main():
@@ -385,6 +457,7 @@ def main():
     o.add_argument('--do', default='sleep 3')
     o.add_argument('--files', help="Agon's folder; without it an empty one that is thrown away")
     o.add_argument('--wine', action='store_true')
+    o.add_argument('--phone', action='store_true')
     o.add_argument('--keep')
     o.add_argument('--to', help='writes the picture to this file instead of images/')
     o.add_argument('--index', action='store_true')
@@ -395,7 +468,9 @@ def main():
         sys.exit(__doc__)
     if a.keep:
         return print(keep(Path(a.keep).read_bytes(), a.name, a.text))
-    with Game(tuple(int(n) for n in a.size.split('x')), a.scale, a.files, wine=a.wine) as game:
+    if a.phone:
+        import phone
+    with phone.Phone() if a.phone else Game(tuple(int(n) for n in a.size.split('x')), a.scale, a.files, wine=a.wine) as game:
         game.do(a.do)
         data = png(*game.shot(), a.text or '')
         lines = game.output()

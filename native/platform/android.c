@@ -4,6 +4,7 @@
 #include <SDL3/SDL.h>
 
 #ifdef __ANDROID__
+#include <dlfcn.h>
 #include <jni.h>
 #include <sys/system_properties.h>
 
@@ -40,6 +41,15 @@ void android_share(const char *name, const char *mime) {
     (*env)->DeleteLocalRef(env, p); (*env)->DeleteLocalRef(env, t); (*env)->DeleteLocalRef(env, c);
 }
 
+void android_leave(void) {
+    JNIEnv *env = SDL_GetAndroidJNIEnv();
+    jclass c = activity(env);
+    jmethodID m = (*env)->GetStaticMethodID(env, c, "leave", "()V");
+    if (m) (*env)->CallStaticVoidMethod(env, c, m);
+    calm(env, "leave");
+    (*env)->DeleteLocalRef(env, c);
+}
+
 void android_finish(void) {
     JNIEnv *env = SDL_GetAndroidJNIEnv();
     jclass c = activity(env);
@@ -60,6 +70,21 @@ void android_program(const char *name, char *out, size_t room) {
     if (folder) (*env)->ReleaseStringUTFChars(env, s, folder);
     if (s) (*env)->DeleteLocalRef(env, s);
     (*env)->DeleteLocalRef(env, c);
+}
+
+// How many pictures per second the window wants: the system may slow the display down then, which saves the battery. Since Android 11;
+// before that there is nobody to tell.
+void android_rate(void *window, float hz) {
+    static int32_t (*tell)(void *, float, int8_t);
+    static bool looked;
+    if (!looked) {
+        looked = true;
+        void *lib = dlopen("libnativewindow.so", RTLD_NOW);
+        if (lib) tell = (int32_t (*)(void *, float, int8_t))dlsym(lib, "ANativeWindow_setFrameRate");
+    }
+    if (!window) return;
+    int32_t answer = tell ? tell(window, hz, 0) : -1;                           // 0: a multiple of it is fine too
+    host_logf(1, "told the display: %.0f pictures per second%s", hz, answer == 0 ? "" : tell ? " (refused)" : " (this Android cannot be told)");
 }
 
 static SDL_AtomicInt network;
@@ -94,6 +119,7 @@ void host_device_name(Out out) {
 void android_haptic(float strength) { (void)strength; }
 void android_share(const char *name, const char *mime) { (void)name; (void)mime; }
 void android_finish(void) {}
+void android_rate(void *window, float hz) { (void)window; (void)hz; }
 void android_program(const char *name, char *out, size_t room) { (void)name; if (room) out[0] = 0; }
 
 void host_device_name(Out out) { out_text(out, SDL_GetPlatform()); out_text(out, " PC"); }

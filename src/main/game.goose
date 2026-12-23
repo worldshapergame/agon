@@ -17,27 +17,30 @@ var view = core::View { .. };     var picture = render::Stats { .. };
 var lists = mods::Lists { .. };   var wish = app::Wish.Stay;        var page = build::Page.None;      var dt: f32 = 0.0;
 var all = mods::Reach { d: d, w: w, m: m, c: c, s: s, n: n, u: u, b: b, r: r, a: a, view: view, lists: lists };
 
+// `world` has no land yet, so `render` would follow light through an empty sky, for every page, and that takes most of a picture's time.
+// Until there is land the scene of the solver stands behind everything, and the renderer is not even made. WS3: true with your land.
+let LAND = false;
 export fn agon_boot() -> bool {
     if !host::init() || !gfx::init(false) { return false; }
     let wide, high = host::pixel_size();
-    if !mods::boot(all) || !ui::create(u) || !render::create(r, wide, high) { return false; }
+    if !mods::boot(all) || !ui::create(u) || (LAND && !render::create(r, wide, high)) { return false; }
     audio::create(a); build::create(b); reload_all();
+    var chip: u8[>..] = []; format(chip, gfx::device_info().name, "; "); gfx::driver(chip); app::chip(g, chip);
     wish = app::open(g);
-    if app::wants_check(g) { check::open(); }
     return true;
 }
 export fn agon_frame_begin() -> bool {
     gfx::frame_begin();                                       // waits for a free slot first, so that the input is fresh
+    if gfx::renewals() != renewals { renewals = gfx::renewals(); again(); }
     lists.events.clear(); host::poll(lists.events); dt = host::frame_time();
     let asked = app::events(g, lists.events);  if asked != app::Wish.Stay { wish = asked; }
     keys();
-    if app::wants_check(g) { check::open(); }                 // the page Check this phone stands in place of the world
-    if check::is_open() {
-        if check::events(lists.events) { check::close(); wish = app::leave_check(g); }
-        if wish != app::Wish.Quit { return true; }
-    }
+    if check::is_open() && check::events(lists.events) { let done, exact = check::outcome(); app::leave_check(g, done, exact); }
+    if app::wants_check(g) != check::is_open() { if check::is_open() { check::close(); } else { check::open(); } }
     if wish == app::Wish.Quit { return false; }
-    if wish != app::Wish.Stay { open_or_close(); wish = app::Wish.Stay; }
+    if wish != app::Wish.Stay { follow(); wish = app::Wish.Stay; }
+    if app::untested(g) { app::tested(g, gfx::check_self()); }                  // first start, or another driver (§11 rule 9)
+    if check::is_open() { return true; }                      // the page Check this phone stands in place of everything else
     net::poll(n, s, host::now_ms());
     ui::begin(u, lists.events, host::screen(), host::safe_insets(), host::scale());
     build::recognise(b, lists.events, u, host::now_ms());           // on_input of mods comes next and may take a gesture
@@ -54,10 +57,14 @@ export fn agon_is_host() -> bool { return session::role(s) != session::Role.Gues
 export fn agon_tick_run() { session::run_tick(s, w, m, c, lists.signals); }
 export fn agon_screen_begin() {
     if check::is_open() { return; }
+    app::show(g, match page {                                 // what a gesture or key asked for
+        Quick => app::Page.Quick, Settings => app::Page.Settings, Mods => app::Page.Mods, Together => app::Page.Together,
+        Worlds => app::Page.Worlds, About => app::Page.About, _ => app::Page.None,
+    });
     let link = net::status(n);
     let asked = app::frame(g, u, d, picture, link);  if asked != app::Wish.Stay { wish = asked; }
-    if page == build::Page.Mods { mods::frame(); }
-    if page == build::Page.Together { net::frame(n, s, u); }
+    if app::shown(g) == app::Page.Mods { mods::frame(); }
+    if app::shown(g) == app::Page.Together { net::frame(n, s, u); }
     mods::sync();                                             // the host's set for guests, consent page
     for o in session::talk(s) {                               // messages and notes for mods: the bridge; pings: build
         match o.command {
@@ -73,23 +80,46 @@ export fn agon_frame_end() {
     if check::is_open() { check::frame(dt); gfx::frame_end(); return; }
     ui::camera(u, view); player::draw(p, s, view, u);
     world::prepare_frame(w, view, player::hidden(p, s));
-    picture = render::frame(r, w, m, c, view, dt);
+    if LAND { picture = render::frame(r, w, m, c, view, dt); } else { check::behind(dt, app::room(g)); }
     ui::draw(u); gfx::frame_end();
     audio::frame(a, view, session::events(s), lists.signals, dt); lists.signals.clear();
     net::flush(n, s, host::now_ms());
-    session::autosave(s, w, m, c, host::now_ms());
+    keep();
     if mods::poll() { reload_all(); }                         // files saved, switches used, builds finished
 }
-export fn agon_close() { net::leave(n, s); session::save(s, w, m, c); host::close_app(); }
+export fn agon_close() { net::leave(n, s); if app::in_world(g) { session::save(s, w, m, c); } app::close(g, filled); host::close_app(); }
 
 fn reload_all() {
     matter::reload(m, d); logic::reload(c, d); world::reload(w, d); session::reload(s, d); player::reload(p, d);
-    ui::reload(u, d); build::reload(b, d); render::reload(r, d); audio::reload(a, d);
+    ui::reload(u, d); build::reload(b, d); if LAND { render::reload(r, d); } audio::reload(a, d); app::reload(g, d);
 }
-fn open_or_close() {
-    if wish == app::Wish.CloseWorld { session::save(s, w, m, c); return; }
-    var file: u8[>..] = []; app::world_file(g, file);
-    session::open(s, w, m, c, d, file, wish == app::Wish.NewWorld);
+fn follow() {                                                 // what the player asked for
+    if wish == app::Wish.ResetView { view = core::View { anchor: view.anchor, .. }; return; }
+    if app::in_world(g) { session::save(s, w, m, c); }        // also before another world is opened
+    if wish == app::Wish.Leave { host::leave(); }
+    if wish != app::Wish.OpenWorld && wish != app::Wish.NewWorld { return; }
+    let choice = app::fresh(g); if wish == app::Wish.NewWorld && choice.seed != 0 { session::new_world(s, choice.seed, 0); }
+    let worked = open_world(wish == app::Wish.NewWorld);
+    app::opened(g, worked); born = worked && wish == app::Wish.NewWorld;
+}
+fn file_of(out: u8[>..]&) -> bool { var name: u8[>..] = []; app::world_file(g, name); return host::storage_path(name, out); }     // the session opens it itself
+fn open_world(fresh: bool) -> bool { var file: u8[>..] = []; return file_of(file) && session::open(s, w, m, c, d, file, fresh); }
+var born = false;                                             // a new world is saved after its first tick, so that it is there after a crash too
+fn keep() {
+    if born && session::tick(s) > 1 {
+        session::save(s, w, m, c); var file: u8[>..] = []; var found = session::About { .. };
+        born = file_of(file) && !session::about(file, found);
+    }
+    session::autosave(s, w, m, c, host::now_ms());
+}
+// The graphics driver gave up, and gfx opened the chip again (§5.1). Handles still work, but what shaders had calculated is
+// gone: every package makes it again in `reload`, and the world goes on from its last saved state.
+var renewals: u32 = 0;
+fn again() {
+    check::renewed();
+    reload_all();
+    if app::in_world(g) { open_world(false); }
+    app::tell(g, "The graphics driver gave up\nAgon goes on from where the world was saved last.");
 }
 // F11: the whole screen, F12: a picture of it. On a phone the system does both.
 var filled = false;               var shot: u32 = 0;                var shot_w: u32 = 0;               var shot_h: u32 = 0;
@@ -106,7 +136,7 @@ fn keys() {
     shot = 0;
     var name: u8[>..] = "screenshots/";  host::date(host::clock(), name);
     for i in 0..name.len { if name[i] == ':' { name[i] = '-'; } }                    // Windows allows no ":" in names
-    format(name, " ", host::clock() / 1000000000 % 60, ".png");
+    format(name, " ");  format_uint(name, (host::clock() / 1000000000 % 60) as! u64, 10, 2, '0');  format(name, ".png");
     if host::png_write(name, pixels, shot_w as! i32, shot_h as! i32) { host::log(1, name); }
 }
 fn main() {}

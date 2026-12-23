@@ -8,7 +8,10 @@ layout(location = 0) out vec4 colour;
 layout(std430, binding = AT_CHECK + 13) readonly buffer Font { uint strokes[]; };      // 8 words per letter, two strokes in each
 void main() {
     Mark m = mark[which];
-    float pixel = length(vec2(dFdx(place.x), dFdy(place.x))), d = 100.0;
+    float pixel = length(vec2(dFdx(place.x), dFdy(place.x)));       // before anything is left out
+    vec2 at = m.at + place;
+    if (any(lessThan(at, part.clip.xy)) || any(greaterThan(at, part.clip.zw))) discard;
+    float d = 100.0;
     if (m.glyph == 0u) {
         vec2 q = abs(place - m.size * 0.5) - m.size * 0.5 + m.thick;
         d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - m.thick;

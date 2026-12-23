@@ -51,7 +51,8 @@ typedef struct {
     uint32_t width, height, turn;                       // a screenshot: as the display has it
     bool swapped;                                       // blue comes first
 } Ticket;
-static struct { Ticket *list; int count, room; uint32_t last; } tickets;
+static struct { Ticket *list; int count, room; } tickets;
+static uint32_t last_ticket;                            // no number is used twice, not even after a lost device
 typedef struct { uint64_t serial; VkBuffer buffer; VkImage image; VkImageView view; Piece piece; Pipeline *pipeline; } Dying;
 static struct { Dying *list; int count, room; } dying;
 
@@ -71,9 +72,9 @@ static struct {
     uint32_t age, shot;                                 // shot: ticket of the wanted screenshot
     int stale;                                          // 1: look whether it still fits, 2: make a new one
     bool open, visible, can_copy;
-    Handle about;                                       // the buffer behind number 64
     float told[8];
 } screen;
+static Handle about;                                    // the buffer behind number 64
 
 // ── Order: one kind of barrier, set where it is needed ──────────────────────────────────
 
@@ -272,6 +273,7 @@ void gfx_write_buffer(const Handle *h, uint64_t offset, Bytes data) {
     uint8_t *to = staging(bytes, &from, &part.srcOffset);
     if (!to) return;
     memcpy(to, data.data, bytes);
+    thing_keep(t, offset, data);
     before_copy(number_of(t->buffer), offset, offset + bytes, true);
     vkCmdCopyBuffer(frame_cmd(), from, t->buffer, 1, &part);
 }
@@ -289,6 +291,7 @@ void gfx_write_texture(const Handle *h, Bytes data) {
     uint8_t *to = staging(t->bytes, &from, &part.bufferOffset);
     if (!to) return;
     memcpy(to, data.data, t->bytes);
+    thing_keep(t, 0, data);
     before_copy(number_of(t->image), 0, 1, true);
     vkCmdCopyBufferToImage(frame_cmd(), from, t->image, VK_IMAGE_LAYOUT_GENERAL, 1, &part);
 }
@@ -323,8 +326,8 @@ static Ticket *ticket_new(void) {
         tickets.list = bigger; tickets.room = room;
     }
     Ticket *t = &tickets.list[tickets.count++];
-    if (!++tickets.last) tickets.last = 1;
-    *t = (Ticket){ .id = tickets.last, .serial = NOT_YET };
+    if (!++last_ticket) last_ticket = 1;
+    *t = (Ticket){ .id = last_ticket, .serial = NOT_YET };
     return t;
 }
 static bool ticket_room(Ticket *t, uint64_t bytes, VkBuffer *to) {
@@ -468,6 +471,7 @@ static bool open_surface(void) {
     }
     tries = 0;
     screen.age = window_surface_age();
+    window_tell_rate();
     VkBool32 works = VK_FALSE;
     vkGetPhysicalDeviceSurfaceSupportKHR(vk.physical, vk.family, screen.surface, &works);
     VkSurfaceFormatKHR list[64];
@@ -577,7 +581,7 @@ static void tell_shaders(void) {                        // number 64: how the di
     now[7] = window.height > 0 ? window.height : now[5];
     if (memcmp(now, screen.told, sizeof now) == 0) return;
     memcpy(screen.told, now, sizeof now);
-    gfx_write_buffer(&screen.about, 0, (Bytes){ (const uint8_t *)now, sizeof now });
+    gfx_write_buffer(&about, 0, (Bytes){ (const uint8_t *)now, sizeof now });
 }
 
 void gfx_surface_size(uint32_t *width, uint32_t *height) {
@@ -593,14 +597,11 @@ static Frame *this_frame(void) {                        // its slot is free when
 
 void gfx_frame_begin(void) {
     this_frame();
+    if (device_gone()) device_again();
     pass_name[0] = 0;
     bury(frame_finished());
     for (int i = tickets.count - 1; i >= 0; i--)        // nobody came to fetch it
         if (tickets.list[i].serial != NOT_YET && tickets.list[i].serial + 600 < serial) ticket_end(i);
-    if (vk.lost) {
-        host_problem("The graphics chip stopped working and Agon had to end. Please start it again; a newer graphics driver may help.");
-        host_close_app();
-    }
 }
 
 void gfx_screen_begin(void) {
@@ -750,8 +751,8 @@ bool frames_open(void) {
     if (!buffer_make(RING_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, FOR_WRITING, &ring.buffer, &ring.piece) ||
         !buffer_make(RING_BYTES, VK_BUFFER_USAGE_TRANSFER_DST_BIT, FOR_READING, &back.buffer, &back.piece)) return false;
     ranges_begin(&back.ranges, RING_BYTES);
-    gfx_buffer(sizeof screen.told, &screen.about);
-    numbers[NUMBER_SCREEN] = screen.about;
+    if (!thing_at(&about)) gfx_buffer(sizeof screen.told, &about);
+    numbers[NUMBER_SCREEN] = about;
     if (vk.headless) {
         screen.format = VK_FORMAT_R8G8B8A8_UNORM;
         screen.turn = headless_turn;                    // tests: a display that is built in sideways

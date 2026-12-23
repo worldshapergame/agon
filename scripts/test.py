@@ -6,6 +6,7 @@
   test.py gfx/check       only this one
   test.py --show gfx      also print what passed tests say
   test.py --list          the names of all tests
+  test.py --device        the APK on a phone: one on the cable, or a virtual one (tools/phone.py); about two minutes
 
 How to write a test: put a program into tests/<package>/, it is found by its name.
   <name>_test.goose   a root file with `fn ::main()`; `import core from "../../src/core";` and so on. `assert` what must be
@@ -25,10 +26,11 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent / 'tools')]
 import build_pc
 import contracts
 import fetch_toolchain
+import layout_check
 import program
 import steps
 
@@ -119,6 +121,8 @@ def main():
     if args == ['--list']:
         print('\n'.join(name for name, _ in find([])))
         return
+    if args == ['--device']:
+        sys.exit(subprocess.run([sys.executable, str(ROOT / 'tests/app/phone.py')]).returncode)
     show = '--show' in args
     args = [a for a in args if a != '--show']
     if any(a.startswith('-') for a in args):
@@ -135,6 +139,10 @@ def main():
             tools = prepare()
         except steps.Failed as problem:
             sys.exit(f'FAILED  building\n{problem}')
+        if not args:
+            count, problems, _ = layout_check.check()    # the same bytes in Goose and in the shaders
+            print('\n'.join(f'WRONG {p}' for p in problems) or f'ok      layouts ({count})', flush=True)
+            failed += bool(problems)
         tests = find(args)
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             for name, passed, seconds, output in pool.map(lambda t: one(t, tools), tests):
