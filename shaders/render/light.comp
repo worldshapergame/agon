@@ -29,7 +29,9 @@ layout(binding = AT_IMAGE + 3, r32ui) uniform writeonly uimage2D quad_image;
 layout(binding = AT_IMAGE + 5, r11f_g11f_b10f) uniform writeonly image2D bounce_image;
 
 void main() {
-    ivec2 quad = ivec2(gl_GlobalInvocationID.xy);
+    // Threads that run together take quads that are four apart, in a square of 32 x 32: these look into the same of the 16 parts of all
+    // ways. Neighbours would look into 16 different ones, and all would wait for the ray with the longest way.
+    ivec2 group = ivec2(gl_WorkGroupID.xy), quad = (group >> 2) * 32 + (group & 3) + ivec2(gl_LocalInvocationID.xy) * 4;
     if (outside(quad)) return;
     ivec2 pixel = pixel_of(quad);
     Surface s = surface_of(pixel);
@@ -71,7 +73,7 @@ void main() {
     bool exact = how == RAY_GLASS || (how == RAY_GLOSS && k.body.z < 0.35);
     float far;
     // (16 rays that run together ask for remembered light in one of four frames: those of the next frames mostly need the same)
-    bool asks = ((hashed(uint(quad.x >> 2) + uint(quad.y >> 2) * 4096u) + frame.count.x) & 3u) == 0u;
+    bool asks = ((hashed(gl_WorkGroupID.x * 4u + (gl_LocalInvocationID.y >> 1) + gl_WorkGroupID.y * 4096u) + frame.count.x) & 3u) == 0u;
     Bands light = light_along(from, along, 1.0e-3, how == RAY_MATT ? 0.03 : 0.002, wanted, exact, how == RAY_GLASS, asks, how == RAY_GLASS ? NOTHING : s.inside, seed, far);
     vec3 color = color_of(times(light, weight)) / sent_on(how, k, cosine);
     imageStore(bounce_image, quad, vec4(dithered(color * frame.down.w, even_luck(quad)), 0.0));
@@ -83,6 +85,7 @@ layout(binding = AT_IMAGE + 3) uniform sampler2D settled_image;             // t
 layout(binding = AT_IMAGE + 4) uniform sampler2D bounce_image;              // and before
 layout(binding = AT_WORK) uniform usampler2D quad_image;                    // the words of quads.glsl
 layout(binding = AT_IMAGE + 5, r11f_g11f_b10f) uniform writeonly image2D joined_image;
+layout(binding = AT_TILES) uniform sampler2D sun_image;                     // sun.comp: how far the rays to the sun have to look
 
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
@@ -92,7 +95,7 @@ void main() {
     bool sky = s.look == NO_LOOK;
     float up = dot(s.n, frame.sun.xyz), cosine = -dot(s.n, s.along);
     bool lit = !sky && up > 0.0 && frame.sunlight[1].x > 0.0;
-    float seen = open_to(s.p + s.n * s.off, frame.sun.xyz, 1.0e-3, lit ? FAR : 0.0, frame.sun.w, false);
+    float seen = open_to(s.p + s.n * s.off, frame.sun.xyz, 1.0e-3, !lit ? 0.0 : s.turned ? FAR : texelFetch(sun_image, pixel >> 3, 0).x, frame.sun.w, false);
     ivec2 quad = pixel >> 1, side = (pixel & 1) * 2 - 1;                    // the quad it is in, and towards which others it lies
     uint needs = needs_of(s.facts), luck = even_luck(pixel);
     bool glass = (s.facts & BEHIND_GLASS) != 0u;

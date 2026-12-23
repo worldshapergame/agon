@@ -53,12 +53,12 @@ Bands light_along(vec3 from, vec3 along, float begin, float wide, bool wanted, b
     }
     float up = dot(n, frame.sun.xyz);
     bool lit = landed && up > 0.0, sharp = exact;
-    Remembered r = Remembered(bands(0.0), 0.0, true);
+    Remembered r = Remembered(bands(0.0), 0.0, true, true, NO_PATCH);
     if (landed) r = remembered(p, n, seed, asks, inside);
-    exact = exact || !r.known;                                            // (nothing remembered there yet: the ray looks itself)
+    exact = exact || !r.sun_known;                                        // (nothing remembered there yet: the ray looks itself)
     float seen = open_to(p + n * 2.0e-3, frame.sun.xyz, 1.0e-3, lit && exact ? FAR : 0.0, frame.sun.w, !sharp);
     if (landed) {
-        if (!exact) seen = r.sun;
+        if (!exact) seen = r.sun; else if (!sharp) remember_sun(r, lit ? seen : 0.0);
         float c = -dot(n, along);
         Bands sun = lit ? frame.sunlight * (seen * up) : bands(0.0);
         if (sharp) sun += frame.sunlight * (brightness(caustic_light(p, n)) / max(brightness(color_of(frame.sunlight)), 1.0e-9));

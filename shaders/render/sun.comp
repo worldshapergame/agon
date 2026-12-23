@@ -1,0 +1,30 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// shaders/render/sun.comp (WS6): how far the rays to the sun of 8 x 8 pixels have to look. One beam, as wide as all the places these
+// pixels see, goes to the sun and tells from where on nothing is in its way any more. light.comp ends the ray of each pixel there: what
+// they would all find out again and again is found out once.
+#include "world.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = AT_IMAGE + 0) uniform sampler2D far_image;
+layout(binding = AT_IMAGE + 7, r32f) uniform writeonly image2D sun_image;
+void main() {
+    ivec2 tile = ivec2(gl_GlobalInvocationID.xy), first = tile * 8;
+    if (any(greaterThanEqual(first, frame.size.xy))) return;
+    // A box around the places, from the eye. What is seen through glass or in a mirror is not in it: its rays look all the way. Nor is the sky
+    vec3 low = vec3(1.0e30), high = vec3(-1.0e30), corner = way_through(ray_place(first)), across = frame.right.xyz * (2.0 / float(frame.size.x)), down = frame.down.xyz * (2.0 / float(frame.size.y));
+    for (int i = 0; i < 16; ++i) {
+        ivec2 at = ivec2(i & 3, i >> 2) * 2;
+        vec4 far = textureGather(far_image, (vec2(first + at) + 1.0) / vec2(frame.size.xy)).wzxy;        // of this pixel, the next one, the two below
+        for (int k = 0; k < 4; ++k) {
+            if (far[k] <= 0.0 || far[k] >= 0.5 * FAR) continue;
+            vec3 p = (corner + across * float(at.x + (k & 1)) + down * float(at.y + (k >> 1))) * far[k];
+            low = min(low, p);
+            high = max(high, p);
+        }
+    }
+    bool any_ = low.x <= high.x && frame.sunlight[1].x > 0.0;
+    vec3 middle = any_ ? 0.5 * (low + high) : vec3(0.0);
+    float round_ = any_ ? 0.5 * length(high - low) + frame.eye.w * length(middle) : 0.0;                   // (a pixel more: rays begin a little off the surface)
+    float end = open_from(frame.eye.xyz + middle, round_, frame.sun.xyz, 0.5 * round_, any_ ? FAR : 0.0, frame.sun.w);
+    imageStore(sun_image, tile, vec4(min(end + round_, FAR)));                                             // (a place can lie so much farther from the sun than the middle)
+}

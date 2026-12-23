@@ -1,14 +1,28 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// shaders/render/start.comp (WS6): how far the eye's rays of 8 x 8 pixels may jump before anything can be hit. One beam as
-// wide as all of them goes ahead (docs/ARCHITECTURE.md §6.3).
+// build: PASS=0,1
+// shaders/render/start.comp (WS6): how far the eye's rays may jump before anything can be hit (docs/ARCHITECTURE.md §6.3).
+//   PASS=0  one beam as wide as all rays of 8 x 8 pixels goes ahead
+//   PASS=1  from there one for each 2 x 2 pixels, up to the surface: what their four rays would each find out on the way is found out once
 #include "world.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
+#if PASS == 0
 layout(binding = AT_IMAGE + 7, r32f) uniform writeonly image2D start;
+const int WIDE = 8;
+const float REACH = 6.4;                                                    // pixels: half the tile's diagonal, and as far as rays may be off
+#else
+layout(binding = AT_IMAGE + 6) uniform sampler2D before;
+layout(binding = AT_IMAGE + 7, r32f) uniform writeonly image2D start;
+const int WIDE = 2;
+const float REACH = 1.6;
+#endif
 void main() {
     ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
-    if (any(greaterThanEqual(tile * 8, frame.size.xy))) return;
-    vec3 way = way_through(vec2(tile * 8) + 4.0);
-    float wide = frame.eye.w * 6.4 / length(way);                        // half the tile's diagonal, and as far as rays may be off
-    imageStore(start, tile, vec4(clear_way(frame.eye.xyz, normalize(way), 0.02, FAR, wide)));
+    if (any(greaterThanEqual(tile * WIDE, frame.size.xy))) return;
+    vec3 way = way_through(vec2(tile * WIDE) + 0.5 * float(WIDE));
+    float wide = frame.eye.w * REACH / length(way), begin = 0.02;
+#if PASS == 1
+    begin = texelFetch(before, tile >> 2, 0).x;
+#endif
+    imageStore(start, tile, vec4(clear_way(frame.eye.xyz, normalize(way), begin, FAR, wide)));
 }

@@ -125,6 +125,20 @@ float clear_way(vec3 from, vec3 along, float begin, float end, float wide) {
     return min(t, end);
 }
 
+// From where on nothing stands between a small part of the picture and a round light: metres from its middle along `along`; `end`:
+// somewhere all the way. `round_`: the radius of a ball around all the places that are lit.
+float open_from(vec3 from, float round_, vec3 along, float begin, float end, float disc) {
+    float last = min(begin, end);
+    for (int i = 0; i < many.x; ++i) {
+        vec4 ball = bodies[i].ball;
+        if (ball.w < 0.0) continue;
+        vec3 v = ball.xyz - from;
+        float t = dot(v, along), reach = ball.w + round_, wide = reach + (max(t, 0.0) + reach) * disc * 1.1;
+        if (dot(v, v) - t * t < wide * wide) last = max(last, t + wide);
+    }
+    return min(last, end);
+}
+
 // Out of the matter, at a place on its surface
 vec3 normal_of(Met met, vec3 p) {
     int most;

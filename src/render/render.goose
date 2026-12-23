@@ -45,7 +45,8 @@ root struct Renderer {
     far: gfx::Handle = gfx::Handle { .. }, surface: gfx::Handle = gfx::Handle { .. }, tint: gfx::Handle = gfx::Handle { .. },
     motion: gfx::Handle = gfx::Handle { .. }, bounce: gfx::Handle = gfx::Handle { .. }, joined: gfx::Handle = gfx::Handle { .. },
     settled: gfx::Handle[2] = [gfx::Handle { .. }; 2], settled_facts: gfx::Handle[2] = [gfx::Handle { .. }; 2],
-    start: gfx::Handle = gfx::Handle { .. },
+    start: gfx::Handle = gfx::Handle { .. }, closer: gfx::Handle = gfx::Handle { .. },            // for 8 x 8 and for 2 x 2 pixels: where the eye's rays begin
+    sun_ends: gfx::Handle = gfx::Handle { .. },        // for 8 x 8 pixels: how far a ray to the sun has to look
     picture: gfx::Handle[2] = [gfx::Handle { .. }; 2], known: gfx::Handle[2] = [gfx::Handle { .. }; 2],
     gloss: gfx::Handle = gfx::Handle { .. }, sky_table: gfx::Handle = gfx::Handle { .. },
     facts: gfx::Handle = gfx::Handle { .. }, looks: gfx::Handle = gfx::Handle { .. }, bodies: gfx::Handle = gfx::Handle { .. },
@@ -76,7 +77,8 @@ fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
     add_own(r, "sky 0", gfx::compute("render/sky.comp PASS=0"));
     add_own(r, "sky 1", gfx::compute("render/sky.comp PASS=1", 4));
     add_own(r, "sky 2", gfx::compute("render/sky.comp PASS=2"));
-    add_own(r, "start", gfx::compute("render/start.comp"));
+    add_own(r, "start", gfx::compute("render/start.comp PASS=0"));
+    add_own(r, "closer", gfx::compute("render/start.comp PASS=1"));
     add_own(r, "primary", gfx::compute("render/primary.comp"));
     add_own(r, "bounce", gfx::compute("render/light.comp PASS=0"));
     add_own(r, "learn 0", gfx::compute("render/learn.comp PASS=0"));
@@ -85,6 +87,7 @@ fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
     add_own(r, "caustics 0", gfx::compute("render/caustics.comp PASS=0"));
     add_own(r, "caustics 1", gfx::compute("render/caustics.comp PASS=1"));
     add_own(r, "caustics 2", gfx::compute("render/caustics.comp PASS=2"));
+    add_own(r, "sun", gfx::compute("render/sun.comp"));
     add_own(r, "light", gfx::compute("render/light.comp PASS=1"));
     add_own(r, "gather", gfx::compute("render/gather.comp"));
     add_own(r, "meter", gfx::compute("render/tone.comp PASS=1"));
@@ -129,7 +132,7 @@ fn resize(r: Renderer&, pixel_w: i32, pixel_h: i32) {
     let ih = clamp(ceil(h * r.quality.scale / 2.0) as i32 * 2, 16, max(h, 16));
     if r.outer == [w, h] && r.inner == [iw, ih] { return; }
     if r.outer[0] > 0 {
-        for t in [r.quads, r.far, r.surface, r.tint, r.motion, r.bounce, r.settled[0], r.settled[1], r.settled_facts[0], r.settled_facts[1], r.joined, r.start, r.picture[0], r.picture[1], r.known[0], r.known[1], r.turned] { gfx::destroy(t); }
+        for t in [r.quads, r.far, r.surface, r.tint, r.motion, r.bounce, r.settled[0], r.settled[1], r.settled_facts[0], r.settled_facts[1], r.joined, r.start, r.closer, r.sun_ends, r.picture[0], r.picture[1], r.known[0], r.known[1], r.turned] { gfx::destroy(t); }
     }
     r.outer = [w, h];
     r.inner = [iw, ih];
@@ -141,8 +144,10 @@ fn resize(r: Renderer&, pixel_w: i32, pixel_h: i32) {
     let quads = [iw / 2, ih / 2];
     r.bounce = image(quads, gfx::Format.Rg11b10f);
     r.quads = image(quads, gfx::Format.R32ui);
+    r.closer = image(quads, gfx::Format.R32f);
     r.joined = image(r.inner, gfx::Format.Rg11b10f);
     r.start = image([(iw + 7) / 8, (ih + 7) / 8], gfx::Format.R32f);
+    r.sun_ends = image([(iw + 7) / 8, (ih + 7) / 8], gfx::Format.R32f);
     for i in 0..2 {
         r.settled[i] = image(quads, gfx::Format.Rg11b10f);
         r.settled_facts[i] = image(quads, gfx::Format.R32ui);
@@ -314,13 +319,15 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     }
     put_images([none, none, none, none, none, none, none, r.start]);
     run_pass(r, "start", (iw8 + 7) / 8, (ih8 + 7) / 8);
-    put_images([r.far, r.surface, r.tint, r.motion, none, none, r.gloss, r.start]);
+    put_images([none, none, none, none, none, none, r.start, r.closer]);
+    run_pass(r, "closer", (iw8 + 1) / 2, (ih8 + 1) / 2);
+    put_images([r.far, r.surface, r.tint, r.motion, none, none, r.gloss, r.closer]);
     run_pass(r, "primary", iw8, ih8);
     let new = r.frame & 1;
     let qw8 = (iw8 + 1) / 2;
     let qh8 = (ih8 + 1) / 2;
     put_images([r.far, r.surface, r.tint, r.quads, none, r.bounce, r.gloss, r.sky_table]);
-    run_pass(r, "bounce", qw8, qh8);
+    run_pass(r, "bounce", (qw8 + 3) / 4 * 4, (qh8 + 3) / 4 * 4);               // (squares of 32 x 32 quads: see light.comp)
     let zero: u32[4] = [0; 4];
     gfx::write_buffer(r.listed, 0, bytes_of(zero));
     gfx::put(39, r.listed);
@@ -333,6 +340,9 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     run_pass(r, "caustics 0", 384 / 64);
     run_pass(r, "caustics 1", (searches + paths + 63) / 64);
     run_pass(r, "caustics 2", CELLS / 64);
+    put_images([r.far, none, none, none, none, none, none, r.sun_ends]);
+    run_pass(r, "sun", (iw8 + 7) / 8, (ih8 + 7) / 8);
+    gfx::put(38, r.sun_ends);
     gfx::put(39, r.quads);
     put_images([r.far, r.surface, r.tint, r.settled[new], r.bounce, r.joined, r.gloss, r.sky_table]);
     run_pass(r, "light", iw8, ih8);
