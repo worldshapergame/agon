@@ -21,7 +21,9 @@ layout(local_size_x = 64) in;
 
 // Per used cell: motion and mass for its 27 nodes, then for each line of three nodes how full, how warm, how well it conducts.
 const int SUM = 54;
-const float HEAT_UNIT = 1048576.0, CONDUCT_UNIT = 4294967296.0;
+// Heat in whole numbers. Both sums have room for water that a wave has packed 14 times as close as it belongs, at 3000 K, and 40 times at
+// room temperature. With less room they ran over where a wave hit a wall, and cold water boiled there.
+const float HEAT_UNIT = 524288.0, CONDUCT_UNIT = 536870912.0, HEAT_BACK = 1024.0;      // the last: CONDUCT_UNIT / HEAT_UNIT
 
 // How much a particle at f (0 to 1 in its cell) counts for the node before, of and behind its cell.
 vec3 weights(float f) { float u = 1.0 - f, a = 0.5 * (u * u), c = 0.5 * (f * f); return vec3(a, 1.0 - a - c, c); }
@@ -132,7 +134,7 @@ void main() {
     else if (m.w <= 0) node[n] = vec4(0.0, 0.0, 0.0, fill);
     else { float v = exact_rcp(float(m.w)); node[n] = vec4(float(m.x) * v, float(m.y) * v, float(m.z) * v, fill); }
 #if HEAT == 1
-    node[BRICKS * 512 + (n >> 2)][n & 3] = r.z > 0 ? float(r.y) * exact_rcp(float(r.z)) * (CONDUCT_UNIT * 0.00000095367431640625) : 0.0;
+    node[BRICKS * 512 + (n >> 2)][n & 3] = r.z > 0 ? float(r.y) * exact_rcp(float(r.z)) * HEAT_BACK : 0.0;
 #endif
 }
 #endif

@@ -10,7 +10,7 @@ import std;
 namespace fires;
 
 let WATER: u32 = 0;  let WOOD: u32 = 1;  let CHAR: u32 = 2;  let SMOKE: u32 = 3;  let STONE: u32 = 4;  let SAND: u32 = 5;
-struct Place { char_150: i32 = 0, was_burning: i32 = 0, name: u8[..40] = "", z: i64 = 0, char: i32 = 0, wood: i32 = 0, hot: i32 = 0, most_hot: i32 = 0, warm: f64 = 0.0, hottest: f64 = 0.0, gas: i32 = 0, first: i32 = -1, last_hot: i32 = -1 }
+struct Place { char_150: i32 = 0, mean_150: f64 = 0.0, was_burning: i32 = 0, name: u8[..40] = "", z: i64 = 0, char: i32 = 0, wood: i32 = 0, hot: i32 = 0, most_hot: i32 = 0, warm: f64 = 0.0, hottest: f64 = 0.0, gas: i32 = 0, first: i32 = -1, last_hot: i32 = -1 }
 
 fn run(which: const i64[:], ticks: i32, all: Place[>..]&) {
     assert(gfx::init(true));
@@ -87,7 +87,7 @@ fn run(which: const i64[:], ticks: i32, all: Place[>..]&) {
             if p.hot > 0 { if p.first < 0 { p.first = t as i32; } p.last_hot = t as i32; }
             if p.hot > p.most_hot { p.most_hot = p.hot; }
         }
-        if t == 149 { for &p in all { p.char_150 = p.char;  p.was_burning = p.hot; } }
+        if t == 149 { for &p in all { p.char_150 = p.char;  p.was_burning = p.hot;  p.mean_150 = p.warm / matter::most(p.wood, 1.0); } }
         if t % 150 == 149 {
             print("tick ", t + 1, " particles ", bits.len, " mass ", mass, " of it in the air ", gone, if mass == whole { " equal" } else { " DIFFERENT" }, " born ", work.born, " bricks ", work.bricks, " fastest ", work.fast[6] * 22.5, " m/s");
             for p in all { print("    ", p.name, ": wood ", p.wood, " (", if p.wood > 0 { p.warm / p.wood } else { 0.0 }, " K, hottest ", p.hottest, "), burning ", p.hot, " most ", p.most_hot, ", char ", p.char, ", gas ", p.gas, ", burned from tick ", p.first, " to ", p.last_hot); }

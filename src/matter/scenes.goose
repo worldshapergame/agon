@@ -215,8 +215,8 @@ fn check_in(m: Matter&, scene: i32, ticks: i32, mixed: bool) -> Work {
 // ── For the page "Check this phone" ─────────────────────────────────────────────────────────────
 
 // The hash that every device must get from check(scene, 40). Proven on two graphics drivers: docs/status/ws4.md.
-fn check_known(scene: i32) -> u64 { return if scene == 0 { 0x22ca4bc3c30f0e8f } else if scene == 1 { 0xd33beb191f8e0587 } else { 0xf9823cdd817ac093 }; }
-// What matter really costs on this device: water, fire and solids at once, about 4,000 particles. Call cost_start once, then
+fn check_known(scene: i32) -> u64 { return if scene == 0 { 0xaecb63e8768caf10 } else if scene == 1 { 0x504d3461f94171bc } else { 0x66c5cd5a82febe25 }; }
+// What matter really costs on this device: water, fire and solids at once, about 3,800 particles. Call cost_start once, then
 // cost_run(m, 8, 8), cost_run(m, 16, 8) and so on, and measure the time around each: divided by 8 it is the time of one tick.
 fn cost_start(m: Matter&) {
     cost_build(m, true, true, true, true);
@@ -246,8 +246,8 @@ fn cost_build(m: Matter&, water: bool, fire: bool, solids: bool, small: bool) {
     wood.burns_to.push(Share { recipe: 3, share: 0.75 });
     m.recipes[7] = MaterialRecipe { name: "beam", rest_density: 625.0, shear_modulus: 60000.0, bulk_modulus: 100000.0, damage_threshold: 0.05, toughness: 10.0, melt_start: 500.0, melt_end: 600.0, boil_start: 9000.0, boil_end: 9000.0 };
     if water {                                 // a pond with a column that falls into it
-        place_box(m, 0, [0, 0, 0], [(if small { 15 } else { 64 }) as i32, 4, 16], 0, 293.0);
-        place_box(m, 0, [0, 4, 0], [(if small { 8 } else { 16 }) as i32, if small { 6 } else { 16 }, 16], 0, 293.0);
+        place_box(m, 0, [0, 0, 0], [(if small { 13 } else { 64 }) as i32, 4, 16], 0, 293.0);
+        place_box(m, 0, [0, 4, 0], [(if small { 7 } else { 16 }) as i32, if small { 6 } else { 16 }, 16], 0, 293.0);
     }
     if fire {                                  // two piles of sticks beside glowing stone
         for n in 0..(if small { 1 } else { 2 }) {

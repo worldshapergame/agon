@@ -15,6 +15,8 @@ fn main() {
     let wet = p[0].char - p[0].char_150;  let dry = p[2].char - p[2].char_150;
     print("wood that became char after the water came: ", wet, " particles; without water: ", dry);
     assert(p[0].char_150 > 20 && dry > 40);            // both burned before, and the dry one goes on
-    assert(wet * 5 < dry && p[0].warm / p[0].wood < 520.0);    // under water the fire goes out and the wood cools
+    let cooled = p[0].mean_150 - p[0].warm / p[0].wood;  let warmed = p[2].warm / p[2].wood - p[2].mean_150;
+    print("in 5 s under water the wood lost ", cooled, " K; without water it got ", warmed, " K hotter");
+    assert(wet * 5 < dry && cooled > 200.0 && warmed > 200.0);  // under water the fire goes out and the wood cools
     assert(p[1].hottest < 374.0 && p[1].gas > 50);     // boiling water does not get hotter; it goes away as steam
 }

@@ -9,7 +9,7 @@ file says how WS4 builds its part, what other packages can call, and how each pi
 State: 2026-12-23. The solver runs whole on the graphics chip; numbers of every test are in `docs/status/ws4.md`.
 
 **Built as planned:** state and exact rule (§3), one law (§4), size levels with shares, joining and splitting (§5), the tick (§6),
-heat, fire, boiling (§7). **Not built yet:** rest and sleep, the sea below the sea line, links for cloth and rope, `law_bond` for WS5,
+heat, fire, boiling (§7). The sea: `ws4-sea-and-rest.md`. **Not built yet:** rest and sleep, links for cloth and rope, `law_bond` for WS5,
 brushes, `write`/`read`, readings and events, reading the materials from the data files, the empty `hook_matter`.
 
 What turned out different while building, and why:
@@ -19,21 +19,18 @@ What turned out different while building, and why:
 | Mirror images at walls | up to 2.0 cells away, and only while the thing comes nearer or presses. The extra weight in images only for liquids: it lifted solids off the floor and made them shake |
 | Friction at walls | from pressure, or at least the particle's own support. The stretch along the wall is scaled with it: else the shape remembers a stretch that never happened, and grows for ever |
 | Cracks | limit = crack - help x (volume - 1); what the load is over the limit opens the crack; the rest of the limit shrinks with it, so the stretch gathers in one place and the crack runs |
-| Held matter | highest bit of `wear`. It says it fills 48 cells; every node it touches stands still |
+| Held matter | highest bit of `wear`. On the grid it has a mark of its own (it says it fills 48 cells, nothing else says more than 4); every node it touches stands still |
 | Grains | volume follows the measured one only when pressed too close: else the pressure that friction needs leaks away |
 | Gas | keeps its own motion beside heavy matter and is pushed out where it is full; 5 % drag per step |
-| Heat | first step of a tick. Exchange through surfaces 60 times faster than in nature ("a second shows a minute"): a design choice, could become a world rule |
+| Heat | first step of a tick. Everything about heat runs 60 times faster than in nature ("a second shows a minute"): the rule `world.heat_speed`. The sums have room for water packed 14 times too densely |
 | Fire | chance from place and time: (T - ignition)/150 K x air (emptiest neighbouring node) x heat around it. What burned becomes the recipe of `burns_to` for good; the rest is counted as air, to the unit |
 | New particles on the chip | wait in the second half of `link[]` and become particles at the end of the tick; gaps are closed every 32 ticks |
 | Budget number | follows the work that is left when every particle has the size that is wanted there, not the work of now (that overshot tenfold), and goes down only if the work with a 6 % smaller number still fits (else everything near the eye splits at once, again and again). Both are counted exactly, 4 ticks old |
 
 **Known limits.** (1) Water stands up to a cell above an edge (6 cm on level 0) before it runs over, and does not enter gaps
-narrower than two cells. Half of the reason is found: in the cell diagonal to an edge, `look_for_walls` puts a slanted plane through the
-edge itself, which bars the way straight over it. Tried on 2026-12-23: no plane where an edge stands out, and a first look a little
-beside the middle of the cell, so that two walls are never equally far. The water then runs over faster (0.70 instead of 0.95 of a cell stays,
-72 instead of 49 particles after 4 s), the mean height in a still basin becomes right (25.3 instead of 23.6 cm for 25), but the surface
-stands 1 cm too high and a block that is built in throws the water up to 83 instead of 43 cm. Not taken yet: walls that appear have to push out
-more gently first. The other half is the grid: contact begins about a cell early. Finer cells help in the same measure. (2) Matter on one grid shares its motion: a stone made of particles sinks slowly in water.
+narrower than two cells. The slanted planes through edges are gone (`faces` in `bricks.comp`): 0.59 of a cell now stays above an edge
+instead of 0.95 (`water`: 34.9 cm behind an edge of 31.3 cm). What is left comes from the grid: contact begins about a cell early, and over a step the lowest layer loses its speed to the
+still water below it. Finer cells help in the same measure. (2) Matter on one grid shares its motion: a stone made of particles sinks slowly in water.
 Stones are WS5's blocks, which the water sees as walls. (3) Particle solids are soft; what is brittle crumbles to grains instead
 of breaking into pieces, for the same reason. (4) While much is poured in at once the work is above the limit for about half a second.
 (5) A closed pocket does not use up its air.

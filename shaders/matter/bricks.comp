@@ -223,13 +223,14 @@ void main() {
 
 #if PASS == 2
 shared uint beside[27];
-// Is this plane a face of the ground in front of this cell? Not when there is no ground at its foot (the point of the plane nearest
-// to the middle of the cell), and not when it only touches an edge or a corner that stands out: beside such a point the ground falls
+// Is this plane a face of the ground in front of this cell? Not when there is no ground behind its foot (the point of the plane nearest
+// to the middle of the cell): what was dug away right up to an old face leaves a sheet without thickness there, and the distance to it is
+// still 0. And not when it only touches an edge or a corner that stands out: beside such a point the ground falls
 // away to both sides. A plane there would bar the way straight past the edge: it would close a gap beside a corner, and water would have
 // to stand a cell high before it runs over. The faces beside the edge have planes of their own. A ball falls away too, but less close to
 // the foot; from half a cell of radius on it is a wall.
 bool faces(vec3 foot, vec3 n, int first, int count, float size) {
-    if (ground_at(foot, first, count).d > 0.2 * size) return false;
+    if (ground_at(foot - (0.05 * size) * n, first, count).d > -0.02 * size && ground_at(foot - (0.2 * size) * n, first, count).d > -0.02 * size) return false;
     vec3 t = abs(n.x) < 0.6 ? vec3(0.0, n.z, -n.y) : vec3(-n.z, 0.0, n.x);
     t = (0.125 * size * exact_rsq(exact_dot(t, t))) * t;
     vec3 u = vec3(n.y * t.z - n.z * t.y, n.z * t.x - n.x * t.z, n.x * t.y - n.y * t.x);

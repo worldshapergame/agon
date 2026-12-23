@@ -2,49 +2,50 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 18:51 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
-**In the middle of piece a) the sea. Do not merge it into `freebuff-base` yet.**
+Updated: 2026-12-23 19:31 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
+**Not in `freebuff-base` yet: the owner asked to wait until the sea is finished.**
 
-- **Done:** the whole solver, nine tests, 21 base materials (the tables below are from that state, before the sea). Heat 60 times faster is
-  `heat_speed` in WS8's `mods/agon.base/rules/world.json`; there is only one `world` item now. The file is not read yet: the data layer is a
-  stand-in, so the same values stand in `matter::Rules`
-- **Sea, both known faults are fixed** (real runs of `matter/sea`, 1,320 ticks, storm from tick 60 to 600):
-  - waves run up the beach again: farthest water at x = 30.0 m (it was 26.6 m), 1,414 l on the beach. Cause: a false wall, the plane through an
-    edge that stands out, closed the channel beside the cliff. `faces` in `bricks.comp` now asks for ground at the foot of every plane
-  - the amount comes back: 19,958 particles before, 19,924 after (it was +5 %). Surface +1.3 cm before, -2.7 cm after. Four causes, all fixed:
-    drops pressed exactly onto a wall never left it (`GAP`); dense water was taken for "held" and froze (it has a mark of its own now); water
-    stopped by a wall counted a growth that never happened, so more and more gathered there; the open side held back what wanted to run out (`sea_runs`)
-- **Open: `matter/hole` FAILS** (new test: a ditch dug into the cliff has to fill to the sea's line). After 900 ticks 1,799 of 3,200 particles
-  are in it. Water enters at about a third of the right speed when the ditch has a step at its mouth (2.5 of 8.4 m3/s); without a step it is right (14 of
-  14.8 m3/s). Not the cause, each tried alone: `CALM`, `DAMP`, liquid flow, faster `FOLLOW`
-- **Not run since the walls changed:** `reference`, `cost`, `fire`, `wet`, `solids`, `falls`, `sizes`, `budget`. `reference` and `cost` must fail
-  at first: the known numbers have changed and are not written down yet. `water` and `sea` pass on this state
+- **Done:** the whole solver, the sea (piece a), 21 base materials, twelve tests, all green on this branch (table below). The nine known numbers are new
+  and equal on lavapipe and SwiftShader. Heat 60 times faster is `heat_speed` in WS8's `mods/agon.base/rules/world.json`; there is only one
+  `world` item now. The files are not read yet: the data layer is a stand-in, so the same values stand in `matter::Rules`
+- **The sea in real runs** (bay of 40 m, cells of 50 cm, about 20,000 particles):
+  - waves run up the beach to x = 30.0 m (they stopped at 26.6 m), 1,414 l on the beach, drops 1.24 m high at the cliff
+  - after nine seconds of storm and twelve of calm 19,924 particles are left of 19,958; the surface stands at -2.7 cm (before: +1.3 cm)
+  - a ditch of 5 x 2 x 2.5 m dug into the cliff is full after 3.0 s and holds 1,624 particles (right: 1,600); the bay goes back to the sea's line
+  - the account of the sea is exact to the unit in every look
+- **Found and fixed on the way:** false walls at edges and at faces where something was dug away; drops stuck exactly on a wall; dense water taken for
+  "held"; a sum of heat that ran over where a wave hits a wall, so that cold water boiled there (`docs/plans/ws4-sea-and-rest.md`, "Learned")
+- **Changed in tests:** `wet` measures how much the wood cools after the water came (253 K in 5 s), no longer the temperature at the end: without false walls
+  the fire burns hotter before (849 instead of 761 K). The scene "as much as surely fits on a phone" has 3,800 particles instead of 4,000
+- **Known limits:** over a step at its mouth water runs into a narrow channel only half as fast as in nature with cells of 50 cm (two thirds with 25 cm);
+  without a step it is right. In the bay the surface sinks up to 30 cm for some seconds while a large ditch fills
+- **Not done:** a picture of the sea in the game (WS6 does not draw particles yet); a real phone; an ARM processor
 
 **Next, in this order**
 
-1. The slow ditch, then `matter/hole` green
-2. All matter tests; new known numbers into `tests/matter/reference_test.goose`, `check_known` in `src/matter/scenes.goose` and the table below;
-   the same numbers on a second graphics driver; a picture of the sea in `images/`
-3. b) rest: a brick that is slow for about 60 ticks holds, and sleeps when all its neighbours hold; motion, pressure, heat and commands wake it. What it
-   remembers must lie in the particles, not in bricks. Real ms before and after on a big still scene
-4. c) speed: `cost_test` prints real ms per pass. First suspect: the mirror images at walls (more of them than particles in the bay)
-5. d) the 21 materials from their files, links (cloth, rope), brushes, `matter::write` / `read`, readings, events, `matter::reload`
+1. b) rest: a brick that is slow for about 60 ticks holds, and sleeps when all its neighbours hold; motion, pressure, heat and commands wake it. What it
+   remembers must lie in the particles, not in bricks. Real ms before and after on a big still scene. A hint: the still bay moves at 5 cm/s in the mean
+2. c) speed: `cost_test`, 15,500 particles. Mirror images are more than particles; leaving out those farther than 1.75 cells saves only 2 % and disturbs the water
+3. d) the 21 materials from their files, links (cloth, rope), brushes, `matter::write` / `read`, readings, events, `matter::reload`
 
 **Commands**
 
 ```
 git fetch https://github.com/worldshapergame/agon freebuff/c1ef8826e8a8e14ed3423a11 && git merge FETCH_HEAD
 python3 scripts/test.py --show matter/sea matter/water matter/hole                      # 40 s each
-python3 scripts/test.py --show matter                                                   # all of matter
-python3 scripts/land.py                                                                 # only when all of them pass
+python3 scripts/test.py --show matter                                                   # all of matter, 3 minutes
+python3 scripts/land.py                                                                 # only when the owner wants it in freebuff-base
 ```
+
+Second graphics driver: `libvk_swiftshader.so` and its `.json` from Google's "Chrome for Testing" (chrome-headless-shell, linux64); run
+`build/test/matter-reference/test` with the environment of `scripts/test.py` and `VK_DRIVER_FILES` pointing to that `.json`. About one minute.
 
 Answered by the user on 2026-12-23: heat stays 60 times faster; the two rows on "Check this phone" go to WS1 through the user; the user puts
 the APK on GitHub from the new project.
 
 ## State
 
-- **State:** solver works, not in the game yet; the sea is in work
+- **State:** solver and sea work, not in the game yet; next is rest
 - **Plan:** `docs/plans/ws4-exact-solver-and-levels.md`; section 0 says what differs and what is missing
 - **Gives to others:** `matter` (`create`, `step`, `late`, `hash`, `find`, `recipe`, `new_recipe` work; the rest is still neutral),
   `law.glsl`, `layout.glsl`
@@ -53,30 +54,32 @@ the APK on GitHub from the new project.
 
 ## What the tests show
 
-Software graphics chip (lavapipe) on 4 processor cores; the milliseconds are real, but of this machine, not of a phone.
+Software graphics chip (lavapipe); the milliseconds are real, but of this machine (2 cores, shared with other chats), not of a phone.
 
 | Test | What was measured | Result | ms per tick here |
 | --- | --- | --- | --- |
 | `reference` | hash of all particles after 1, 10, 40 ticks in 3 scenes; again with the particles in another order | the 9 known numbers, both times | 24 to 105 |
-| `water` | basin of 25 cm; + half; low edge; block built in | surface 24.9 cm; 37.7 (right: 37.5), drops up to 101 cm; spills, but one cell stays above the edge; 34.0 (right: 33.3) | 92 |
+| `water` | basin of 25 cm; + half; low edge; block built in | surface 24.2 cm; 37.4 (right: 37.5), drops up to 101 cm; spills, 34.9 cm stay behind an edge of 31; 34.9 (right: 33.3) | 119 |
+| `sea` | bay with beach and cliff: calm, storm of 1.2 m waves, calm | waves run up 1.99 m beyond the shore line; 19,924 of 19,958 particles left after it; account exact | 33 |
+| `hole` | a ditch dug into the cliff | full after 3.0 s, 1,624 particles (right: 1,600); the sea gave them | 27 |
 | `fire` | 10 s: wood beside glowing stone; without heat; buried in sand; without fuel | 53 bits of char and still spreading; none; 2 and going out; none | 73 |
-| `wet` | burning boards, water after 2.5 s, dry twin; water on hot stone | 10 new char under water, 71 without; water never above 373.5 K, leaves as steam | 73 |
+| `wet` | burning boards, water after 2.5 s, dry twin; water on hot stone | 3 new char under water, 99 without; the wood cools by 253 K in 5 s, dry it gets 363 K hotter; water never above 373.5 K, leaves as steam | 65 |
 | `solids` | 9 beams | elastic sags 8.16 cm (textbook 8.62) and goes back; yielding stays bent 4.1 cm; brittle breaks at the root; along the fibre holds, across breaks; tires after 0.9 s; half molten bends almost twice as far | 120 |
 | `falls` | stone 6 cm and 5 m, rubber 1 m, sand | cracks at the bottom only; shatters; jumps back to 41 cm; heap | 59 |
 | `sizes` | the same wave with cells from 4 mm to 1 m; two sizes side by side | same time in units of its fall (1.15 to 1.32); no unit of mass lost | |
 | `budget` | 48,384 particles poured in, limit 4,000 | settles at 4,730 larger ones, 59 % of the allowed work, 0 units of mass lost | 44 |
-| `cost` | everything at once, 15,500 particles / 4,000 particles | see below | 102 to 122 / 38; eight ticks sent together 35 |
+| `cost` | everything at once, 15,600 particles / 3,800 particles | see below | 51 / 20; eight ticks sent together 18 |
 
 **The same numbers everywhere.** All nine hashes are equal on two graphics drivers that share no code for this: lavapipe (LLVM)
-and SwiftShader (Subzero), both on x86-64. They are also equal when lavapipe has to do without wide registers and without fused
+and SwiftShader (Subzero), both on x86-64. The numbers before the sea were also equal when lavapipe had to do without wide registers and without fused
 multiply-add (`LP_NATIVE_VECTOR_WIDTH=128`, processor features down to SSE2): four numbers at a time, as on a phone's processor.
 Not proven yet: an ARM processor, a real phone chip.
 
 | Scene | after 1 tick | 10 ticks | 40 ticks |
 | --- | --- | --- | --- |
-| 0 water, rubber, sand | `0bcf92816e3db143` | `f17a3fd93256127e` | `22ca4bc3c30f0e8f` |
-| 1 fire, steam, beam | `d93588abd8336fa3` | `9cbe2e7852b50a7c` | `d33beb191f8e0587` |
-| 2 three sizes of cells | `5c96783c79ac2bf7` | `6278328d9d737b61` | `f9823cdd817ac093` |
+| 0 water, rubber, sand | `1e6917a99148646d` | `3813827683bdc77a` | `aecb63e8768caf10` |
+| 1 fire, steam, beam | `5ecc321025c8fa52` | `4f1f1cc73078a8e6` | `504d3461f94171bc` |
+| 2 three sizes of cells | `a3353c5b08c88560` | `270aff773b88440c` | `66c5cd5a82febe25` |
 
 **Cost on a phone: a calculation, not a measurement.** Work is counted exactly in the running solver; accesses to memory per thread
 come from Arm's offline compiler (Mali-G715, 7 cores at 890 MHz), inside loops counted by hand. The upper figure is for threads
@@ -84,14 +87,14 @@ that never share a line of memory, the lower one for neighbours that do. The lim
 
 | Scene | particles | ms per tick, calculated |
 | --- | --- | --- |
-| water alone | 8,192 | 0.8 to 2.0 |
+| water alone | 8,192 | 0.8 to 2.1 |
 | fire alone | 2,017 | 0.2 to 0.5 |
 | solids alone | 4,304 | 0.4 to 1.0 |
-| all at once | 15,542 | 1.5 to 3.8 |
-| all at once, smaller | about 4,000 | 0.5 to 1.2, worst tick 1.48 |
+| all at once | 15,578 | 1.6 to 3.9 |
+| all at once, smaller | 3,812 | 0.5 to 1.2, worst tick 1.48 |
 
 Before this session's work on memory traffic the big pass kept 848 bytes per thread in slow memory, now 352, and the grid passes wrote 15
-values where they now write 4; no number changed. So about 4,000 particles of 3 cm surely fit, 10,000 fit only if the lower figure is the true one. `limits.awake_matter` has to come from
+values where they now write 4; no number changed. So about 3,800 particles of 3 cm surely fit, 10,000 fit only if the lower figure is the true one. `limits.awake_matter` has to come from
 a time that the phone itself measures.
 
 ## Requests to other workstreams
