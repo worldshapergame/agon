@@ -17,14 +17,15 @@ let WORDS: i32 = 28;                           // of one particle on the graphic
 let ONE: i32 = 4194304;                        // a shape or volume of 1
 let CELL_UNITS: i32 = 1048576;
 
-let W_COUNT: i32 = 0;   let W_FAULT: i32 = 2;   let W_FREE: i32 = 6;   let W_WISH: i32 = 8;   let W_USED: i32 = 16;   let W_POOL: i32 = 24;   let W_BLOCK: i32 = 32;
-let W_ARGS: u64 = 48;   let W_ARGS_SPREAD: u64 = 51;   let W_ARGS_READY: u64 = 54;   let W_ARGS_CELLS: u64 = 64;   let W_ARGS_NODES: u64 = 84;
+let W_COUNT: i32 = 0;   let W_FAULT: i32 = 2;   let W_BORN: i32 = 11;   let W_FREE: i32 = 6;   let W_WISH: i32 = 8;   let W_USED: i32 = 16;   let W_POOL: i32 = 24;   let W_BLOCK: i32 = 32;
+let W_ARGS: u64 = 48;   let W_ARGS_SPREAD: u64 = 51;   let W_ARGS_READY: u64 = 54;   let W_ARGS_BORN: u64 = 57;   let W_ARGS_MOVES: u64 = 60;   let W_ARGS_CELLS: u64 = 64;   let W_ARGS_NODES: u64 = 84;
 let W_BLOCKS: i32 = 128 + 3 * 32768;
 let W_LIVES: i32 = W_BLOCKS + 16 * 2048;
 let W_FREES: i32 = W_LIVES + 2 * 2048;
 let W_TABLE: i32 = W_FREES + 2048;
 let W_REST: i32 = W_TABLE + 6 * 8192;
-let W_WORDS: i32 = W_REST + 1024 * 24;
+let W_AIR: i32 = W_REST + 1024 * 24;           // mass that became air, per recipe and level
+let W_WORDS: i32 = W_AIR + 1024 * 24;
 let F_LEVELS: i32 = 8;  let F_FAST: i32 = 32;  let F_NEED: i32 = 64;  let F_DOWN: i32 = 320;  let F_WORDS: i32 = 576;
 let R_REGIONS: i32 = 256;
 let R_RECIPES: i32 = 3328;                     // 256 + 12 for each region
@@ -37,8 +38,8 @@ struct Solver {                                // handles; all other state of a 
     sums: gfx::Handle = gfx::Handle { .. }, nodes: gfx::Handle = gfx::Handle { .. }, bricks: gfx::Handle = gfx::Handle { .. },
     walls: gfx::Handle = gfx::Handle { .. }, work: gfx::Handle = gfx::Handle { .. }, rules: gfx::Handle = gfx::Handle { .. },
     places: gfx::Handle = gfx::Handle { .. }, links: gfx::Handle = gfx::Handle { .. }, found: gfx::Handle = gfx::Handle { .. },
-    begin: gfx::Handle = gfx::Handle { .. }, finish: gfx::Handle = gfx::Handle { .. },
-    brick: gfx::Handle[4] = [gfx::Handle { .. }; 4], change: gfx::Handle[3] = [gfx::Handle { .. }; 3],
+    begin: gfx::Handle[4] = [gfx::Handle { .. }; 4], finish: gfx::Handle = gfx::Handle { .. },
+    brick: gfx::Handle[4] = [gfx::Handle { .. }; 4], change: gfx::Handle[6] = [gfx::Handle { .. }; 6],
     step: gfx::Handle[8] = [gfx::Handle { .. }; 8],                // 2 x pass + 1 when it carries heat
     recipes_most: i32 = 0,
 }
@@ -48,7 +49,7 @@ struct Eye { at: core::CellPos = core::CellPos { .. }, look: f32[3] = [0.0, 0.0,
 struct Source { at: core::CellPos = core::CellPos { .. }, size: f32 = 0.0 }            // something large happens here: cells of this size, in cells of level 0
 struct Late1 { tick: i64 = -1, found: u32 = 0, work: u32 = 0 }                         // results on their way
 struct Work {                                  // what one tick cost, exact
-    tick: i64 = -1, particles: i32 = 0, steps: i32 = 0, slots: i32 = 0, bricks: i32 = 0, cells: i32 = 0, blocks: i32 = 0, images: i32 = 0, faults: u32 = 0,
+    tick: i64 = -1, particles: i32 = 0, steps: i32 = 0, slots: i32 = 0, bricks: i32 = 0, cells: i32 = 0, blocks: i32 = 0, images: i32 = 0, born: i32 = 0, faults: u32 = 0,
     level: i32[24] = [0; 24], fast: f32[24] = [0.0; 24], hash: u64 = 0,
 }
 
@@ -63,7 +64,10 @@ fn solver_open(m: Matter&) {
     g.places = gfx::buffer(sizes[9]);  g.links = gfx::buffer(sizes[10]);    g.found = gfx::buffer(sizes[11]);
     g.recipes_most = 0;
     let push: u32 = 16;
-    g.begin = gfx::compute("matter/begin.comp", push);
+    g.begin[0] = gfx::compute("matter/begin.comp PASS=0", push);
+    g.begin[1] = gfx::compute("matter/begin.comp PASS=1", push);
+    g.begin[2] = gfx::compute("matter/begin.comp PASS=2", push);
+    g.begin[3] = gfx::compute("matter/begin.comp PASS=3", push);
     g.finish = gfx::compute("matter/end.comp", push);
     g.brick[0] = gfx::compute("matter/bricks.comp PASS=0", push);
     g.brick[1] = gfx::compute("matter/bricks.comp PASS=1", push);
@@ -72,6 +76,9 @@ fn solver_open(m: Matter&) {
     g.change[0] = gfx::compute("matter/change.comp PASS=0", push);
     g.change[1] = gfx::compute("matter/change.comp PASS=1", push);
     g.change[2] = gfx::compute("matter/change.comp PASS=2", push);
+    g.change[3] = gfx::compute("matter/change.comp PASS=3", push);
+    g.change[4] = gfx::compute("matter/change.comp PASS=4", push);
+    g.change[5] = gfx::compute("matter/change.comp PASS=5", push);
     g.step[1] = gfx::compute("matter/step.comp PASS=0 HEAT=1", push);
     g.step[2] = gfx::compute("matter/step.comp PASS=1 HEAT=0", push);
     g.step[3] = gfx::compute("matter/step.comp PASS=1 HEAT=1", push);
@@ -100,9 +107,10 @@ fn solver_empty(m: Matter&) {                  // no matter at all; every brick 
 fn solver_close(m: Matter&) {
     if !m.gpu.open { return; }
     let g .= m.gpu;
-    for h in [g.state, g.entries, g.lists, g.sums, g.nodes, g.bricks, g.walls, g.work, g.rules, g.places, g.links, g.found, g.begin, g.finish] { gfx::destroy(h); }
+    for h in [g.state, g.entries, g.lists, g.sums, g.nodes, g.bricks, g.walls, g.work, g.rules, g.places, g.links, g.found, g.finish] { gfx::destroy(h); }
     for h in g.brick { gfx::destroy(h); }
     for h in g.change { gfx::destroy(h); }
+    for h in g.begin { gfx::destroy(h); }
     for i in 1..8 { gfx::destroy(g.step[i]); }
     m.gpu = Solver { .. };
 }
@@ -189,7 +197,7 @@ fn rules_write(m: Matter&, tick: i64) {
     }
     if m.recipes_new {
         var rows: u32[>..] = [];
-        for level in 0..LEVELS { for r in m.recipes { for x in resolve(r, level + LOWEST) { push_real(rows, x); } } }
+        for level in 0..LEVELS { for r in m.recipes { for x in resolve(m.recipes, r, level + LOWEST) { push_real(rows, x); } } }
         gfx::write_buffer(g.rules, R_RECIPES as u64 * 16, bytes_of(rows));
         var walls: u32[>..] = [];
         for s in m.shapes { shape_words(m, s, walls); }
@@ -204,7 +212,7 @@ fn rules_write(m: Matter&, tick: i64) {
     push_real(w, 0.0);  push_real(w, -m.gravity as f32);  push_real(w, 0.0);  push_real(w, 4194304.0);
     push_real(w, 0.0000002384185791015625);  push_real(w, m.budget);  w.push(0);  w.push(0);
     w.push(count as u32);  w.push(m.eyes.len as u32);  w.push(m.sources.len as u32);  w.push(0);
-    w.push(m.shapes.len as u32);  w.push((R_RECIPES + LEVELS * count * 8) as u32);  w.push(0);  w.push(0);
+    w.push(m.shapes.len as u32);  w.push((R_RECIPES + LEVELS * count * 8) as u32);  push_real(w, m.air);  w.push(0);
     while w.len < 64 { w.push(0); }
     for e in m.eyes {
         push_real(w, e.at.x - m.origin.x);  push_real(w, e.at.y - m.origin.y);  push_real(w, e.at.z - m.origin.z);  push_real(w, m.finest);
@@ -266,7 +274,17 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     m.ground_new = false;
     var push = Push { tick: tick as i32, step: came, base: 0, flag: flag };
     gfx::pass("matter: ready");
-    gfx::run(g.begin, gfx::flat(push), 1);
+    if tick % 32 == 31 {                       // close the gaps
+        gfx::run(g.begin[2], gfx::flat(push), 1);
+        gfx::barrier();
+        gfx::run_indirect(g.change[4], gfx::flat(push), g.work, W_ARGS * 4);
+        gfx::barrier();
+        gfx::run_indirect(g.change[5], gfx::flat(push), g.work, W_ARGS_MOVES * 4);
+        gfx::barrier();
+        gfx::run(g.begin[3], gfx::flat(push), 1);
+        gfx::barrier();
+    }
+    gfx::run(g.begin[0], gfx::flat(push), 1);
     gfx::barrier();
     if came > 0 { gfx::run(g.change[0], gfx::flat(push), groups_of(came)); gfx::barrier(); }
     push.step = 0;
@@ -298,6 +316,10 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     }
     gfx::pass("matter: end");
     push.step = 0;
+    gfx::run_indirect(g.change[3], gfx::flat(push), g.work, W_ARGS_BORN * 4);
+    gfx::barrier();
+    gfx::run(g.begin[1], gfx::flat(push), 1);
+    gfx::barrier();
     gfx::run_indirect(g.finish, gfx::flat(push), g.work, W_ARGS * 4);
     m.going_on[tick % GOING_ON] = Late1 { tick: tick, found: gfx::read_later(g.found, 0, F_WORDS as u64 * 4), work: gfx::read_later(g.work, 0, 256) };
 }
@@ -310,7 +332,7 @@ fn tick_result(m: Matter&, tick: i64, wait: bool, out: Work&) -> bool {
     var work: u8[>..] = [];
     if !gfx::read(on.found, found, wait) || !gfx::read(on.work, work, wait) { return false; }
     m.going_on[tick % GOING_ON].tick = -1;
-    out = Work { tick: tick, slots: word(work, W_COUNT) as i32, bricks: BRICKS - 1 - word(work, W_FREE) as i32, faults: word(work, W_FAULT) };
+    out = Work { tick: tick, slots: word(work, W_COUNT) as i32, bricks: BRICKS - 1 - word(work, W_FREE) as i32, born: word(work, W_BORN) as i32, faults: word(work, W_FAULT) };
     for s in 0..6 {
         out.cells += word(work, W_USED + s) as i32;
         out.images += word(work, W_POOL + s) as i32;

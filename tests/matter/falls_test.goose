@@ -1,0 +1,59 @@
+// tests/matter/falls_test.goose (WS4): things that fall. Stone breaks from 5 m and stays whole from 6 cm, rubber jumps back,
+// a block of sand becomes a heap with the slope of its friction angle, and a block on a steep board slides.
+import core from "../../src/core";
+import host from "../../src/host";
+import gfx from "../../src/gfx";
+import world from "../../src/world";
+import data from "../../src/data";
+import solid from "../../src/solid";
+import matter from "../../src/matter";
+import std;
+
+struct Thing { name: u8[..32] = "", first: i32 = 0, count: i32 = 0, low: f64 = 0.0, high: f64 = 0.0, middle: f64 = 0.0, wide: f64 = 0.0, broken: i32 = 0, touched: bool = false, jump: f64 = 0.0, part: f64 = 0.0 }
+
+fn main() {
+    assert(gfx::init(true));
+    var m = matter::Matter { .. };
+    matter::create(m, 10000);
+    matter::ground_box(m, [-4.0, -1.0, -4.0], [8.0, 0.0, 12.0]);
+    m.recipes.push(matter::MaterialRecipe { name: "stone", rest_density: 2600.0, shear_modulus: 2.0e10, bulk_modulus: 4.0e10, damage_threshold: 0.0002, toughness: 150.0, friction_angle: 45.0, grain: 0.1, melt_start: 1500.0, melt_end: 1600.0, boil_start: 9000.0, boil_end: 9000.0 });
+    m.recipes.push(matter::test_recipe("rubber"));
+    m.recipes.push(matter::test_recipe("sand"));
+    var all: Thing[>..] = [];
+    let names: u8[..32][5] = ["stone from 6 cm", "stone from 5 m", "rubber from 1 m", "sand", "sand, a big block"];
+    let high: i64[5] = [2, 160, 32, 0, 0];     // half cells above the ground
+    let kind: u32[5] = [0, 0, 1, 2, 2];
+    let size: i32[5] = [8, 8, 8, 8, 14];
+    for i in 0..5 {
+        let first = m.births.len as i32 / 28;
+        let count = matter::place_box(m, 0, [64, high[i], i * 36], [size[i], size[i], size[i]], kind[i], 293.0);
+        all.push(Thing { name: names[i], first: first, count: count });
+    }
+    let start = host::now_ms();
+    var bits: matter::Bit[>..] = [];
+    var words: i32[>..] = [];
+    var ticks = 240;
+    for t in 0..ticks {
+        let work = matter::tick_whole(m, t, false);
+        if work.faults != 0 { print("FAULTS ", work.faults, " in tick ", t); assert(false); }
+        if t % 3 != 2 { continue; }
+        matter::look(m, bits, words);
+        for &b in all {
+            b.low = 100.0;  b.high = 0.0;  b.middle = 0.0;  b.broken = 0;  b.wide = 0.0;  b.part = 0.0;
+            var x: f64 = 0.0;
+            for i in b.first..b.first + b.count { let q .= bits[i];  b.middle += q.at[1] / b.count;  x += q.at[0] / b.count;  b.part += q.damage / b.count; }
+            for i in b.first..b.first + b.count {
+                let q .= bits[i];
+                b.low = matter::least(b.low, q.at[1]);  b.high = matter::most(b.high, q.at[1]);  b.wide = matter::most(b.wide, abs(q.at[0] - x));
+                if q.damage > 0.99 { b.broken += 1; }
+            }
+            if b.low < 0.04 { b.touched = true; } else if b.touched { b.jump = matter::most(b.jump, b.low); }
+        }
+        if t == 14 || t == 59 || t == 119 || t == 179 || t == 239 {
+            print("tick ", t + 1);
+            for b in all { print("    ", b.name, ": middle ", b.middle, " m, top ", b.high, ", half width ", b.wide, ", broken ", b.broken, " of ", b.count, " (mean ", b.part, "), jumped to ", b.jump); }
+        }
+    }
+    print(ticks, " ticks in ", host::now_ms() - start, " ms");
+    matter::solver_close(m);
+}

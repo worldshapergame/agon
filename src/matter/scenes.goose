@@ -10,7 +10,9 @@ struct Bit {                                   // one particle as decimals in SI
 }
 
 // A box full of matter at rest. `at` and `count` in half cells of the level: one particle each.
-fn place_box(m: Matter&, level: i32, at: i64[3], count: i32[3], recipe: u32, kelvin: f64, speed: f64[3] = [0.0; 3]) {
+// Returns how many particles it made. `still`: held in place, as if it were fixed to something.
+let HELD: i32 = 0x80000000 as! i32;
+fn place_box(m: Matter&, level: i32, at: i64[3], count: i32[3], recipe: u32, kelvin: f64, speed: f64[3] = [0.0; 3], still: bool = false) -> i32 {
     let r = m.recipes[recipe];
     let mass = half_up(r.rest_density as f64 / 1000.0 * 65536.0);
     let u = 16777216.0 / speed_of(level);
@@ -26,14 +28,26 @@ fn place_box(m: Matter&, level: i32, at: i64[3], count: i32[3], recipe: u32, kel
             key = here;
             slot = area_need(m, key, m.now + 120);
             area_around(m, key, 0x7ffffff, 0xff, m.now + 120);
+            if level < LOWEST + LEVELS - 1 { area_around(m, area_up(key), 0x7ffffff, 0, m.now + 120); }   // it may be too fine for this place
         }
         var x: i32[3] = [0; 3];
         for a in 0..3 { x[a] = (p[a] & 511) as i32 * 524288 + 262144; }
         // Small flaws from its place: without them a rod would break everywhere at once.
         let flaw = if r.damage_threshold > 0.0 { (core::rand(m.seed, 0, core::CellPos { x: p[0], y: p[1], z: p[2] }, 0x666c6177) & 2047) as i32 } else { 0 };
         m.births.append([x[0], x[1], x[2], ONE,   move[0], move[1], move[2], heat,   0, 0, 0, 0,   0, 0, 0, 0,   0, 0, 0, 0,   ONE, ONE, ONE, 0,
-            mass, slot << 16 | (recipe as i32), flaw, extra]);
+            mass, slot << 16 | (recipe as i32), flaw | (if still { HELD } else { 0 }), extra]);
     } } }
+    return count[0] * count[1] * count[2];
+}
+// One tick from beginning to end, with its results. Only for tests and "Check this phone": it waits for the graphics chip.
+fn tick_whole(m: Matter&, tick: i64, hash: bool) -> Work {
+    var work = Work { .. };
+    gfx::frame_begin();
+    m.now = tick;
+    tick_run(m, tick, hash);
+    assert(tick_result(m, tick, true, work));
+    gfx::frame_end();
+    return work;
 }
 fn half_up(x: f64) -> i32 { return if x < 0.0 { (x - 0.5) as! i32 } else { (x + 0.5) as! i32 }; }
 fn fibre_of(d: f32[3]) -> i32 {
@@ -88,4 +102,36 @@ fn ground_box(m: Matter&, lo: f64[3], hi: f64[3], recipe: u32 = 0, op: world::Ed
     m.shapes.push(e);
     m.recipes_new = true;
     m.ground_new = true;
+}
+
+// ── Recipes of the tests and reference scenes ──────────────────────────────────────────────────────────
+// They stand here and not in mods/agon.base/matter, because a reference scene must keep its numbers when somebody changes
+// a material of the game.
+fn test_recipe(name: const u8[:]) -> MaterialRecipe {
+    var r = MaterialRecipe { name: name, melt_start: 5000.0, melt_end: 5100.0, boil_start: 9000.0, boil_end: 9000.0, latent_heat_melt: 0.0 };
+    if name == "water" { r = MaterialRecipe { name: "water" }; }
+    if name == "rubber" { r.rest_density = 625.0; r.shear_modulus = 60000.0; r.bulk_modulus = 100000.0; r.melt_start = 500.0; r.melt_end = 600.0; }
+    if name == "sand" { r.rest_density = 1600.0; r.shear_modulus = 1.0e7; r.bulk_modulus = 2.0e7; r.friction_angle = 34.0; r.heat_capacity = 830.0; r.conductivity = 0.3; }
+    if name == "wood" {
+        r.rest_density = 600.0; r.shear_modulus = 6.0e8; r.bulk_modulus = 8.0e8; r.damage_threshold = 0.01; r.toughness = 1000.0; r.anisotropy = 0.7;
+        r.heat_capacity = 1700.0; r.conductivity = 0.15; r.emissivity = 0.9; r.ignition_temperature = 573.0; r.burn_heat = 1.5e7;
+    }
+    if name == "char" {
+        r.rest_density = 150.0; r.shear_modulus = 1.0e8; r.bulk_modulus = 1.0e8; r.damage_threshold = 0.01; r.toughness = 50.0;
+        r.heat_capacity = 1000.0; r.conductivity = 0.08; r.emissivity = 0.95;
+    }
+    if name == "smoke" { r.rest_density = 1.2; r.shear_modulus = 0.0; r.bulk_modulus = 1.4e5; r.molar_mass = 0.029; r.boil_start = 0.0; r.heat_capacity = 1000.0; r.conductivity = 0.03; r.viscosity = 0.00002; }
+    if name == "stone" {
+        r.rest_density = 2600.0; r.shear_modulus = 2.0e10; r.bulk_modulus = 4.0e10; r.damage_threshold = 0.0002; r.toughness = 150.0; r.friction_angle = 45.0;
+        r.heat_capacity = 790.0; r.conductivity = 2.8; r.melt_start = 1500.0; r.melt_end = 1600.0;
+    }
+    return r;
+}
+// Mass of one recipe, or of all (-1), that became air: burned, boiled away, smoke that cooled. In units of level 0. Waits.
+fn air_mass(m: Matter&, level: i32, recipe: i32 = -1) -> i64 {
+    var bytes: u8[>..] = [];
+    assert(gfx::read(gfx::read_later(m.gpu.work, W_AIR as u64 * 4, 1024 * 24 * 4), bytes, true));
+    var sum: i64 = 0;
+    for r: i32 in 0..RESTS { if recipe < 0 || r == recipe { sum += word(bytes, (r * LEVELS + level - LOWEST) as i64); } }
+    return sum;
 }
