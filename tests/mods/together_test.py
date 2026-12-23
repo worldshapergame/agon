@@ -89,6 +89,7 @@ def the(lines, start):
 COUNTER = {'world.goose': '''struct State { n: i32 = 0 }
 struct Shared { n: i32 = 0 }
 fn on_tick(s: State&, shared: Shared&) { s.n += 1; shared.n = s.n; }
+fn on_start(s: State&) { agon::log("begins at ", s.n); }
 fn on_message(s: State&, m: agon::Message) { agon::log(str("from ", m.from, ": ", m.text)); }
 ''', 'screen.goose': '''struct Local { sent: bool = false }
 fn on_ui(ui: agon::Ui&, l: Local&, shared: const Shared&) {
@@ -184,6 +185,9 @@ setting ana.hot heat
 setting ana.hot glow
 until shown Count
 until shown Ben sees the night
+forge
+frame 30
+told
 tell in
 until word changed
 until runs ana.hot
@@ -248,8 +252,10 @@ installed ana.hot
 installed ana.counter
 tell back
 ''', {'ben.rain': RAIN, 'ben.night': NIGHT})
-    (ana, _, _), (ben, _, _) = play('visit', host, guest)
+    (ana, ana_log, _), (ben, ben_log, _) = play('visit', host, guest)
+    assert any('ana.counter: begins at 0' in line for line in ana_log) and not any('begins at' in line for line in ben_log), 'world code of the host ran in the own world of the guest'
     home, in_ = after(ben, '== home'), after(ben, '== in')
+    assert not the(in_, 'told ').startswith('0123456789abcdef'), 'a note from another player counted as one from the game itself'
     asks = '\n'.join(after(ben, '== asks'))
     assert '  | label The world of Ana uses 3 mods.' in asks and '  | label 2 of them are new to you' in asks and 'Hot · Counter · Honey' in asks, asks
     assert ana.count('sent a file') == 4 and ben.count('fetches a file') == 4, 'two at the start, Words, and the new Counter; Honey is an example, everybody has it'

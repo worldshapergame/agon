@@ -3,6 +3,9 @@ They print what arrives and answer with values that cannot be mixed up. For test
 import re
 
 SESSION = '''
+fn with_mod(c: Command, mod: u16) -> Command {                    // as the real session: the parameter counts, not what the caller wrote into the note
+    return match c { Say x => Command.Say { what: x.what, to: x.to, mod: mod, name: x.name, value: x.value, at: x.at, text: x.text }, _ => c };
+}
 struct Section { name: u8[..64] = "", at: i64 = 0, len: i64 = 0 }
 var double_tick: i64 = 100;       var double_id: u32 = 0x80000000;
 var double_orders: Order[>..] = [];   var coming: Order[>..] = [];    // of the open tick, and of the next one
@@ -96,7 +99,7 @@ DOUBLES = {
         'stroke': 'return Stroke { tool: 1, act: Act.Pour, recipe: 3, level: 0, radius: 16 << 16, amount: 65536 }, cell(160), stroke == 5;',
         'talk': 'return double_talk[..];', 'events': 'return double_events[..];', 'orders': 'return double_orders[..];',
         'submit': 'print("submit ", command); coming.push(by(0, command)); return 1;',
-        'submit_world': 'print("order ", mod, " ", command); match command { Say t => { if t.what == Talk.Note { notes.push(by(255, command)); } }, _ => {} }',
+        'submit_world': 'print("order ", mod, " ", command); match command { Say t => { if t.what == Talk.Note { notes.push(by(255, with_mod(command, mod))); } }, _ => {} }',
         'reserve': 'double_id += 1; return double_id;', 'random': 'return 1 << 30;', 'learn': 'print("learn ", piece.len, " bytes"); return 77;',
         'save_point': 'print("save_point ", name);', 'go_back': 'print("go_back ", name); return name == "before";',
         'history': 'return double_entries[..];',
@@ -163,6 +166,9 @@ PAGES = {'ui': (FINGER, {
 # For tests/mods/together_test.py: two programs, each one device, with a real socket between them (wire_… in together.c). The host closes one list of
 # orders per tick and sends it; the guest runs the same ticks. Both add up which data each tick ran with, so one tick with other data is noticed.
 WIRE = '''
+fn with_mod(c: Command, mod: u16) -> Command {                    // as the real session: the parameter counts, not what the caller wrote into the note
+    return match c { Say x => Command.Say { what: x.what, to: x.to, mod: mod, name: x.name, value: x.value, at: x.at, text: x.text }, _ => c };
+}
 extern fn wire_send(kind: i32, bytes: const u8[:]) = "wire_send";
 struct Section { name: u8[..64] = "", at: i64 = 0, len: i64 = 0 }
 struct Head { number: i64 = 0, sum: u64 = 0, hash: u64 = 0 }
@@ -282,7 +288,7 @@ TOGETHER = {
         'role': 'return double_role;', 'tick': 'return double_tick;', 'me': 'return core::PlayerId { slot: my_slot };', 'people': 'return people_here[..];',
         'talk': 'return double_talk[..];', 'orders': 'return open_orders[..];',
         'submit': 'var o = Order { tick: double_tick, from: core::PlayerId { slot: my_slot }, command: command }; if double_role == Role.Guest { var b: u8[>..] = []; data::raw(o, b); wire_send(67, b); } else { coming.push(o); } return 1;',
-        'submit_world': 'added.push(Order { tick: double_tick, from: core::PlayerId { slot: 255 }, command: command });',
+        'submit_world': 'added.push(Order { tick: double_tick, from: core::PlayerId { slot: 255 }, command: with_mod(command, mod) });',
         'reload': 'have_world = data::world_hash(d);',
         'keep': 'for &k in sections { if k.name == section { k.at = kept_bytes.len; k.len = bytes.len; kept_bytes.append(bytes); return; } } var k = Section { at: kept_bytes.len, len: bytes.len }; for c in section { k.name.push(c); } sections.push(k); kept_bytes.append(bytes);',
         'kept': 'for &k in sections { if k.name == section { out.append(kept_bytes[k.at..k.at + k.len]); return true; } } return false;',

@@ -113,7 +113,7 @@ export "mods_next" fn next_call(number: i32, c: Call&) -> bool {
     if queue_at < queue.len { c = queue[queue_at]; queue_at += 1; return true; }
     filled = false;
     match phase {
-        World => { if unit_runs { mark_world(all.s, tick_number); count_costs(true); } },
+        World => { if unit_runs && !on_the_way(all) { mark_world(all.s, tick_number); count_costs(true); } },
         Screen => { count_costs(false); },
         Stop => { unit_runs = false; },
         _ => {},
@@ -142,9 +142,10 @@ fn fill_world(all: Reach&) {
     placed.clear();
     random_count = 0;
     dropped = false;
-    for &c in parting { session::submit_world(all.s, c, 0xffff); }
+    for &c in parting { session::submit_world(all.s, c, 0xfffe); }                // of a mod that is gone; 0xffff is the game itself
     parting.clear();
     switch_together(all);
+    if on_the_way(all) { return; }
     if !unit_runs { return; }                                     // mod.c asks in every tick, so that these last commands are not lost
     let now = agon::Tick { number: tick_number, seconds: tick_number / 60.0, step: 1.0 / 60.0 };
     ask(TICK, EVERYONE, 0, now);

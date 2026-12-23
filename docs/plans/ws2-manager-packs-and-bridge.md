@@ -139,7 +139,8 @@ The same id means the same mods.
 3. When something is new, or brings graphics or engine code, the page *Mods of this world* asks.
 4. It fetches what is missing, unpacks it into `cache/guest/`, and checks the hash. A damaged file is fetched again, three times at most.
 5. The own pack is set aside, the set of the host comes in. Own screen mods stay on, behind it. Personal settings come from the own pack.
-6. The world hash has to be the one of the host. Then `net::ready`.
+6. The world hash has to be the one of the host. Then `net::ready`. The host gives `UseMods` with its hash when it opens the world, or `net` lets nobody in.
+   Until the world of the host has arrived, no world code runs: the player's own world is still open, and code of others must never touch it.
 7. When the guest leaves, the own pack comes back. It was never changed on the disk. **Keep** puts a mod into the store for good.
 
 **A change while guests are here**
@@ -163,7 +164,7 @@ sent. New screen code on a guest asks for everything once (`#shared?`).
 
 **A world remembers its pack** in its section `mods:pack`. When mods of it are off, the player is asked once.
 
-**Names with `#`** belong to the game. A mod that sends one loses the `#`.
+**Names with `#`** belong to the game. A mod that sends one loses the `#`. A guest takes them only from the world itself (`from` 255), never from another player.
 
 ## 3. How it is checked
 
@@ -178,7 +179,8 @@ sent. New screen code on a guest asks for everything once (`#shared?`).
 | `tests/mods/together_test.py` | Two programs with a real socket between them. A guest comes, the host changes its mods four times, the guest leaves and comes back; a guest takes over; damaged files and harmful lists; a world remembers its pack. Doubles for `session` and `net` add up which data each tick ran with, so one tick with other data is noticed |
 | `scripts/check_moddable.py`, with `tests/mods/moddable_test.py` | The 52 functions, structs and examples are the same everywhere. `reload` of every package reads the base game, then each template and each example: no mistake. Lists fields without a value in the base game. Makes the JSON schemas and the language template. The test makes 11 kinds of mistakes in a copy, and each is found |
 
-Then the whole game, built with everything the other packages have so far, with real mods in its folder.
+| `tests/mods/whole_test.py` | The whole game in a real window, no doubles, used like a player: the page Mods, turning on, code, rules, a material, building, a panel, a saved file, a mistake, closing, starting again. It needs the build of `docs/status/ws2-for-ws1.patch`; without it, it says "not tested" |
+| `tests/mods/whole_together_test.py` | Two whole games in two windows on one computer, real `session` and `net`: a guest without mods joins, plays, taps a button of the mod, changes along, leaves. It needs `docs/status/ws2-for-ws8.patch` too |
 
 ## 4. What needs others
 

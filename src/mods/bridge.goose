@@ -230,7 +230,7 @@ fn order(c: session::Command) {                                   // only in the
     if phase == Phase.World { session::submit_world(all.s, c, place_now()); } else if phase == Phase.Stop && parting.len < 256 { parting.push(c); }
 }
 fn may_order() -> bool { return turn >= 0 && (phase == Phase.World || phase == Phase.Stop); }
-fn place_now() -> u16 { return if turn >= 0 && coded[turn].place >= 0 { coded[turn].place as! u16 } else { 0xffff }; }
+fn place_now() -> u16 { return if turn >= 0 && coded[turn].place >= 0 { coded[turn].place as! u16 } else { 0xfffe }; }
 fn brush(kind: matter::BrushKind, at: agon::Pos, radius: f32) -> matter::Brush {
     let level = level_of(radius);
     return matter::Brush { kind: kind, at: fine_of(at), radius: cells_of(radius, level), level: level, amount: 65536 };

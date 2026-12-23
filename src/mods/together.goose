@@ -173,6 +173,7 @@ fn host_sync(all: Reach&) {
         used.world = hex16(data::world_hash(all.d));
         asked_for = 0xffffffff;
         tell_set(all, used);
+        tell_world(all);
     }
     serve(all);
 }
@@ -208,7 +209,10 @@ fn after_take(all: Reach&) {                                      // the data is
     used.world = hex16(data::world_hash(all.d));
     asked_for = 0xffffffff;
     tell_set(all, used);
+    tell_world(all);
 }
+// The world knows with which data it runs. `net` lets in only those who calculate with the same.
+fn tell_world(all: Reach&) { session::submit_world(all.s, session::Command.UseMods { world_hash: data::world_hash(all.d) }, ENGINE); }
 // In every tick of the host, before world code: what guests say, and the change itself. The next tick runs with the new data everywhere.
 fn switch_together(all: Reach&) {
     for &o in session::orders(all.s) { match o.command { Say t => { if t.mod == ENGINE && t.what == session::Talk.Message { hear(o.from.slot, t.name, t.text); } }, _ => {} } }
@@ -220,7 +224,7 @@ fn switch_together(all: Reach&) {
     asked_for = 0xffffffff;
     switched_at = host::now_ms();
     tell_set(all, used);
-    session::submit_world(all.s, session::Command.UseMods { world_hash: data::world_hash(all.d) }, ENGINE);
+    tell_world(all);
     session::submit_world(all.s, of_engine(session::Talk.Note, ALL_PLAYERS, "#set", 0.0, str(used.id, " ", used.world)), ENGINE);
 }
 fn hear(slot: u8, what: const u8[:], text: const u8[:]) {
@@ -283,7 +287,7 @@ var visit_chosen: Chosen[>..] = [];                               // the player'
 fn guest_sync(all: Reach&, state: net::State) {
     let first = state == net::State.AskMods || state == net::State.Joining;              // not in the world yet
     for &o in session::talk(all.s) { match o.command {
-        Say t => { if t.mod == ENGINE && t.what == session::Talk.Note && t.name == "#set" { let id, world, _ = split_once(t.text, ' '); told_id.clear(); data::say(told_id, id); told_world.clear(); data::say(told_world, world); } },
+        Say t => { if o.from.slot == 255 && t.mod == ENGINE && t.what == session::Talk.Note && t.name == "#set" { let id, world, _ = split_once(t.text, ' '); told_id.clear(); data::say(told_id, id); told_world.clear(); data::say(told_world, world); } },
         _ => {},
     } }
     if held { return; }                                           // first the player answers what happens after the crash
@@ -317,6 +321,8 @@ fn look_at_set(all: Reach&) {
     said_yes = false;
     stage = if has_question() { Stage.Asking } else { Stage.Fetching };
 }
+// The mods of a host are on already, and its world is not here yet: the player's own world is still open, and world code of others must not touch it.
+fn on_the_way(all: Reach&) -> bool { return visiting && session::role(all.s) != session::Role.Guest && net::status(all.n).state != net::State.Hosting; }
 fn runs_here(i: const Item&) -> bool { for &r in running { if installed[r.at].id == i.id && hash_of_mod(r.at) == i.hash { return true; } } return false; }
 fn is_warned(i: const Item&) -> bool {                            // graphics and engine code are never taken in silence
     if !i.shaders && !i.patches { return false; }
@@ -598,7 +604,7 @@ fn send_shared(all: Reach&, mod: i32, bytes: const u8[:]) {
     if saved.len > MOST_SHARED { unknown_once(str("Shared is larger than 64 KB: guests do not get it"), coded[mod].id); return; }
     let count = (saved.len + 119) / 120;
     for i in count {
-        session::submit_world(all.s, of_engine(session::Talk.Note, ALL_PLAYERS, "#shared", (count * 4096 + i) as f64, saved[i * 120..min(saved.len, i * 120 + 120)], coded[mod].place as! u16), ENGINE);
+        session::submit_world(all.s, of_engine(session::Talk.Note, ALL_PLAYERS, "#shared", (count * 4096 + i) as f64, saved[i * 120..min(saved.len, i * 120 + 120)]), coded[mod].place as! u16);
     }
     coded[mod].credit -= saved.len + count * 40;
 }
@@ -624,7 +630,7 @@ fn hear_shared(all: Reach&) {                                     // before the 
     var next: i64 = 0;
     var start: i64 = 0;
     for &o in session::talk(all.s) { match o.command {
-        Say t => { if t.what == session::Talk.Note && t.name == "#shared" && t.value >= 0.0 && t.value < 16777216.0 {
+        Say t => { if o.from.slot == 255 && t.what == session::Talk.Note && t.name == "#shared" && t.value >= 0.0 && t.value < 16777216.0 {
             let n = t.value as! i64;
             if n & 4095 == 0 { place = t.mod; next = 0; start = got_bytes.len; }
             if t.mod == place && n & 4095 == next {

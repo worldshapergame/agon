@@ -82,9 +82,10 @@ def number(line):
 
 
 class Play:
-    """One start of the game."""
-    def __init__(self):
-        self.game = screenshot.Game((900, 700), 1.0, FILES, program=GAME, validate=False)
+    """One start of the game, with its files in this folder."""
+    def __init__(self, files=FILES, size=(900, 700)):
+        self.files = files
+        self.game = screenshot.Game(size, 1.0, files, program=GAME, validate=False)
         self.born, self.code = time.time(), None
 
     def __enter__(self):
@@ -92,7 +93,7 @@ class Play:
 
     def __exit__(self, kind, *_):
         if kind:
-            self.picture('stopped')
+            self.picture(f'stopped-{self.files.name}')
         self.close()
         if SHOW or kind:
             print('\n'.join(line for line in self.game.lines if '\t' not in line and 'buttons:' not in line))
@@ -103,7 +104,7 @@ class Play:
         return self.code
 
     def picture(self, name):
-        if '--pictures' in sys.argv or name == 'stopped':
+        if '--pictures' in sys.argv or name.startswith('stopped'):
             w, h, rgb = self.game.shot()
             (OUT / f'{name}.png').write_bytes(screenshot.png(w, h, rgb))
 
@@ -126,7 +127,7 @@ class Play:
     def start(self):
         """From the start page into the world. Its answer: when it was tapped."""
         self.until(lambda: self.has('Start') or self.has('Continue'), 'the start page', 60)
-        self.until(lambda: list(FILES.glob('worlds/*.agon')), 'the first world', 30)
+        self.until(lambda: list(self.files.glob('worlds/*.agon')), 'the first world', 30)
         self.until(lambda: any('ask.comp' in line for line in self.game.lines) or time.time() > self.born + 6, 'the shaders', 30)       # taps get lost meanwhile
         begun = time.time()
         self.game.tap('Continue' if self.has('Continue') else 'Start')
@@ -274,4 +275,5 @@ def main():
     print(f'the whole game with mods: {done} checks passed' + (f', {len(notes)} notes' if notes else ''))
 
 
-main()
+if __name__ == '__main__':
+    main()

@@ -1,18 +1,20 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-23, 20:38 UTC.
+Updated: 2026-12-23, 21:18 UTC.
 
 ## Start here
 
 **Done and checked:** the data layer, compiling mods on the device, the library, packs and load order, search, mods that arrive and
 change while the game runs, the bridge between running mods and the game, the pages (manager, packs, settings, sharing), playing together (a guest gets the mods
-of the host), the checker with JSON schemas and eight templates, and **the whole game with real mods**: the real program in a real window, no doubles, 18 checks.
-Commands and numbers are in the table below.
+of the host), the checker with JSON schemas and eight templates, **the whole game with real mods** (the real program in a real window, no doubles, 18 checks), and
+**two whole games playing together with mods** (real `session` and `net`, two windows on one computer, 11 checks). Commands and numbers are in the table below.
 
-**Next:** two whole games playing together, one with mods, with the real `session` and `net`. Then the pages on a phone.
+**Next:** the pages and mods in the APK, on an Android system. The APK builds with the mod compiler inside (6.34 MB), nobody has started it yet.
+After that what stands under "Half done" and "Not built".
 
-**The whole game runs mods only in the joined copy** ("The joined copy" below), until the owners take three small patches: `ws2-for-ws1.patch` (the build),
-`ws2-for-ws3.patch` (a mod no longer makes the land new), `ws2-for-ws4.patch` (materials by name). On this branch alone `whole_test.py` says "not tested".
+**The whole game runs mods only in the joined copy** ("The joined copy" below), until the owners take four small patches: `ws2-for-ws1.patch` (the build),
+`ws2-for-ws3.patch` (a mod no longer makes the land new), `ws2-for-ws4.patch` (materials by name), `ws2-for-ws8.patch` (playing together).
+On this branch alone `whole_test.py` and `whole_together_test.py` say "not tested".
 
 **To go on in another chat:** check out `freebuff/6d31ffee3ac72679abf98ae5`. Then:
 
@@ -38,14 +40,15 @@ Commands and numbers are in the table below.
 | Mods arrive, change and break while the game runs, `src/mods/code.goose`, `live.goose`: compiling in the background with a cache, a saved file takes effect, a mistake is told and the last good version keeps running, a mod with a fault is left out, a start without mods after a crash | `python3 scripts/test.py mods/live` | passed, 27.8 s. A data mod is on after 1.1 ms, a saved data file after 301 ms; new code after 256 ms, a saved code file after 552 ms, a mistake told after 566 ms; the next start takes the C text from the cache: 2.2 ms |
 | The bridge, `src/mods/turns.goose`, `bridge.goose`, `memory.goose`: all 52 functions, 24 kinds of actions, events, `State` in the world, faults, wrong names, the six examples, settings | `python3 tests/mods/bridge_test.py` | 9 of 9, 4.5 s: the three code templates run too, and panels never cover each other. In the test it runs with doubles for the packages that do not exist yet |
 | The pages, `src/mods/pages.goose`: mods, settings, questions before a change, conflicts, load order, packs, bin, sharing, files from others, the start after a crash | `python3 tests/mods/pages_test.py` (`--show` prints every page) | 15 checks passed, 51 s (almost all of it compiling). Two devices: a pack shared by the first gives the second the same world hash. With 516 mods an open page costs under 0.01 ms per frame; making it again 0.37 ms on average, 5.2 ms at most |
-| Playing together, `src/mods/together.goose`: the list of the host, the question to the guest, files by hash, changes in one tick, `Shared` for guests, a guest takes over, a world remembers its pack | `python3 tests/mods/together_test.py` (`--show` prints both sides) | 4 checks passed, five runs in a row; 11 s, 59 s with compiling. Two programs with a real socket; `session` and `net` are doubles. The host changed its mods four times, and every tick ran with the same data on both sides. 10 harmful lists refused. `Shared` took 2.3 to 2.6 KB a second; the budget is 2 KB, new code on a guest asks for everything again |
+| Playing together, `src/mods/together.goose`: the list of the host, the question to the guest, files by hash, changes in one tick, `Shared` for guests, a guest takes over, a world remembers its pack | `python3 tests/mods/together_test.py` (`--show` prints both sides) | 4 checks passed, five runs in a row; 11 s, 59 s with compiling. Two programs with a real socket; `session` and `net` are doubles. The host changed its mods four times, and every tick ran with the same data on both sides. 10 harmful lists refused. `Shared` took 2.1 to 2.7 KB a second; the budget is 2 KB, new code on a guest asks for everything again |
 | The checker, `scripts/check_moddable.py`, the schemas in `mods/sdk/schemas/`, the templates in `mods/sdk/templates/` | `python3 tests/mods/moddable_test.py` | passed, 3.4 s; in the joined copy with the real packages too, 24 s. The 52 functions and 26 structs are the same in all places. 12 files of the base game, 8 templates and 12 examples have no mistake with the real structs. 11 kinds of mistakes, made in a copy, are all found |
 | What mods cost in the running game | `python3 tests/mods/bridge_test.py --time` | 20 mods: 0.015 to 0.023 ms per frame on average, 0.063 to 0.096 ms in a tick with 29 orders. Without mods 0.0003 ms |
-| **The whole game with real mods**, in the joined copy: the page Mods, turning on, code, rules, a material, building, a panel with a button, a saved file, a mistake, closing, starting again | `python3 tests/mods/whole_test.py` (`--pictures` saves what the window shows, `--show` the log) | 18 checks passed, 36 s. New code runs 307 ms after the tap, rules after 100 ms; the longest picture while a mod is turned on: 37 to 85 ms on a computer without a graphics chip (4,584 ms before the patch for WS3); the world remembers `State` over a restart |
+| **The whole game with real mods**, in the joined copy: the page Mods, turning on, code, rules, a material, building, a panel with a button, a saved file, a mistake, closing, starting again | `python3 tests/mods/whole_test.py` (`--pictures` saves what the window shows, `--show` the log) | 18 checks passed, 36 s. New code runs 307 ms after the tap, rules after 100 ms; the longest picture while a mod is turned on: 37 to 85 ms in seven runs on a computer without a graphics chip (4,584 ms before the patch for WS3); the world remembers `State` over a restart |
+| **Two whole games together**, in the joined copy: Ana opens her world with two mods, Ben joins without any | `python3 tests/mods/whole_together_test.py` (`--pictures`, `--show`) | 11 checks passed, five runs. Ben is asked 0.1 to 0.5 s after "Join this address", and has fetched and compiled the mods 0.9 to 2.0 s after his yes. Both see the same number, his tap reaches her world, a saved file changes both after 1.3 to 1.8 s, no tick differed, he leaves without her mods, and his own world goes on where he left it |
 | The whole game still starts, now with the real `mods::boot` and `mods::poll` | `python3 scripts/test.py app` (alone: see below) | passed, 46 s |
 | Contracts | `python3 scripts/contracts.py check` | passed: 8 packages, 10 stand-ins |
 
-`python3 scripts/test.py data mods` runs the contracts and all of these tests together: about two minutes.
+`python3 scripts/test.py data mods` runs the contracts and all of these tests together: 14 tests, two to three minutes.
 
 `scripts/test.py app` failed once ("the window stays empty after it was hidden") while two other heavy tests ran on the same four
 processors, and passed alone, with and without my change. It waits a fixed 1.5 s for the window. Run it alone.
@@ -60,7 +63,8 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 - In the whole game nobody says yet which place is under the mouse (`build`, WS7, is a stand-in). So a mod cannot follow the pointer there, and the small game
   shows its points but not its button "Begin here". With doubles both work.
 - `src/mods/mods.goose`: everything of the contract is real now.
-- Playing together was never tried with the real `session` and `net`. They exist now in other branches. What they have to do stands in request 13.
+- After a guest left, its game still shows the copy of the host's world, not its own world (WS1 with WS8). Its own world is safe:
+  after a new start it goes on where the guest left it.
 - World code that calls `note`, `tell` or `sound` too often is not slowed down yet (`MULTIPLAYER.md` §12).
 - "Always trust mods from this host" is not built: a name is easy to copy, `net` has to say for certain who the host is.
 - The pages were seen drawn by WS1's small stand-in for `ui` in a window of 900 x 700. The real `ui` (WS7) does not exist yet, and nobody has seen them on a phone.
@@ -74,8 +78,8 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 
     git clone https://github.com/worldshapergame/agon build/others/all, there: git checkout -B whole origin/<this branch>
     git merge origin/freebuff/<branch> for each other workstream (list: git branch -r)
-    git apply docs/status/ws2-for-ws1.patch docs/status/ws2-for-ws3.patch docs/status/ws2-for-ws4.patch
-    python3 scripts/build_pc.py linux, then: python3 tests/mods/whole_test.py --pictures
+    git apply docs/status/ws2-for-ws1.patch docs/status/ws2-for-ws3.patch docs/status/ws2-for-ws4.patch docs/status/ws2-for-ws8.patch
+    python3 scripts/build_pc.py linux, then: python3 tests/mods/whole_test.py --pictures and python3 tests/mods/whole_together_test.py --pictures
 
 The build takes a minute and a half. On 2026-12-23 at 20:12 the only conflict was in `docs/ARCHITECTURE.md` (WS1's text is the newer one). Joined were WS1 `9014846…`,
 WS3 `9ccea6b…`, WS4 `c1ef882…`, WS6 `d4560a5…` and `d4565e6…`, WS8 `fef9601…`.
@@ -95,7 +99,7 @@ Shader hooks, engine patches, the editor. `agonc shader` and `agonc patch` answe
 
 ## Never checked
 
-A real phone, a real Android system, a real Windows PC.
+A real phone, a real Android system, a real Windows PC. Playing together over a real network, with bad lines, or with more than one guest, in the whole game.
 
 ## Requests to other workstreams
 
@@ -126,15 +130,24 @@ A real phone, a real Android system, a real Windows PC.
     `radius`, `kelvin_per_second`, `speed`, `strength`, `material`, `litres_per_second`, `kelvin`. They are missing in `parts/`.
 11. **WS8:** the bridge reads `Person.look` as 1/32768 of half a turn, first sideways, then up. Please confirm.
 12. **Whoever owns them:** `docs/STATUS.md` and `README.md` still say that implementation has not started.
-13. **WS8, for playing together** (`src/mods/together.goose`, tried with doubles):
+13. **WS8, please take `docs/status/ws2-for-ws8.patch`**, tried with two whole games:
     - After a tick with `UseMods { world_hash }`, `open_tick` answers false until `reload` brought data with this hash, on the host too. When the
-      data already has it, nothing waits. Only then does no tick run with other data than on the other devices.
+      data already has it, nothing waits. Only then does no tick run with other data than on the other devices. (Not proven by a test: two whole games agreed without it
+      too, as long as only code changed and no matter lay in the world.)
+    - `net` checked the bytes of a file against the hash in the list. That hash is the one of the files inside a mod, so every mod was refused. `mods` checks it
+      after unpacking, and asks again up to three times. One step of `tests/net/mods_test.goose` is changed for this.
+    - A first page *Play together*: open this world, type an address, join, leave. Throw it away when yours is there.
+    - A tick that differs from the host's stands in the log now.
+    - Your tests `net` and `session` with the patch: 14 of 15 pass. `session/rules` fails for another reason: WS4 added `heat_speed` to `rules/world.json`, and
+      `session` does not know this rule yet.
+
+    The rest of what `mods` counts on:
     - `Say` orders with `mod` 65535 come from the game itself. From a guest (`Message`, names `#ready`, `#on`, `#shared?`) they have to be
       allowed for every role. The bytes in `text` must arrive unchanged: `Shared` travels in them, they are not always text.
     - `net::ready(world_hash)`: let the guest in when the host has this world hash at that moment, else wait. A guest may come while the host is
       just changing its mods.
     - `net::set_manifest` may be called again at any time. Guests that are in need the new text too.
-    - `net::wanted` names each hash once. Files are checked by `mods` after they arrived; their hash is that of the files inside, not of the bytes.
+    - `net::wanted` names each hash once.
     - After a guest left, `kept` must not answer with sections of the host's world any more.
     - Please add to `net::Status` a key of the host that nobody can copy. Then "always trust this host" can be built.
 14. **WS1 with WS4:** `src/main/check.goose` sets `stuff.gravity`, which `matter::Matter` does not have any more. It is `stuff.rules = matter::Rules { .. };` now.

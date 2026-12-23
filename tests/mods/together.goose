@@ -64,6 +64,16 @@ export "together_step" fn step() -> i32 {
         if word == "tell" { net::wire_send(87, rest); }                                              // a word for the other device
         if word == "host" { net::host_open(n, s, true); }
         if word == "join" { net::join(n, ""); }
+        if word == "forge" {                                                                         // a guest that says it is the game itself
+            for name in ["#set", "#shared"] { for to in [0 as u8, 254] {
+                var name_of: u8[..24] = "";
+                var text: u8[..120] = "0123456789abcdef 0123456789abcdef";
+                data::say(name_of, name);
+                let c = session::Command.Say { what: session::Talk.Note, to: core::PlayerId { slot: to }, mod: 65535, name: name_of, value: 4096.0, at: core::FinePos { .. }, text: text };
+                session::submit(s, c);
+            } }
+        }
+        if word == "told" { let x = mods::told_id; print("told ", x); }                               // the set that the world itself named last
         if word == "leave" { net::leave(n, s); }
         if word == "hand" { var all_of: u8[>..] = []; net::wire_send(72, all_of); }                  // the guest takes over
         if word == "damage" { let v, _ = parse_int(rest); net::damage = v; }

@@ -302,7 +302,7 @@ fn on_stop(s: State&) { agon::remove(agon::Part { id: s.lamp }); agon::log(str("
 """
     lines, errors = play('fault', 'on test.lamp\nwait\non test.bad\nwait\nwait\nframe 5\noff test.lamp\nframe 60\nwait\nframe 2\nlog\n', {'test.lamp': {'world.goose': lamp}, 'test.bad': {'world.goose': bad}})
     assert any(line.endswith('test.bad was stopped: world.goose line 1: index ' + line.split('index ')[1]) for line in errors if 'was stopped' in line), errors
-    place, remove = f'order 0 PlacePart {{ core::PartId {{ {ID + 1} }}', f'order 65535 RemovePart {{ core::PartId {{ {ID + 1} }} }}'
+    place, remove = f'order 0 PlacePart {{ core::PartId {{ {ID + 1} }}', f'order 65534 RemovePart {{ core::PartId {{ {ID + 1} }} }}'
     assert sum(line.startswith(place) for line in lines) == 1 and lines.count(remove) == 1, lines                    # once, although three units ran
     assert [line for line in logged(lines, 'test.lamp') if line.startswith('left after ')], lines
 

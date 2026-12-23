@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Two whole games play together with mods (WS2), in two real windows on this computer: Ana opens her world, Ben comes with no mods at all, gets
+hers, sees what they do, and changes along when she saves a file. Real session, real net, real mods: no doubles.
+
+It needs the program with mods (docs/status/ws2-for-ws1.patch) and a page to open and join a world (docs/status/ws2-for-ws8.patch). Without them
+it says so and tests nothing.
+
+  whole_together_test.py --show      also prints both logs
+  whole_together_test.py --pictures  also saves what the windows showed, in build/mod/test/whole"""
+import re
+import shutil
+import sys
+import time
+
+import whole_test as whole
+from whole_test import ROOT, OUT, Play, well
+
+if 'Join this address' not in (ROOT / 'src/net/net.goose').read_text():
+    print('not tested: nobody can open or join a world yet (docs/status/ws2-for-ws8.patch is not in src/ yet)')
+    sys.exit(0)
+
+# The world counts. Every screen shows the number on a button, says what it sees, and tells the world when somebody taps it.
+WORLD = '''
+struct State {{ n: i64 = 0 }}
+struct Shared {{ n: i64 = 0 }}
+fn on_tick(s: State&, shared: Shared&, t: agon::Tick) {{ s.n += {0}; shared.n = s.n; if t.number % 60 == 0 {{ agon::log("host counts ", s.n); }} }}
+fn on_start(s: State&) {{ agon::log("host counts from ", s.n); }}
+fn on_message(m: agon::Message) {{ agon::log("heard ", str(m.name, " from ", m.from)); }}
+'''
+SCREEN = '''
+struct Local { told: f64 = 0.0 }
+fn on_ui(l: Local&, ui: agon::Ui&, f: agon::Frame, shared: const Shared&) {
+    ui.card("Counter") { if ui.button("Say hello") { agon::send("hello"); } }
+    if f.seconds - l.told > 0.5 { l.told = f.seconds; agon::log("sees ", str(shared.n, " gravity ", agon::rule("gravity"))); }
+}
+'''
+# Ben's own mod counts in his own world.
+MINE = '''
+struct State { n: i64 = 0 }
+fn on_start(s: State&) { agon::log("mine from ", s.n); }
+fn on_tick(s: State&) { s.n += 1; if s.n % 20 == 0 { agon::log("mine ", s.n); } }
+'''
+
+
+def sees(play, after=0):
+    """The newest line of what a screen sees: (number, gravity)."""
+    found = [re.search(r'me\.counter: sees (-?\d+) gravity ([\d.]+)', line) for line in play.game.lines[after:]]
+    found = [m for m in found if m]
+    return (int(found[-1][1]), float(found[-1][2])) if found else None
+
+
+def together(play):
+    """From wherever we are to the page Play together."""
+    for _ in range(6):
+        if play.has('Open this world') or play.has('Close it') or play.has('Leave'):
+            return
+        if play.has('Play together'):
+            play.game.tap('Play together')
+        else:
+            play.game.key('Escape')
+        time.sleep(0.4)
+    raise AssertionError(f'the page Play together does not open; there are {list(play.game.buttons())}')
+
+
+def main():
+    whole.build_pc.linux()
+    ana_files, ben_files = OUT / 'ana', OUT / 'ben'
+    for files in (ana_files, ben_files):
+        shutil.rmtree(files, ignore_errors=True)
+    counter = ana_files / 'mods/me.counter'
+    counter.mkdir(parents=True)
+    (counter / 'mod.json').write_text('{ "name": "Counter", "author": "Ana", "version": "1.0.0" }')
+    (counter / 'world.goose').write_text(WORLD.format(1))
+    (counter / 'screen.goose').write_text(SCREEN)
+    mine = ben_files / 'mods/ben.mine'
+    mine.mkdir(parents=True)
+    (mine / 'world.goose').write_text(MINE)
+    shutil.copytree(ROOT / 'mods/sdk/templates/world_rules', ana_files / 'mods/me.world-rules')
+    with Play(ana_files, (640, 600)) as ana, Play(ben_files, (640, 600)) as ben:
+        ana.start()
+        ben.start()
+        ana.turn_on('Counter', 'counter')
+        ana.until(lambda: sees(ana), 'the first number')
+        ana.turn_on('World rules', 'rules')
+        ana.until(lambda: sees(ana)[1] == 3.7, 'the gravity of the mod')
+        together(ana)
+        ana.game.tap('Open this world')
+        ana.until(lambda: ana.has('Close it'), 'an open world')
+        well('Ana plays with two mods and opens her world', True, sees(ana))
+
+        ben.turn_on('mine', 'mine')
+        ben.says('ben.mine: mine 100')
+        together(ben)
+        x, y = ben.has('Address')
+        ben.game.tap(x, y + 12)
+        time.sleep(0.3)
+        ben.game.type('127.0.0.1')
+        time.sleep(0.3)
+        ben.game.tap('Join this address')
+        begun = time.time()
+        ben.until(lambda: ben.has('Not now'), 'the question about the mods of Ana')
+        ben.picture('question')
+        own = max(int(line.split()[-1]) for line in ben.game.lines if 'ben.mine: mine ' in line)
+        well('Ben is asked first, after', not sees(ben), f'{(time.time() - begun) * 1000:.0f} ms')
+        begun = time.time()
+        ben.game.tap('Join')
+        ben.until(lambda: sees(ben), 'the counter of Ana on the screen of Ben', 30)
+        got = sorted(f.name for f in (ben_files / 'cache/guest').iterdir())
+        well('Ben gets the files, compiles them himself and sees the counter after', len(got) == 2, f'{(time.time() - begun) * 1000:.0f} ms,', len(got), 'mods')
+        before = sees(ana)[0]
+        ben.until(lambda: sees(ben)[1] == 3.7 and sees(ben)[0] >= before, 'the gravity of Ana, and her number')
+        well('no world code of Ana ran in the own world of Ben', not [line for line in ben.game.lines if 'host counts' in line])
+        time.sleep(1.2)
+        a, b = sees(ana)[0], sees(ben)[0]
+        well('both see the same number, half a second apart at most:', abs(a - b) <= 60, a, b)
+        ben.picture('guest')
+
+        at = ben.until(lambda: ben.has('Say hello'), 'the button of the mod')
+        line = len(ana.game.lines)
+        ben.game.tap(*at)
+        said = ana.says('me.counter: heard hello', after=line)
+        well('Ben taps a button of the mod, and the world of Ana hears it:', said.endswith('from 1'), said.split('agon: ')[-1])
+
+        # Ana saves her file: from now on it counts by a thousand, on both devices.
+        lines = len(ana.game.lines), len(ben.game.lines)
+        begun = time.time()
+        (counter / 'world.goose').write_text(WORLD.format(1000))
+        ana.until(lambda: sees(ana, lines[0]) and sees(ana, lines[0])[0] > 20000, 'the new code of Ana', 20)
+        ben.until(lambda: sees(ben, lines[1]) and sees(ben, lines[1])[0] > 20000, 'the same at Ben', 20)
+        well('Ana saves a changed file, and both play with it after', True, f'{(time.time() - begun) * 1000:.0f} ms')
+        time.sleep(2)
+        other = [line for line in ben.game.lines if 'was another one here' in line]
+        well('no tick was another one on the two devices', not other, *other[:3])
+
+        together(ben)
+        ben.game.tap('Leave')
+        time.sleep(1.5)
+        line = len(ben.game.lines)
+        time.sleep(1.2)
+        well('Ben leaves, and has only his own mod again', not sees(ben, line) and not list((ben_files / 'mods').glob('me.*')) and any('ben.mine: mine' in x for x in ben.game.lines[line:]))
+        line = len(ana.game.lines)
+        ana.until(lambda: sees(ana, line), 'the counter of Ana, who plays on')
+        codes = ana.close(), ben.close()
+        well('both close with exit code', codes == (0, 0), *codes)
+    with Play(ben_files, (640, 600)) as ben:
+        ben.start()
+        again = int(ben.says('ben.mine: mine from', 30).split()[-1])
+        well('Ben starts again: his own world stands where he left it, at', own <= again < own + 400, again, f'(he left at about {own})')
+    print(f'two whole games together: {whole.done} checks passed')
+
+
+main()
