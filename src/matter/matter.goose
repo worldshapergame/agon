@@ -51,6 +51,7 @@ root struct Matter {
     areas: Area[>..] = [], areas_new: bool = true, origin: core::CellPos = core::CellPos { .. },
     births: i32[>..] = [], shapes: world::Edit[>..] = [], ground_new: bool = true,
     eyes: Eye[>..] = [], sources: Source[>..] = [], finest: f32 = 1.0, budget: f32 = 1.0,
+    limit: i32 = 0 /* particle steps per tick, 0: none */, loads: Load[16] = [Load { .. }; 16], begun: bool = false,
     gravity: f64 = 9.81, air: f32 = 293.15 /* temperature of still air */, seed: u64 = 0, now: i64 = 0,
 }
 enum BrushKind { Pour, Take, Turn, Heat, Charge, Push, Pull }
@@ -83,16 +84,45 @@ struct Sample {
 
 fn create(m: Matter&, most_awake: i32) { if !m.gpu.open { solver_open(m); } }          // sizes the buffers for this device
 fn reload(m: Matter&, d: const data::Store&) { }                    // matter/ recipes
-fn recipe(m: const Matter&, id: u32) -> const MaterialRecipe& { return no_materialrecipe; }
-fn find(m: const Matter&, name: const u8[:]) -> u32, bool { return 0, false; }
+fn recipe(m: const Matter&, id: u32) -> const MaterialRecipe& { return if id < m.recipes.len as u32 { m.recipes[id] } else { no_materialrecipe }; }
+fn find(m: const Matter&, name: const u8[:]) -> u32, bool {
+    for i in 0..m.recipes.len { if m.recipes[i].name == name { return i as u32, true; } }
+    return 0, false;
+}
 fn describe(r: const MaterialRecipe&, field: const u8[:]) -> data::Field { return data::Field { .. }; }   // unit, range, help (§13)
 
-fn new_recipe(m: Matter&, like: u32, name: const u8[:]) -> u32 { return 0; }  // [session]
+fn new_recipe(m: Matter&, like: u32, name: const u8[:]) -> u32 {    // [session]
+    var r = MaterialRecipe { .. };
+    if like < m.recipes.len as u32 { r = m.recipes[like]; }
+    r.name = name;
+    m.recipes.push(r);
+    m.recipes_new = true;
+    return m.recipes.len as u32 - 1;
+}
 fn set_value(m: Matter&, recipe: u32, field: u16, value: f64) { }   // [session] SI value; every device rounds it alike
-fn late(m: Matter&, tick: i64, out: Late&) -> bool { return true; }              // [session] what the GPU found out in tick - LATE; false: still on the way
-fn step(m: Matter&, w: const world::World&, tick: i64, acts: const Acts&, senses: const Sense[:], most_awake: i32) { }   // [session] six steps of 1/360 s, solids too
+fn late(m: Matter&, tick: i64, out: Late&) -> bool {
+    if !m.begun || tick < 4 { return true; }
+    var work = Work { .. };
+    let there = m.loads[(tick - 4) % 16].tick == tick - 4 || tick_result(m, tick - 4, false, work);
+    m.awake = m.loads[(tick - 4) % 16].particles;
+    return there;
+}              // [session] what the GPU found out in tick - LATE; false: still on the way
+fn step(m: Matter&, w: const world::World&, tick: i64, acts: const Acts&, senses: const Sense[:], most_awake: i32) {     // [session] six steps of 1/360 s, solids too
+    if m.births.len == 0 && !m.begun { return; }                    // there never was any matter: it costs nothing
+    m.begun = true;
+    m.now = tick;
+    m.limit = most_awake * 6;                  // a particle of the size of a cell of 6 cm acts six times in a tick
+    budget_follow(m, tick);
+    tick_run(m, tick, true);
+}
 fn write(m: Matter&, out: u8[>..]&) -> bool { return true; }                     // awake and parked matter, solids in motion; false: still on the way from the GPU
 fn read(m: Matter&, from: const u8[:]) -> bool { return true; }                  // [session]
-fn hash(m: Matter&, tick: i64) -> u64, bool { return 0, false; }                     // of an earlier tick; false: not there yet
+fn hash(m: Matter&, tick: i64) -> u64, bool {                       // of an earlier tick; false: not there yet
+    var work = Work { .. };
+    if tick < 0 { return 0, false; }
+    tick_result(m, tick, false, work);
+    let one = m.loads[tick % 16];
+    return if one.tick == tick { one.hash } else { 0 }, one.tick == tick;
+}
 
 fn probe(m: const Matter&, w: const world::World&, at: core::CellPos) -> Sample { return Sample { .. }; }   // for screen, sound and world code, a few ticks old

@@ -92,6 +92,8 @@ const uint FAULT_BRICKS = 1u, FAULT_TABLE = 2u, FAULT_USED = 4u, FAULT_POOL = 8u
 
 // ---- found[] ---------------------------------------------------------------------------------------------------------
 const int F_HASH = 0;         // two sums over all particles
+const int F_WANT = 4;         // work of a tick once every particle has the size that is wanted there, in 1/512 particle steps
+const int F_LESS = 5;         // the same if the budget number were 6 % smaller: many would split then, all at once
 const int F_LEVELS = 8;       // particles per level
 const int F_FAST = 32;        // fastest motion per level
 const int F_NEED = 64;        // per region: 27 bits, the neighbours that matter could reach before the processor hears of it

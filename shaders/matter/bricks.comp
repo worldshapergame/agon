@@ -120,14 +120,24 @@ void main() {
     float reach = fastest_of(state[s + 1].xyz) * float(6 / here.every) + 2.5, a = (ratio - 1.875) * 8.0;
     if (reach > 7.9) reach = 7.9;
     uint flags = uint(level) | IS_ALIVE;
+    // What it will cost once it has joined or split as far as is wanted here. The budget number follows this, not what is
+    // on its way already: else it would overshoot.
+    int later = level;
+    float still_ = ratio;
+    while (still_ > 2.12 && later < level + 3 && later < LEVELS - 1) { still_ = still_ * 0.5; later++; }
+    uint costs = uint(6 / level_of(later).every) * 512u >> uint(3 * (later - level));
+    uint split_ = level > 0 ? uint(6 / level_of(level - 1).every) * 4096u : costs;
+    atomicAdd(found[F_WANT], ratio < 0.94 ? split_ : costs);
+    atomicAdd(found[F_LESS], ratio < 1.0 ? split_ : costs);
     need(region, pos, ratio < 1.2);
     uvec4 place = uvec4(uint(max(ask(region, pos, reach), 0)), 0u, 0u, 0u);
     int up = region_up(region);
     if (ratio > 1.6 && up >= 0) need(up, (pos + region_half(region) * 268435456) >> 1, false);
-    if (a > 0.0 && up >= 0) {
+    // What has just joined waits a moment: the regions around it on the next level are only made now.
+    if (a > 0.0 && up >= 0 && age >= 6) {
         if (a > 1.0) a = 1.0;
         flags |= IS_SHARED;
-        if (ratio > 2.12 && age >= 30 && !held(g.z)) flags |= IS_UP;
+        if (ratio > 2.12 && (age >= 30 || (age >= 8 && ratio > 3.0)) && !held(g.z)) flags |= IS_UP;     // much too fine: soon
         int h = ask(up, (pos + region_half(region) * 268435456) >> 1, reach * 0.5 + 1.5);
         place.y = uint(max(h, 0));
         place.z = floatBitsToUint(a);
