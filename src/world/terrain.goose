@@ -668,9 +668,9 @@ fn ground(w: const World&, f: const Frame&, evens: const Evens&, c: const Column
             h = core::calm(h + 0x9e3779b9);
             let r = reach * grow * across;
             let tall = high * size * grow * (0.7 + 0.3 * byte_of(h, 2));
-            let q0 = ((tu - su as f32) - (reach + byte_of(h, 0) * (1.0 - 2.0 * reach))) * across;
+            let q0 = ((tu - su) - (reach + byte_of(h, 0) * (1.0 - 2.0 * reach))) * across;
             let q1 = (above + tall * 0.25) * (r * core::exact_rcp(tall));
-            let q2 = ((tv - sv as f32) - (reach + byte_of(h, 1) * (1.0 - 2.0 * reach))) * across;
+            let q2 = ((tv - sv) - (reach + byte_of(h, 1) * (1.0 - 2.0 * reach))) * across;
             var e = root(q0 * q0 + q1 * q1 + q2 * q2) - r;
             for k in 0..5 {                    // flat faces
                 h = core::calm(h + 0x9e3779b9);

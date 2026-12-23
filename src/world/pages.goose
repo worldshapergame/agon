@@ -75,7 +75,7 @@ fn open_pages() {
     while (1 as i64 << (3 * wide)) < l.bricks { wide += 1; }
     let side: u32 = 9 << wide;
     let layer = 1 as i64 << (2 * wide);
-    let deep = (l.bricks as i64 + layer - 1) / layer;
+    let deep = (l.bricks + layer - 1) / layer;
     let owners = P_AT_LISTS + l.lists as i64 * 1024;
     let records = (owners + l.lists as i64 * 2 + 63) / 64 * 64;
     var end = records + l.bricks as i64 * 64;
@@ -132,7 +132,7 @@ fn groups_for(cells: i32) -> u32 { return ((cells + 3) / 4) as! u32; }
 fn run_area(p: gfx::Handle, a: Area) { gfx::run(p, gfx::flat(a), groups_for(a.size[0]), groups_for(a.size[1]), groups_for(a.size[2])); }
 fn level_for(metres_: f64) -> i32 {            // the finest level that is used so far away from the eye, as in trace.glsl
     var i: i32 = 0;
-    while i < 31 && metres_ * 1024.0 / 15.0 >= (1 << i) as f64 { i += 1; }
+    while i < 31 && metres_ * 1024.0 / 15.0 >= (1 << i) { i += 1; }
     return i;
 }
 
@@ -177,6 +177,7 @@ fn make_pages(w: World&, view: const core::View&) {
             levels[at + 4 + k] = binary::bits_of_f32((((a[k] & 31) + part_of(eye, k, g)) * 8.0) as f32);
             levels[at + 12 + k] = (wrapping(low[k], -a[k])) as! u32;
         }
+        levels[at + 7] = binary::bits_of_f32(power(13 - i as i32));                    // pages per metre
         if i < first { pages.windows[i].known = false; continue; }
         // What came into the window since the last frame is not known yet.
         let old = pages.windows[i];
@@ -240,7 +241,7 @@ fn look_around(view: const core::View&) {
     var g = Glance { right: [r[0] * wide, r[1] * wide, r[2] * wide, 0.0], up: [u.x * tall, u.y * tall, u.z * tall, 0.0], ahead: [f.x, f.y, f.z, tall / 270.0] };
     allow(4);                                  // nobody sees a frame that takes longer now
     for i in 0..ROUNDS {
-        g.up[3] = i as f32;
+        g.up[3] = i;
         gfx::run(pages.ask, gfx::flat(g), 30, 20);
         gfx::barrier();
         gfx::run(pages.plan, [], 1);
@@ -292,8 +293,8 @@ fn tell_edits(w: World&, first: i32, eye: const Spot&) {
                 count = count * (b.hi[k] - b.lo[k] + 1.0);
                 b.lowest[k] = wrapping(low[k] + from, -grid_cell(eye, k, g)) as! i32;
                 b.size[k] = to - from;
-                b.lo[k] = b.lo[k] - from as f32;
-                b.hi[k] = b.hi[k] - from as f32;
+                b.lo[k] = b.lo[k] - from;
+                b.hi[k] = b.hi[k] - from;
             }
             b.lowest[3] = i as i32;
             if b.size[3] == 1 && count > 200.0 { b.size[3] = 0; }       // larger ones wait until a ray meets them; the old shape is shown until then

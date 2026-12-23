@@ -12,6 +12,7 @@ import vec;
 import .halves;
 import .land;
 import .random;
+import .rays;
 import .through;
 namespace setting;
 

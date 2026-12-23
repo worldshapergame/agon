@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
-"""cost.py [looks samples steps [light_looks light_samples light_steps]] (WS3): what rays through pages cost on a phone, by Arm's offline compiler for the Mali-G715
-(free: Arm Performance Studio, unpacked under /tmp; not in this repository). Cycles are per thread on one core. The slowest phone Agon is made
-for has 7 cores at 890 MHz: 6.23 million core cycles are a millisecond (docs/PLAN.md section 5). THIS IS NOT A MEASUREMENT ON A PHONE.
+"""cost.py [the output of look.sh with TEST=view] (WS3): what rays through pages cost on a phone, by Arm's offline compiler for the Mali-G715
+(free: Arm Performance Studio, unpacked under /tmp; not in this repository). THIS IS NOT A MEASUREMENT ON A PHONE.
 
-It compiles small shaders that do one thing more than an empty one: one look (block and page word), one sample of a brick, the whole loop of
-trace_find gone through once. How many of each a pixel needs is counted by tests/world/view_test.goose in a real picture."""
+What its numbers mean (Arm's user guide 2026.7 section 2.7.2 and 3.2, and small shaders I compiled to be sure):
+  arithmetic   core cycles for one ray, if the 16 rays that run together all do it. So a group pays for its longest ray.
+  buffers      one reading of up to 4 words beside each other is 1.0. That is the worst case: all rays of a group that read in the same 64
+               bytes are served together, so it can be 1/16. tests/world/view_test.goose counts how many such lines there are.
+  textures     one sample of the pool is 0.125.
+Arithmetic, buffers and textures work side by side: the largest of the three is what a ray costs. Memory that is not in the caches comes on top.
+The slowest phone Agon is made for has 7 cores at 890 MHz: 6.23 million core cycles are a millisecond (docs/PLAN.md section 5).
+
+It compiles small shaders that do one thing more than an empty one, and multiplies with the counts of a real picture of 1200 x 540 pixels."""
 import json
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -28,12 +35,15 @@ void main() {
     %s
 }
 '''
+START = 't_setup(); r_start(q, along); r_level = level + int(i & 3u); r_known_till = two.w; uint kind; int lowest; TraceMet met; '
 PARTS = {
-    'nothing': 't_setup(); t_in.word = uint(q.x); t_in.at = fract(q); t_in.cell = q.y; out_[i] = vec4(q + t_reach, float(t_in.word) * t_in.cell);',
-    'a look': 't_setup(); uint k = t_look(q, level + int(i & 3u), T_ASK); out_[i] = vec4(q + t_reach + t_in.at, float(t_in.word + k) * t_in.cell * t_in.size);',
-    'a sample': 't_setup(); t_in.word = uint(q.x); t_in.at = fract(q); t_in.cell = q.y; uint what; out_[i] = vec4(q + t_reach, float(t_in.word) * t_in.cell + t_value(t_in.at, 0u, false, what));',
-    'a step': 'TraceMet met; bool there = trace_find(q, along, one.w, two.w, one.x, 0u, met); out_[i] = vec4(met.far, met.left, float(met.recipe + met.clear), there ? 1.0 : 0.0);',
-    'a step to the sun': 'out_[i] = vec4(trace_open(q, along, one.w, two.w, one.x, false));',
+    'nothing': 't_setup(); r_start(q, along); out_[i] = vec4(q + along + t_reach + r_per + r_ahead, one.x + float(level) + r_near);',
+    'a look': START + 'bool sure = r_look(one.w + q.z, one.x, kind, lowest); Between b = r_between(0.0); r_climb(b.above, q.y); out_[i] = vec4(b.enter, b.leave, float(r_level + b.side), sure ? r_go : 0.0);',
+    'nothing of a sample': 't_setup(); t_in.word = uint(q.x); out_[i] = vec4(q + along + t_reach, one.x + float(level) + float(t_in.word) + dot(clamp(q + along * one.x, 0.0, 1.0), one.xyz));',
+    'a sample': 't_setup(); t_in.word = uint(q.x); out_[i] = vec4(q + along + t_reach, one.x + float(level) + t_brick(t_in.word & P_BRICK, clamp(q + along * one.x, 0.0, 1.0)));',
+    'the eye, one round of all': 'TraceMet met; bool there = trace_find(q, along, one.w, two.w, one.x, 0u, met); out_[i] = vec4(met.far, met.left, float(met.recipe + met.clear), there ? 1.0 : 0.0);',
+    'the sun, one round of all': 'out_[i] = vec4(trace_open(q, along, one.w, two.w, one.x, false));',
+    'the beam, one round of all': 'out_[i] = vec4(trace_clear_way(q, along, one.w, two.w, one.x));',
     'a normal': 't_setup(); t_level = level; out_[i] = vec4(trace_normal(q, along, one.w, one.x, 0u), 1.0);',
 }
 
@@ -44,9 +54,12 @@ def cost(box, malioc, glslc, name, once, quiet):
         for old, new in [('bool t_ready = false, t_notes;', 'const bool t_notes = false; bool t_ready = false;'), ('    t_notes = ((TRACE_TURN + t_now) & 7u) == 0u;', '')]:
             assert old in text, old
             text = text.replace(old, new)
+    old = '    if (kind == P_NOTHING) {\n        if (r_known_till'            # in a picture that is ready no page is missing
+    assert old in text
+    text = text.replace(old, old.replace('kind == P_NOTHING', 'false'))
     if once:                                    # every loop once: then the compiler can add up the whole way
-        for old, new in [('i < 3 * P_LEVELS', 'i < 1'), ('step < TRACE_STEPS && t < end', 'step < 1'), ('for (; step < TRACE_STEPS; step++)', 'for (int once = 0; once < 1; once++)'),
-                         ('step < 96 && t < end', 'step < 1'), ('step < 64 && t < end', 'step < 1')]:
+        for old, new in [('i < 3 * P_LEVELS', 'i < 1'), ('step_ < TRACE_STEPS && t < end', 'step_ < 1'), ('i < 24', 'i < 1'), ('i < 12 && a < b.leave', 'i < 1'),
+                         ('step_ < 48 && t < end', 'step_ < 1'), ('step_ < 64 && t < end', 'step_ < 1'), ('i < ((t_in.word >> 24) & 3u)', 'i < 0u'), ('i < more', 'i < 0u')]:
             assert old in text, old
             text = text.replace(old, new)
     here = pathlib.Path(tempfile.mkdtemp(dir=box))
@@ -65,6 +78,15 @@ def cost(box, malioc, glslc, name, once, quiet):
                 registers=facts.get('work_registers_used'), spilled=facts.get('stack_spill_bytes') or 0)
 
 
+def tally(path):                                # the last lines "eye" and "light" that belong to the whole picture
+    got = {}
+    for line in open(path):
+        m = re.match(r'  (eye|light) *: looks ([\d.]+), waiting for the longest of 16: ([\d.]+); lines of memory: levels ([\d.]+), blocks ([\d.]+), pages ([\d.]+); samples ([\d.]+), waiting ([\d.]+)', line)
+        if m and m[1] not in got:
+            got[m[1]] = [float(v) for v in m.groups()[1:]]
+    return got
+
+
 def main():
     malioc = next(iter(sorted(pathlib.Path('/tmp').glob('*/arm/*/mali_offline_compiler/malioc'))), None)
     if not malioc:
@@ -73,13 +95,24 @@ def main():
     got = {}
     with tempfile.TemporaryDirectory() as box:
         for name in PARTS:
-            got[name] = cost(box, malioc, glslc, name, name not in ('nothing', 'a look', 'a sample'), True)
+            got[name] = cost(box, malioc, glslc, name, name not in ('nothing', 'nothing of a sample', 'a look', 'a sample'), True)
         got['a look that asks'] = cost(box, malioc, glslc, 'a look', False, False)
     for name, c in got.items():
-        print(f'{name:18} arithmetic {c["arith"]:6.2f}, buffers {c["buffer"]:6.2f}, textures {c["texture"]:5.2f}   registers {c["registers"]}, spilled {c["spilled"]}')
-    less = lambda a: {k: got[a][k] - got['nothing'][k] for k in ('arith', 'buffer', 'texture')}
-    look, sample = less('a look'), less('a sample')
-    print('alone: a look', {k: round(v, 3) for k, v in look.items()}, ' a sample', {k: round(v, 3) for k, v in sample.items()})
+        print(f'{name:28} arithmetic {c["arith"]:6.2f}, buffers {c["buffer"]:6.2f}, textures {c["texture"]:5.2f}   registers {c["registers"]}, spilled {c["spilled"]}')
+    empty = got['nothing']['arith']
+    look, sample = got['a look']['arith'] - empty, got['a sample']['arith'] - got['nothing of a sample']['arith']
+    # What a ray does once, or on the few levels that count: the round of all, without its look.
+    once = {'eye': got['the eye, one round of all']['arith'] - empty - look, 'light': got['the sun, one round of all']['arith'] - empty - look}
+    print(f'alone: a look {look:.2f}, a sample {sample:.2f}, the rest of the eye {once["eye"]:.2f}, of the sun {once["light"]:.2f}')
+    if len(sys.argv) < 2:
+        return
+    whole = 0.0
+    for kind, (looks, waiting, levels, blocks, pages, samples, waiting_samples) in tally(sys.argv[1]).items():
+        arith, lines = waiting * look + waiting_samples * sample + once[kind], levels + blocks + pages
+        cycles = max(arith, lines, samples * 0.125)
+        whole += cycles
+        print(f'{kind:6} arithmetic {arith:6.2f}, lines of memory {lines:5.2f}, textures {samples * 0.125:5.2f} core cycles for a pixel: {cycles * 1200 * 540 / MILLI:.2f} ms')
+    print(f'both {whole * 1200 * 540 / MILLI:.2f} ms (docs/PLAN.md section 5 counts 2.3 to 3.4 ms for all rays of a picture)')
 
 
 main()

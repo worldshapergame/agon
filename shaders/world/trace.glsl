@@ -21,7 +21,7 @@ layout(binding = AT_POOL) uniform sampler3D trace_pool;
 #ifndef TRACE_TURN
 #define TRACE_TURN ((gl_GlobalInvocationID.x >> 3) * 3u + (gl_GlobalInvocationID.y >> 1))         // 16 rays that run together ask together
 #endif
-const int TRACE_STEPS = 96, TRACE_UP = 3;      // 3: what is two pixels thick is still in the world of that level
+const int TRACE_STEPS = 96, TRACE_UP = 1;      // where edits lie that are too small for a level, a ray takes this much coarser ones than it needs: then what is two to four of its widths thick is always there
 const int TRACE_BEGIN = 2;                     // so much coarser than it needs a ray begins
 #ifndef T_TRY
 #define T_TRY(which, usual) (usual)            // tests try other values
@@ -82,37 +82,39 @@ uvec2 t_lines[TRACE_LINES];                    // every look: in which 64 bytes 
 #endif
 // What this level knows about a place; P_NOTHING: not yet. ask: then somebody has to find out: T_ASK, or before everything else: T_FIRST.
 const uint T_NOT = 0u, T_ASK = 1u, T_FIRST = 2u;
-uint t_look(vec3 q, int level, uint ask) {
-    if (level >= P_LEVELS) return P_NOTHING;
+uint t_look(vec3 q, int level, uint ask) {     // level: below P_LEVELS
     uint l = P_LEVEL + uint(level) * P_LEVEL_WORDS;
-    vec3 g = q * p_pages(level) + vec3(p_f(l + V_RING), p_f(l + V_RING + 1u), p_f(l + V_RING + 2u)), f = floor(g);
-    ivec3 i = ivec3(f);                        // the page, counted on the ring of 32 blocks
-    uvec3 c = uvec3(i >> 3) & 31u, o = uvec3(i) & 7u;
-    uint at = P_WINDOWS + ((((uint(level) << 5) | c.z) << 5 | c.y) << 5 | c.x), word = p_mem[at], kind = word & P_KIND;
+    float pages = p_f(l + V_PAGES);
+    // The page, counted on the ring of 32 blocks. Adding 1.5 x 2^23 leaves a decimal no room for a fraction: its lowest bits are then the whole number.
+    // So the multiplying units do what the slower units for whole numbers would do.
+    precise vec3 g = q * pages + vec3(p_f(l + V_RING), p_f(l + V_RING + 1u), p_f(l + V_RING + 2u)), whole = g - 0.5 + 12582912.0, f = whole - 12582912.0;
+    uvec3 i = floatBitsToUint(whole);
+    uint at = P_WINDOWS + (uint(level) << 15) + (((i.z & 248u) << 7) | ((i.y & 248u) << 2) | ((i.x >> 3) & 31u)), word = p_mem[at], kind = word & P_KIND;
 #ifdef TRACE_COUNT
     if (t_looks < TRACE_LINES) t_lines[t_looks] = uvec2((at >> 4) | (uint(level) << 27), 0u);
     t_looks++;
 #endif
     if (t_notes && (kind == P_NOTHING ? ask != T_NOT : (word & P_STALE) != 0u)) p_ask(at, word, ask == T_FIRST ? Q_BLOCKS_NOW : Q_BLOCKS);
     t_in.level = level;
-    t_in.cell = p_cell(level);
+    t_in.cell = 0.125 / pages;
     t_in.at = g - f;
     if (kind != P_HERE) {
         t_in.size = t_in.cell * 64.0;
         t_in.page = false;
         t_in.word = word;
-        t_in.at = (vec3(o) + t_in.at) * 0.125;
+        t_in.at = (vec3(i & 7u) + t_in.at) * 0.125;
         return kind;
     }
     uint list = word & P_NUMBER;
     if (t_notes && p_mem[t_owners + list * 2u + 1u] != t_now) p_mem[t_owners + list * 2u + 1u] = t_now;
-    at = P_AT_LISTS + (list << 10) + ((o.x | (o.y << 3) | (o.z << 6)) << 1);
+    at = P_AT_LISTS + (list << 10) + (((i.x & 7u) << 1) | ((i.y & 7u) << 4) | ((i.z & 7u) << 7));
 #ifdef TRACE_COUNT
     if (t_looks <= TRACE_LINES) t_lines[t_looks - 1].y = at >> 4;
 #endif
-    word = p_mem[at];
+    uvec2 both = p_pair[at >> 1];
+    word = both.x;
     kind = word & P_KIND;
-    t_in.plate = p_mem[at + 1u];
+    t_in.plate = both.y;
     if (t_notes && (kind == P_NOTHING ? ask != T_NOT : (word & P_STALE) != 0u)) p_ask(at, word, ask == T_FIRST ? Q_PAGES_NOW : Q_PAGES);
     t_in.size = t_in.cell * 8.0;
     t_in.page = true;
@@ -184,6 +186,7 @@ uint t_near(vec3 q, float width, float enough, uint inside, bool through, out fl
     d = 0.0;
     what = 0u;
     for (int i = 0; i < 3 * P_LEVELS; i++) {
+        if (t_level >= P_LEVELS) return P_NOTHING;
         uint kind = t_look(q, t_level, up ? T_FIRST : known || first ? T_ASK : T_NOT);         // in open air nobody needs the finer ones; where nothing is known there would be a hole
         first = false;
         if (kind == P_NOTHING) {
@@ -198,7 +201,6 @@ uint t_near(vec3 q, float width, float enough, uint inside, bool through, out fl
             if (!up && t_level > lowest) { t_level--; continue; }
             t_level = up ? t_level + 1 : highest + 1;          // then coarser ones than it began with
             up = true;
-            if (t_level >= P_LEVELS) return P_NOTHING;
             continue;
         }
         if (t_level > top && !up && (kind == P_FREE ? (t_in.word & P_DUST) != 0u : kind == P_HERE && (t_in.word & P_ERROR) == 0u)) {
@@ -238,16 +240,33 @@ float t_out_of_ball(vec3 o, vec3 along, float t) {             // around the eye
 }
 // ── Along a ray ─────────────────────────────────────────────────────────────────────────
 
+vec3 r_from, r_along, r_per, r_ahead;           // the ray: from the eye; 1 / along; 1 where it goes to the larger side
+float r_near;                                  // how far from the eye it begins, at most
 int r_level, r_least, r_known, r_way;          // the level it looks at next; no finer one is there up to r_till; the last coarser page it came from; 1: it looks for finer ones, 2: for coarser ones, because nobody knows the place
 float r_till, r_known_till, r_go;              // metres along the ray; r_go: to the border of the page
-void r_start() { r_level = -1; r_least = 0; r_known = -1; r_way = 0; r_till = 0.0; r_known_till = 0.0; }
+void r_start(vec3 o, vec3 along) {
+    r_from = o;
+    r_along = along;
+    r_per = 1.0 / mix(along, vec3(1.0e-9), lessThan(abs(along), vec3(1.0e-9)));
+    r_ahead = step(vec3(0.0), r_per);
+    vec3 e = abs(o);
+    r_near = max(e.x, max(e.y, e.z));
+    r_level = -1;
+    r_least = 0;
+    r_known = -1;
+    r_way = 0;
+    r_till = 0.0;
+    r_known_till = 0.0;
+}
+// Edits lie in what it looks at that are too small for this level: a beam wider than a ray may not pass here.
+bool r_dust(uint kind) { return (t_in.word & (kind == P_FREE ? P_DUST : kind == P_HERE ? P_LITTLE : 0u)) != 0u; }
+void r_deeper(float t) { r_known = r_level; r_known_till = t + r_go; r_level -= int(T_TRY(3, 1.0)); }
 // Looks at the place `t` metres along the ray. False: nobody knows it yet on this level, look again; or, when r_level is P_LEVELS, on none.
-bool r_look(vec3 o, vec3 along, vec3 per, float t, float width, out uint kind, out int lowest) {
-    vec3 q = o + along * t;
-    if (t >= r_till) r_least = 0;
-    lowest = max(t_level_of(q, width), r_least);
+bool r_look(float t, float width, out uint kind, out int lowest) {
+    // The finest level whose window reaches so far, or whose cells are as wide as the ray: as `t_level_of`, from one number.
+    lowest = max(t_power(max(width * t_sharp, (r_near + t) * (2.0 * t_reach)) + 1.0e-9), max(t_first, t < r_till ? r_least : 0));
     r_level = r_level < 0 ? min(lowest + int(T_TRY(0, float(TRACE_BEGIN))), P_LEVELS - 1) : clamp(r_level, lowest, P_LEVELS - 1);
-    kind = t_look(q, r_level, r_way == 0 ? T_ASK : r_way == 1 ? T_NOT : T_FIRST);
+    kind = t_look(r_from + r_along * t, r_level, r_way == 0 ? T_ASK : r_way == 1 ? T_NOT : T_FIRST);
     if (kind == P_NOTHING) {
         if (r_known_till > t) { r_least = r_known; r_till = r_known_till; r_level = r_known; return false; }           // finer ones are still on the way
         if (r_way == 0) { r_way = 1; r_known = r_level; }
@@ -256,20 +275,19 @@ bool r_look(vec3 o, vec3 along, vec3 per, float t, float width, out uint kind, o
         r_way = 2;
         return false;
     }
-    vec3 way = (step(vec3(0.0), per) - t_in.at) * per;
+    vec3 way = (r_ahead - t_in.at) * r_per;
     r_go = max(min(way.x, min(way.y, way.z)), 0.0) * t_in.size;
     if (r_way == 2) { r_least = r_level; r_till = t + r_go; }
     r_way = 0;
-    if (r_level > lowest + TRACE_UP && (t_in.word & (kind == P_FREE ? P_DUST : kind == P_HERE ? P_LITTLE : 0u)) != 0u) { r_level = lowest + TRACE_UP; return false; }           // something can be here that this level is too coarse for
+    if (r_level > lowest + TRACE_UP && r_dust(kind)) { r_deeper(t); return false; }            // something can be here that this level is too coarse for
     return true;
 }
-void r_deeper(float t) { r_known = r_level; r_known_till = t + r_go; r_level -= int(T_TRY(3, 1.0)); }
 // Where the ray is between the two planes of the plate, in metres from here. wide: so far around the ray it counts as well.
 struct Between { float enter, leave, thick; int side; float above; };  // thick: of the plate, in metres; side: 1: the ray begins above it, -1: below, 0: inside; above: cells from it to the ray where it leaves the page
-Between r_between(vec3 along, float wide) {
+Between r_between(float wide) {
     vec3 up = p_plate_up(t_in.plate);
     vec2 ends = p_plate_ends(t_in.plate) + vec2(-wide, wide) / t_in.cell;
-    float h = dot(up, t_in.at * 8.0 - 4.0), rise = dot(up, along), per = t_in.cell / (abs(rise) < 1.0e-6 ? 1.0e-6 : rise);
+    float h = dot(up, t_in.at * 8.0 - 4.0), rise = dot(up, r_along), per = t_in.cell / (abs(rise) < 1.0e-6 ? 1.0e-6 : rise);
     vec2 way = (ends - h) * per;
     Between b;
     b.enter = max(min(way.x, way.y), 0.0);
@@ -290,16 +308,16 @@ void r_climb(float above, float t) {          // t: where the ray goes on
 bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint inside, out TraceMet met) {
     t_setup();
     met = TraceMet(end, 0.0, 0u, 0u);
-    vec3 o = from - t_eye, per = 1.0 / mix(along, vec3(1.0e-9), lessThan(abs(along), vec3(1.0e-9)));
+    vec3 o = from - t_eye;
     float t = inside == 0u ? t_out_of_ball(o, along, begin) : begin;
     float round_ = (abs(o.x) + abs(o.y) + abs(o.z)) * 2.4e-7;  // places are not known better than that
-    if (along.y > 0.0 && inside == 0u) end = min(end, (t_top - o.y) * per.y);                  // above everything there is
+    if (along.y > 0.0 && inside == 0u) end = min(end, (t_top - o.y) / along.y);                  // above everything there is
     uint kind = P_NOTHING;
-    r_start();
+    r_start(o, along);
     for (int step_ = 0; step_ < TRACE_STEPS && t < end; step_++) {
         float width = wide * t;
         int lowest;
-        bool sure = r_look(o, along, per, t, width * exp2(max(float(step_) - T_TRY(4, 24.0), 0.0) * T_TRY(5, 0.0625)), kind, lowest);             // one that skims over ground for long takes coarser and coarser pages, so it always arrives
+        bool sure = r_look(t, width * exp2(max(float(step_) - T_TRY(4, 24.0), 0.0) * T_TRY(5, 0.0625)), kind, lowest);             // one that skims over ground for long takes coarser and coarser pages, so it always arrives
 #ifdef TRACE_COUNT
         t_ended = kind == P_NOTHING ? -t : t;
         if (t_logged < TRACE_STEPS) t_log[t_logged++] = vec4(t, float(t_in.level) + (t_in.level <= lowest ? 100.0 : 0.0), float(kind >> 28) + (t_in.page ? 10.0 : 0.0) + (kind == P_HERE ? float((t_in.word >> 20) & 15u) * 0.01 : 0.0), 0.0);
@@ -318,7 +336,7 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
             there = (t_in.word & P_REST) != inside;
             above = 2.0;
         } else {
-            Between b = r_between(along, 0.0);
+            Between b = r_between(0.0);
             bool finest = r_level <= lowest || p_page_error(t_in.word) * cell < TRACE_FINE * width;
             above = b.above;
             vec3 start = t_in.at, slope = along / t_in.size;
@@ -399,18 +417,19 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
 // How far a whole beam goes before anything can be in it: `begin` or more. wide: its radius at a metre.
 float trace_clear_way(vec3 from, vec3 along, float begin, float end, float wide) {
     t_setup();
-    vec3 o = from - t_eye, per = 1.0 / mix(along, vec3(1.0e-9), lessThan(abs(along), vec3(1.0e-9)));
+    vec3 o = from - t_eye;
     float t = t_out_of_ball(o, along, begin);
-    if (along.y > 0.0) end = min(end, (t_top - o.y) * per.y / (1.0 - min(wide * per.y, 0.5)));
-    r_start();
+    if (along.y > 0.0) end = min(end, (t_top - o.y) / (along.y * (1.0 - min(wide / along.y, 0.5))));
+    r_start(o, along);
     for (int step_ = 0; step_ < 48 && t < end; step_++) {
         uint kind;
         int lowest;
-        if (!r_look(o, along, per, t, wide * t, kind, lowest)) { if (r_level >= P_LEVELS) return t; continue; }
+        if (!r_look(t, wide * t, kind, lowest)) { if (r_level >= P_LEVELS) return t; continue; }
         if (kind == P_SOLID) return t;
+        if (r_dust(kind)) { if (r_level <= lowest) return t; r_deeper(t); continue; }
         float above = t_in.page ? 2.0 : 5.0;
         if (kind == P_HERE) {                  // a plate knows of what lies up to 1.5 cells beside its page, and the beam is not wider than that
-            Between b = r_between(along, (t + r_go) * wide);
+            Between b = r_between((t + r_go) * wide);
             above = b.above;
             if (b.side <= 0 || b.enter < b.leave) {
                 if (r_level <= lowest) return t + (b.side <= 0 ? 0.0 : b.enter);
@@ -423,6 +442,38 @@ float trace_clear_way(vec3 from, vec3 along, float begin, float end, float wide)
         r_climb(above, t);
     }
     return min(t, end);
+}
+
+// From where on nothing stands between a small part of the picture and a round light: metres from its middle along `along`; `end`: somewhere
+// all the way. One ray for 8 x 8 pixels: `from` is the middle of the places they see, `round_` the radius of a ball around these. Then the
+// ray of each pixel ends there (`trace_open`, end). What its last half would find out again and again is found out once.
+float trace_open_from(vec3 from, float round_, vec3 along, float begin, float end, float disc) {
+    t_setup();
+    vec3 o = from - t_eye;
+    float t = begin, last = begin;
+    if (along.y > 0.0) end = min(end, (t_top - o.y + round_) / along.y);
+    r_start(o, along);
+    for (int step_ = 0; step_ < 48 && t < end; step_++) {
+        uint kind;
+        int lowest;
+        if (!r_look(t, max(round_ + t * disc, begin), kind, lowest)) { if (r_level >= P_LEVELS) return end; continue; }
+        float above = t_in.page ? 2.0 : 5.0, go = r_go;
+        if (r_dust(kind)) {
+            if (r_level > lowest) { r_deeper(t); continue; }
+            last = t + r_go;
+        } else if (kind == P_SOLID) last = t + r_go;
+        else if (kind == P_HERE) {
+            Between b = r_between(round_ + (t + r_go) * disc);
+            above = b.above;
+            if (b.side < 0 || b.enter < b.leave) {
+                if (r_level > lowest) { r_deeper(t); if (b.side >= 0) t += b.enter; continue; }
+                last = t + (b.side < 0 ? r_go : b.leave);      // from here on it is free again
+            }
+        }
+        t += r_go + t_in.cell * 0.001;
+        r_climb(above, t);
+    }
+    return t < end ? end : min(last + 0.001 * round_, end);
 }
 
 // Away from the surface, to the side the ray comes from. width: of the ray there, in metres.
@@ -472,15 +523,15 @@ uint trace_recipe(vec3 p, float width) {       // what is there, on a surface or
 // metres; it looks at nothing finer than that, so take about the width of a pixel there. through: what is clear does not stand in the way.
 float trace_open(vec3 from, vec3 along, float begin, float end, float disc, bool through) {
     t_setup();
-    vec3 o = from - t_eye, per = 1.0 / mix(along, vec3(1.0e-9), lessThan(abs(along), vec3(1.0e-9)));
+    vec3 o = from - t_eye;
     float t = begin, lowest_ = 1.0, d_before = -1.0, t_before = t;
-    if (along.y > 0.0) end = min(end, (t_top - o.y) * per.y);
-    r_start();
+    if (along.y > 0.0) end = min(end, (t_top - o.y) / along.y);
+    r_start(o, along);
     for (int step_ = 0; step_ < 64 && t < end; step_++) {
         float wide = max(t * disc, 1.0e-6);    // of the cone, from its middle
         uint kind;
         int lowest;
-        bool sure = r_look(o, along, per, t, max(wide, begin) * T_TRY(6, 1.0) * exp2(max(float(step_) - T_TRY(4, 24.0), 0.0) * T_TRY(5, 0.0625)), kind, lowest);
+        bool sure = r_look(t, max(wide, begin) * T_TRY(6, 1.0) * exp2(max(float(step_) - T_TRY(4, 24.0), 0.0) * T_TRY(5, 0.0625)), kind, lowest);
 #ifdef TRACE_COUNT
         if (t_logged < TRACE_STEPS) t_log[t_logged++] = vec4(-t, float(t_in.level) + (t_in.level <= lowest ? 100.0 : 0.0), float(kind >> 28) + (t_in.page ? 10.0 : 0.0) + (kind == P_HERE ? float((t_in.word >> 20) & 15u) * 0.01 : 0.0), 0.0);
 #endif
@@ -488,7 +539,7 @@ float trace_open(vec3 from, vec3 along, float begin, float end, float disc, bool
         if (kind == P_SOLID) { if (through && p_is_clear(t_in.word & P_REST)) { t += r_go + t_in.cell * 0.001; continue; } return 0.0; }
         float above = t_in.page ? 2.0 : 5.0;
         if (kind == P_HERE) {
-            Between b = r_between(along, (t + r_go) * disc);
+            Between b = r_between((t + r_go) * disc);
             above = b.above;
             uint what;
             if (b.enter >= b.leave) { if (b.side < 0 && t_value(t_in.at, 0u, through, what) < 0.0) { if (r_level <= lowest) return 0.0; r_deeper(t); continue; } }

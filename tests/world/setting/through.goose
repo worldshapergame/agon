@@ -29,6 +29,8 @@ var eye_at: gfx::Handle = gfx::Handle { .. };
 var to_picture: gfx::Handle = gfx::Handle { .. };
 var to_hits: gfx::Handle = gfx::Handle { .. };
 var to_lines: gfx::Handle = gfx::Handle { .. };
+var view_shader: gfx::Handle = gfx::Handle { .. };
+var has_shader = false;
 var to_try: gfx::Handle = gfx::Handle { .. };
 let USUAL: f32[8] = [2.0, 1.0, 4.0, 1.0, 24.0, 0.0625, 1.0, 0.0];      // the numbers of trace.glsl that can be tried out
 var tried: f32[8] = USUAL;
@@ -98,7 +100,7 @@ fn show(w: world::World&, v: const core::View&, camera: const Camera&, frames: i
     }
     bytes.clear();
     assert(gfx::read(c, bytes, true));
-    for k in 0..16 { out.tally[k] = binary::u32le(bytes, k * 4) as f64; }
+    for k in 0..16 { out.tally[k] = binary::u32le(bytes, k * 4); }
     out.looks = looks as f64 / pixels;
     out.light = light as f64 / pixels;
     out.samples = samples as f64 / pixels;
@@ -121,7 +123,8 @@ fn look_through(camera: const Camera&) {
     gfx::write_buffer(to_try, 0, bytes_of(tried));
     gfx::write_buffer(eye_at, 0, bytes_of(one));
     gfx::pass("view");
-    gfx::run(gfx::compute("world/check/view.comp"), [], ((camera.width + 7) / 8) as u32, ((camera.height + 7) / 8) as u32);
+    if !has_shader { view_shader = gfx::compute("world/check/view.comp"); has_shader = true; }
+    gfx::run(view_shader, [], ((camera.width + 7) / 8) as u32, ((camera.height + 7) / 8) as u32);
 }
 
 // ── Do pages say the truth? ─────────────────────────────────────────────────────────────
@@ -164,7 +167,7 @@ fn check_pages(w: world::World&, seed: u32, groups: u32, show_levels: bool) -> i
     let wrong = sum[1] + sum[6] + sum[9] + sum[12] + sum[14];
     var shown: i64[16] = [0; 16];
     for i in 0..64 {
-        if i >= binary::u32le(got, 2048) as i64 { break; }
+        if i >= binary::u32le(got, 2048) { break; }
         let at = 2064 + i * 32;
         let what = binary::f32_of_bits(binary::u32le(got, at + 4)) as! i64;
         if what < 0 || what > 15 || shown[what] >= 3 || what == 2 { continue; }
@@ -197,8 +200,8 @@ fn census() {
     let now = binary::u32le(head, 0);
     var owners: u8[>..] = [];
     var records: u8[>..] = [];
-    words_of(world::pages.memory, binary::u32le(head, 16) as i64, world::pages.limits.lists as i64 * 2, owners);
-    words_of(world::pages.memory, binary::u32le(head, 12) as i64, world::pages.limits.bricks as i64 * 64, records);
+    words_of(world::pages.memory, binary::u32le(head, 16), world::pages.limits.lists as i64 * 2, owners);
+    words_of(world::pages.memory, binary::u32le(head, 12), world::pages.limits.bricks as i64 * 64, records);
     for level in 0..32 {
         var b: i64[6] = [0; 6];                // nothing, free, solid, list, waiting, stale
         var p: i64[6] = [0; 6];

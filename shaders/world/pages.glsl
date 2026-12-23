@@ -12,6 +12,7 @@
 #include "../common/bindings.glsl"
 
 layout(std430, binding = AT_WORLD + 1) buffer Pages { uint p_mem[]; };
+layout(std430, binding = AT_WORLD + 1) readonly buffer PagePairs { uvec2 p_pair[]; };    // the same memory: both words of a page are read at once
 #define AT_POOL (AT_WORLD + 2)                 // the bricks: a sampler3D for rays, an image3D for who fills them
 
 const int P_LEVELS = 32, P_FINEST = -8, P_TO_WORLD = -12;      // level here + P_TO_WORLD: level of the exact world
@@ -38,9 +39,9 @@ const uint S_COUNT = 0u, S_NEXT = 1u, S_ROOM = 2u, S_AT = 3u, S_AGE = 4u, S_LIVE
 const uint P_COUNTS = 100u;                    // for statistics: work done in this frame: blocks, pages, bricks that were missing, lists that were missing
 const uint P_AGES = 128u;                      // 2 x 64 words: how many bricks and lists were last seen so many frames ago
 const uint P_LEVEL = 256u, P_LEVEL_WORDS = 16u;                // per level:
-const uint V_BLOCK_LO = 0u, V_RING = 4u, V_BLOCK_HI = 8u, V_LOWEST = 12u;
-//   the block of the eye, counted in the world, lower halves; where the eye lies on the ring, in pages, 0 to 256; upper halves; the
-//   lowest block of the window, counted from the eye's block
+const uint V_BLOCK_LO = 0u, V_RING = 4u, V_PAGES = 7u, V_BLOCK_HI = 8u, V_LOWEST = 12u;
+//   the block of the eye, counted in the world, lower halves; where the eye lies on the ring, in pages, 0 to 256; pages per metre;
+//   upper halves; the lowest block of the window, counted from the eye's block
 
 const uint P_CLEAR = 1024u;                    // 2,048 words: a bit for every recipe that light goes through
 const uint P_WINDOWS = 3072u;                  // P_LEVELS x 32 x 32 x 32 words
@@ -74,8 +75,6 @@ uint p_block_word(int level, ivec3 block) {    // block: counted from the eye's 
     return P_WINDOWS + ((((uint(level) << 5) | c.z) << 5 | c.y) << 5 | c.x);
 }
 uint p_page_word(uint list, ivec3 page) { return P_AT_LISTS + (list << 10) + (uint(page.x | (page.y << 3) | (page.z << 6)) << 1); }
-float p_cell(int level) { return uintBitsToFloat(uint(level + 111) << 23); }           // metres: 2^(level - 16)
-float p_pages(int level) { return uintBitsToFloat(uint(140 - level) << 23); }          // pages per metre
 
 // Notes that somebody needs this. `word`: what it said.
 void p_ask(uint at, uint word, uint queue) {

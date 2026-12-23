@@ -2,10 +2,10 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 18:17 UTC. Everything is committed; nothing runs in the background.
+Updated: 2026-12-23 19:20 UTC. Everything is committed; nothing runs in the background.
 
-- **Where:** chat `a05539d6d8dbb2437e6d64ad`, folder `/workspace/chats/a05539d6d8dbb2437e6d64ad`, branch
-  `freebuff/a05539d6d8dbb2437e6d64ad`. The same branch is on GitHub (`python3 tests/world/tools/push.py` brings it there).
+- **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
+  `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
 
 **Done**
 
@@ -21,28 +21,30 @@ Updated: 2026-12-23 18:17 UTC. Everything is committed; nothing runs in the back
 - Rays climb to any level where no small edit is near (`P_DUST`): in the rays I logged, 30 steps to 1.2 km towards the sun instead of 96.
   A page shows the material that lies at the surface (`skin`). Stones much smaller than a cell are left out.
 
+- **Rays are about three times cheaper.** Every baked page now has a *plate*: two parallel planes that hold all of its surface. A ray looks at a
+  coarse page first; passes it if it goes beside the plate; else goes to the plate at once and looks finer there. Distances are only asked for on
+  the finest level. Counted at the phone's size (1200 x 540, 1.7 m above the ground): 7.2 looks and 7.7 samples for a pixel's ray instead of 43.9
+  and 38.6; 4.7 looks for the ray to the sun instead of 86.8. By Arm's compiler for the slowest phone with a Mali-G715: 1.59 ms + 0.89 ms =
+  **2.5 ms** (docs/PLAN.md §5 allows 2.2 to 3.3 ms). Not measured on a phone; beams (about 0.1 ms) and normals are not in it.
+- **Tests with assertions for rays:** `world/rays` (landscape, thin poles, balls, plates) and `world/rays_edits` (random edits of 1 cm to 1.9 km):
+  every pixel's ray is compared with the exact ray. No ray goes through something, none ends too early, no holes.
+
 **Not good yet**
 
-- **Rays cost too much for the phone.** Counted at 320 x 180 (pixels three times as wide as on the phone, so the phone will need more):
-  33 looks and 39 samples for a pixel's own ray from 1.7 m, 24 and 29 from 60 m; rows where rays graze over the ground 50 to 90. By Arm's
-  compiler a look is 0.8 cycles of arithmetic; with guessed 0.3 for a sample and 1.2 for the rest of a step that is **about 6 to 8 ms for the
-  eye's rays alone**. docs/PLAN.md §5 allows 2.2 to 3.3 ms for all rays of a picture. An estimate by hand, not a measurement on a phone.
+- **Near small edits rays are still dear:** 42 looks for the ray to the sun beside things of 1 cm, 64 beside thin poles. `blocks.comp` marks a whole
+  block when a small edit lies near it (`b_dust`). It should mark only the pages it lies in.
 - **Straight creases in the landscape**, seen by zooming in. `where` tables are interpolated in straight lines between the corners of
   2^grid cells (`even_out` in terrain.goose, `w_even_out` in terrain.glsl); exact pictures hide it (`for_pictures` turns it off).
-- **Not run since `terrain.glsl` and `edits.glsl` changed:** `halves`, `halves_edits`, `smooth`, `ask`, `look`, `memory`, the whole suite, the APK.
-- From 2 km, 8,154 requests found no free brick meanwhile: the picture was whole, but coarser than it should be at first.
+- **Not run in this chat yet:** the whole suite, the APK.
 
 **Next, in this order**
 
-1. `for t in halves halves_edits smooth ask; do tests/world/tools/quick.sh world/$t; done`: must say 0 differ.
-2. Count at the phone's size, one view at a time, in the background (two at once were cut off and gave nothing):
-   `TEST=view THREADS=4 tests/world/tools/look.sh /tmp/a.png "hills 1 0 0 1.7 40 -4 60 1200 540 8" 110`, then `... 0 0 60 40 -6 60 1200 540 8`.
-   Then make rays cheaper in `trace.glsl`: the test with two places that skips a whole page also on coarse levels (now only on the last
-   one); less arithmetic in `t_look`; sun rays end above the highest ground (the test follows them for 20 km). `python3
-   tests/world/tools/cost.py` prints the cycles; let it also multiply by the counts and add bake.comp and blocks.comp; report ms against 16.7.
-3. The creases: smooth steps (3t² - 2t³) instead of straight lines, in terrain.goose and terrain.glsl alike; then 1. again and `truth`.
-4. Tests with assertions `world/pages`, `world/rays`, `world/live`. Bring `docs/plans/ws3-pages.md` up to date (levels from coarse to fine, words, dust).
-5. Clear matter in pages (plan §5), sharpness when bricks run short, previews.
+1. Dust per page (see above), then `world/rays`, `world/rays_edits` again.
+2. Count and look at 60 m, 300 m, 2 km and higher at the phone's size: `TEST=view THREADS=2 tests/world/tools/look.sh /tmp/a.png
+   "hills 1 0 0 60 40 -6 60 1200 540 60" 580 > /tmp/a.txt; python3 tests/world/tools/cost.py /tmp/a.txt`.
+3. The creases: smooth steps (3t² - 2t³) instead of straight lines, in terrain.goose and terrain.glsl alike; then `halves`, `halves_edits`, `truth`.
+4. Tests with assertions `world/pages`, `world/live`. Bring `docs/plans/ws3-pages.md` up to date (plates, lists of two words, dust, sharpness).
+5. Clear matter in pages (plan §5), previews. Fewer lists (they take 16 MB now, 8 would do).
 6. Land with `scripts/land.py` (push first; afterwards go back to the commit before the APK). 7. Grab, storage (step 5), pieces (4), travel (6).
 
 **Tools**
@@ -60,5 +62,5 @@ Updated: 2026-12-23 18:17 UTC. Everything is committed; nothing runs in the back
   `docs/plans/ws3-exact-edits-terrain-regions.md`, `docs/plans/ws3-pages.md`
 - **Gives to others:** `world`, `edits.glsl`, `trace.glsl`, page buffers, region bytes and hashes, the kind `terrain`
 - **Requests to other workstreams:** none yet
-- **Blockers:** none. `freebuff git push` answers "This chat has no connected GitHub repository" here
+- **Blockers:** none
 - **Tools of this workstream:** `tests/world/tools/`: `quick.sh` (one test), `look.sh` (one picture), `push.py` (GitHub)
