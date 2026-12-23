@@ -454,9 +454,9 @@ fn put_root(j: Job&) {
     }
     for m in j.mods.len {
         if j.mods[m].bad { continue; }
-        for w in 3 {
+        for w in 3 {                                              // turn: a mistake in these start values is told of this mod, not of the last one
             if !j.mods[m].has[w] { continue; }
-            let s = str("var ", KEPT_AS[w].word, m, " = ", j.mods[m].space, "::", KEPT[w].word, " { .. }; var sent_", KEPT_AS[w].word, m, ": u8[>..] = [];");
+            let s = str("let turn_", KEPT_AS[w].word, m, " = turn::set(", m, "); var ", KEPT_AS[w].word, m, " = ", j.mods[m].space, "::", KEPT[w].word, " { .. }; var sent_", KEPT_AS[w].word, m, ": u8[>..] = [];");
             line(j, t, m, s[..]);
         }
     }

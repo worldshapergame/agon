@@ -301,7 +301,16 @@ fn on_stop(s: State&) { agon::remove(agon::Part { id: s.lamp }); agon::log(str("
     place, remove = f'order 0 PlacePart {{ core::PartId {{ {ID + 1} }}', f'order 65535 RemovePart {{ core::PartId {{ {ID + 1} }} }}'
     assert sum(line.startswith(place) for line in lines) == 1 and lines.count(remove) == 1, lines                    # once, although three units ran
     assert [line for line in logged(lines, 'test.lamp') if line.startswith('left after ')], lines
-    return 'a mod with a mistake is stopped alone, and the last commands of a mod that leaves arrive'
+
+    # a mistake already in the start values: that unit never runs. The good mod goes on with its State, and alone the bad one hurts nobody.
+    start = 'let FEW: i32[] = [1, 2, 3];\nfn pick(i: i32) -> i32 { return FEW[i]; }\nstruct State { n: i32 = pick(5) }\nfn on_tick(s: State&) { s.n += 1; }\n'
+    count = 'struct State { n: i32 = 0 }\nfn on_tick(s: State&) { s.n += 1; }\nfn on_message(s: State&, m: agon::Message) { agon::log(str("n ", s.n)); }\nfn on_note(m: agon::Message) { agon::send("tell"); }\n'
+    good = {'world.goose': count.split('fn on_note')[0], 'screen.goose': 'fn on_note' + count.split('fn on_note')[1]}
+    lines, errors = play('start', 'on test.start\nwait\nframe 5\non test.good\nwait\nframe 20\nnote 1\nframe 2\noff test.start\non test.start\nwait\nwait\nframe 5\nnote 1\nframe 2\nlog\n', {'test.good': good, 'test.start': {'world.goose': start}})
+    assert sum('test.start was stopped: world.goose line 2: index 5' in line for line in errors) == 2, errors           # told each time it was turned on
+    n = [int(line[2:]) for line in logged(lines, 'test.good')]
+    assert len(n) == 2 and n[0] >= 20 and n[1] >= n[0] + 5, n
+    return 'a mod with a mistake is stopped alone, also when it cannot even start, and the last commands of a mod that leaves arrive'
 
 
 def names():
@@ -323,26 +332,33 @@ def names():
 
 
 def examples():
-    """The example mods as they lie in mods/examples/, all six at once, for more than ten seconds of the world."""
+    """The example mods as they lie in mods/examples/, all six at once, for more than thirty seconds of the world: the geyser waits that long."""
     folder = ROOT / 'mods/examples'
     ids = ['philipi.fireworks', 'philipi.geyser', 'philipi.guard', 'philipi.honey', 'philipi.pond', 'philipi.thermometer']
     files = {i: {f.relative_to(folder / i).as_posix(): f.read_bytes() for f in sorted((folder / i).rglob('*')) if f.is_file()} for i in ids}
     files['someone.fish'] = {'fish/more.json': '{ "add": { "pike": { "name": "Pike" } } }'}
-    lines, _ = play('examples', ''.join(f'on {i}\n' for i in [*ids, 'someone.fish']) + 'wait\npress Honey panel\nframe 1\npress Pour a jar here\norders all\nevents\nframe 2\npress\nframe 620\norders far\nframe 1\nlog\ncosts\n', files)
+    lines, _ = play('examples', ''.join(f'on {i}\n' for i in [*ids, 'someone.fish']) + 'wait\npress Honey panel\nframe 1\npress Pour a jar here\norders all\nevents\nframe 2\npress\nframe 1850\norders far\nframe 1\nlog\ncosts\n', files)
     places = {line.split(' ')[1] for line in lines if line.startswith('order ')}
     pond = logged(lines, 'philipi.pond')
     assert pond[:3] == ['fish: Koi', 'fish: Eel', 'fish: Pike'], pond
     vent, up = fine(12, 0.5, -8), motion((0, 14, 0), level(0.6))
     poured = [line for line in lines if f'BrushKind.Pour, {vent}' in line]
-    assert len(poured) >= 2 and all(line.endswith(f'{cells(0.6, 0)}, 0, 65536, 3, {368 * 256}, 0, {up} }} }}') for line in poured), poured
-    assert sum('Eruptions' in line for line in lines) > 600 and any(line == f'label Eruptions: {len(poured)}' for line in lines), [line for line in lines if 'Eruptions' in line][-1]
+    assert len(poured) == 2 and all(line.endswith(f'{cells(0.6, 0)}, 0, 65536, 3, {368 * 256}, 0, {up} }} }}') for line in poured), poured
+    first = lines.count('label Eruptions: 1')                      # one tick more or less: seconds are decimals, and the mod adds them up
+    assert abs(first - 30 * 60) <= 1 and lines.count('label Eruptions: 2') > 0, f'{first} ticks between two eruptions'
     assert sum(line.startswith('order') and '"The geyser erupts!"' in line for line in lines) == 2 * len(poured)
     assert any(line.startswith('refused StrokeStart') for line in lines) and any(line.startswith('goes on AddShape') and '{ 1600, 32, 48 }' in line for line in lines), 'the guard protects 20 m around the start, not more'
     assert any('BrushKind.Pour' in line and line.endswith(f'{fine(10, 2, 20)}, {cells(0.15, level(0.15))}, {level(0.15)}, 65536, 21, {293 * 256}, 0, [0, 0, 0] }} }}') or f'{fine(10, 2, 20)}' in line for line in lines), 'no honey'
     spark = [line for line in lines if 'BrushKind.Pour' in line and fine(1.03125, 2.53125, -2.96875) in line]
     assert len(spark) == 1 and ', 40, 358400, ' in spark[0], spark
     assert 'label 22 °C' in lines, 'the thermometer'
-    return f'the six example mods and somebody\'s fish, 620 ticks, {len(poured)} eruptions'
+    # a setting of the pack reaches the code that runs, at once and without a new unit: every 5 seconds, then every 10
+    lines, _ = play('setting', 'on philipi.geyser\nset philipi.geyser pause 5\nwait\nframe 890\nset philipi.geyser pause 10\nframe 1200\nunits\n', {'philipi.geyser': files['philipi.geyser']})
+    shown = [int(line.rsplit(' ', 1)[1]) for line in lines if line.startswith('label Eruptions: ')]
+    lasted = [shown.count(n) for n in range(1, max(shown))]
+    assert len(lasted) == 4 and all(abs(a - b) <= 1 for a, b in zip(lasted, [300, 300, 300, 600])), lasted
+    assert lines[-1] == 'units begun: 1', lines[-1]
+    return 'the six example mods and somebody\'s fish for 1850 ticks: eruptions 1800 ticks apart as its page says, and other times as soon as the player sets them'
 
 
 ALL = [everything, players, happenings, remembers, goes_on, names, examples]

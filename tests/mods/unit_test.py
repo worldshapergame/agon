@@ -276,6 +276,10 @@ def bad_start(r):
     lines = r.play('start', f'unit {c}\nattach\nframe\nunit {c2}\nwait\nframe\nmessage test.counter x\nframe\nnone\nwait\nframe\n')
     expect(lines, 'FAULT bad.start event -1: goose runtime error: index 5 out of bounds (length 3) (m1/world.goose:3)', 'nothing attached', 'attached', 'test.counter log ticks 1 names ["n1"] best 1.5',
            'test.counter log stops at 2', 'nothing attached')
+    first = 'let FEW: i32[] = [1, 2, 3];\nfn pick(i: i32) -> i32 { return FEW[i]; }\nstruct State { n: i32 = pick(5) }\nfn on_tick(s: State&) { s.n += 1; }\n'
+    _, said, c = r.unit('start3', {'bad.state': {'world.goose': first}, 'test.counter': mods.COUNTER})     # the first of two, and in its State: still the right one is told
+    assert said == '', said
+    expect(r.play('start3', f'unit {c}\nattach\n'), 'FAULT bad.state event -1: goose runtime error: index 5 out of bounds (length 3) (m0/world.goose:2)', 'nothing attached')
     return 'a mistake in start values, and no mods at all'
 
 

@@ -46,6 +46,8 @@ export "bridge_step" fn step() -> i32 {
         if word == "say" { print(rest); }
         if word == "on" { before = mods::units_begun; let i = mods::find_mod(rest, ""); if i < 0 { print("BAD: no mod ", rest); } else { mods::turn_on(i); } }
         if word == "off" { before = mods::units_begun; mods::turn_off(rest); }
+        if word == "set" { let id, more, _ = split_once(rest, ' '); let name, value, _ = split_once(more, ' '); mods::set_value(id, name, value); }
+        if word == "units" { print("units begun: ", mods::units_begun); }
         if word == "copy" { before = mods::units_begun; let from, to, _ = split_once(rest, ' '); var t: u8[>..] = []; host::storage_read(from, t); host::storage_write(to, t); }
         if word == "orders" { session::feed_orders(rest); }
         if word == "events" { session::feed_events(); }

@@ -10,7 +10,7 @@ import .order;
 import .packs;
 namespace mods;
 
-let FORM: i64 = 1;                                                // grows when job.txt or unit.c get another form
+let FORM: i64 = 2;                                                // grows when job.txt or unit.c get another form
 struct Said { id: u8[..48] = "", file: u8[..64] = "", line: i32 = 0, error: bool = true, text: u8[..200] = "" }
 struct Fault { id: u8[..48] = "", file: u8[..64] = "", line: i32 = 0, text: u8[..200] = "", code: u8[..64] = "" }     // code: hash of its files at that time
 var said: Said[>..] = [];                                         // about the newest code: mistakes and notes

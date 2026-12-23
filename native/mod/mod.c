@@ -13,7 +13,8 @@ enum { MOST_MODS = 1024, STACK = 64 << 20 };
 
 static const UnitLibrary *library;
 static Unit *unit;
-static const UnitHandler *handlers;
+static const UnitHandler nobody[] = { { .event = -1 } };
+static const UnitHandler *handlers = nobody;                      // never NULL and never into a unit that is gone: without a unit nobody is called
 static bool out_of_order[MOST_MODS];                              // stopped after a mistake, until a unit without it is ready
 static struct { SDL_Thread *thread; SDL_AtomicInt done; char *text; Unit *unit; char problem[2000]; } next;
 
@@ -79,7 +80,7 @@ static void run(int32_t phase) {
     if (!unit && phase != AT_WORLD) return;                       // a mod that just left may still have commands for the world
     while (mods_next(phase, (void *)&c)) {
         bool in_order = c.mod < 0 || c.mod >= MOST_MODS || !out_of_order[c.mod];
-        if (c.event >= KEEP) { if (in_order) run_memory(&c); continue; }
+        if (c.event >= KEEP) { if (unit && in_order) run_memory(&c); continue; }
         bool answer = c.event != INPUT;                           // an action nobody refuses, a gesture nobody uses
         for (const UnitHandler *h = handlers; h->event >= 0; h++) {
             if (h->event != c.event || (c.mod >= 0 && h->mod >= 0 && h->mod != c.mod) || (h->mod >= 0 && out_of_order[h->mod])) continue;
@@ -123,6 +124,7 @@ static int SDLCALL build(void *nothing) {
 static void end_unit(void) {
     if (!unit) return;
     run(AT_STOP);                                                 // on_stop for those that leave, then State, Shared and Local of all
+    handlers = nobody;
     library->stop(unit);
     library->free(unit);
     unit = NULL;
