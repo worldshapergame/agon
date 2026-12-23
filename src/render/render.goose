@@ -268,7 +268,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     var facts: FrameFacts[1] = [FrameFacts {
         eye: four(view.position, 2.0 * tan(view.fov_y_rad / 2.0) / r.inner[1]), right: four(now.right, fract(r.seconds / 3600.0) as f32 * 3600.0),
         down: four(now.down, exposed), ahead: four(now.ahead, r.last_exposure),
-        old_eye: four(r.last_view.position + moved, 0.0), old_right: four(old.right, 0.5 / dot(old.right, old.right)), old_down: four(old.down, 0.5 / dot(old.down, old.down)), old_ahead: four(old.ahead, 0.0),
+        old_eye: four(r.last_view.position + moved, dt), old_right: four(old.right, 0.5 / dot(old.right, old.right)), old_down: four(old.down, 0.5 / dot(old.down, old.down)), old_ahead: four(old.ahead, max(q.waves_frames, 0.25)),
         jitter: [jitter[0], jitter[1], r.last_jitter[0], r.last_jitter[1]], size: [r.inner[0], r.inner[1], r.outer[0], r.outer[1]],
         anchor: [view.anchor.x as! i32, view.anchor.y as! i32, view.anchor.z as! i32, 0],
         count: [r.frame as! u32, (r.frame - r.began) as! u32, (r.frame * 2654435769) as! u32, r.look_list.len as u32],

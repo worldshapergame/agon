@@ -78,15 +78,22 @@ everything:
 1. A plane that faces the sun is divided into squares: 6 sizes of 8 × 8 tiles around the eye, 1 m wide to 32 m, each of
    8 × 8 squares. 2,048 rays look into every square in turn (12 frames for all); where one meets something clear or smooth,
    the square and its neighbours are listed.
-2. The listed squares share 8,192 paths. A path knows how far its neighbours are off and how they turn away (ray
-   differentials), so where it lands, its light is spread over just the area it stands for. So few paths give a smooth
-   picture, and a focus is as bright as it has to be.
+2. The listed squares share 8,192 paths. **They lie on one regular grid, the same for all squares**, that shifts a little in every
+   frame. A path knows how far its neighbours are off and how they turn away (ray differentials), so where it lands, its light
+   lies on just the area it stands for: a parallelogram that fits to those of its neighbours. How much of it falls on each
+   cell is worked out, not drawn by lot. So a single frame is smooth and nearly complete, and a focus is as bright as it has to be.
+   One path in eight follows what the first clear face mirrors, the others what it lets through.
 3. Glass parts the wavelengths: the same differentials for the neighbour in wavelength say how far apart the colours land.
-   The light lands in 4 groups of 2 wavelengths along that line.
+   The light lands in 4 groups of 2 wavelengths along that line. In the same way the width of the sun's disc says how soft it lands.
 4. It lands in cells that lie on the surfaces, in the world and not in the picture: so caustics are seen through water and in
-   mirrors too. A cell is a column along the axis the surface faces most. Three sizes (1, 4 and 16 times one to two pixels)
-   for narrow and wide paths, and one kind that holds all light, for places whose small cells are new. 131,072 cells in two
-   possible places each, 4.7 MB. They average 96 frames, and 4 where something moves or the light changed.
+   mirrors too. A cell is a column along the axis the surface faces most. Three sizes (1, 2 and 4 times one to two inner pixels
+   of a phone) for narrow and wide paths, and one of 16 times that which holds all light, for places whose small cells are new.
+   131,072 cells in two possible places each, 4.7 MB. **If more are needed** (water all over the picture), all cells get twice as
+   wide until there is room again. Two different numbers out of its place say which cell is meant: 32 bits alone were wrong about once
+   in every picture, seen as a bright dot.
+   In still water a cell is the mean of 96 frames. **Where water moves, only this frame counts**: waves carry their lines on by
+   2 cm in each frame, a cell or two, and a mean over frames wipes them out. For the same reason the finished picture keeps
+   only one frame of what is seen through moving water (`waves_frames`); the eye's ray notes that in the last bit of the pixel's motion.
 5. A matt surface that sees the sun only through something clear takes this light instead of the sun's.
 
 **Sky.** For each way in the sky the table holds 8 values without the light that haze scattered once, and 8 of that
@@ -114,7 +121,7 @@ phone), if neighbours read the same memory … if each reads elsewhere (`python3
 | `light.comp PASS=0` (bounce) | 270 × 600 | bounce and reflection | 0.4 … 1.3 |
 | `learn.comp PASS=0,1` | 131,072 short, 4,096 long | remembered light | 0.0 … 0.2 |
 | `filter.comp` | 270 × 600 | bounce light on one surface, and over time | 0.2 |
-| `caustics.comp PASS=0,1,2` | 384; 10,240; 131,072 short | squares, paths, cells | 0.1 … 0.3 |
+| `caustics.comp PASS=0,1,2` | 384; 10,240; 131,072 short | squares, paths, cells (PASS=3: as 1, and counts for the test) | 0.1 … 0.3 |
 | `light.comp PASS=1` (light) | 540 × 1200 | sun on the pixel's surface, bounce, caustics, sky, glow, haze | 0.7 … 2.5 |
 | `gather.comp` | 540 × 1200, each 2 × 2 | the last frames, at output size | 0.8 … 1.0 |
 | `tone.comp PASS=1` (meter) | 135 × 300 | how bright it is | 0.0 … 0.1 |

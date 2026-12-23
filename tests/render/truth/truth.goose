@@ -71,7 +71,12 @@ fn picture(scene: const u8[:], width: i32, height: i32, seconds: f64, path: cons
     let workers = max(1, hardware_threads());
     var order = Order { width: width, height: height, photons: width * height * 2, rays: 1, seconds: seconds };
     if scenes::water_waves { order.rays = 12; order.photons = 2500000; }           // caustics all over the picture
-    for i in workers { thread_spawn(work, 0x9E3779B97F4A7C15 * (seed * 64 + i as u64 + 1), order); }
+    for i in workers {
+        // (Goose's random numbers count up by 0x9E37...7C15 and mix that: two starts that lie some of these steps apart give the same numbers, only
+        // later, and soon the same light. So a worker starts where another mixing of its number says.)
+        var start = rng { seed * 64 + i as u64 + 1 };
+        thread_spawn(work, rand_u64(start), order);
+    }
     var sum: f64[>..] = [];
     sum.resize(width as i64 * height * 3, 0.0);
     var passes = 0;

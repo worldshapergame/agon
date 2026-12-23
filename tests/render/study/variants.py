@@ -1,6 +1,6 @@
 """Draws one scene with several versions of the shaders at the same time, each on its own core.
 draw(scene file, {name: [(file, old, new), ...]}, frames, size) gives {name: folder with pic.pfm and pic.png}; an empty list is the tree as it is.
-Needs the program that tests/render/picture.py builds: draw any picture once before."""
+Needs the program that tests/render/picture.py builds: draw any picture once before, and again whenever something in src/ has changed."""
 import shutil, subprocess, sys
 from pathlib import Path
 R = Path(__file__).resolve().parents[3]
@@ -30,7 +30,7 @@ def draw(scene, versions, frames=64, size=(480, 270), exposure='0.00004', more=(
     while waiting or running:
         while waiting and len(running) < at_once:
             n, d, c = waiting.pop(0); running.append((n, d, subprocess.Popen(c, env=env, cwd=box / 'run', stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)))
-        n, d, p = running.pop(0); o = p.communicate()[0]
+        n, d, p = running.pop(0); o = p.communicate()[0]; (d / 'said.txt').write_text(o)          # (also how many cells are in use)
         if p.returncode: print(n, 'exit', p.returncode, o[-800:])
         else: done[n] = d
     return done

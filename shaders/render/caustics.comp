@@ -8,8 +8,11 @@
 //           those behind which something clear or smooth was met lately, and their neighbours
 //   PASS=1  some rays look for more such squares, each square in turn. The others are paths of light, shared out among
 //           the listed squares; each goes on until it is on a matt surface. With each goes how far its neighbours are off
-//           and turn away from it (Igehy, "Tracing Ray Differentials", 1999), and the same for its neighbours in
-//           wavelength: so one path knows how wide and how strong its light is where it lands, and which way colours part.
+//           and turn away from it (Igehy, "Tracing Ray Differentials", 1999), the same for its neighbours in wavelength, and
+//           for light from the edge of the sun's disc: so one path knows how wide and how strong its light is where it lands,
+//           how soft, and which way colours part. The paths lie on one grid that is the same for all squares: what each brings
+//           fits to what its neighbours bring, and a single frame is nearly complete. Waves move their light by a cell or two
+//           in each frame, so there is no time to take the mean of many.
 //   PASS=2  every cell: what came in this frame goes into its mean over the last ones
 //   PASS=3  the same as 1, and counts where its paths stop: for tests/render/caustics_test.goose
 #define AT_GLOSS (AT_IMAGE + 6)
@@ -21,6 +24,7 @@ const int TILES = 384;                         // 6 sizes of 8 x 8; the smallest
 const uint SQUARES = 24576u;
 const float MOST_PATHS = 96.0;                 // for one square
 const float HIGH = 200.0;                      // metres above the eye, towards the sun, where rays begin
+const uint MIRRORED = 8u;                      // one path in so many follows what the first clear face mirrors, the others what it lets through
 layout(std430, binding = AT_TILES) buffer Tiles {
     uint squares_many, tiles_unused[3];
     ivec4 tile_at[TILES];                      // which place it stands for; how large it is, plus one
@@ -46,6 +50,12 @@ uint row_of(uvec2 marks, int row) { return (row < 4 ? marks.x >> (row * 8) : mar
 void main() {
     int i = int(gl_GlobalInvocationID.x), level = i >> 6;
     if (i >= TILES) return;
+    if (i == 0) {                                                             // how full the table of cells is, and what follows from that
+        cells_used = cells_counted;
+        cells_counted = 0u;
+        int to = cells_used > CELLS / 10u * 7u ? 1 : cells_used < CELLS / 10u && cells_coarser > 0 ? -1 : 0;
+        if (to != 0 && frame.count.x - cells_since > 40u) { cells_coarser = min(cells_coarser + to, 6); cells_since = frame.count.x; }
+    }
     ivec2 middle = middle_of(level), first = middle - 4, tile = first + ((ivec2(i & 7, (i >> 3) & 7) - first) & 7);
     if (tile_at[i].xyz != ivec3(tile, level + 1)) { tile_at[i] = ivec4(tile, level + 1, 0); tile_marks[i] = uvec4(0u); }
     else if (frame.count.x % round_() == 0u) tile_marks[i] = uvec4(0u, 0u, tile_marks[i].xy);
@@ -93,30 +103,83 @@ void add(uint slot, vec3 light, float luck, uint kinds) {
     atomicAdd(cell_sum[slot].x, parts.x); atomicAdd(cell_sum[slot].y, parts.y); atomicAdd(cell_sum[slot].z, parts.z);
     atomicOr(cell_sum[slot].w, int(kinds));
 }
-// Light onto the cells of a surface at this place, for each axis it faces enough; `make`: also where there is none yet
-void land(vec3 p, vec3 n, vec3 light, int kind, float luck, uint kinds, bool make) {
-    int up = kind == ALL_LIGHT ? 4 : kind_power(kind);
-    float far = distance(p, frame.eye.xyz), reach = exp2(float(cell_power(far) + up));
+// Light onto the large cell at this place that holds all of it, for each axis the surface faces enough; made where there is none yet
+void land(vec3 p, vec3 n, vec3 light, float luck, uint kinds) {
+    float far = distance(p, frame.eye.xyz), reach = exp2(float(cell_power(far) + 4));
     bool found = false;
     // (cells double in size with distance: where they do, light goes into both sizes, as those who read look up to a cell across that border)
     for (int power = cell_power(far - reach), last = cell_power(far + reach); power <= last; ++power) {
-        ivec3 at = cell_at(p, power + up);
-        float each_ = exp2(-2.0 * float(power + up));
+        ivec3 at = cell_at(p, power + 4);
+        float each_ = exp2(-2.0 * float(power + 4));
         for (int axis = 0; axis < 3; ++axis) {
             if (n[axis] * n[axis] < 0.25) continue;
             for (int higher = -2; higher <= 2; higher += 4) {                 // (a cell's two halves in height: who reads needs to look at one only)
-                uint key = cell_key(at, axis, n[axis] < 0.0, kind, power, higher), slot = make ? make_cell(key) : find_cell(key);
-                if (slot != NO_CELL) add(slot, light * (abs(n[axis]) * each_), luck, kinds);
-#if PASS == 3
-                found = found || slot != NO_CELL;
-                if (make && slot == NO_CELL) COUNT(TABLE_FULL);
-#endif
+                uint slot = make_cell(cell_key(at, axis, n[axis] < 0.0, ALL_LIGHT, power, higher));
+                if (slot != NO_CELL) { add(slot, light * (abs(n[axis]) * each_), luck, kinds); found = true; }
+                else COUNT(TABLE_FULL);
             }
         }
     }
-#if PASS == 3
-    COUNT(found ? (make ? LARGE_CELL : SMALL_CELL) : make ? NO_LARGE_CELL : NO_SMALL_CELL);
-#endif
+    COUNT(found ? LARGE_CELL : NO_LARGE_CELL);
+}
+// How much of light that is spread evenly over a length `wide`, and softened by `soft`, is at x from its middle; for each metre
+float share_at(float x, float wide, float soft) { return clamp((0.5 * (wide + soft) - abs(x)) / max(min(wide, soft), 1.0e-6), 0.0, 1.0) / max(wide, soft); }
+const float OVERLAP = 1.0;                     // so much of its length and its width such a parallelogram reaches into those beside it
+// The light of a path onto the small cells of a surface, as far as somebody looks at them. It lies evenly on the parallelogram that pu and
+// pv span around p, its edges softened by the sun's width and by the cells. No luck in it: such parallelograms lie side by side, so do the shares,
+// and together they are even again. As light bends more here and less there, each is a little too large or too small for its neighbours: so
+// they overlap. (Across a line of light they are thin: it stays sharp.) `parts`: how light of the eight wavelengths lies apart; 0 if that cannot be seen.
+void land_evenly(vec3 p, vec3 n, vec3 pu, vec3 pv, float soft, vec3 parts, vec3 colors[4], int kind, vec3 luck, uint kinds) {
+    const float COURSE[4] = float[4](0.0164, 0.0073, -0.0020, -0.0078);      // of WINDOW_COURSE, for two wavelengths each
+    int up = kind_power(kind);
+    float far = distance(p, frame.eye.xyz), reach = exp2(float(cell_power(far) + up)) + 0.5 * (length(pu) + length(pv));
+    bool parted = parts != vec3(0.0);
+    for (int power = cell_power(far - reach), last = cell_power(far + reach); power <= last; ++power) {
+        float cell = exp2(float(power + up)), least = sqrt(cell * cell + soft * soft);
+        ivec3 base = cell_at(p, power + up);
+        vec3 into = in_cell(p, power + up);
+        for (int axis = 0; axis < 3; ++axis) {
+            if (n[axis] * n[axis] < 0.25) continue;
+            // As seen along the axis, in the plane of the cells: the longer side of the parallelogram, and the other as a slope beside it
+            ivec2 k = ivec2(axis == 0 ? 1 : 0, axis == 2 ? 1 : 2);
+            vec2 a = vec2(pu[k.x], pu[k.y]), b = vec2(pv[k.x], pv[k.y]), lean = vec2(n[k.x], n[k.y]) / n[axis], s = vec2(parts[k.x], parts[k.y]);
+            vec2 most = 0.5 * (abs(a) + abs(b)) + (parted ? abs(s) * 0.0164 : vec2(0.0));
+            if (dot(b, b) > dot(a, a)) { vec2 c = a; a = b; b = c; }
+            float length_ = length(a);
+            vec2 e = length_ > 1.0e-6 ? a / length_ : vec2(1.0, 0.0), across = vec2(-e.y, e.x);
+            float beside = dot(b, across), high = abs(beside), edge = max(least, OVERLAP * high), edge_along = max(least, OVERLAP * length_), whole = max(high, edge), slope = dot(b, e) * (beside < 0.0 ? -1.0 : 1.0) / whole, long_ = length_ + abs(dot(b, e)) * (1.0 - high / whole);
+            // (very many cells: only some of them, by luck, for the others too)
+            // Row by row, from where the parallelogram begins to where it ends there. (Very many cells: only some, by luck, for the others too)
+            most = (most + 0.5 * (abs(e) * edge_along + abs(across) * edge)) / cell;
+            vec2 centre = vec2(into[k.x], into[k.y]), reach_ = 0.5 * vec2(long_ + edge_along + abs(slope) * whole, high + edge) + (parted ? length(s) * 0.0164 : 0.0);
+            vec2 turn = 1.0 / max(abs(vec2(e.x, across.x)), vec2(1.0e-4)), sign_ = vec2(e.x < 0.0 ? -1.0 : 1.0, across.x < 0.0 ? -1.0 : 1.0);
+            int first = int(floor(centre.y - most.y)), last = int(floor(centre.y + most.y)), step_ = (last - first + 24) / 24;
+            for (int y = first + int(luck.y * float(step_)); y <= last; y += step_) {
+                float dy = (float(y) + 0.5 - centre.y) * cell;
+                vec2 middle = -dy * vec2(e.y, across.y) * turn * sign_, from = middle - reach_ * turn, to = middle + reach_ * turn;
+                int x = int(ceil(max(from.x, from.y) / cell + centre.x - 0.5)) + int(luck.x * float(step_)), end = int(floor(min(to.x, to.y) / cell + centre.x - 0.5));
+                for (; x <= end; x += step_) {
+                    vec2 d = vec2((float(x) + 0.5 - centre.x) * cell, dy);
+                    vec3 light = vec3(0.0);
+                    for (int g = 0; g < (parted ? 4 : 1); ++g) {
+                        vec2 q = parted ? d - s * COURSE[g] : d;
+                        float t = dot(q, across);
+                        light += colors[g] * (share_at(t, high, edge) * share_at(dot(q, e) - slope * clamp(t, -0.5 * whole, 0.5 * whole), long_, edge_along));
+                    }
+                    if (light == vec3(0.0)) continue;
+                    light *= abs(n[axis]) * float(step_ * step_);
+                    ivec3 at = base;
+                    at[k.x] += x; at[k.y] += y; at[axis] += int(floor(into[axis] - dot(lean, d) / cell));
+                    bool found = false;
+                    for (int higher = -2; higher <= 2; higher += 4) {
+                        uint slot = find_cell(cell_key(at, axis, n[axis] < 0.0, kind, power, higher));
+                        if (slot != NO_CELL) { add(slot, light, luck.z, kinds); found = true; }
+                    }
+                    COUNT(found ? SMALL_CELL : NO_SMALL_CELL);
+                }
+            }
+        }
+    }
 }
 
 // Whether the light around here is another than it was: a largest cell sees that first, as most paths come there
@@ -129,24 +192,35 @@ bool changes_at(vec3 p, vec3 n) {
 void main() {
     uint id = gl_GlobalInvocationID.x, many = min(squares_many, SQUARES);
     bool looks_ = id < frame.work.y;
-    float paths = min(float(frame.work.z) / max(float(many), 1.0), MOST_PATHS);      // for each square of the list
-    uint i = looks_ ? id : id - frame.work.y, turn = (frame.count.x % round_()) * frame.work.y + i;
+    uint i = looks_ ? id : id - frame.work.y, turn = (frame.count.x % round_()) * frame.work.y + i, mirrored = frame.work.z / MIRRORED;
+    // Two grids of paths: for what the first face mirrors, and for what it lets through. Each covers every square of the list.
+    bool goes_through = i >= mirrored;
+    if (!looks_ && goes_through) i -= mirrored;
+    float paths = min(float(goes_through ? frame.work.z - mirrored : mirrored) / max(float(many), 1.0), MOST_PATHS);      // for each square
     vec3 frames_luck = random3(uvec3(frame.count.x, 11u, 5u)), luck = random3(uvec3(id, frame.count.x, 6u));
-    bool wanted = looks_ ? turn < SQUARES : float(i) < paths * float(many) - frames_luck.x;
-    uint square = looks_ ? min(turn, SQUARES - 1u) : square_list[min(uint((float(i) + frames_luck.x) / paths), max(many, 1u) - 1u)];
+    uvec2 grid = uvec2(max(floor(sqrt(paths)), 1.0));
+    if (float(grid.x * (grid.x + 1u)) <= paths) grid.y += 1u;
+    uint each_ = grid.x * grid.y, nth = i / each_;
+    vec2 inside = (vec2(i % grid.x, (i / grid.x) % grid.y) + spread(frame.count.x & 0xFFFFu)) / vec2(grid);
+    bool wanted = nth < many;
+    if (paths < 1.0) {                                                        // fewer than one for each: another choice of squares in every frame
+        nth = uint((float(i) + frames_luck.x) / paths);
+        wanted = float(i) < paths * float(many) - frames_luck.x;
+        inside = fract(spread((i + frame.count.x * frame.work.z) & 0xFFFFFFu) + random3(uvec3(nth, 7u, 8u)).xy);
+    }
+    if (looks_) { wanted = turn < SQUARES; inside = luck.xy; }
+    uint square = looks_ ? min(turn, SQUARES - 1u) : square_list[min(nth, max(many, 1u) - 1u)];
     int slot = int(square >> 6), level = slot >> 6;
     float wide = exp2(float(level) - 3.0);                                    // of the square
-    vec2 inside = looks_ ? luck.xy : fract(spread((i + frame.count.x * frame.work.z) & 0xFFFFFFu) + random3(uvec3(square, 7u, 8u)).xy);
     vec2 q = (vec2(tile_at[slot].xy * 8 + ivec2(square & 7u, (square >> 3) & 7u)) + inside) * wide;
     if (tile_at[slot].z == 0) wanted = false;
-    // From somewhere on the sun's disc
-    float r = sqrt(luck.x) * frame.sun.w, a = 2.0 * PI * luck.y;
-    vec3 along = looks_ ? -frame.sun.xyz : normalize(-frame.sun.xyz + frame.sun_across.xyz * (r * cos(a)) + frame.sun_along.xyz * (r * sin(a)));
-    vec3 from = on_plane(q) - along * HIGH;
+    vec3 along = -frame.sun.xyz, from = on_plane(q) - along * HIGH;
 
-    // Where the neighbours of the path are (u, v) and how they turn away; the same for light of another wavelength (s)
-    float apart_ = wide / sqrt(paths);
-    vec3 pu = frame.sun_across.xyz * apart_, pv = frame.sun_along.xyz * apart_, ps = vec3(0.0), du = vec3(0.0), dv = vec3(0.0), ds = vec3(0.0);
+    // Where the neighbours of the path are (u, v) and how they turn away; the same for light of another wavelength (s), and for light
+    // from the edge of the sun's disc (a, b), for which faces count as flat
+    vec2 apart_ = wide / (paths < 1.0 ? vec2(sqrt(paths)) : vec2(grid));
+    vec3 pu = frame.sun_across.xyz * apart_.x, pv = frame.sun_along.xyz * apart_.y, ps = vec3(0.0), pa = vec3(0.0), pb = vec3(0.0);
+    vec3 du = vec3(0.0), dv = vec3(0.0), ds = vec3(0.0), da = frame.sun_across.xyz * frame.sun.w, db = frame.sun_along.xyz * frame.sun.w;
     Bands took = bands(1.0);
     int inside_of = NOTHING, face = 0, faces = looks_ ? 1 : 8;
     bool landed = false, moving = false;
@@ -171,25 +245,32 @@ void main() {
         pu += du * met.far; pu += along * (dot(pu, n) / c);
         pv += dv * met.far; pv += along * (dot(pv, n) / c);
         ps += ds * met.far; ps += along * (dot(ps, n) / c);
+        if (face > 0) {                                                      // (they meet at the first face, where the path is)
+            pa += da * met.far; pa += along * (dot(pa, n) / c);
+            pb += db * met.far; pb += along * (dot(pb, n) / c);
+        }
         if (inside_of != NOTHING) took = times(took, fading(looks[look_at(Met(0.0, inside_of, 0.0))].more * met.far));
         if (!clear && !is_mirror(k)) { landed = face > 0; break; }
         moving = moving || moves(met);
         const float FEW = 0.02;                                              // (as far as wavelengths part)
         vec3 nu = turn_to(met, p, pu, out_) * side, nv = turn_to(met, p, pv, out_) * side, ns = turn_to(met, p, ps * FEW, out_) * (side / FEW);
         bool leaves = inside_of == met.what;
-        float eta = leaves ? k.body.x : 1.0 / k.body.x, on = 0.0, back = 1.0, cu = -dot(du, n) - dot(along, nu), cv = -dot(dv, n) - dot(along, nv), cs = -dot(ds, n) - dot(along, ns);
+        float eta = leaves ? k.body.x : 1.0 / k.body.x, on = 0.0, back = 1.0, cu = -dot(du, n) - dot(along, nu), cv = -dot(dv, n) - dot(along, nv), cs = -dot(ds, n) - dot(along, ns), ca = -dot(da, n), cb = -dot(db, n);
         if (clear) back = dielectric(c, 1.0 / eta, on);
-        float often = !clear || on <= 0.0 ? 1.0 : clamp(back, 0.2, 0.8);
+        bool parts_here = clear && on > 0.0;                                   // some goes back, some goes through
+        if (face == 0 && !goes_through && !parts_here) break;                  // (the other grid does that)
+        float often = !parts_here ? 1.0 : face == 0 ? (goes_through ? 0.0 : 1.0) : clamp(back, 0.05, 0.95);
         if (random3(uvec3(id, frame.count.x, 20u + uint(face))).x < often) {
             took = clear ? took * (back / often) : times(took, given_back(k, c));
             along += n * (2.0 * c);
-            du += 2.0 * (nu * c + n * cu); dv += 2.0 * (nv * c + n * cv); ds += 2.0 * (ns * c + n * cs);
+            du += 2.0 * (nu * c + n * cu); dv += 2.0 * (nv * c + n * cv); ds += 2.0 * (ns * c + n * cs); da += n * (2.0 * ca); db += n * (2.0 * cb);
             if (face == 0) COUNT(MIRRORED_FIRST);
         } else {
             took = took * ((1.0 - back) / (1.0 - often));
             float mu = eta * c - on, dm = eta - eta * eta * c / on, parts = (k.body.x - 1.0) * k.body.y;
             float de = leaves ? parts : -parts * eta * eta;                   // what a step of wavelength does to eta
             du = du * eta + nu * mu + n * (dm * cu); dv = dv * eta + nv * mu + n * (dm * cv);
+            da = da * eta + n * (dm * ca); db = db * eta + n * (dm * cb);
             ds = ds * eta + ns * mu + n * (dm * cs) + (along + n * (c + eta * (1.0 - c * c) / on)) * de;
             along = along * eta + n * mu;
             inside_of = leaves ? NOTHING : met.what;
@@ -201,51 +282,42 @@ void main() {
     if (looks_) return;
 #if PASS == 3
     if (wanted) {
-        float sent = wide * wide / paths, bright = brightness(color_of(times(frame.sunlight, took))) * sent;
+        float sent = apart_.x * apart_.y, bright = brightness(color_of(times(frame.sunlight, took))) * sent;
         COUNT(landed ? LANDED : face == faces ? TOO_MANY_FACES : face > 0 ? INTO_THE_SKY : p == from ? NOTHING_THERE : MATT_AT_ONCE);
-        COUNT_LIGHT(LIGHT_SENT, brightness(color_of(frame.sunlight)) * sent);
-        COUNT_LIGHT(landed ? LIGHT_LANDED : face > 0 ? LIGHT_SKY : LIGHT_MATT, bright);
+        if (goes_through) COUNT_LIGHT(LIGHT_SENT, brightness(color_of(frame.sunlight)) * sent);      // (both grids cover all squares)
+        if (goes_through || face > 0) COUNT_LIGHT(landed ? LIGHT_LANDED : face > 0 ? LIGHT_SKY : LIGHT_MATT, bright);
         if (landed && inside_of != NOTHING) { COUNT(UNDER_WATER); COUNT_LIGHT(LIGHT_UNDER_WATER, bright); }
     }
 #endif
     if (!landed) return;
 
-    // Its light, spread evenly over the parallelogram between its neighbours, onto cells about as wide as the points lie apart
-    Bands light = times(frame.sunlight, took) * (wide * wide / paths);
-    float size = exp2(float(cell_power(distance(p, frame.eye.xyz)))), longest = max(length(pu + pv), length(pu - pv)) * 0.7;
-    int kind = longest < 4.0 * size ? 0 : longest < 16.0 * size ? 1 : 2;
+    // Its light, spread evenly over the parallelogram between its neighbours, onto the smallest cells of which that covers few enough. The disc
+    // of the sun softens it as much as a stripe as wide as 1.73 times its radius does.
+    Bands light = times(frame.sunlight, took) * (apart_.x * apart_.y);
+    float cell = exp2(float(cell_power(distance(p, frame.eye.xyz)))), soft = 1.2 * sqrt(dot(pa, pa) + dot(pb, pb)), area = length(cross(pu, pv)), longest = max(max(length(pu), length(pv)), 1.0e-6), shortest = area / longest;
+    int kind = 0;
+    for (; kind < 2 && (longest + max(OVERLAP * longest, soft + cell)) * (shortest + max(OVERLAP * shortest, soft + cell)) > 80.0 * cell * cell; ++kind) cell *= 2.0;
     COUNT(NARROW + kind);
-    float cell = size * exp2(float(kind_power(kind)));
-    int points = longest < cell ? 4 : 16, side = longest < cell ? 2 : 4;
     bool parted = length(ps) * 0.026 > 0.5 * cell;
-    vec3 colors[4];
-    vec3 white = color_of(light);
-    for (int g = 0; g < 4; ++g) {
+    vec3 white = color_of(light), colors[4] = vec3[4](white, vec3(0.0), vec3(0.0), vec3(0.0));
+    if (parted) for (int g = 0; g < 4; ++g) {
         Bands some = bands(0.0);
         some[g >> 1] = (g & 1) == 0 ? vec4(light[g >> 1].xy, 0.0, 0.0) : vec4(0.0, 0.0, light[g >> 1].zw);
-        colors[g] = parted ? color_of(some) * 4.0 : white;
+        colors[g] = color_of(some);
     }
-    const float COURSE[4] = float[4](0.0164, 0.0073, -0.0020, -0.0078);      // of WINDOW_COURSE, for two wavelengths each
     uint kinds = 1u << kind | (moving || changes_at(p, n) ? 8u : 0u);
-    for (int j = 0; j < points; ++j) {
-        vec3 l = random3(uvec3(id, frame.count.x, 40u + uint(j)));
-        ivec2 at = ivec2(j % side, j / side);
-        vec2 o = (vec2(at) + l.xy) / float(side) - 0.5;
-        int g = (at.x + at.y * (side == 2 ? 2 : 1)) & 3;
-        land(p + pu * o.x + pv * o.y + (parted ? ps * COURSE[g] : vec3(0.0)), n, colors[g] / float(points), kind, l.z, kinds, false);
-    }
-    land(p, n, white, ALL_LIGHT, luck.z, kinds, true);
+    land_evenly(p, n, pu, pv, soft, parted ? ps : vec3(0.0), colors, kind, luck, kinds);
+    land(p, n, white, luck.z, kinds);
 }
 
 #else
 void main() {
     uint i = gl_GlobalInvocationID.x;
-    if (i == 0u) { cells_used = cells_counted; cells_counted = 0u; }
     if (cell_keys[i >> 2][i & 3u] == 0u) return;
     ivec4 sum = cell_sum[i];
     uvec4 old = cell_light[i];
     cell_sum[i] = ivec4(0);
-    if (((frame.count.x - (old.z >> 16)) & 0xFFFFu) > 90u) { cell_light[i] = uvec4(0u); cell_keys[i >> 2][i & 3u] = 0u; return; }     // nobody needs it
+    if (((frame.count.x - (old.z >> 16)) & 0xFFFFu) > (cells_used > CELLS / 2u ? 8u : 90u)) { cell_light[i] = uvec4(0u); cell_keys[i >> 2][i & 3u] = 0u; return; }     // nobody needs it
     atomicAdd(cells_counted, 1u);
     vec3 new = vec3(sum.xyz) / LIGHT_STEPS;
     vec2 more = unpackHalf2x16(old.y);

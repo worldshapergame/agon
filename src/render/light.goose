@@ -10,12 +10,13 @@ struct Quality {                                       // light/: `quality`
     short_side: i32 = 1080,                            // at most so many pixels along the picture's short side
     still_frames: f32 = 16.0,                          // so many frames count in a picture that stands still
     moving_frames: f32 = 4.0,                          // and where it moves
+    waves_frames: f32 = 1.0,                           // and in what is seen through moving water: its lines of light run on by a few pixels in each frame
     bounce_frames: f32 = 31.5,                         // and in light that came by way of matt surfaces
     learns: i32 = 4096,                                // so many places look anew, in each frame, at the light around them
     searches: i32 = 2048,                              // so many looks in each frame for glass, water and mirrors that send sunlight elsewhere
     paths: i32 = 8192,                                 // so many paths of sunlight go by way of them in each frame
     caustic_frames: f32 = 96.0,                        // so many frames count in the light they bring
-    caustic_moving_frames: f32 = 4.0,                  // and where that changes
+    caustic_moving_frames: f32 = 1.0,                  // and where that changes
 }
 let MOST_LEARNS: i32 = 16384;                          // what the lists on the graphics chip hold
 
@@ -64,6 +65,7 @@ fn describe(s: const Quality&, name: const u8[:]) -> data::Field {
     if name == "short_side" { return many(120.0, 4320.0, "Picture", "At most so many pixels along the short side"); }
     if name == "still_frames" { return many(1.0, 1000.0, "Picture", "So many frames count where the picture stands still"); }
     if name == "moving_frames" { return many(1.0, 100.0, "Picture", "So many frames count where it moves"); }
+    if name == "waves_frames" { return many(0.25, 100.0, "Picture", "So many frames count in what is seen through moving water: few keep its lines of light sharp, many keep it calm"); }
     if name == "bounce_frames" { return field(data::Unit.None, 1.0, 31.5, "Light", "So many frames count in light that came by way of matt surfaces"); }
     if name == "learns" { return many(256.0, MOST_LEARNS, "Light", "So many places look anew at the light around them, in each frame"); }
     if name == "searches" { return many(64.0, 24576.0, "Caustics", "So many looks for glass, water and mirrors in each frame"); }

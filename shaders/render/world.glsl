@@ -140,7 +140,7 @@ vec3 normal_of(Met met, vec3 p) {
 }
 uint look_at(Met met) { return uint(bodies[met.what].parts.z); }
 bool looks_clear(int what) { return (bodies[what].parts.w & 2) != 0; }
-bool moves(Met met) { return (bodies[met.what].parts.w & 1) != 0; }          // its surface changes from frame to frame
+bool moves(Met met) { return (bodies[met.what].parts.w & 1) != 0 && frame.old_eye.w > 0.0; }      // its surface is another one than in the last frame
 
 // Which share of a round light is seen from here, whose middle lies along `along` and whose radius is the angle `disc`. One
 // ray, without luck: on its way to the middle it keeps how near anything comes, beside how wide the light's cone is there.

@@ -25,6 +25,7 @@ void main() {
     Bands took = bands(1.0);
     uint look = NO_LOOK, first_look = 0u;
     int inside = NOTHING, face = 0;
+    bool waves_ = false;                                                     // seen by way of something that is another one than in the last frame
     // How the place that is seen moves, and the way of the light there, for the next pixel to the right (u), the one below (v), and if the
     // eye were where it was in the last frame (e)
     vec3 pu = vec3(0.0), pv = vec3(0.0), pe = frame.old_eye.xyz - frame.eye.xyz, de = vec3(0.0);
@@ -44,6 +45,7 @@ void main() {
         pu += du * met.far; pv += dv * met.far; pe += de * met.far;
         if (!clear && !is_mirror(k)) { look = here; break; }
         if (face == 0 && clear) { first = met.far; first_out = n; first_look = here; }
+        waves_ = waves_ || moves(met);
         vec3 out_ = normal_of(met, p), came = along;                          // (at p as it is now: how the surface turns is told from there)
         int was = inside;
         at_face(k, met.what, out_, -1.0, along, inside, took, n);
@@ -89,5 +91,5 @@ void main() {
         vec2 off = det > 1.0e-5 * uu * vv ? vec2(uv * ve - vv * ue, uv * ue - uu * ve) / det : vec2(0.0);
         old += clamp(off, -40.0, 40.0) / vec2(frame.size.xy);
     }
-    imageStore(motion_image, pixel, vec4((old - now) * vec2(frame.size.zw), 0.0, 0.0));
+    imageStore(motion_image, pixel, vec4(with_waves((old - now) * vec2(frame.size.zw), waves_), 0.0, 0.0));
 }
