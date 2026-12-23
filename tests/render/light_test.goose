@@ -1,5 +1,5 @@
 // tests/render/light_test.goose (WS6): the kind `light`. What mods/agon.base/light/ says is what the code has without it; every
-// field has its words for the data editor; a mod's change reaches the renderer; other numbers of `quality` still give a picture.
+// field has its words for the data editor; a mod's change reaches the renderer; other numbers of `quality` still give a picture; passes of mods run after the pass they name.
 import core from "../../src/core";     import host from "../../src/host";       import gfx from "../../src/gfx";
 import data from "../../src/data";     import world from "../../src/world";     import solid from "../../src/solid";
 import matter from "../../src/matter"; import logic from "../../src/logic";     import render from "../../src/render";
@@ -86,4 +86,21 @@ fn main() {
         print("quality ", turn, ": inner size ", r.inner[0], " x ", r.inner[1], ", mean light ", light);
         assert(light > 500.0 && light < 20000.0);
     }
+
+    // Passes of mods: after the one they name, whatever the order they came in; and the chip's time for all of it
+    render::add_pass(r, "twice", "flat", gfx::compute("render/added.comp PASS=1"));
+    render::add_pass(r, "flat", "gather", gfx::compute("render/added.comp PASS=0"));
+    render::add_pass(r, "never", "no such pass", gfx::compute("render/added.comp PASS=1"));
+    var stats = render::Stats { .. };
+    for i in 0..4 {
+        gfx::frame_begin();
+        stats = render::frame(r, w, m, c, view, 1.0 / 60.0);
+        if i == 3 { numbers::ask(shown, r.picture[1 - (r.frame & 1)]); }
+        gfx::frame_end();
+    }
+    var seen: float4[>..] = [];
+    numbers::get(shown, seen);
+    for &light in seen { assert(light.x == 0.5 && light.y == 1.0 && light.z == 1.5); }
+    print("passes of mods run where they should; ", stats.gpu_ms, " ms on this chip, ", stats.samples, " rays of the eye for each pixel");
+    assert(stats.gpu_ms > 0.0 && stats.scale == 1.0 && stats.samples == 1.0);
 }

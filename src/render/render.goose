@@ -20,7 +20,7 @@ import .light;
 import .stand_in;
 namespace render;
 
-struct Stats { gpu_ms: f32 = 0.0, scale: f32 = 1.0, samples: f32 = 0.0 }
+struct Stats { gpu_ms: f32 = 0.0, scale: f32 = 1.0, samples: f32 = 0.0 }      // samples: rays of the eye for each pixel of the picture, in one frame
 
 // What is true for a whole frame, as shaders/render/common.glsl has it
 struct FrameFacts {
@@ -212,6 +212,35 @@ fn axes_of(view: const core::View&, w: i32, h: i32) -> Axes {
 fn four(v: float3, w: f32) -> f32[4] { return [v.x, v.y, v.z, w]; }
 
 fn begin_pass(r: const Renderer&, name: const u8[:]) -> gfx::Handle { gfx::pass(name); return r.passes[find_pass(r, name)].pipeline; }
+// One pass, then those that mods have put after it or after one another: each over the whole picture, with what this one had under the numbers 32 to 47
+fn run_pass(r: const Renderer&, name: const u8[:], x: u32, y: u32 = 1, z: u32 = 1) {
+    let nothing: u8[] = [];
+    gfx::run(begin_pass(r, name), nothing, x, y, z);
+    gfx::barrier();
+    run_added(r, name);
+}
+fn run_added(r: const Renderer&, name: const u8[:]) {
+    let nothing: u8[] = [];
+    var done: i64[..48] = [find_pass(r, name)];
+    var i = 0;
+    while i < done.len {
+        for &p, k in r.passes {
+            if !p.groups || p.after != r.passes[done[i]].name { continue; }
+            gfx::run(begin_pass(r, p.name), nothing, (r.outer[0] as u32 + 7) / 8, (r.outer[1] as u32 + 7) / 8);
+            gfx::barrier();
+            done.push(k);
+        }
+        i += 1;
+    }
+}
+// What the picture took of the graphics chip's time, in the last frame it has finished
+fn own_time(r: const Renderer&) -> f32 {
+    var times: gfx::PassTime[>..] = [];
+    gfx::times(times);
+    var sum: f32 = 0.0;
+    for &t in times { if find_pass(r, t.name) >= 0 { sum += t.ms; } }
+    return sum;
+}
 fn put_images(images: const gfx::Handle[:]) { for t, i in images { if t.generation != 0 { gfx::put(40 + i as u32, t); } } }
 
 fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: const logic::Circuit&, view: const core::View&, dt: f32) -> Stats {
@@ -264,63 +293,50 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     let iw8 = (r.inner[0] as u32 + 7) / 8;
     let ih8 = (r.inner[1] as u32 + 7) / 8;
     if !r.air_made {                                                          // the air changed: how light goes about in it
-        gfx::run(begin_pass(r, "sky 0"), nothing, 8, 4);
-        gfx::barrier();
+        run_pass(r, "sky 0", 8, 4);
         let pass = begin_pass(r, "sky 1");
         for order in 0..6 { let push = [order as u32]; gfx::run(pass, bytes_of(push), 8, 4); gfx::barrier(); }
+        run_added(r, "sky 1");
         r.air_made = true;
         r.sky_made = false;
     }
     if !r.sky_made {                                                          // the sun moved, or that: the sky as it looks from here
         gfx::put(40, r.sky_table);
-        gfx::run(begin_pass(r, "sky 2"), nothing, 6, 12);
-        gfx::barrier();
+        run_pass(r, "sky 2", 6, 12);
         r.sky_made = true;
     }
     put_images([none, none, none, none, none, none, none, r.start]);
-    gfx::run(begin_pass(r, "start"), nothing, (iw8 + 7) / 8, (ih8 + 7) / 8);
-    gfx::barrier();
+    run_pass(r, "start", (iw8 + 7) / 8, (ih8 + 7) / 8);
     put_images([r.far, r.surface, r.tint, r.motion, none, none, r.gloss, r.start]);
-    gfx::run(begin_pass(r, "primary"), nothing, iw8, ih8);
-    gfx::barrier();
+    run_pass(r, "primary", iw8, ih8);
     let new = r.frame & 1;
     let qw8 = (iw8 + 1) / 2;
     let qh8 = (ih8 + 1) / 2;
     put_images([r.far, r.surface, r.tint, r.quads, none, r.bounce, r.gloss, r.sky_table]);
-    gfx::run(begin_pass(r, "bounce"), nothing, qw8, qh8);
-    gfx::barrier();
+    run_pass(r, "bounce", qw8, qh8);
     let zero: u32[4] = [0; 4];
     gfx::write_buffer(r.listed, 0, bytes_of(zero));
     gfx::put(39, r.listed);
-    gfx::run(begin_pass(r, "learn 0"), nothing, 131072 / 64);
-    gfx::barrier();
-    gfx::run(begin_pass(r, "learn 1"), nothing, (learns + 63) / 64);
-    gfx::barrier();
+    run_pass(r, "learn 0", 131072 / 64);
+    run_pass(r, "learn 1", (learns + 63) / 64);
     put_images([r.quads, r.motion, r.tint, r.bounce, r.settled[1 - new], r.settled_facts[1 - new], r.settled[new], r.settled_facts[new]]);
-    gfx::run(begin_pass(r, "filter"), nothing, qw8, qh8);
-    gfx::barrier();
+    run_pass(r, "filter", qw8, qh8);
     gfx::write_buffer(r.tiles, 0, bytes_of(zero));
     put_images([none, none, none, none, none, none, r.gloss]);
-    gfx::run(begin_pass(r, "caustics 0"), nothing, 384 / 64);
-    gfx::barrier();
-    gfx::run(begin_pass(r, "caustics 1"), nothing, (searches + paths + 63) / 64);
-    gfx::barrier();
-    gfx::run(begin_pass(r, "caustics 2"), nothing, 131072 / 64);
-    gfx::barrier();
+    run_pass(r, "caustics 0", 384 / 64);
+    run_pass(r, "caustics 1", (searches + paths + 63) / 64);
+    run_pass(r, "caustics 2", 131072 / 64);
     gfx::put(39, r.quads);
     put_images([r.far, r.surface, r.tint, r.settled[new], r.bounce, r.joined, r.gloss, r.sky_table]);
-    gfx::run(begin_pass(r, "light"), nothing, iw8, ih8);
-    gfx::barrier();
+    run_pass(r, "light", iw8, ih8);
     put_images([r.far, r.joined, r.motion, r.picture[1 - new], r.known[1 - new], r.picture[new], r.known[new]]);
-    gfx::run(begin_pass(r, "gather"), nothing, (r.outer[0] as u32 + 15) / 16, (r.outer[1] as u32 + 15) / 16);
-    gfx::barrier();
+    run_pass(r, "gather", (r.outer[0] as u32 + 15) / 16, (r.outer[1] as u32 + 15) / 16);
     if r.fixed_exposure <= 0.0 && r.metered.len < 8 {
         let nobody: u32[1024] = [0; 1024];
         gfx::write_buffer(r.meter, 0, bytes_of(nobody));
         gfx::put(39, r.meter);
         put_images([r.far, r.surface, r.tint, r.joined]);
-        gfx::run(begin_pass(r, "meter"), nothing, (iw8 + 3) / 4, (ih8 + 3) / 4);
-        gfx::barrier();
+        run_pass(r, "meter", (iw8 + 3) / 4, (ih8 + 3) / 4);
         r.metered.push(gfx::read_later(r.meter, 0, METERED as u64 * 4));
     }
     let taken = if r.fixed_exposure > 0.0 { float3 { 1.0, 1.0, 1.0 } } else { eye_white(r.eye) };
@@ -330,8 +346,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
         gfx::write_buffer(r.showing, 0, bytes_of(all));
         gfx::put(39, r.showing);
         put_images([r.cube]);
-        gfx::run(begin_pass(r, "tone"), nothing, 4, 4, 32);
-        gfx::barrier();
+        run_pass(r, "tone", 4, 4, 32);
         r.cube_for = [exposed, taken.x, taken.y, taken.z];
     }
     gfx::screen_begin();
@@ -342,5 +357,6 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     r.last_exposure = exposed;
     r.last_jitter = jitter;
     r.frame += 1;
-    return Stats { scale: r.inner[1] as f32 / r.outer[1] };
+    let scale = r.inner[1] as f32 / r.outer[1];
+    return Stats { gpu_ms: own_time(r), scale: scale, samples: scale * scale };
 }

@@ -1,31 +1,71 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-23, 16:20 UTC)
+## Handover (read this first; refreshed 2026-12-23, 17:00 UTC)
 
 - **Branch:** `freebuff/d4560a5ba9518a96c2095639`, here and on GitHub under the same name, with the same commit ids
-- **Done:** exact truth renderer; spectral core, metals, glass, gloss and the eye in Goose; sky and sun beside the exact sky;
-  eye rays, sun and soft shadows, bounced light, remembered light, filter, gathering; **caustics** (`caustics.comp`, colours parted);
-  water with waves, light under water; **display as Specter's** (CAM16 as a colour cube, light meter, an eye that adapts);
-  tests `spectral`, `sky`, `optics`, `display`, `calm`; `tests/render/budget.py` counts what every pass costs on a Mali-G715
-- **Results:** beside the full truth with caustics, median colour difference: `noon` 0.52, `evening` 1.70, `optics` 0.46; light 0.999, 0.951, 0.989.
-  Cost by the count (Mali-G715, 540×1200 inner pixels): 5.0 ms if neighbours read alike, 10.4 ms if each reads elsewhere; the plan gives 5.8 ms and 8.2 ms
-- **Next, in this order:** the kind `light` (`src/render/light.goose`, `mods/agon.base/light/*.json`, `reload`); `budget.py` again with the new
-  passes; `calm` in under a minute; bands on the rough copper ball in `optics`; glass details; plan file up to date; screenshots into
-  `images/`; land in `freebuff-base`
+- **Done and tested**
+  - Exact truth renderer (`tests/render/truth/`), three scenes with their truth pictures
+  - Spectral core, metals, glass, water, gloss and the eye in Goose; sky and sun
+  - Eye rays, sun with soft shadows, bounced light, remembered light, filter, gathering at output size
+  - Caustics with parted colours; light under water; mirrors and glass stay sharp while walking
+  - Display as Specter's: CAM16 as a colour cube, a light meter, an eye that adapts
+  - The kind `light`: `mods/agon.base/light/{sky,eye,quality}.json`, `src/render/light.goose`, `render::reload`
+  - `add_pass`, `use_pipeline`; `Stats` tells the chip's milliseconds of every frame
+- **Results**
+  - Beside the full truth, median colour difference (CIEDE2000; about 1 can just be seen): `noon` 0.51, `evening` 1.70, `optics` 0.44;
+    light 1.000, 0.951, 0.990
+  - Milliseconds on a Mali-G715 with 7 cores, counted by Arm's compiler, 1080 × 2400 on the screen, 540 × 1200 inside:
+    **5.3 if neighbours read alike, 10.7 if each reads elsewhere**; the plan gives the picture 5.8 and 8.2. No phone was measured
+- **Next, in this order**
+  1. See the picture in the running app and on a phone, with the real milliseconds of every pass (`gfx::times`), as soon as the app shows it
+  2. When WS2's data layer is in `freebuff-base`: the body of `read_light` in `src/render/light.goose` becomes
+     `return data::item(d, "light", name, v);` (tried in a copy: works)
+  3. When WS3's `trace.glsl` is there: `shaders/render/world.glsl` onto it. The trial of my light on WS3's exact land is in
+     `ws6-tools/land-trial/`
+  4. The high end of the milliseconds (10.7) under 8.2: rays, `light`, `bounce`
+  5. Speed control: inner size by the measured milliseconds; `hooks.glsl`; `lamp`
+  6. Faults, see below
 - **To go on:**
   ```bash
   cd /workspace/chats/d4560a5ba9518a96c2095639 && git log --oneline | head -5 && git status --short
-  python3 scripts/test.py render                                       # my tests
+  python3 scripts/test.py render                                       # my 7 tests, half a minute
   python3 tests/render/picture.py noon 960 540 64 --exposure 0.00006   # draws build/pictures/noon-960x540.png
   python3 tests/render/budget.py --parts                               # milliseconds of every pass (needs Arm's malioc)
   python3 /workspace/homes/d4560a5ba9518a96c2095639/ws6-tools/send_to_github.py    # sends new commits to GitHub
   ```
-  The plan with all decisions: `docs/plans/ws6-spectral-core-and-first-light.md`
+  All decisions: `docs/plans/ws6-spectral-core-and-first-light.md`
 
 ---
 
 Updated: 2026-12-23
 
-- **State:** running
-- **Gives to others:** `render`, the finished picture and its times, the kind `light`, hook points and passes for mods
-- **Screenshots:** none in `images/` yet
+- **State:** running; first light, shadows and caustics stand, on a stand-in for the world
+- **Plan:** `docs/plans/ws6-spectral-core-and-first-light.md`
+- **Gives to others:** `render`, the finished picture and its times, the kind `light`, passes for mods
+- **Screenshots:** in `images/`, names with `light-`: glass, gold and gem; evening sky; water with caustics
+- **Never run yet:** on a phone, and inside the running app: the app opens on the page Check this phone and does not show the picture
+
+**What does not look right yet**
+
+- Glass as the eye sees it: no parted colours, no light that goes back and forth inside. Prism and gem are too dark in places
+- An eye under water is not handled
+- What is seen through moving waves is only as fine as the inner size
+- Shadows of things that nearly touch are too light within a few pixels
+- The evening sky lacks 4 to 9 % of its red and green
+- No sunlight by way of glass or water beyond 256 m
+- Faint bands on the rough copper ball in `optics`
+
+**Requests to other workstreams**
+
+- **WS1:** let the app show the picture, and its passes' times (`gfx::times`) on the phone
+- **WS2:** a reader for one item by its name (`data::item`) in the contract: the items of `light` have different fields
+- **WS3:** `trace.glsl` that finds the next *other* recipe inside clear matter, says what lies at a point, and tells what moves
+- **WS4:** in `MaterialRecipe`: how strongly colours part, thin films, and whether a thing is clear; how a water surface moves
+- **WS8:** where the sun stands: `render::frame` is not told
+
+**Where the documents do not fit**
+
+- `ARCHITECTURE.md` §7.1 has no pass for caustics; §7.2 names neither Specter's caustics files nor `appearance`
+- `ARCHITECTURE.md` §10.8: `table<T>` cannot name items that have different fields
+- `docs/STATUS.md` and `README.md` say that nothing is built yet
+- `scripts/check_docs.py` and `tools/layout_check.py` are named but do not exist

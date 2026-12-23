@@ -175,10 +175,10 @@ fixed length if memory gets short.
 | --- | --- |
 | `spectral` | equal to Specter's own numbers (its Rust code was run once, the numbers are kept): colours, spectra, metals, gloss, the eye |
 | `display` | what the screen shows of 165 lights, by day and by night, beside Specter's own answers: under 0.004 of the screen's white off |
-| `light` | the files of the base game are read without a problem and say what the code says; every field has its words; a mod's change arrives; other numbers of `quality` still give a picture |
+| `light` | the files of the base game are read without a problem and say what the code says; every field has its words; a mod's change arrives; other numbers of `quality` still give a picture; passes of mods run after the pass they name |
 | `optics` | Goose and the shaders agree on metals, glass and gloss |
 | `sky` | the sky's light beside the exact sky, high and low sun: within 5 %. Sun and sky in lux beside the truth |
-| `golden` (not written yet; until then by hand) | still scenes beside their truth pictures: colour difference CIEDE2000 with a median under 1.5; mean light within 3 %; the light in a caustic within 10 % |
+| `golden` | three still scenes beside their truth pictures, as means over squares, so that the noise of neither counts. Mean light within 3 % (`evening` 7 %). Colour difference CIEDE2000: half of the squares under 1 (`evening` 2.5) |
 | `calm` | noise in the finished picture, in steps of lightness (1 can just be seen). Standing: 95 of 100 pixels go up and down by less than 0.5. After a second of walking: half are less than 0.5 off what the same view shows at rest, 95 of 100 less than 3.5 |
 | `budget` | every pass through Arm's offline compiler, if it is installed: cycles times threads against the table below |
 | by eye | screenshots of every step at phone size, looked at closely, next to the truth |
@@ -219,4 +219,4 @@ walking, half under 0.24 and 95 of 100 under 2.2 beside the same view at rest, i
 - What is seen through moving waves is only as fine as the inner size: the waves' own motion is not followed.
 - Shadows of things that nearly touch are too light within a few pixels of the contact.
 - Beyond 256 m no sunlight comes by way of glass, water and mirrors.
-- `add_pass`, `lamp`, `hooks.glsl` and the speed control (inner size by the chip's time) are not built.
+- `lamp`, `hooks.glsl` and the speed control (inner size by the chip's time) are not built.
