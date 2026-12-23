@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 17:08 UTC
+Updated: 2026-12-23 17:14 UTC
 
 - **Done and run:** the whole solver on the chip (`shaders/matter/*.comp`, driven by `src/matter/solver.goose`): water, rubber, sand,
   wood, stone and gas in one box; bending, staying bent, cracking, breaking, tiring, softening; heat, fire with char, boiling; splitting
@@ -41,7 +41,9 @@ Software graphics chip (lavapipe) on 4 processor cores; the milliseconds are rea
 | `cost` | everything at once, 15,500 particles / 4,000 particles | see below | 102 to 122 / 38; eight ticks sent together 35 |
 
 **The same numbers everywhere.** All nine hashes are equal on two graphics drivers that share no code for this: lavapipe (LLVM)
-and SwiftShader (Subzero), both on x86-64. Not proven yet: an ARM processor, a real phone chip.
+and SwiftShader (Subzero), both on x86-64. They are also equal when lavapipe has to do without wide registers and without fused
+multiply-add (`LP_NATIVE_VECTOR_WIDTH=128`, processor features down to SSE2): four numbers at a time, as on a phone's processor.
+Not proven yet: an ARM processor, a real phone chip.
 
 | Scene | after 1 tick | 10 ticks | 40 ticks |
 | --- | --- | --- | --- |
