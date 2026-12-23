@@ -469,7 +469,7 @@ fn load_state(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circu
     matter::create(m, s.rules[AWAKE] as! i32);
     logic::create(c);
     bytes.clear();
-    if !part_of(s, "world", REST_KEY, bytes) || !world::read(w, bytes) { return false; }
+    if section_index(s, "world", REST_KEY) >= 0 && (!part_of(s, "world", REST_KEY, bytes) || !world::read(w, bytes)) { return false; }       // none: nobody changed anything yet
     bytes.clear();
     if !part_of(s, "logic", NOWHERE, bytes) || !logic::read(c, bytes) { return false; }
     bytes.clear();

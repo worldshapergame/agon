@@ -34,12 +34,17 @@ fn does(command: session::Command) -> bool, session::Why {
     seq += 1;
     let o = session::Order { from: ANA, seq: seq, command: command, .. };
     if !session::receive(s, o) { return false, session::Why.Limit; }
+    let me = s.me;
+    s.me = ANA;                                                      // Ana's own device is told why
+    var done: u32[>..] = [];
+    var refused: session::Refusal[>..] = [];
+    session::finished(s, done, refused);
+    done.clear();  refused.clear();
     play::tick(s, w, m, c);
-    let list, there = session::list(s, s.tick);
-    assert(there);
-    for &x in s.now { if x.from.slot == 1 && x.seq == seq { return !x.refused, x.why; } }
-    assert(false);
-    return false, session::Why.Gone;
+    session::finished(s, done, refused);
+    s.me = me;
+    assert(done.len + refused.len == 1);
+    return done.len == 1, if refused.len > 0 { refused[0].why } else { session::Why.Gone };
 }
 fn works(command: session::Command) -> bool { let ok, why = does(command);  return ok; }
 fn not_allowed(command: session::Command) -> bool { let ok, why = does(command);  return !ok && why == session::Why.Right; }

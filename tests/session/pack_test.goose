@@ -62,7 +62,7 @@ fn random_list(out: session::Order[>..]&, tick: i64, strokes: u32&, seqs: u32[16
         for k in 0..rand_int(r, 5) {
             seqs[slot] += if rand_int(r, 6) == 0 { rand_int(r, 1000) as u32 + 1 } else { 1 };
             var o = session::Order { tick: tick, from: core::PlayerId { slot: slot }, seq: seqs[slot], command: play::wild(s, w, c, r, 1, strokes, files), .. };
-            if rand_int(r, 9) == 0 { o.refused = true;  o.why = session::Why.Gone; }
+            if rand_int(r, 9) == 0 { o.refused = true; }
             out.push(o);
         }
     }
@@ -82,7 +82,7 @@ fn lists() {
         var back: session::Order[>..] = [];
         var from = binary::reader(one);
         assert(session::get_list(from, t, back, here) && from.pos == one.len && back.len == list.len);
-        for &o, i in back { assert(o.seq == list[i].seq && o.from.slot == list[i].from.slot && o.refused == list[i].refused && o.why == list[i].why && o.tick == t); }
+        for &o, i in back { assert(o.seq == list[i].seq && o.from.slot == list[i].from.slot && o.refused == list[i].refused && o.tick == t); }
         for k in 0..16 { assert(world::place_hash(there.at[k]) == world::place_hash(here.at[k])); }
         var again = before;
         var two: u8[>..] = [];

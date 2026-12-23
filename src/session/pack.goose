@@ -66,7 +66,6 @@ fn put(out: u8[>..]&, v: Right) { put_plain<Right>(out, v); }
 fn put(out: u8[>..]&, v: Act) { put_plain<Act>(out, v); }
 fn put(out: u8[>..]&, v: Talk) { put_plain<Talk>(out, v); }
 fn put(out: u8[>..]&, v: Running) { put_plain<Running>(out, v); }
-fn put(out: u8[>..]&, v: Why) { put_plain<Why>(out, v); }
 fn put(out: u8[>..]&, v: world::EditOp) { put_plain<world::EditOp>(out, v); }
 fn put(out: u8[>..]&, v: matter::BrushKind) { put_plain<matter::BrushKind>(out, v); }
 fn put(out: u8[>..]&, v: const world::EditShape&) { put_enum<world::EditShape>(out, v); }
@@ -116,7 +115,6 @@ fn get(r: binary::Reader&, v: Right&) -> bool { return get_plain<Right>(r, v); }
 fn get(r: binary::Reader&, v: Act&) -> bool { return get_plain<Act>(r, v); }
 fn get(r: binary::Reader&, v: Talk&) -> bool { return get_plain<Talk>(r, v); }
 fn get(r: binary::Reader&, v: Running&) -> bool { return get_plain<Running>(r, v); }
-fn get(r: binary::Reader&, v: Why&) -> bool { return get_plain<Why>(r, v); }
 fn get(r: binary::Reader&, v: world::EditOp&) -> bool { return get_plain<world::EditOp>(r, v); }
 fn get(r: binary::Reader&, v: matter::BrushKind&) -> bool { return get_plain<matter::BrushKind>(r, v); }
 fn get(r: binary::Reader&, v: world::EditShape&) -> bool { return get_enum<world::EditShape>(r, v); }
@@ -259,7 +257,6 @@ fn put_order(out: u8[>..]&, o: const Order&, next: u32, trail: Trail&) {
     if o.seq != next { head = head | 2; }
     let at = out.len;
     out.push(head);
-    if o.refused { put(out, o.why); }
     if o.seq != next { put(out, o.seq - next); }
     match o.command {
         Pose p => {
@@ -315,7 +312,6 @@ fn get_order(r: binary::Reader&, o: Order&, next: u32, trail: Trail&) -> bool {
     let head, ok = binary::read_u8(r);
     if !ok || head > 7 { return false; }
     o.refused = head & 1 != 0;
-    if o.refused && !get(r, o.why) { return false; }
     o.seq = next;
     if head & 2 != 0 {
         var gap: u32 = 0;

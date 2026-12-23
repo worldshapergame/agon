@@ -1,14 +1,14 @@
 // src/session/past.goose (WS8): the orders of the last ticks as bytes: for guests that missed some, for the next host, for replays.
 //
-// Two blocks of 7,200 ticks take turns, so at least two minutes are always there: a broken connection is kept for one, and an
-// autosave comes every minute, so that a recording can start at one. Every
-// 60 ticks a mark says where the players' last poses were, so that reading can begin there.
+// Two blocks of 18,000 ticks take turns, so at least the last five minutes are always there, once they have passed: a broken connection is
+// kept for one, and an autosave comes every minute, so that a recording can begin there. Every 60 ticks a mark says where the players'
+// last poses were, so that reading can begin there.
 import std;
 import core;
 import binary;
 namespace session;
 
-let BLOCK: i64 = 7200;
+let BLOCK: i64 = 18000;
 let MARK: i64 = 60;
 
 fn forget_past(s: Session&) {
@@ -55,16 +55,25 @@ fn list(s: const Session&, tick: i64) -> const Order[:], bool {                 
     listed.clear();
     let bytes, there = packed(s, tick);
     if !there { return listed[..], false; }
-    let new = tick >= s.past_first;
-    let first = if new { s.past_first } else { s.older_first };
-    let mark = (tick - first) / MARK;
-    var trail = if new { s.marks[mark] } else { s.older_marks[mark] };
-    for t in first + mark * MARK..tick + 1 {
-        listed.clear();
-        let one, ok = packed(s, t);
-        var r = binary::reader(one);
-        if !get_list(r, t, listed, trail) { return listed[0..0], false; }
-    }
+    var trail, ok = trail_before(s, tick);
+    var r = binary::reader(bytes);
+    if !ok || !get_list(r, tick, listed, trail) { listed.clear();  return listed[..], false; }
     return listed[..], true;
 }
-fn recording(s: const Session&, out: u8[>..]&) { }                              // a snapshot and the orders since then (§12.5)
+var passed: Order[>..] = [];
+// Where the last poses of the players were before the list of this tick: what is needed to read it. False: too old.
+fn trail_before(s: const Session&, tick: i64) -> Trail, bool {
+    if tick == s.past_first + s.lists.len { return s.trail, true; }
+    let new = tick >= s.past_first;
+    let first = if new { s.past_first } else { s.older_first };
+    if tick < first || tick - first >= (if new { s.lists.len } else { s.older_lists.len }) { return Trail { .. }, false; }
+    let mark = (tick - first) / MARK;
+    var trail = if new { s.marks[mark] } else { s.older_marks[mark] };
+    for t in first + mark * MARK..tick {
+        passed.clear();
+        let one, ok = packed(s, t);
+        var r = binary::reader(one);
+        if !ok || !get_list(r, t, passed, trail) { return trail, false; }
+    }
+    return trail, true;
+}

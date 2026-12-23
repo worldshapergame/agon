@@ -503,7 +503,6 @@ fn world_code() {
     let list = session::orders(s);
     assert(list.len == 1 && list[0].seq == own);
     list[0].refused = true;
-    list[0].why = session::Why.Mod;
     session::submit_world(s, session::Command.Knob { part: lamp, knob: 1, value: 5 }, 1);
     session::run_tick(s, w, m, c, play::out);
     var done: u32[>..] = [];

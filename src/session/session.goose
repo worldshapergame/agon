@@ -2,7 +2,7 @@
 // Contract: docs/ARCHITECTURE.md §10.10. How it works: §12 there, docs/plans/ws8-session-core-and-replay.md.
 //
 // Files of this package: act.goose (rights and what each command does), undo.goose, stroke.goose, pick.goose, pack.goose (orders as bytes), frame.goose (exact places),
-// rules.goose, piece.goose (.agonpiece), past.goose (the orders of the last ticks), store.goose, save.goose and far.goose (world files).
+// rules.goose, piece.goose (.agonpiece), past.goose (the orders of the last minutes), store.goose, save.goose and far.goose (world files), recording.goose.
 import std;
 import core;
 import data;
@@ -25,6 +25,7 @@ import .past;
 import .store;
 import .save;
 import .far;
+import .recording;
 namespace session;
 
 enum Role { Alone, Host, Guest }
@@ -86,7 +87,7 @@ enum Command {                                                   // whole number
     SetRight { who: core::PlayerId, right: Right },
     UseMods { world_hash: u64 },
 }
-struct Order { tick: i64 = 0, from: core::PlayerId = core::PlayerId { .. }, seq: u32 = 0, refused: bool = false, why: Why = Why.Mod, command: Command }
+struct Order { tick: i64 = 0, from: core::PlayerId = core::PlayerId { .. }, seq: u32 = 0, refused: bool = false, command: Command }
 struct Entry {                                                   // one step of a player's history: one command, or one whole stroke
     id: u32 = 0, tick: i64 = 0, undone: bool = false, at: core::FinePos = core::FinePos { .. },
     was: f64 = 0.0, first: Command,                              // first: says what it was; was: the value before, for materials, rules, knobs
@@ -94,6 +95,7 @@ struct Entry {                                                   // one step of 
 enum Why { Right, Area, Mod, Gone, Limit }                       // not allowed; protected; a mod said no; already gone; too big or too much
 struct Refusal { own: u32 = 0, why: Why = Why.Right }
 
+let CHECKS = 1280;                                               // check values that are kept: more than ten minutes
 struct Check { tick: i64 = 0, have: u8 = 0, part: u64[4] = [0; 4] }           // edits and bricks (with the session); matter; solids; circuits
 
 root struct Session {
@@ -137,7 +139,7 @@ root struct Session {
     // what happened: past.goose
     past: u8[>..] = [], older: u8[>..] = [], lists: i64[>..] = [], older_lists: i64[>..] = [], past_first: i64 = 1, older_first: i64 = 1,
     trail: Trail = Trail { .. }, ahead_trail: Trail = Trail { .. }, marks: Trail[>..] = [], older_marks: Trail[>..] = [],
-    checks: Check[64] = [Check { .. }; 64], checked: i64 = 0,
+    checks: Check[CHECKS] = [Check { .. }; CHECKS], checked: i64 = 0,
 
     // the file: store.goose, save.goose
     file: u8[>..] = [], held: u8[>..] = [], end: i64 = 16, tail: u8[16] = [0; 16],   // its path, or without one its bytes; where the next record starts, -1: find out; the last bytes
@@ -423,19 +425,14 @@ fn run_tick(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit
     for i in 0..s.now.len {
         let o .= s.now[i];
         if o.from.slot < 16 && o.seq > s.seats[o.from.slot].last && !is_about_people(o.command) { s.seats[o.from.slot].last = o.seq; }
+        var why = why_refused(s, o);
         if !o.refused {
             let answer = obey(s, w, m, c, o);
-            match answer {
-                Done => {},
-                Right => { o.refused = true;  o.why = Why.Right; },
-                Area => { o.refused = true;  o.why = Why.Area; },
-                Mod => { o.refused = true;  o.why = Why.Mod; },
-                Gone => { o.refused = true;  o.why = Why.Gone; },
-                Limit => { o.refused = true;  o.why = Why.Limit; },
-            }
+            o.refused = answer != Answer.Done;
+            match answer { Done => {}, Right => { why = Why.Right; }, Area => { why = Why.Area; }, Mod => { why = Why.Mod; }, Gone => { why = Why.Gone; }, Limit => { why = Why.Limit; } }
         }
         s.mix = hash_combine(s.mix, ::hash((o.seq as u64 << 9) | (o.from.slot as u64 << 1) | (if o.refused { 1 } else { 0 })));
-        if o.from.slot == s.me.slot { if o.refused { s.turned_down.push(Refusal { own: o.seq, why: o.why }); } else { s.done.push(o.seq); } }
+        if o.from.slot == s.me.slot { if o.refused { s.turned_down.push(Refusal { own: o.seq, why: why }); } else { s.done.push(o.seq); } }
         match o.command {
             Say x => { if !o.refused && (x.to.slot == s.me.slot || x.to.slot >= 254) { s.talks.push(copy(o)); } },
             _ => {},
@@ -465,12 +462,18 @@ fn run_tick(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit
     s.tick = t;
     s.open = false;
     s.readings.clear();
-    if t % 30 == 0 { s.checks[t / 30 % 64] = Check { tick: t, have: if runs { 9 } else { 15 }, part: [hash_combine(world::hash(w), s.mix), 0, 0, logic::hash(c)] }; }
+    if t % 30 == 0 { s.checks[t / 30 % CHECKS] = Check { tick: t, have: if runs { 9 } else { 15 }, part: [hash_combine(world::hash(w), s.mix), 0, 0, logic::hash(c)] }; }
     ask_checks(s, m);
     if s.now.len > 0 { s.touched = true; }                                      // worth an autosave
     if t % 256 == 0 && !s.busy { forget_places(s);  tidy_up(s); }
     put_away(s, w);
     if s.back_to >= 0 { back(s, w, m, c); }
+}
+
+// An order that came refused: a mod of the host said no, or nobody has the file of a piece.
+fn why_refused(s: const Session&, o: const Order&) -> Why {
+    match o.command { PlacePiece x => { let file, there = known_piece(s, x.file);  if !there { return Why.Gone; } }, _ => {} }
+    return Why.Mod;
 }
 
 // ── Check values: every 30th tick; matter and solids answer some ticks later ────────────
@@ -479,15 +482,22 @@ fn ask_checks(s: Session&, m: matter::Matter&) {
     for i in 1..5 {
         let t = (s.tick / 30 - 4 + i) * 30;
         if t <= 0 { continue; }
-        let k .= s.checks[t / 30 % 64];
+        let k .= s.checks[t / 30 % CHECKS];
         if k.tick != t || k.have == 15 { continue; }
         if k.have & 2 == 0 { let h, ok = matter::hash(m, t);  if ok { k.part[1] = h;  k.have = k.have | 2; } }
         if k.have & 4 == 0 { let h, ok = solid::hash(t);  if ok { k.part[2] = h;  k.have = k.have | 4; } }
     }
 }
-fn check(s: const Session&, tick: i64) -> Check, bool {                         // the check value of a tick; false: none, or not complete yet
-    let k = s.checks[tick / 30 % 64];
-    return k, k.tick == tick && tick % 30 == 0 && k.have == 15;
+// The check value of a tick. False: none, or something is still on its way. What has not come after half a second never will (a world
+// without matter gives no answer): `have` says which parts are there.
+fn check(s: const Session&, tick: i64) -> Check, bool {
+    let k = s.checks[tick / 30 % CHECKS];
+    return k, k.tick == tick && tick % 30 == 0 && (k.have == 15 || s.tick >= tick + 30);
+}
+fn differs(a: const Check&, b: const Check&) -> i32 {                           // the first part that both have and that is not the same: 0 edits and bricks, 1 matter, 2 solids, 3 circuits; -1: none
+    let both = (a.have & b.have) as i64;
+    for i in 0..4 { if ((both >> i) & 1) != 0 && a.part[i] != b.part[i] { return i as! i32; } }
+    return -1;
 }
 
 // ── Opening, closing, files: plan ws8-saves.md ──────────────────────────────────────────

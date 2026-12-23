@@ -85,7 +85,8 @@ fn again(wrong: i64, wrong_at: i64) -> i64 {
         if t % 30 == 5 && t > 35 {
             let k, there = session::check(s2, t / 30 * 30 - 30);
             assert(there);
-            for &x in checks { if x.tick == k.tick && (x.part[0] != k.part[0] || x.part[1] != k.part[1] || x.part[2] != k.part[2] || x.part[3] != k.part[3]) && differs == 0 { differs = k.tick; } }
+            assert(k.have == 15);
+            for &x in checks { if x.tick == k.tick && session::differs(x, k) >= 0 && differs == 0 { differs = k.tick; } }
         }
         if wrong > 0 && differs > 0 { print("    the check value of tick ", differs, " says so");  return first; }
     }
