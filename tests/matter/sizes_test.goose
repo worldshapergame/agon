@@ -12,7 +12,7 @@ import std;
 
 // A channel of 40 x 20 x 4 cells with a column of 10 x 10 x 4 cells at its left end. Returns when the front reached the middle and the end,
 // in units of square root of (height / gravity).
-fn dam(level: i32, ticks: i32, fine: i32 = 0) -> f64, f64, i64, i64 {
+fn dam(level: i32, ticks: i32, fine: i32 = 0, show: bool = false) -> f64, f64, i64, i64 {
     var m = matter::Matter { .. };
     matter::create(m, 10000);
     let h = matter::cell_of_level(level);
@@ -24,9 +24,10 @@ fn dam(level: i32, ticks: i32, fine: i32 = 0) -> f64, f64, i64, i64 {
     matter::ground_box(m, [-10.0 * h, -10.0 * h, -10.0 * h], [50.0 * h, 30.0 * h, 0.0]);
     matter::ground_box(m, [-10.0 * h, -10.0 * h, 4.0 * h], [50.0 * h, 30.0 * h, 14.0 * h]);
     matter::place_box(m, level, [0, 0, 0], [20, 20, 8], 0, 293.0);
-    if fine != 0 {                             // the right half is calculated twice as fine: an eye there, looking to the right
-        m.finest = 1.0;
-        m.sources.push(matter::Source { at: core::CellPos { x: -(fine as i64), y: 0, z: 0 }, size: 4.0 });
+    if fine != 0 {                             // the left half is calculated twice as fine as the right one: an eye above it
+        m.budget = 1.0;
+        m.finest = 0.5;
+        m.eyes.push(matter::Eye { at: core::CellPos { x: fine as i64, y: 5, z: 2 }, look: [1.0, 0.0, 0.0] });
     }
     let unit = 60.0 * sqrt(10.0 * h / 9.81);   // ticks
     var middle = 0.0;  var end = 0.0;  var first: i64 = 0;  var last: i64 = 0;
@@ -38,7 +39,16 @@ fn dam(level: i32, ticks: i32, fine: i32 = 0) -> f64, f64, i64, i64 {
         if t != 0 && t != ticks - 1 && t % 2 != 0 { continue; }
         matter::look(m, bits, words);
         var mass: i64 = 0;  var far = 0.0;
-        for b in bits { mass += b.mass as i64 * (1 << (3 * (b.level - level + 1) as u32)) / 8;  far = matter::most(far, b.at[0] / h); }
+        for b in bits {
+            mass += b.mass as i64 << (3 * (b.level - level + 3)) as u32;               // in units of three sizes below
+            far = matter::most(far, b.at[0] / h);
+        }
+        if show && (t % 16 == 0 || t == ticks - 1) {
+            var parts: i32[7] = [0; 7];
+            var level_up = 0.0;
+            for b in bits { parts[b.level - level + 3] += 1;  level_up += b.at[1] * (b.mass as f64) * (1 << (3 * (b.level - level + 3)) as u32); }
+            print("  tick ", t + 1, " particles per size from ", level - 3, ": ", parts, ", front at ", far, " cells, mean height ", level_up / mass / h, " cells, mass ", mass - first, " units off, bricks ", work.bricks, ", images ", work.images);
+        }
         if t == 0 { first = mass; }
         last = mass;
         if middle == 0.0 && far > 20.0 { middle = (t + 1) / unit; }
@@ -56,7 +66,12 @@ fn main() {
         var ticks = (4.2 * unit) as! i32 + 1;
         if ticks > 400 { continue; }
         let middle, end, first, last = dam(level as i32, ticks);
+        assert(first == last && middle > 1.05 && middle < 1.45 && end > 2.1 && end < 3.1);
         print("level ", level, ": cell ", h, " m, front in the middle after ", middle, ", at the end after ", end, " fall times (", ticks, " ticks), mass ", first, " -> ", last);
     }
+    print("sizes side by side: an eye over the column; cells grow with the distance");
+    let middle, end, first, last = dam(0, 65, -40, true);
+    print("level -1 and up: front in the middle after ", middle, ", at the end after ", end, " fall times, mass ", first, " -> ", last);
+    assert(first == last && middle > 1.05 && middle < 1.45 && end > 2.0 && end < 3.1);
     print(host::now_ms() - start, " ms");
 }

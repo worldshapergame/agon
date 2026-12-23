@@ -1,4 +1,6 @@
-// tests/matter/reference_test.goose (WS4): small scenes with known hashes.
+// tests/matter/reference_test.goose (WS4): the reference scenes give the same hashes in every run, with the particles in another
+// order, and on every driver: these numbers are the ones from docs/status/ws4.md. If the solver changes on purpose, take the new
+// numbers that this test prints.
 import core from "../../src/core";
 import host from "../../src/host";
 import gfx from "../../src/gfx";
@@ -8,57 +10,32 @@ import solid from "../../src/solid";
 import matter from "../../src/matter";
 import std;
 
-fn water() -> matter::MaterialRecipe { return matter::MaterialRecipe { name: "water", rest_density: 1000.0, viscosity: 0.001 }; }
-fn rubber() -> matter::MaterialRecipe {
-    return matter::MaterialRecipe { name: "rubber", rest_density: 625.0, shear_modulus: 60000.0, bulk_modulus: 100000.0, melt_start: 600.0, melt_end: 650.0, boil_start: 5000.0, boil_end: 5000.0 };
-}
-fn sand() -> matter::MaterialRecipe {
-    return matter::MaterialRecipe { name: "sand", rest_density: 1600.0, shear_modulus: 1.0e7, bulk_modulus: 2.0e7, friction_angle: 34.0, melt_start: 1900.0, melt_end: 2000.0, boil_start: 5000.0, boil_end: 5000.0 };
-}
-
 fn main() {
     assert(gfx::init(true));
+    let ticks: i32[3] = [1, 10, 40];
+    let known: u64[9] = [0x0bcf92816e3db143, 0xf17a3fd93256127e, 0x22ca4bc3c30f0e8f,
+        0xd93588abd8336fa3, 0x9cbe2e7852b50a7c, 0xd33beb191f8e0587,
+        0x5c96783c79ac2bf7, 0x6278328d9d737b61, 0xf9823cdd817ac093];
+    var driver: u8[>..] = [];
+    gfx::driver(driver);
+    print("driver: ", driver);
+    var wrong = 0;
     var m = matter::Matter { .. };
     matter::create(m, 10000);
-    m.recipes.push(water()); m.recipes.push(rubber()); m.recipes.push(sand());
-    // a box of 2 m, open above, its lower corner in the middle of nowhere
-    matter::ground_box(m, [-1.0, -1.0, -1.0], [3.0, 0.0, 3.0]);
-    matter::ground_box(m, [-1.0, -1.0, -1.0], [0.0, 3.0, 3.0]);
-    matter::ground_box(m, [2.0, -1.0, -1.0], [3.0, 3.0, 3.0]);
-    matter::ground_box(m, [-1.0, -1.0, -1.0], [3.0, 3.0, 0.0]);
-    matter::ground_box(m, [-1.0, -1.0, 2.0], [3.0, 3.0, 3.0]);
-    matter::place_box(m, 0, [0, 0, 0], [16, 32, 64], 0, 293.0);
-    matter::place_box(m, 0, [30, 0, 20], [16, 16, 16], 2, 293.0);
-    matter::place_box(m, 0, [30, 40, 20], [12, 12, 12], 1, 293.0);
-    var w = world::World { .. };
-    var acts = matter::Acts { .. };
-    let ticks = 60;
-    let start = host::now_ms();
-    for t in 0..ticks {
-        gfx::frame_begin();
-        m.now = t;
-        matter::tick_run(m, t, true);
-        if t % 10 == 9 || t < 3 {
-            var bits: matter::Bit[>..] = [];
-            var words: i32[>..] = [];
-            matter::look(m, bits, words);
-            var work = matter::Work { .. };
-            assert(matter::tick_result(m, t, true, work));
-            var top: f64 = 0.0; var fast: f64 = 0.0; var low: f64 = 100.0; var jam: f64 = 0.0; var n = 0; var mass: i64 = 0;
-            for b in bits {
-                if b.recipe == 0 { top += b.at[1]; jam += b.volume; n += 1; }
-                mass += b.mass;
-                for a in 0..3 { if b.at[a] < low { low = b.at[a]; } if abs(b.speed[a]) > fast { fast = abs(b.speed[a]); } }
-            }
+    for scene in 0..matter::SCENES {
+        for k in 0..3 {
+            let start = host::now_ms();
+            let work = matter::check_in(m, scene, ticks[k], false);
+            let hash = if work.faults == 0 { work.hash } else { 0 };
+            let time = host::now_ms() - start;
+            let mixed = if k == 1 { matter::check_in(m, scene, ticks[k], true).hash } else { hash };
             var text: u8[>..] = [];
-            format_uint(text, work.hash, 16, 16, '0');
-            print("tick ", t + 1, " hash ", text, " particles ", bits.len, " mass ", mass, " water level ", 2.0 * top / n, " m, squeezed ", jam / n, ", lowest ", low, ", fastest ", fast, " m/s, bricks ", work.bricks, " cells ", work.cells, " blocks ", work.blocks, " images ", work.images, " faults ", work.faults);
-        } else {
-            var work = matter::Work { .. };
-            assert(matter::tick_result(m, t, true, work));
+            format_uint(text, hash, 16, 16, '0');
+            let good = hash == known[scene * 3 + k];
+            print("scene ", scene, " (", matter::scene_name(scene), ") after ", ticks[k], " ticks: 0x", text, if good { " as known" } else { " NOT the known one" }, if mixed == hash { "" } else { ", and another one when mixed" }, ", ", time / ticks[k], " ms per tick");
+            if !good || mixed != hash || hash == 0 { wrong += 1; }
         }
-        gfx::frame_end();
     }
-    print(ticks, " ticks in ", host::now_ms() - start, " ms");
     matter::solver_close(m);
+    assert(wrong == 0);
 }

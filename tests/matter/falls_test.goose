@@ -56,4 +56,8 @@ fn main() {
     }
     print(ticks, " ticks in ", host::now_ms() - start, " ms");
     matter::solver_close(m);
+    assert(all[0].broken < all[0].count / 4);                           // a small fall: cracks at the bottom at most
+    assert(all[1].broken > all[1].count / 2 && all[1].wide > 0.3);      // a deep one: pieces fly
+    assert(all[2].broken == 0 && all[2].jump > 0.2 && all[2].jump < 1.0);   // rubber jumps, and never higher than it came from
+    assert(all[4].high < 0.3 && all[4].high > 0.1 && all[4].wide > 0.3);// a heap: neither a block nor a puddle
 }

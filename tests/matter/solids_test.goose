@@ -1,5 +1,5 @@
 // tests/matter/solids_test.goose (WS4): one law, different numbers: what bends, stays bent, snaps, splits, tires and softens.
-// Eight beams of the same soft matter, held at one end, 0.75 m long and 0.25 m thick, under a quarter of the usual
+// Nine beams of the same soft matter, held at one end, 0.75 m long and 0.25 m thick, under a quarter of the usual
 // weight (so that the textbook's formula for small bends counts). After three seconds the weight is switched off.
 import core from "../../src/core";
 import host from "../../src/host";
@@ -96,9 +96,20 @@ fn main() {
             for b in all { print("    ", b.name, ": tip ", b.tip * 100.0, " cm, mean ", if b.times > 0 { b.sum / b.times * 100.0 } else { 0.0 }, " cm, broken ", b.broken, " of ", b.count, " since tick ", b.broke_at, ", reaches ", b.far * 100.0, " cm, without weight ", if b.times2 > 0 { b.after / b.times2 * 100.0 } else { 0.0 }, " cm; off at tick ", b.off_at, " with ", b.cracked, " broken, from ", b.from * 100.0, " to ", b.to * 100.0, " cm"); }
         }
     }
-    let e = 9.0 * 100000.0 * 60000.0 / (3.0 * 100000.0 + 60000.0);
-    let long = LONG / 32.0;  let thick = THICK / 32.0;
-    print("theory for the elastic beam: ", -25.0 * (1.5 * 625.0 * 9.81 * long * long * long * long / (e * thick * thick) + 625.0 * 9.81 * long * long / (2.0 * 0.8333 * 60000.0)), " cm");
     print(ticks, " ticks in ", host::now_ms() - start, " ms");
     matter::solver_close(m);
+
+    let e = 9.0 * 100000.0 * 60000.0 / (3.0 * 100000.0 + 60000.0);
+    let long = LONG / 32.0;  let thick = THICK / 32.0;
+    let theory = -0.25 * (1.5 * 625.0 * 9.81 * long * long * long * long / (e * thick * thick) + 625.0 * 9.81 * long * long / (2.0 * 0.8333 * 60000.0));
+    print("theory for the elastic beam: ", theory * 100.0, " cm");
+    var sag: f64[9] = [0.0; 9];  var after: f64[9] = [0.0; 9];
+    for b, i in all { sag[i] = b.sum / b.times;  after[i] = b.after / b.times2; }
+    assert(sag[0] < theory * 0.85 && sag[0] > theory * 1.15);           // bends as the textbook says,
+    assert(after[0] > sag[0] * 0.15 && all[0].broken == 0);             // and goes back
+    assert(sag[1] < sag[0] * 1.3 && after[1] < sag[1] * 0.2);           // a part of the bend stays
+    assert(all[2].off_at > 0 && all[2].from < 0.02 && all[2].to < 0.25);// brittle: comes off, and the crack is at the root
+    assert(all[3].broken == 0 && all[4].off_at > 0);                    // the same wood: along the fibre it holds, across it breaks
+    assert(all[5].broken == 0 && all[6].off_at > all[2].off_at);        // tires: holds at first, breaks later
+    assert(sag[7] < sag[0] * 1.6 && after[7] > sag[7] * 0.2);           // half molten: softer
 }

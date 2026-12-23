@@ -34,8 +34,9 @@ fn place_box(m: Matter&, level: i32, at: i64[3], count: i32[3], recipe: u32, kel
         for a in 0..3 { x[a] = (p[a] & 511) as i32 * 524288 + 262144; }
         // Small flaws from its place: without them a rod would break everywhere at once.
         let flaw = if r.damage_threshold > 0.0 { (core::rand(m.seed, 0, core::CellPos { x: p[0], y: p[1], z: p[2] }, 0x666c6177) & 2047) as i32 } else { 0 };
+        let age: i32 = 22;                     // it may join and split in 8 ticks: until then the processor knows which regions that needs
         m.births.append([x[0], x[1], x[2], ONE,   move[0], move[1], move[2], heat,   0, 0, 0, 0,   0, 0, 0, 0,   0, 0, 0, 0,   ONE, ONE, ONE, 0,
-            mass, slot << 16 | (recipe as i32), flaw | (if still { HELD } else { 0 }), extra]);
+            mass, slot << 16 | (recipe as i32), flaw | age << 16 | (if still { HELD } else { 0 }), extra]);
     } } }
     return count[0] * count[1] * count[2];
 }
@@ -134,4 +135,79 @@ fn air_mass(m: Matter&, level: i32, recipe: i32 = -1) -> i64 {
     var sum: i64 = 0;
     for r: i32 in 0..RESTS { if recipe < 0 || r == recipe { sum += word(bytes, (r * LEVELS + level - LOWEST) as i64); } }
     return sum;
+}
+
+// ── Reference scenes ─────────────────────────────────────────────────────────────────────────────────
+// Small worlds without a world. After a number of ticks each has one hash that must be the same on every device: phone, PC,
+// any driver. tests/matter/reference and the page "Check this phone" run them.
+let SCENES: i32 = 3;
+fn scene_name(scene: i32) -> const u8[:] { return if scene == 0 { "water, rubber and sand in a box" } else if scene == 1 { "fire, steam and a breaking beam" } else { "water across cells of three sizes" }; }
+fn scene_build(m: Matter&, scene: i32) {
+    if scene == 0 {
+        for name in ["water", "rubber", "sand"] { m.recipes.push(test_recipe(name)); }
+        ground_box(m, [-1.0, -1.0, -1.0], [2.0, 0.0, 2.0]);
+        ground_box(m, [-1.0, -1.0, -1.0], [0.0, 2.0, 2.0]);
+        ground_box(m, [1.0, -1.0, -1.0], [2.0, 2.0, 2.0]);
+        ground_box(m, [-1.0, -1.0, -1.0], [2.0, 2.0, 0.0]);
+        ground_box(m, [-1.0, -1.0, 1.0], [2.0, 2.0, 2.0]);
+        // a slope in one corner: walls that lie askew
+        ground_box(m, [0.7, -0.4, 0.0], [1.3, 0.3, 1.0]);
+        m.shapes[m.shapes.len - 1].turn = core::Turn { q: [0, 0, 6270, 15137] };
+        place_box(m, 0, [0, 0, 0], [12, 20, 32], 0, 293.0);
+        place_box(m, 0, [14, 12, 4], [8, 8, 8], 2, 293.0);
+        place_box(m, 0, [14, 24, 18], [8, 8, 8], 1, 293.0, [0.5, -1.0, 0.25]);
+    }
+    if scene == 1 {
+        for name in ["water", "wood", "char", "smoke", "stone", "rubber"] { m.recipes.push(test_recipe(name)); }
+        m.recipes[1].burns_to.push(Share { recipe: 2, share: 0.25 });
+        m.recipes[1].burns_to.push(Share { recipe: 3, share: 0.75 });
+        m.recipes[5].damage_threshold = 0.05;  m.recipes[5].toughness = 10.0;
+        ground_box(m, [-2.0, -1.0, -2.0], [3.0, 0.0, 4.0]);
+        for k in 0..3 { for j in 0..3 { if k == 1 { place_box(m, 0, [4 + j * 5, 2, 0], [2, 2, 12], 1, 700.0); } else { place_box(m, 0, [4, k * 2, j * 5], [12, 2, 2], 1, 700.0); } } }
+        place_box(m, 0, [0, 0, 0], [4, 6, 12], 4, 1500.0);
+        place_box(m, 0, [0, 0, 24], [12, 2, 12], 4, 1500.0);
+        place_box(m, 0, [0, 2, 24], [12, 4, 12], 0, 370.0);
+        place_box(m, 0, [0, 30, 60], [4, 6, 6], 5, 293.0, [0.0; 3], true);
+        place_box(m, 0, [4, 30, 60], [20, 6, 6], 5, 293.0);
+    }
+    if scene == 2 {
+        m.recipes.push(test_recipe("water"));
+        ground_box(m, [-1.0, -1.0, -1.0], [6.0, 0.0, 2.0]);
+        ground_box(m, [-1.0, -1.0, -1.0], [0.0, 3.0, 2.0]);
+        ground_box(m, [4.0, -1.0, -1.0], [6.0, 3.0, 2.0]);
+        ground_box(m, [-1.0, -1.0, -1.0], [6.0, 3.0, 0.0]);
+        ground_box(m, [-1.0, -1.0, 0.5], [6.0, 3.0, 2.0]);
+        m.finest = 0.5;
+        m.eyes.push(Eye { at: core::CellPos { x: -20, y: 5, z: 4 }, look: [1.0, 0.0, 0.0] });
+        place_box(m, 0, [0, 0, 0], [40, 24, 16], 0, 293.0);
+    }
+}
+fn births_mix(m: Matter&) {                    // the same particles in another order
+    var all: i32[>..] = [];
+    let n = m.births.len / WORDS;
+    var step = 7919;
+    while n % step == 0 { step += 2; }
+    for i in 0..n { let from = (i * step + 13) % n * WORDS;  for k in 0..WORDS { all.push(m.births[from + k]); } }
+    m.births.clear();
+    for x in all { m.births.push(x); }
+}
+// The hash of a reference scene after some ticks. 0: something went wrong. Waits; takes a second or so on a phone.
+fn check(scene: i32, ticks: i32) -> u64 {
+    var m = Matter { .. };
+    create(m, 10000);
+    let work = check_in(m, scene, ticks, false);
+    solver_close(m);
+    return if work.faults != 0 { 0 } else { work.hash };
+}
+// The same with a solver that exists already; what was in it is gone. mixed: the particles come in another order.
+fn check_in(m: Matter&, scene: i32, ticks: i32, mixed: bool) -> Work {
+    solver_empty(m);
+    m.recipes.clear();  m.shapes.clear();  m.eyes.clear();  m.sources.clear();
+    m.recipes_new = true;  m.ground_new = true;
+    m.finest = 1.0;  m.budget = 1.0;  m.gravity = 9.81;  m.now = 0;
+    scene_build(m, scene);
+    if mixed { births_mix(m); }
+    var work = Work { .. };
+    for t in 0..ticks { work = tick_whole(m, t, t == ticks - 1); }
+    return work;
 }
