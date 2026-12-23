@@ -34,8 +34,9 @@ void bit_store(int i, Bit o) {
     state[s + 6] = ivec4(o.mass, o.kind, o.wear, o.extra);
 }
 float damage_of(int wear) { return float(wear & 0xffff) * P16; }
-int wear_of(float damage, int age) { return whole(damage, 0.99999, 65536.0) | age << 16; }
-int age_of(int wear) { return wear >> 16 & 0xffff; }
+int wear_of(float damage, int before) { return whole(damage, 0.99999, 65536.0) | (before & 0xffff0000); }
+int age_of(int wear) { return wear >> 16 & 0x7fff; }    // ticks, stops at 32767
+bool held(int wear) { return wear < 0; }                // the highest bit: held in place by something else; it carries but never moves
 // The fibre lies in three times 10 bits.
 vec3 fibre_of(int extra) {
     vec3 f = vec3(float(extra << 22 >> 22), float(extra << 12 >> 22), float(extra << 2 >> 22));
@@ -48,8 +49,28 @@ int law_at(int level, int recipe) { return R_RECIPES + (level * recipes() + reci
 Law law_load(int level, int recipe) {
     int i = law_at(level, recipe);
     vec4 a = real(rule[i]), b = real(rule[i + 1]), c = real(rule[i + 2]), d = real(rule[i + 3]), e = real(rule[i + 4]);
-    return Law(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, c.w, d.x, d.y, d.z, d.w, e.x, e.y, e.z, e.w);
+    return Law(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, c.w, d.x, d.y, d.z, d.w, e.x, e.y, e.z, e.w, 0.0);
 }
+
+#if defined(HEAT) && HEAT == 1
+// ---- what heat does to it (once per tick) ------------------------------------------------------------------------------------
+struct Warmth {
+    float spread, capacity;   // share of a difference in temperature that is gone after a tick; heat it holds, relative to water
+    float ignite, gain;       // K, 0: does not burn; K per tick while it burns with all the air it wants
+    float burn, keep;         // chance per tick to be burned out then; share of its mass that stays
+    int into, gas;            // recipe of what stays and of the gas it gives off; -1: none
+    float cool, melt, boil, calm;   // loss to the air per tick at 1000 K (radiation) | K that melting and boiling take | loss by moving air
+};
+Warmth warmth_load(int level, int recipe) {
+    int i = law_at(level, recipe) + 5;
+    vec4 a = real(rule[i]), b = real(rule[i + 1]), c = real(rule[i + 2]);
+    return Warmth(a.x, a.y, a.z, a.w, b.x, b.y, int(rule[i + 1].z) - 1, int(rule[i + 1].w) - 1, c.x, c.y, c.z, c.w);
+}
+// A gas particle stands for all the gas that streams through its place while it is there. It gives as much heat as they.
+const float CARRIES = 200.0, MOST_CONDUCT = 0.012;
+float holds_heat(Warmth w, float mass, bool gas) { return mass * w.capacity * (gas ? CARRIES : 1.0); }
+float conducts(Warmth w, float holds) { float k = w.spread * holds; return k > MOST_CONDUCT ? MOST_CONDUCT : k; }
+#endif
 
 // ---- walls --------------------------------------------------------------------------------------------------------------
 // Up to three planes per cell: normal in 1/16384, distance from the middle of the cell in 1/4096 cell.
@@ -67,22 +88,36 @@ Around walls_at(int cell, vec3 f) {
     for (int i = 0; i < 3; i++) o.dist[i] = exact_dot(o.w[i].n, from) + o.w[i].at;
     return o;
 }
-// Never come closer to a wall than it is far; friction for what was taken away. What is inside is let out slowly.
-vec3 wall_stop(vec3 v, Wall w, float dist, float slip) {
-    float vn = exact_dot(v, w.n), free = dist > 0.0 ? -dist : dist < -0.05 ? 0.05 : -dist;
-    if (vn >= free) return v;
-    float took = free - vn;
-    v = v + took * w.n;
-    vec3 t = v - free * w.n;
+// Never come closer to a wall than it is far. What is inside is let out slowly. Friction for what was taken away there and
+// for the pressure (push, as in law_ask) with which the lowest layer lies on the wall. What friction holds back along the
+// wall is also taken out of the gradient: else the shape would remember a stretch that never happened, and grow forever.
+void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float slip, float push) {
+    vec3 n = w.n;
+    float vn = exact_dot(v, n), free = dist > 0.0 ? -dist : dist < -0.05 ? 0.05 : -dist, took = 0.0;
+    if (vn < free) { took = free - vn; v = v + took * n; vn = free; }
+    if (slip == 0.0) return;
+    if (dist < 1.0) {
+        float load = 0.5 * push, own = vn - exact_dot(was, n);
+        if (own > load) load = own;
+        if (load > 0.0) took = took + load * (dist < 0.5 ? 1.0 : 2.0 - 2.0 * dist);
+    }
+    vec3 t = v - vn * n;
     float t2 = exact_dot(t, t);
-    if (slip > 0.0 && t2 > 1.0e-12) { float k = slip * took * exact_rsq(t2); v = v - (k > 1.0 ? 1.0 : k) * t; }
-    return v;
+    if (took <= 0.0 || t2 <= 1.0e-14) return;
+    float k = slip * took * exact_rsq(t2);
+    if (k > 1.0) k = 1.0;
+    v = v - k * t;
+    vec3 up = n.x * G.a + n.y * G.b + n.z * G.c, off = vec3(exact_dot(G.a, n), exact_dot(G.b, n), exact_dot(G.c, n));
+    up = up - exact_dot(off, n) * n;
+    G.a = G.a - k * (G.a - n.x * up - off.x * n); G.b = G.b - k * (G.b - n.y * up - off.y * n); G.c = G.c - k * (G.c - n.z * up - off.z * n);
 }
 
 #ifdef ENTERS
 // ---- into the grid -------------------------------------------------------------------------------------------------------
 struct Seen { vec3 p, v; Mat D; float mass, room, warm, conduct; };     // p: counted from the first cell of the brick
 
+const float FAR = 2.0;          // cells: farther from a wall the image changes nothing that anyone looks at
+const float HOLDS = 48.0;       // cells: what is held says it is this large. So every node it touches knows that it has to stand still
 int floor_of(float x) { int i = int(x); return float(i) > x ? i - 1 : i; }
 // Into the list of its cell for one of the steps of this tick. The only atomic operations of a step are here.
 void put(int j, Seen s, Corner c, int target) {
@@ -124,18 +159,27 @@ Seen mirrored(Seen s, Wall w, float dist, float weight) {
     s.D = plus(s.D, 8.0 * dist * w.n.y * weight);
     return s;
 }
-// One thing and its mirror images behind up to three walls; for corners also the images of images.
-void put_with_images(int j, Seen s, int cell, int target, float weight) {
+// One thing and its mirror images behind up to three walls; for corners also the images of images. A wall only pushes: there
+// is an image only while the thing comes nearer or presses on the wall, that is, wants to grow in that direction (G: how it
+// moves now). So nothing sticks to a wall, and the force is zero at the moment it lets go. lets: a liquid comes off from this speed on.
+void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, float lets) {
     Corner c = corner_of(cell >> 9, cell_local(cell));
     put(j, s, c, target);
     if (!brick_has_walls(cell)) return;
     Around a = walls_at(cell, s.p - vec3(cell_local(cell)));
+    int on = 0;
+    for (int k = 0; k < 3; k++) {
+        if (a.dist[k] >= FAR) continue;
+        vec3 n = a.w[k].n;
+        float grows = n.x * exact_dot(s.D.a - G.a, n) + n.y * exact_dot(s.D.b - G.b, n) + n.z * exact_dot(s.D.c - G.c, n);
+        if (grows > 0.0 || exact_dot(s.v, n) < lets) on |= 1 << k;
+    }
     for (int m = 1; m < 8; m++) {
+        if ((m & on) != m) continue;
         Seen q = s;
         bool there = true;
         for (int k = 0; k < 3; k++) {
             if ((m >> k & 1) == 0) continue;
-            if (a.dist[k] >= 1.5) there = false;
             for (int l = 0; l < k; l++) if ((m >> l & 1) != 0) {       // images of images only where walls stand square
                 float t = exact_dot(a.w[k].n, a.w[l].n);
                 if (t > 0.1 || t < -0.1) there = false;
@@ -153,11 +197,19 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, int target) {
     float mass = float(o.mass) * P16, slow = exact_dot(o.v, o.v), damage = damage_of(o.wear), a = real(place.z);
     Level here = level_of(level);
     float room = mass * l.room, weight = here.weight * law_weight(l, o.J), conduct = 0.0;
+    if (l.shape > 0.0) weight = 0.0;                    // only a liquid gets heavier toward the wall; a solid would be lifted by it
     bool shared_ = (place.w & IS_SHARED) != 0u;
+    bool still = held(o.wear);
+    float lets = l.shape > 0.0 ? 0.0 : 0.01;
+    if (still) room = HOLDS;
+    else if (room > 4.0) room = 4.0;                    // a gas that was let in much too dense: sums must not run over
+#if HEAT == 1 && PASS == 0
+    { Warmth w = warmth_load(level, recipe_of(o.kind)); conduct = conducts(w, holds_heat(w, mass, l.drag > 0.0)); }
+#endif
     Law up = l;
     float shape = l.shape, press = l.press;
     if (shared_) {
-        up = law_warm(law_load(level + 1, recipe_of(o.kind)), o.heat);
+        up = law_warm(law_load(level + 1, recipe_of(o.kind)), o.heat, mass);
         shape = l.shape + a * (up.shape * here.stiffer - l.shape);
         press = l.press + a * (up.press * here.stiffer - l.press);
     }
@@ -166,7 +218,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, int target) {
         q.shape = shape; q.press = press;
         ivec3 local = cell_local(int(place.x));
         Seen s = Seen(vec3(local) + part(o.pos), o.v, law_ask(o.G, o.b, o.J, damage, q, slow), (1.0 - a) * mass, room, o.heat, conduct);
-        put_with_images(i, s, int(place.x), target, weight);
+        put_with_images(i, s, o.G, int(place.x), target, weight, lets);
     }
     if (shared_ && target % level_of(level + 1).every == 0) {
         up.shape = shape * here.to_up * here.to_up; up.press = press * here.to_up * here.to_up;
@@ -176,7 +228,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, int target) {
         vec3 v = here.to_up * o.v;
         Seen s = Seen(vec3(local) + f, v, law_ask(G, o.b, o.J, damage, up, exact_dot(v, v)), a * mass * 0.125, room * 0.125, o.heat, conduct);
         int e = extra_entry(target);
-        if (e >= 0) put_with_images(e, s, int(place.y), target, level_of(level + 1).weight * law_weight(l, o.J));
+        if (e >= 0) put_with_images(e, s, G, int(place.y), target, l.shape > 0.0 ? 0.0 : level_of(level + 1).weight * law_weight(l, o.J), lets);
     }
 }
 #endif

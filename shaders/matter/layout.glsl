@@ -65,11 +65,13 @@ const int W_ROOM = 7;         // 1: enough free slots in this tick for new parti
 const int W_WISH = 8;         // particles that want to split in this tick
 const int W_BEGAN = 9;        // W_COUNT at the beginning of this tick
 const int W_FIRST = 10;       // where the matter that comes in this tick begins
+const int W_BORN = 11;        // gas that fires and boiling gave off in this tick; it becomes particles at the end of the tick
+const int W_HOLES = 12, W_MOVES = 13;                   // closing gaps: free slots, particles that go there
 const int W_USED = 16;        // per step: used cells
 const int W_POOL = 24;        // per step: images and shares
 const int W_BLOCK = 32;       // per step: blocks of nodes
 const int W_ARGS = 48;        // sizes: per particle
-const int W_ARGS_SPREAD = 51, W_ARGS_READY = 54;
+const int W_ARGS_SPREAD = 51, W_ARGS_READY = 54, W_ARGS_BORN = 57, W_ARGS_MOVES = 60;
 const int W_ARGS_CELLS = 64;  // per step
 const int W_ARGS_NODES = 84;  // per step
 const int W_LISTS = 128;
@@ -81,7 +83,9 @@ const int W_FREES = W_LIVES + 2 * BRICKS;             // free bricks
 const int W_TABLE = W_FREES + BRICKS;                 // two tables: key + 1, brick, directions that are needed
 const int W_REST = W_TABLE + 2 * TABLE * 3;           // mass that joining left over, per recipe and level
 const int RESTS = 1024;
-const int W_WORDS = W_REST + RESTS * LEVELS;
+const int W_AIR = W_REST + RESTS * LEVELS;               // mass that became air: burned, boiled away, cooled smoke; per recipe and level
+const int W_WORDS = W_AIR + RESTS * LEVELS;
+const int BORN = 32768;       // half of link[]: from here on it holds what was born; before that what the processor sends
 
 const uint FAULT_BRICKS = 1u, FAULT_TABLE = 2u, FAULT_USED = 4u, FAULT_POOL = 8u, FAULT_REGION = 16u, FAULT_FULL = 32u,
            FAULT_SUM = 64u;
