@@ -17,11 +17,17 @@ Updated: 2026-12-23 19:31 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
   "held"; a sum of heat that ran over where a wave hits a wall, so that cold water boiled there (`docs/plans/ws4-sea-and-rest.md`, "Learned")
 - **Changed in tests:** `wet` measures how much the wood cools after the water came (253 K in 5 s), no longer the temperature at the end: without false walls
   the fire burns hotter before (849 instead of 761 K). The scene "as much as surely fits on a phone" has 3,800 particles instead of 4,000
-- **Known limits:** over a step at its mouth water runs into a narrow channel only half as fast as in nature with cells of 50 cm (two thirds with 25 cm);
-  without a step it is right. In the bay the surface sinks up to 30 cm for some seconds while a large ditch fills
-- **Known flaw, not fixed:** once deep water has moved, the drops that belong into the lowest cell above the ground lie together in its lowest quarter, with
-  an almost empty strip above them (400 of 512 drops in 12 cm, x = 10 to 18 m in the bay). Amount, pressure and level are right. It will show when WS6 draws
-  water from the side. `GAP` alone does not explain it; look at the pressure of the lowest layer in `gather` and `law_keep`
+- **All twelve tests pass in one full run** (`python3 scripts/test.py --show matter`, 198 s), no special cases. `cost` passes in it too: the scene was cut
+  on purpose from 4,000 to 3,812 particles, and its worst tick is now 1.476 ms, limit 1.5. This number is counted work, not a stopwatch: a busy machine cannot change it
+
+**What will show once water is drawn.** Two flaws are known and not fixed. The numbers above do not show them, but the eye will:
+
+| Flaw | Will it show? |
+| --- | --- |
+| **Squashed bottom drops in deep water.** Once deep water has moved, 400 of the 512 drops of the lowest 50 cm lie in the lowest 12 cm, with an almost empty strip above them (bay, x = 10 to 18 m). Amount, level and pressure are right | **Yes, clearly, wherever deep water is seen from the side or from below the surface:** a glass wall, a dug bank, a diver. A dark or empty band would run along the ground. From above it does not show. Whoever draws water first must know this. Mending it is WS4's work: look at the pressure of the lowest layer in `gather` and `law_keep`; `GAP` alone does not explain it |
+| **A narrow channel behind a step fills too slowly.** With cells of 50 cm water runs over the step at 52 % of nature's speed, with 25 cm at 64 %. Without a step it is right | **A little:** a ditch takes 3 s where nature needs less than 2. It looks lazy, not wrong. Near the player cells are finer, and there it is better |
+| The bay sinks up to 30 cm for some seconds while a large ditch fills | **Yes, for some seconds,** as a dip near the ditch. In nature there is one too, but smaller |
+
 - **Not done:** a picture of the sea in the game (WS6 does not draw particles yet); a real phone; an ARM processor
 
 **Next, in this order**
