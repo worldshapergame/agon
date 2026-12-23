@@ -4,7 +4,6 @@ They find the project folder by themselves. First `mkdir -p /tmp/ws1`: pictures 
 
 | File | What it does |
 | --- | --- |
-| `publish.py "message" [--dry]` | brings the sources of HEAD to this chat's branch on GitHub through the connected account; never forces; compares every check sum |
 | `checkpage.py name w h scale` | plays *Check this phone* to its end in a window and keeps three pictures and the report; 45 s. A phone: `name 1080 2400 3` |
 | `startnow.py w h scale seconds name` | the start page: a picture and the lines of the log about speed |
 | `firststart.py` | a first start in an empty folder: which files are there after some seconds |

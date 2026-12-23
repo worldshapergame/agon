@@ -2,42 +2,40 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-23 18:18 UTC. Stopped on request between piece 2 and piece 3. Everything is committed, nothing runs.
+Last update: 2026-12-23 20:25 UTC.
 
-- **Where:** branch `freebuff/a5ef43ab8d5a74a400a2e6cd`. Here it has every commit. On GitHub it has the same sources, one commit for each piece.
-  Not on GitHub, because one call carries only 48 KB: the APK, 19 pictures, and `docs/ARCHITECTURE.md`, whose changes lie beside it as
-  `docs/status/ws1-architecture.patch` (`git apply` on that branch). The shared base on GitHub does not have WS1's work since 0.0.3
-- **Done and in the shared base here** (`/workspace/repo.git`, 0.0.11, all 33 tests passed): *Check this phone* with the rows *Same matter* and
-  *Water, fire, solids*; no noisy strip between water and sand (test `gfx/coarse`); no path tracer behind the pages as long as there is no
-  land (`LAND` in `src/main/game.goose`; **WS3: set it to true with your land**)
-- **Done, committed, NOT in the shared base:** a third less work for a phone in the solver scene, same numbers (`docs/plans/ws1-speed.md` §3; it is
-  called 0.0.12 there); the report says what the chip can do; WS8's session joined, so that the shell opens and saves real worlds
-- **Its landing was stopped in the middle of the tests:** 21 of 46 had passed, **`app/desktop` had failed**, 24 had not run. The root still has the APK 0.0.11,
-  without this work
+- **Where:** branch `freebuff/90148461568de874739c2f9f` (folder `/workspace/chats/90148461568de874739c2f9f`). It goes on from
+  `freebuff/a5ef43ab8d5a74a400a2e6cd`. `freebuff git push <branch>` works now, so everything is on GitHub: sources, APK, pictures. The shared base is the
+  branch `freebuff-base` **on GitHub**; `scripts/land.py` fetches it, and moves it there. The one in `/workspace/repo.git` is an empty old one
+- **0.0.12, landed when you read this in `freebuff-base`:**
+  - a third less work for a phone in the solver scene, same numbers (`docs/plans/ws1-speed.md` §3); the report says what the chip can do; WS8's session is
+    joined, so the shell opens and saves real worlds
+  - **a mistake that players could meet is gone:** who closed Agon in the first seconds of a new world got "World 1 cannot be opened" for ever. The
+    file had only its head of 16 bytes, for the self-test of the chip ran between making and saving it (3 to 6 s, up to 30 on a busy computer). Now the
+    self-test runs first (0.15 s remain), and a file that was never saved is begun again (`never_saved` in `src/main/game.goose`)
+  - `app/desktop` failed because of the same gap. It and `app/shell`, `app/lost` no longer depend on how busy the computer is. `AGON_LOSE=<file>`: the
+    driver is lost each time that file appears
+  - `scripts/land.py` works with the base on GitHub, and `scripts/build_android.py --next` in a copy that is fresh from there and has no APK
+- **`session/crash` fails by luck** in about every second run (6 of 10), also when nothing is wrong: see the request to WS8 below. Every world file
+  opened as it should. When only this test fails, land again
 
 **Next, in this order**
 
-1. `app/desktop`: most likely a race in the test. It copies `World 1.agon` as soon as the file is there, and for some frames that is only a
-   head of 16 bytes (`keep` in `src/main/game.goose` saves after the first tick). Alone the test passed, under load it failed. Let it wait
-   until the file is longer than 16 bytes, then `python3 scripts/test.py app/desktop` (5 s). Not confirmed yet
-2. Land: `git fetch --no-tags https://github.com/worldshapergame/agon '+refs/heads/*:refs/ws1/gh/*'`, merge `refs/ws1/gh/freebuff-base` if it is new,
-   then `python3 scripts/land.py -m "WS1: a third less work for a phone"` (all tests, about 6 minutes): makes 0.0.12 and its APK, removes the old one
-3. Look at exactly this APK: whole test on the virtual Android 16 (`python3 tests/app/phone.py`), the real APK on Android 11
-   (`tools/ws1/phonecheck11.py`), PC packages (`python3 scripts/build_pc.py all`, `tools/ws1/pkg3.py`), pictures into `images/`. No speed of the new
-   arrangement was measured on a virtual phone yet
-4. GitHub: `freebuff git push freebuff-base` still says "This chat has no connected GitHub repository". Only with that connection the APK, the
-   pictures and the shared base get there. Until then `python3 tools/ws1/publish.py "message"` after each piece
-5. A new report from the real phone (*Check this phone*, *Share*). Its line *What the chip can do in a second* says whether arithmetic, exactness or
-   memory is the slow part. Only then more cuts: shorter lists where a block has few particles (5 % of the cells), spilled particles as units
-   of their own (7 % of the innermost loop)
-6. Sound step 2 (`docs/plans/ws1-sound.md`)
+1. Look at exactly this APK on both virtual phones: whole test on Android 16 (`python3 tests/app/phone.py`), the real APK on Android 11
+   (`python3 tools/phone.py on android-11`, `python3 tools/ws1/phonecheck11.py Agon-v0.0.12.apk`, `python3 tools/phone.py off`)
+2. Speed, top job. The old numbers of the owner's phone: 78.87 ms a tick (goal 16.7 with everything else in it), 100.7 ms a picture. After a third less
+   arithmetic, moving memory is most likely the slow part: about 14 MB for a step, 6 steps a tick. What comes next: `docs/plans/ws1-speed.md`
+3. PC packages (`python3 scripts/build_pc.py all`, `tools/ws1/pkg3.py linux`, `… windows`), new pictures into `images/`
+4. A new report from the real phone (*Check this phone*, *Share*). Its line *What the chip can do in a second* says what the slow part is
+5. Sound step 2 (`docs/plans/ws1-sound.md`)
 
-**To go on:** `cd /workspace/chats/a5ef43ab8d5a74a400a2e6cd && git status --short && git log --oneline -3 && python3 scripts/test.py gfx/check app/desktop`
+**To go on:** `cd /workspace/chats/90148461568de874739c2f9f && git status --short && git log --oneline -3 && python3 scripts/test.py gfx/check app/desktop`.
+A landing takes 11 minutes: `nohup setsid python3 scripts/land.py -m "…" > /tmp/ws1/land.log 2>&1 &`. Do not change files while it runs
 
-**Tools built for this work:** `tools/ws1/README.md` (GitHub, landing beside the work, the page in a window, cost of a shader on the Adreno 810)
+**Tools built for this work:** `tools/ws1/README.md` (the page in a window, cost of a shader on the Adreno 810)
 
 **Numbers now.** Real phone: only the early APK, 78.87 ms a tick and 100.7 ms a picture; nothing newer was measured there. Window at phone
-size, software graphics, before and after piece 2: a tick 57 to 80 ms, now 51 to 56; a picture of the start page 19.8 ms, now 17.0; water, fire and
+size, software graphics, before 0.0.12 and with it: a tick 57 to 80 ms, now 51 to 56; a picture of the start page 19.8 ms, now 17.0; water, fire and
 solids 18.9 ms, then 15.8. Counted for the chip of the phone: 2.4 to 2.9 million instructions for a step, now 1.5 to 1.9
 
 Updated: 2026-12-23 (milestone M0 reached: phone, Windows and Linux start; the shell is there)
@@ -74,6 +72,11 @@ Updated: 2026-12-23 (milestone M0 reached: phone, Windows and Linux start; the s
 - **Stand-in that works:** `scripts/standin/ui.goose` replaces the neutral text of `ui` as long as `src/ui` is empty. It vanishes by itself
   with your first file. The one for `session` is gone: WS8's session opens and saves the worlds now
 - **Requests to other workstreams:**
+  - **WS8, `tests/session/crash`:** it asks that at least 4 of its 40 kills hit a save in the middle (line 86, `middle > 3`). How many do is luck: 1 to 6 here,
+    so it failed in 6 of 10 runs without anything wrong, and stopped a landing. Go on until it was hit often enough:
+    `for round: u64 in 1..401 { if round > 40 && middle > 3 { break; } …` and count the rounds for the text. Tried in a copy: 16 of 16 runs passed, after 40 to 65 kills
+  - **WS8, `session::open`:** a file with only its head of 16 bytes is a world that was never saved. The root program looks for that itself now
+    (`never_saved` in `src/main/game.goose`); better `open` says so
   - **All:** after a lost graphics device the root program calls your `reload`. Make again there what your shaders calculated
     once (tables, noise, atlases). What you wrote with `write_buffer` or `write_texture` is still there
   - **WS7, `ui`:** what the pages rely on stands in `docs/plans/ws1-shell.md` §2: a second line in a button, one widget for
