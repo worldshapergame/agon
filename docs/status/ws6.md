@@ -1,7 +1,13 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-23, 17:08 UTC)
+## Handover (read this first; refreshed 2026-12-23, 17:53 UTC)
 
+- **In work now: caustics under rippling water** (asked for: count them, repair them, a picture, numbers beside the truth, milliseconds)
+  - They do land. `python3 scripts/test.py --show render/caustics` counts squares, paths, where each stops, and cells
+  - Truth renderer: knows water with waves, what lies in water, and reads scene files:
+    `truth picture tests/render/golden/pool.scene 480 270 75 out.pfm [seed [seconds of the waves [only]]]`, then `ws6-tools/pool.py out.pfm frame.pfm`
+  - Found and repaired in both: light that leaves water spreads out, so what lies in it looks darker by the square of its index
+  - Still open: the lines of light are too soft (contrast 0.23, truth 0.37) and the sunlit floor lacks 8 % of its light
 - **Branch:** `freebuff/d4560a5ba9518a96c2095639`, here and on GitHub under the same name, with the same commit ids
 - **Landed:** in the local `freebuff-base` with pictures and APK (`scripts/land.py`), and in GitHub's `freebuff-base` with WS4's solver (sources only:
   pictures and the APK are too big for the way that is open to this chat)

@@ -1,7 +1,7 @@
 // Draws what the light in a scene really is, slowly. The plan is docs/plans/ws6-truth-pictures.md.
 //
-//     truth picture <scene> <width> <height> <seconds> <file.pfm> [<seed> [<when>]]     XYZ in candela per square metre
-//                   (<scene>: a name of scenes.goose, or a .scene file as the game's renderer reads it; <when>: seconds, for waves)
+//     truth picture <scene> <width> <height> <seconds> <file.pfm> [<seed> [<when> [only]]]     XYZ in candela per square metre
+//                   (<scene>: a name of scenes.goose, or a .scene file as the game's renderer reads it; <when>: seconds, for waves; only: caustics by themselves)
 //     truth scene <scene> <file>                                               the scene as text, for the game's renderer
 //     truth sky <file.goose>                                                   the exact sky as a table, for sky_test.goose
 //     truth check                                                              against numbers known without any renderer
@@ -124,8 +124,9 @@ fn sky_table(out: u8[>..]&) {
 
 fn main() {
     let a = args();
-    if a.len >= 7 && a.len <= 9 && a[1] == "picture" {
-        if a.len == 9 { shapes::seconds = number(a[8]); }
+    if a.len >= 7 && a.len <= 10 && a[1] == "picture" {
+        if a.len >= 9 { shapes::seconds = number(a[8]); }
+        light::only_photons = a.len == 10 && a[9] == "only";
         picture(a[2], number(a[3]) as i32, number(a[4]) as i32, number(a[5]), a[6], if a.len >= 8 { number(a[7]) as u64 } else { 0 });
     } else if a.len == 4 && a[1] == "scene" {
         scenes::only_places = true;
@@ -143,9 +144,10 @@ fn main() {
     } else if a.len == 3 && a[1] == "check" && a[2] == "waves" {
         var r = rng { 12345 };
         checks::waves(r);
+        checks::suns_over_water(r);
         exit(if checks::good { 0 } else { 1 });
     } else {
-        print("truth picture <scene> <width> <height> <seconds> <file.pfm> [<seed> [<when>]], truth scene <scene> <file>, truth sky <file.goose>, or truth check");
+        print("truth picture <scene> <width> <height> <seconds> <file.pfm> [<seed> [<when> [only]]], truth scene <scene> <file>, truth sky <file.goose>, or truth check");
         exit(2);
     }
 }
