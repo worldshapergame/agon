@@ -493,7 +493,7 @@ void main() {
     else {
         Kept k = law_keep(G, Kept(o.b, o.J, damage_of(o.wear)), fill, fibre, l);
         int wear = wear_of(k.damage, o.wear);
-        if (((wear ^ o.wear) & 0xffff) != 0) wear = with_calm(wear, 0);                // it cracks: that is not rest
+        if (((wear ^ o.wear) & 0xffff) != 0 && !is_grains(l)) wear = with_calm(wear, 0);                // it cracks: that is not rest
         o.b = k.b; o.J = k.J; o.G = G; o.wear = wear;
         o.v = vec3(v.x, v.y - here.weight * law_weight(l, o.J), v.z);
     }

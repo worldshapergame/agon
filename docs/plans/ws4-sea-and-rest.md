@@ -115,3 +115,22 @@ ticks it really calculated (`run_`). 2. The last tick before all sleep must stil
 - A heap of sand in the open creeps apart for more than twelve seconds (up to 6 cm/s) and gets too flat. In a tray it sleeps after a second and a half. The fault is in the law for
   loose grains, not in rest
 - When a player joins, all devices have to put their sleepers back into the list in the same tick, before the state is sent
+
+## 3. Deep water: what was tried so that its drops lie evenly and the bay rests (2026-12-23, late)
+
+**Not solved, and not in the code.** This is what is known now, each line from a run of 1,860 ticks of the bay (calm, storm from tick 60 to 600, calm):
+
+| Tried | drops of the lowest layer in its lowest quarter (even: 0.25 to 0.5) | current up the slope 12 to 21 s after the storm | asleep then | run-up | surface |
+| --- | --- | --- | --- | --- | --- |
+| nothing | 0.98 | 300 to 350 mm/s | 2 % | 29.8 m | -2 to -5 cm |
+| each cell tells its drops where they crowd, and they drift apart | 0.62 | 200 mm/s | 0 | 29.3 m | -5 to -6 cm |
+| the same, and the volume beside the ground is corrected 15 times faster | 0.5 | 0 | **all 19,591** | **27.6 m: the waves die** | -7 cm |
+| the same, only while no swell runs in | 0.57 | 45 to 97 mm/s | 0 to 8,200 | 29.7 m | -5 to -8 cm |
+| drops drift apart, and slow water loses its speed within a second while no swell runs in | 0.59 | 12 to 16 mm/s | **8,072 of about 19,600, 16 s after the storm** | 29.4 m | **-10 cm** |
+
+- Every way that lets the bay rest leaves the water 5 to 10 cm too low. A level must keep its water, so none of them went in
+- **The crowded drops are not the cause, they are a result.** A calm bay that is forbidden to rest builds the same current by itself: 36 mm/s after 1 s, 218 after 4 s, 307 after 8 s. Only then do
+  the drops crowd (0.50, 0.58, 0.81). So something pushes water up the sloping ground that should not. It also tilts the surface: low in the deep part, high at the shore
+- It is not the rule in `wall_stop` that a stopped drop did not grow: without that rule it is worse (-11 cm), and applied in both directions it changes nothing
+- **Next try:** a small box with a sloping floor and nothing else. Measure the push on one layer of drops: from the copies behind the wall, from the volume, from the weight. The three must cancel. Look
+  first at the kink where the slope begins, and at the cells that the slope cuts

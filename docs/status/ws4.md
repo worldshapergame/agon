@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 23:20 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
+Updated: 2026-12-23 23:37 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
 **Not in `freebuff-base` yet: the owner asked to wait until the sea is finished.**
 
 **The exact numbers.** "Before rest" is commit `c45d0f4`; since then matter that stands still falls asleep, and that changes the sea a little.
@@ -10,30 +10,30 @@ Updated: 2026-12-23 23:20 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
 | What | before rest | now | right would be |
 | --- | --- | --- | --- |
 | waves run up the beach to | x = 30.0 m | x = 29.8 m | not known; 26.6 m was too short |
-| water left after the storm | 19,924 of 19,958 particles | 19,913 of 19,958 | 19,958 |
+| water left after the storm | 19,924 of 19,958 particles | 19,929 of 19,958 | 19,958 |
 | a ditch of 25 m³ is full after | 3.0 s | 3.0 s | less than 2 s |
-| full run of all matter tests | 12 of 12 green | **14 of 14 green, 135 s** (228 s before the images were cut) | |
+| full run of all matter tests | 12 of 12 green | **15 of 15 green**; 14 tests took 135 s after the image cut, 228 s before it; the last run of 15 took 347 s, because other test runs used the machine too | |
 | `cost`, worst tick, limit 1.5 ms (calculated for a phone) | 1.503 ms, 0.003 too much; so the scene was cut on purpose to 3,812 particles: 1.476 ms | **1.012 ms**, same 3,812 particles, passes in every full run. **Since the image cut 0.905 ms** | |
 | 15,580 particles at once, limit 1.5 ms (calculated for a phone) | 1.6 to 3.9 ms, calculated the old way | **1.56 to 1.89 ms, worst tick 1.74 to 2.15: does not fit yet** (before the image cut 2.04 to 2.30, worst about 2.55) | |
 
 Two flaws are known: squashed bottom drops in deep water, and a channel over a step that runs at half speed. Which one shows: next table but one.
 
-- **Done:** the whole solver, the sea (piece a), rest (piece b), 21 base materials, fourteen tests, all green in one full run (table below). The nine known numbers are new
+- **Done:** the whole solver, the sea (piece a), rest (piece b), 21 base materials, fifteen tests, all green in one full run (table below). The nine known numbers are new
   and equal on lavapipe and SwiftShader. Heat 60 times faster is `heat_speed` in WS8's `mods/agon.base/rules/world.json`; there is only one
   `world` item now. The files are not read yet: the data layer is a stand-in, so the same values stand in `matter::Rules`
 - **Rest: matter that does not move costs nothing** (`shaders/matter/rest.glsl`, `rest.comp`; how it works: `docs/plans/ws4-sea-and-rest.md` §2).
-  Real ms on this machine, not a phone's, each test run alone. In the last full run, two tests at once, it was 51 -> 0.18 for the still life and 26 -> 0.20 for the calm bay:
+  Real ms on this machine, not a phone's. Measured again in the last full run, after the image cut and with the new sand:
 
   | Scene | Before: ms per tick | After: ms per tick | Particles skipped |
   | --- | --- | --- | --- |
-  | still life: water, sand, stone, rubber; cells of 6 cm | 64 | 0.11 | 11,456 of 11,456, from 1.4 s on |
-  | the calm bay, cells of 50 cm | 22 | 0.10 | 19,648 of 19,648, from 2.2 s on |
-  | the bay in a storm | 25 to 30 | the same | none once the waves are everywhere: all of it really moves (8 % in the mean, while the first waves come in) |
-  | the bay 12 s after the storm | 25 to 30 | the same | **323 of 19,608: it does not come to rest,** not even after 35 s. See "What will show" |
+  | still life: water, sand, stone, rubber; cells of 6 cm | 41 | 0.15 | 11,456 of 11,456, from 1.4 s on |
+  | the calm bay, cells of 50 cm | 18 | 0.15 | 19,648 of 19,648, from 2.2 s on |
+  | the bay in a storm | 19 to 23 | the same | none once the waves are everywhere: all of it really moves (8 % in the mean, while the first waves come in) |
+  | the bay 12 s after the storm | 20 to 24 | the same | **13 asleep and 305 held of 19,624: it does not come to rest.** Tried hard, not solved: see "What will show" |
 
 - **The sea in real runs** (bay of 40 m, cells of 50 cm, about 20,000 particles):
   - waves run up the beach to x = 29.8 m (30.0 m before rest; 26.6 m before the sea was mended), 1,307 l on the beach
-  - after nine seconds of storm and twelve of calm 19,913 particles are left of 19,958 (19,924 before rest); the surface stands at -2.4 cm
+  - after nine seconds of storm and twelve of calm 19,929 particles are left of 19,958 (19,924 before rest); the surface stands at -1.6 cm
   - a ditch of 5 x 2 x 2.5 m dug into the cliff is full after 3.0 s and holds 1,625 particles (right: 1,600); the bay goes back to the sea's line
   - the account of the sea is exact to the unit in every look
 - **The mirror images: what they cost, before and after** (piece 1 of 4). A particle beside a wall leaves a copy behind the wall, so that the wall pushes back. In the scene
@@ -57,6 +57,17 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   - Proof that nothing went missing: a build that calculates all nodes gives the same nine numbers to the last bit. The nine numbers themselves are new, because sums are rounded once less
   - **It buys half of the way (upper figure 2.30 -> 1.89, limit 1.5), and still does not fit.** The next cut: the 208 bytes that each step of a particle keeps in slow memory. They are the
     largest uncertain item (0.24 ms between the lower and the upper figure). After that only fewer awake particles or larger cells far away help
+- **Sand in the open comes to rest** (piece 3 of 4; new test `sand`). Before, a heap crept on for ever and went flat. Now it lies still and costs nothing:
+
+  | Heap, 15 s | before | now | a perfect cone of 34 degrees |
+  | --- | --- | --- | --- |
+  | cube of 44 cm: width (root of the mean square) | 638 mm and still growing by 11 mm/s | **330 mm, at rest** | 269 mm |
+  | tower of 75 cm on 25 x 25 cm: width | 570 mm and still growing by 6 mm/s | **228 mm, at rest** | 222 mm |
+  | everything asleep from | never (15 s watched) | **7.8 s** (tick 469); the tower before tick 420 | |
+
+  Two faults in the law for grains, both in `law_keep`: (1) every tremble opened the heap a little for nothing, and closing it again counted as pressure, so the heap pushed itself apart. Now grains
+  remember how far they came apart, and first close up again. (2) Grains that lay too far apart to touch still pushed and clung. The cube's heap is still a fifth wider than it should be. It costs
+  2 % more arithmetic for each step of a particle
 - **What was cut before that; no result changed** (every number of every test is the same as before, to the last digit):
   - every 16th tick the particles are sorted by cell. So neighbours stand together, and a graphics chip fetches what they share only once
   - what 16 particles, or 16 cells, hold of the same kind lies side by side (`value_of`, `entry_of`, `sum_of` in `layout.glsl` and `step.comp`)
@@ -69,8 +80,8 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   "held"; a sum of heat that ran over where a wave hits a wall, so that cold water boiled there (`docs/plans/ws4-sea-and-rest.md`, "Learned")
 - **Changed in tests:** `wet` measures how much the wood cools after the water came (253 K in 5 s), no longer the temperature at the end: without false walls
   the fire burns hotter before (849 instead of 761 K). The scene "as much as surely fits on a phone" has 3,800 particles instead of 4,000
-- **All fourteen tests pass in one full run** (`python3 scripts/test.py --show matter`), no special cases. `cost` passes in it too: the scene was cut
-  on purpose from 4,000 to 3,812 particles; its worst tick is 0.905 ms, limit 1.5. This number is counted work, not a stopwatch: a busy machine cannot change it
+- **All fifteen tests pass in one full run** (`python3 scripts/test.py --show matter`), no special cases. `cost` passes in it too: the scene was cut
+  on purpose from 4,000 to 3,812 particles; its worst tick is 0.908 ms, limit 1.5. This number is counted work, not a stopwatch: a busy machine cannot change it
 - **`water` measured wrongly:** it took the mean of the highest drop of every column, so a few drops that lay on the rim, 40 cm higher, lifted "the surface". Now the
   column in the middle counts, and the right height follows from the water that is really left in the basin (31.6 cm; it stands at 33.7). The limit is 2.5 cm now, it was 2:
   drops lie 3.1 cm apart, so a surface cannot be measured finer than that
@@ -81,21 +92,55 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
 
 | Flaw | Will it show? |
 | --- | --- |
-| **Squashed bottom drops in deep water.** Once deep water has moved, 400 of the 512 drops of the lowest 50 cm lie in the lowest 12 cm, with an almost empty strip above them (bay, x = 10 to 18 m). Amount, level and pressure are right. **Now explained:** the drops gather in planes that lie one cell apart. The grid only sees whole cells, and in whole cells that looks evenly full | **Yes, clearly, wherever deep water is seen from the side or from below the surface:** a glass wall, a dug bank, a diver. A dark or empty band would run along the ground. From above it does not show. Whoever draws water first must know this. Mending it is WS4's work, see "Next" 2 |
-| **After a storm the bay does not come to rest.** On the beach the same planes drive a current of 0.4 to 0.8 m/s up the slope along the ground, and back on top, for ever | **Hardly to see, but it costs:** the bay goes on costing its 25 ms here, as in the storm |
+| **Squashed bottom drops in deep water.** Once deep water has moved, 400 of the 512 drops of the lowest 50 cm lie in the lowest 12 cm, with an almost empty strip above them (bay, x = 10 to 18 m). Amount, level and pressure are right | **Yes, clearly, wherever deep water is seen from the side or from below the surface:** a glass wall, a dug bank, a diver. A dark or empty band would run along the ground. From above it does not show. Whoever draws water first must know this. **Tried again on 2026-12-23, not solved:** next row |
+| **After a storm the bay does not come to rest.** Along the sloping ground a current runs up at 0.2 to 0.4 m/s, and back on top, for ever. **New:** it is the cause of the crowded drops, not their result. A calm bay that is forbidden to rest builds it by itself within 8 s | **Hardly to see, but it costs:** the bay goes on costing its 20 to 24 ms here, as in the storm. A bay that never had a storm rests and costs nothing |
 | **A narrow channel behind a step fills too slowly.** With cells of 50 cm water runs over the step at 52 % of nature's speed, with 25 cm at 64 %. Without a step it is right | **A little:** a ditch takes 3 s where nature needs less than 2. It looks lazy, not wrong. Near the player cells are finer, and there it is better |
 | The bay sinks up to 30 cm for some seconds while a large ditch fills | **Yes, for some seconds,** as a dip near the ditch. In nature there is one too, but smaller |
 
 - **Not done:** a picture of the sea in the game (WS6 does not draw particles yet); a real phone; an ARM processor
 
+**The number from a real phone: what a person must do**
+
+The phone figures above are calculated. One real phone from 2023 settles it. The page *Check this phone* (WS1 made it) already runs the matter test. The app in `freebuff-base` holds an
+**old** solver, though. So use the trial app of this branch: `Agon-try-ws4.apk`. It is not in the repository; the owner has it from this chat (folder `artifacts/`), and "How to build it" is below.
+
+1. Charge the phone above 50 %. Then unplug it. Switch battery saver off. Let the phone lie for ten minutes, so that it is cool. Take off a thick case
+2. Copy `Agon-try-ws4.apk` to the phone (cable, cloud folder or messenger). Tap the file. Android asks whether this source may install apps: allow it, then tap *Install*.
+   If it says that the app cannot be installed because of another version, remove the old Agon first. Its worlds are lost with it
+3. Close all other apps. Open Agon. Wait until the start page has stood still for ten seconds: the first start gets its shaders ready
+4. Tap *Check this phone*. Put the phone on a table. Do not touch it and do not turn it. It takes one to two minutes. Leave the screen on
+5. At the end tap *Share* and send the file `check.txt` to the owner. That file is the result; a photo of the screen is not enough
+6. Wait two minutes, tap *Again*, and do step 5 again. Do that twice. Three files in all. A phone that gets warm becomes slower, and that belongs to the truth
+
+What to read in the file:
+
+- **`Matter, …: … ok`**, three lines; on the page it is the row *Same matter*. They must all say `ok`. Then the phone calculates exactly the same matter as a PC. `WRONG` is a bug: send the file, nothing else matters then
+- **`Water, fire and solids at once, 15918 particles, milliseconds per tick: …`** **This is the number we want.** It is the chip's own time, eight values. Take the middle one.
+  Below 1.5 the goal of 15,500 particles is reached. The calculation says 1.6 to 1.9
+- The same line with 3974 particles. The calculation says 0.7 to 0.8. This one also stands on the page, in the row *Water, fire, solids*
+- The other rows (*Full speed*, *Memory*, *Pictures*) belong to WS1's older test scene. Orange there is no fault of this test
+- The top of the file names the phone and its chip. The calculation is for a Mali-G715 (Pixel 7 Pro, Pixel 8). Another chip gives another number, and that is fine: write down which it was
+
+Agon needs Android 10 or newer. If it does not start, write down the name of the phone and what it showed: that helps too.
+
+The whole page was played to its end here, in a window on this PC with the trial program: three times `ok`, 18 ms for 3,974 particles, 87 ms for 15,918 (four processor cores that play a
+graphics chip). The APK itself was built, but no real phone and no virtual phone has run it yet.
+
+How to build it (about two minutes, on a computer with this repository):
+
+```
+git fetch origin freebuff-base freebuff/c1ef8826e8a8e14ed3423a11
+git checkout -b phone-trial origin/freebuff/c1ef8826e8a8e14ed3423a11 && git merge origin/freebuff-base
+git apply docs/status/ws4-check.patch        # the page uses the new solver, and runs the large scene too
+python3 scripts/build_android.py --try       # build/Agon-try.apk
+```
+
 **Next, in this order**
 
 1. **Next cut for speed: slow memory.** A step of a particle keeps 208 bytes there. Calculated gain up to 0.24 ms; then about 1.5 to 1.7 ms in the mean are left
-2. **Spread the drops in deep water evenly.** It mends the empty strip and the current on the slope, and then the bay rests after a storm. Tried, and good for the picture: once per tick
-   every cell tells its drops where their middle is and how wide they lie, and they drift apart; there is no gap any more, and with a faster correction of the volume beside walls (0.1 instead of 0.02) 62 % of the
-   bay rests 25 s after the storm. But waves then only run up to 28.7 m and the ditch fills in 4 s, so it is **not** in the code. Next try: let drops drift only where they lie in true planes
-3. Sand in the open creeps apart for more than twelve seconds (up to 6 cm/s) and gets too flat. The fault is in the law for loose grains; `STICKS` (grains that cling a little) did not help
-4. d) the 21 materials from their files, links (cloth, rope), brushes, `matter::write` / `read`, readings, events, `matter::reload`
+2. **The false push at a sloping ground under water** (then the drops lie evenly, and the bay rests after a storm). Six ways were measured, table and next try in `docs/plans/ws4-sea-and-rest.md` §3.
+   Two of them bring the bay to rest and spread the drops, but the water then stands 5 to 10 cm too low. That breaks the rule that a level keeps its water, so none is in the code
+3. d) the 21 materials from their files, links (cloth, rope), brushes, `matter::write` / `read`, readings, events, `matter::reload`
 
 **Commands**
 
@@ -132,11 +177,12 @@ Software graphics chip (lavapipe); the milliseconds are real, but of this machin
 | `rest` | still life and calm bay, before and after; water behind a wall that is taken away, a stone that falls beside sand, three times | everything skipped, table above; the same hashes in every tenth tick, whether asleep, only held, or in another order; the stone wakes only the water, 2,752 particles beside it sleep on | 0.1 |
 | `wake` | an eye that moves along two sizes of cells; a wave into a sleeping bay | cells change their size and sleep again, 0 units of mass lost; the wave needs 94 ticks to the cliff, 89 if nothing may rest, 0.61 and 0.63 m high | 44 |
 | `rules` | one number for all of heat: a glowing stone cools for 8 ticks at `heat_speed` 6, 60, 120 | 0.40, 3.93, 7.79 K. The file `world.json` was not read: the data layer is a stand-in | |
-| `sea` | bay with beach and cliff: calm, storm of 1.2 m waves, calm | waves run up 1.83 m beyond the shore line; 19,913 of 19,958 particles left after it; account exact | 33 |
+| `sea` | bay with beach and cliff: calm, storm of 1.2 m waves, calm | waves run up 1.83 m beyond the shore line; 19,929 of 19,958 particles left after it; account exact | 23 |
 | `hole` | a ditch dug into the cliff | full after 3.0 s, 1,625 particles (right: 1,600); the sea gave them | 27 |
 | `fire` | 10 s: wood beside glowing stone; without heat; buried in sand; without fuel | 53 bits of char and still spreading; none; 2 and going out; none | 73 |
 | `wet` | burning boards, water after 2.5 s, dry twin; water on hot stone | 3 new char under water, 99 without; the wood cools by 253 K in 5 s, dry it gets 363 K hotter; water never above 373.5 K, leaves as steam | 65 |
 | `solids` | 9 beams | elastic sags 8.16 cm (textbook 8.62) and goes back; yielding stays bent 4.1 cm; brittle breaks at the root; along the fibre holds, across breaks; tires after 0.9 s; half molten bends almost twice as far | 120 |
+| `sand` | a cube and a tower of sand in the open, 11 s | heaps 330 and 228 mm wide (perfect cones: 269 and 222); everything rests from 7.8 s on | 22 |
 | `falls` | stone 6 cm and 5 m, rubber 1 m, sand | cracks at the bottom only; shatters; jumps back to 41 cm; heap | 59 |
 | `sizes` | the same wave with cells from 4 mm to 1 m; two sizes side by side | same time in units of its fall (1.15 to 1.32); no unit of mass lost | |
 | `budget` | 48,384 particles poured in, limit 4,000 | settles at 4,730 larger ones, 59 % of the allowed work, 0 units of mass lost | 44 |
@@ -149,7 +195,7 @@ Not proven yet: an ARM processor, a real phone chip.
 
 | Scene | after 1 tick | 10 ticks | 40 ticks |
 | --- | --- | --- | --- |
-| 0 water, rubber, sand | `6f631df9a2fa6ce0` | `a68118c1f5d4dafb` | `e8a78984fe89233f` |
+| 0 water, rubber, sand | `daaffce305af7fde` | `0e21a513a5fe2576` | `15e9daaf480c83d1` |
 | 1 fire, steam, beam | `f0c42de8e6a24f59` | `507c1a0d3a2e3b0e` | `82a8537d10c5a3d7` |
 | 2 three sizes of cells | `59442edf0f1b7acb` | `6a3f86dc09050934` | `714ab7ae81e6c69b` |
 
@@ -168,8 +214,10 @@ Not proven yet: an ARM processor, a real phone chip.
 | water alone | 8,192 | 0.99 to 1.15 | 1.01 to 1.17 |
 | fire alone | 2,020 | 0.47 to 0.52 | 0.54 to 0.63 |
 | solids alone | 4,304 | 0.60 to 0.70 | 0.65 to 0.77 |
-| all at once | 15,584 | 1.56 to 1.89 | 1.74 to 2.15 |
-| all at once, smaller | 3,808 | 0.68 to 0.78 | 0.77 to 0.905 |
+| all at once | 15,590 | 1.57 to 1.90 | 1.75 to 2.16 |
+| all at once, smaller | 3,810 | 0.69 to 0.78 | 0.77 to 0.908 |
+
+(With the new law for sand, which costs 2 % more arithmetic. The table of the image cut above compares without it.)
 
 The older figure "1.6 to 3.9 ms" was too wide and rested on wrong guesses: it left out arithmetic, slow memory and waits, and its upper end let nine threads
 of a cell each fetch the same entries again. The new way still cannot replace a measurement. `limits.awake_matter` has to come from a time that the phone itself measures.

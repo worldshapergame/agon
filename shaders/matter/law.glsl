@@ -119,22 +119,36 @@ Mat law_ask(Mat G, Sym b, float J, float damage, Law l, float slow) {
     return plus(D, push);
 }
 
+// Loose grains: they hold a shape only while something presses on them. How far they came apart stands where solids keep their damage. Without that
+// a heap would push itself apart for ever: every little tremble opens it for nothing and closes it against pressure.
+const float LOOSE = 1.15;
+bool is_grains(Law l) { return l.shape > 0.0 && l.pull < 2.0; }
+
 // ---- after the grid: what stays of the motion that really happened -------------------------------------------------------
 struct Kept { Sym b; float J, damage; };
 // fill: how full its surroundings are, measured on the grid; below 0: not measured in this step. fibre: direction of the fibre, length 1.
 Kept law_keep(Mat G, Kept k, float fill, vec3 fibre, Law l) {
     float grown = 1.0 + (G.a.x + G.b.y + G.c.z);
-    bool loose = l.pull <= 1.0 || k.damage >= 1.0;
+    bool grains = is_grains(l), loose = grains || l.pull <= 1.0 || k.damage >= 1.0;
+    float back = k.J;
     k.J = k.J * grown;
+    if (grains && k.J < back) {                          // first the grains close up again, then they push
+        back = back - k.J;
+        if (back > k.damage) back = k.damage;
+        k.J = k.J + back; k.damage = k.damage - back;
+    }
     if (loose) {
         if (fill >= 0.0) {
             // Grains only when they are pressed too close: else the pressure that friction needs would leak away.
             float off = grown * exact_rcp(fill < 0.0625 ? 0.0625 : fill) - k.J;
             if (l.shape == 0.0 || off < 0.0) k.J = k.J + FOLLOW * off;
         }
-        if (k.J > 1.0) k.J = 1.0;
+        if (k.J > 1.0 && !grains) k.J = 1.0;
     }
-    if (k.J > l.pull) k.J = l.pull;
+    if (k.J > l.pull) {
+        if (grains) { k.damage = k.damage + (k.J - l.pull); if (k.damage > 0.9) k.damage = 0.9; }
+        k.J = l.pull;
+    }
     if (k.J < 0.25) k.J = 0.25;
     if (l.shape == 0.0) { k.b = Sym(vec3(1.0), vec3(0.0)); k.damage = 0.0; return k; }
 
@@ -149,6 +163,15 @@ Kept law_keep(Mat G, Kept k, float fill, vec3 fibre, Law l) {
     }
     float size = size2 > 1.0e-12 ? size2 * exact_rsq(size2) : 0.0, load = load2 == size2 ? size : load2 * exact_rsq(load2);
     float most = l.yield_;
+    if (grains && fill >= 0.0) {                        // too far apart to touch: they neither push nor cling
+        float apart = (exact_rcp(fill < 0.0625 ? 0.0625 : fill) - LOOSE) * 2.0;
+        if (apart > 0.0) {
+            if (apart > 1.0) apart = 1.0;
+            k.J = k.J + (apart * 0.25) * (1.0 - k.J); pressed = k.J < 1.0 ? exact_rcp(k.J) - 1.0 : 0.0;
+            if (k.damage < 0.5 * apart) k.damage = 0.5 * apart;
+            most = most * (1.0 - apart);
+        }
+    }
     if (l.open > 0.0) {
         // Pressure closes cracks, pulling apart opens them. What the load is over the limit opens the crack by as much, and
         // an open crack carries less: so the stretch gathers in the weakest place and runs from there by itself.
