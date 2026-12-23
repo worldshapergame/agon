@@ -76,7 +76,26 @@ fn optics() {
     eye = Eye { double3 { 0.55, 1.75, 4.6 }, double3 { 0.12, 0.32, 0.0 }, 33.0 };
 }
 
+// The sky over open ground, with pillars and a ball to throw shadows, looking `away` degrees from the sun
+fn open_ground(up: f64, away: f64) {
+    sun_at(up, 0.0);
+    ground(matter::matt(0.20, 0.19, 0.12));
+    let stone = matter::matt(0.52, 0.50, 0.46);
+    let look = double3 { cos(radians(away)), 0.0, sin(radians(away)) };
+    let side = double3 { -look.z, 0.0, look.x };
+    for i in 6 {
+        let far = 6.0 + 7.0 * (i / 2);
+        let at = look * far + side * (if i % 2 == 0 { -2.6 } else { 2.6 });
+        shapes::add_box(stone, at + double3 { 0.0, 2.0, 0.0 }, double3 { 0.7, 4.0, 0.7 }, radians(20.0));
+    }
+    shapes::add_ball(matter::metal(tables::SILVER_N, tables::SILVER_K, 0.0), look * 7.5 + double3 { 0.0, 1.0, 0.0 }, 1.0);
+    let at = double3 { 0.0, 1.7, 0.0 };
+    eye = Eye { at, at + look * 10.0 + double3 { 0.0, 1.9, 0.0 }, 58.0 };
+}
+
 fn build(name: const u8[:]) -> bool {
     if name == "optics" { optics(); return true; }
+    if name == "noon" { open_ground(55.0, 110.0); return true; }
+    if name == "evening" { open_ground(6.0, 28.0); return true; }
     return false;
 }

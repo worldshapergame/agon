@@ -9,6 +9,7 @@ import tables;
 import air;
 import matter;
 import shapes;
+import ways;
 
 type Four = f64[4];
 
@@ -26,23 +27,9 @@ var reach = 0.004;
 // What became of the photons' light: sent, landed, gone to the sky, taken on the way
 var told = [0.0; 4];
 
-fn across(n: double3) -> double3, double3 {
-    let side = if abs(n.y) < 0.9 { double3 { 0.0, 1.0, 0.0 } } else { double3 { 1.0, 0.0, 0.0 } };
-    let a = normalize(cross(side, n));
-    return a, cross(n, a);
-}
-
-// A way about `n`, as a matt surface sends light on
-fn onward(r: rng&, n: double3) -> double3 {
-    let a, b = across(n);
-    let s = sqrt(rand_flt(r));
-    let turn = TAU * rand_flt(r);
-    return normalize(a * (s * cos(turn)) + b * (s * sin(turn)) + n * sqrt(max(0.0, 1.0 - s * s)));
-}
-
 // A way to somewhere on the sun's disc, and where on its radius
 fn toward_sun(r: rng&) -> double3, f64 {
-    let a, b = across(air::sun_way);
+    let a, b = ways::across(air::sun_way);
     let part = sqrt(rand_flt(r));
     let turn = TAU * rand_flt(r);
     let off = part * air::SUN_RADIUS;
@@ -67,7 +54,7 @@ fn keep(p: double3, part: i32, power: f64, nm: f64) {
 struct Bounce { way: double3, facet: f64, share: f64 }
 
 fn off_facets(r: rng&, n: double3, d: double3, rough: f64) -> Bounce {
-    let a, b = across(n);
+    let a, b = ways::across(n);
     let v = double3 { -dot(d, a), -dot(d, b), max(-dot(d, n), 1.0e-6) };
     let h = matter::seen_facet(v, rough, rand_flt(r), rand_flt(r));
     let facet = dot(v, h);
@@ -150,7 +137,7 @@ fn send(r: rng&, count: i64) {
         let aim = shapes::bodies[chosen];
         let s, part = toward_sun(r);
         let nm = tables::FIRST + (LONGEST - tables::FIRST) * rand_flt(r);
-        let a, b = across(s);
+        let a, b = ways::across(s);
         let off = aim.reach * sqrt(rand_flt(r));
         let turn = TAU * rand_flt(r);
         // (what meets another body first belongs to that one)
@@ -241,7 +228,7 @@ fn follow(r: rng&, start: double3, way: double3, nm: Four) -> Four {
         } else if m.kind == matter::METAL {
             let s, part = toward_sun(r);
             if air::even < 0.0 && dot(n, s) > 0.0 && !shapes::blocked(p, s) {
-                let a, b = across(n);
+                let a, b = ways::across(n);
                 let v = double3 { -dot(d, a), -dot(d, b), max(cosine, 1.0e-6) };
                 let l = double3 { dot(s, a), dot(s, b), dot(s, n) };
                 let h = normalize(v + l);
@@ -266,7 +253,7 @@ fn follow(r: rng&, start: double3, way: double3, nm: Four) -> Four {
                 let landed = gather(p, hit.part, nm, many);
                 for i in many { sum[i] += share[i] / PI * landed[i]; }
             }
-            d = onward(r, n);
+            d = ways::onward(r, n);
             sees_sun = false;
         }
         var most = 0.0;

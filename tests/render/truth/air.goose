@@ -1,7 +1,9 @@
 // What the sun and the air send down, by wavelength: the truth that the game's sky is measured with.
 //
-// Air, haze and ozone as Hillaire has them (A Scalable and Production Ready Sky and Atmosphere Rendering Technique,
-// EGSR 2020). Light that is scattered once is followed exactly; all that is scattered more often comes from his table.
+// Air, haze and ozone are laid out as Hillaire has them (A Scalable and Production Ready Sky and Atmosphere Rendering
+// Technique, EGSR 2020). Light that is scattered once is added up along each way. All that is scattered more often is
+// found by light that wanders from one scattering to the next. (His table for that is quick, but it is up to 28 % off
+// here: too dark in the blue at the horizon, too bright in the red away from the sun.)
 // Lengths in here are kilometres, y is up, the eye is at the ground. Light is in watts per square metre and nanometre.
 namespace air;
 
@@ -9,6 +11,7 @@ import std;
 import math;
 import vec;
 import tables;
+import ways;
 
 let GROUND = 6360.0;
 let TOP = 6460.0;
@@ -31,14 +34,18 @@ let SUN_RADIUS = 0.0046524;
 let WAVES = 36;                           // the sky is kept every 10 nm
 let ROWS = 49;                            // by height, close together at the horizon
 let AROUND = 33;                          // and by the way around from the sun's, close together there
-let HEIGHTS = 16;
-let SUNS = 17;
-let SUN_REACH = 0.24;                     // how far from the sun's own the cosines of the many-times table go
+// What is scattered more than once is smooth: fewer ways and wavelengths do, with so many paths for each way
+let MORE_ROWS = 13;
+let MORE_AROUND = 9;
+let MORE_WAVES = 12;
+let PATHS = 24000;
 
 struct Columns { air: f64, haze: f64, ozone: f64 }
 
 var takes: Columns[WAVES] = [Columns { 0.0, 0.0, 0.0 }; WAVES];    // what a kilometre at the ground takes
-var often: f64[HEIGHTS * SUNS * WAVES] = [0.0; HEIGHTS * SUNS * WAVES];
+type Waves = f64[MORE_WAVES];
+var takes_more: Columns[MORE_WAVES] = [Columns { 0.0, 0.0, 0.0 }; MORE_WAVES];
+var more: f64[MORE_ROWS * MORE_AROUND * MORE_WAVES] = [0.0; MORE_ROWS * MORE_AROUND * MORE_WAVES];
 var plain: f64[ROWS * AROUND * WAVES] = [0.0; ROWS * AROUND * WAVES];   // the sky but for what the haze scattered once
 var hazy: f64[ROWS * AROUND * WAVES] = [0.0; ROWS * AROUND * WAVES];    // that, before its phase
 var sun_here: f64[tables::COUNT] = [0.0; tables::COUNT];                // the sun after the air, on a surface facing it
@@ -98,75 +105,158 @@ fn to_sun(h: f64, up: f64, steps: i64) -> Columns, bool {
 fn air_phase(c: f64) -> f64 { 3.0 / (16.0 * PI * 1.0284) * (1.0426 + 0.9858 * c * c) }
 fn haze_phase(c: f64) -> f64 { (1.0 - HAZE_G * HAZE_G) / (4.0 * PI * pow(1.0 + HAZE_G * HAZE_G - 2.0 * HAZE_G * c, 1.5)) }
 
-// Light scattered more than once, for a sun of 1 and per steradian, at a height and a sine of the sun's
-fn many_times(h: f64, up: f64, w: i64) -> f64 {
-    let y = sqrt(clamp(h / (TOP - GROUND), 0.0, 1.0)) * (HEIGHTS - 1);
-    let x = clamp((up - sun_way.y + SUN_REACH) / (2.0 * SUN_REACH), 0.0, 1.0) * (SUNS - 1);
-    let i = min(y as i64, HEIGHTS - 2);
-    let j = min(x as i64, SUNS - 2);
-    let fy = y - i;
-    let fx = x - j;
-    let a = (i * SUNS + j) * WAVES + w;
-    return (often[a] * (1.0 - fx) + often[a + WAVES] * fx) * (1.0 - fy)
-         + (often[a + SUNS * WAVES] * (1.0 - fx) + often[a + (SUNS + 1) * WAVES] * fx) * fy;
+fn more_wave(i: i64) -> f64 { 380.0 + 350.0 * i / (MORE_WAVES - 1) }
+
+fn sky_way(up: f64, turn: f64) -> double3 {
+    // (the sun may stand anywhere around: `turn` counts from it)
+    let flat = sqrt(1.0 - up * up);
+    let away = max(1.0e-9, sqrt(sun_way.x * sun_way.x + sun_way.z * sun_way.z));
+    let x = sun_way.x / away;
+    let z = sun_way.z / away;
+    return double3 { flat * (cos(turn) * x - sin(turn) * z), up, flat * (cos(turn) * z + sin(turn) * x) };
 }
 
-fn fill_many_times() {
-    let WAYS = 24;
-    let TURNS = 8;
-    let STEPS = 24;
-    for i in HEIGHTS {
-        let part = i / (HEIGHTS - 1.0);
-        let h = part * part * (TOP - GROUND);
-        for j in SUNS {
-            let up_sun = clamp(sun_way.y - SUN_REACH + 2.0 * SUN_REACH * j / (SUNS - 1), -1.0, 1.0);
-            let flat_sun = sqrt(1.0 - up_sun * up_sun);
-            var second = [0.0; WAVES];
-            var kept = [0.0; WAVES];
-            for a in WAYS {
-                let up = 1.0 - 2.0 * (a + 0.5) / WAYS;
-                let flat = sqrt(1.0 - up * up);
-                let length, ground = far(h, up);
-                for b in TURNS {
-                    let along = flat * cos(PI * (b + 0.5) / TURNS);        // (the other half is the same)
-                    var behind = [0.0; WAVES];
-                    for s in STEPS {
-                        let q = (s + 0.5) / STEPS;
-                        let t = length * q * q;
-                        let dt = 2.0 * q * length / STEPS;
-                        let there = height_after(h, up, t);
-                        // the sun's sine where that step is, from the planet's middle
-                        let sine = ((GROUND + h) * up_sun + t * (up * up_sun + along * flat_sun)) / (GROUND + there);
-                        let sun, lit = to_sun(there, sine, 16);
-                        let d = thinned(there);
-                        for w in WAVES {
-                            let k = takes[w];
-                            let scatters = d.air * k.air + d.haze * k.haze * HAZE_ALBEDO;
-                            let took = depth(d, k) * dt;
-                            let through = exp(-behind[w] - 0.5 * took);
-                            behind[w] += took;
-                            kept[w] += scatters * through * dt;
-                            if lit { second[w] += scatters * through * exp(-depth(sun, k)) * dt / (4.0 * PI); }
-                        }
-                    }
-                    if ground {
-                        let sine = ((GROUND + h) * up_sun + length * (up * up_sun + along * flat_sun)) / GROUND;
-                        let sun, lit = to_sun(0.0, sine, 16);
-                        if lit && sine > 0.0 {
-                            for w in WAVES { second[w] += exp(-behind[w] - depth(sun, takes[w])) * sine * GROUND_ALBEDO / PI; }
-                        }
-                    }
-                }
+// Follows light back along `way` from one scattering to the next, for all twelve wavelengths at once, and adds up the
+// sunlight met from the second on. Which way the path takes is drawn for one of the wavelengths; how likely each of the
+// others would have drawn it says how much it counts (Veach's balance).
+fn wander(r: rng&, way: double3) -> Waves {
+    var sum: Waves = [0.0; MORE_WAVES];
+    var light: Waves = [1.0; MORE_WAVES];       // what the path does to each wavelength
+    var chance: Waves = [1.0; MORE_WAVES];      // how likely each would have made this path
+    let first = rand_int(r, MORE_WAVES);
+    var bound = 0.0;
+    for k in takes_more { bound = max(bound, k.air + k.haze + k.ozone); }
+    var p = double3 { 0.0, GROUND + 0.000001, 0.0 };
+    var d = way;
+    var turns = 0;
+    loop {
+        let high = length(p);
+        let left, ground = far(high - GROUND, dot(p, d) / high);
+        let step = -log(1.0 - rand_flt(r)) / bound;
+        if step >= left {
+            guard ground else { break; }
+            let n = normalize(p + d * left);
+            p = n * (GROUND + 0.000001);
+            turns++;
+            let sine = dot(n, sun_way);
+            let sun, lit = to_sun(0.0, sine, 40);
+            var mean = 0.0;
+            for i in MORE_WAVES { light[i] *= GROUND_ALBEDO; mean += chance[i] / MORE_WAVES; }
+            if lit && sine > 0.0 && turns > 1 {
+                for i in MORE_WAVES { sum[i] += light[i] / mean * sine / PI * exp(-depth(sun, takes_more[i])); }
             }
-            for w in WAVES {
-                let share = 1.0 / (WAYS * TURNS);
-                often[(i * SUNS + j) * WAVES + w] = second[w] * share / (1.0 - kept[w] * share);
+            d = ways::onward(r, n);
+        } else {
+            p = p + d * step;
+            let there = max(0.0, length(p) - GROUND);
+            let thin = thinned(there);
+            if rand_flt(r) * bound >= depth(thin, takes_more[first]) {
+                for i in MORE_WAVES {
+                    let none = 1.0 - depth(thin, takes_more[i]) / bound;
+                    light[i] *= none;
+                    chance[i] *= none;
+                }
+                continue;
+            }
+            turns++;
+            let k = takes_more[first];
+            let by_air = thin.air * k.air;
+            let by_haze = thin.haze * k.haze * HAZE_ALBEDO;
+            let before = d;
+            if rand_flt(r) * (by_air + by_haze) < by_air {
+                var c = 0.0;
+                loop {
+                    c = 2.0 * rand_flt(r) - 1.0;
+                    if rand_flt(r) * air_phase(1.0) < air_phase(c) { break; }
+                }
+                d = ways::turned(r, d, c);
+            } else {
+                let q = (1.0 - HAZE_G * HAZE_G) / (1.0 - HAZE_G + 2.0 * HAZE_G * rand_flt(r));
+                d = ways::turned(r, d, clamp((1.0 + HAZE_G * HAZE_G - q * q) / (2.0 * HAZE_G), -1.0, 1.0));
+            }
+            let to = dot(before, sun_way);
+            let on = dot(before, d);
+            let sun_air = air_phase(to);
+            let sun_haze = haze_phase(to);
+            let on_air = air_phase(on);
+            let on_haze = haze_phase(on);
+            let sun, lit = to_sun(there, dot(p, sun_way) / length(p), 40);
+            var mean = 0.0;
+            for i in MORE_WAVES { mean += chance[i] * depth(thin, takes_more[i]) / (bound * MORE_WAVES); }
+            for i in MORE_WAVES {
+                let t = takes_more[i];
+                let a = thin.air * t.air / bound;
+                let h = thin.haze * t.haze * HAZE_ALBEDO / bound;
+                if lit && turns > 1 { sum[i] += light[i] / mean * (a * sun_air + h * sun_haze) * exp(-depth(sun, t)); }
+                light[i] *= a * on_air + h * on_haze;
+                chance[i] *= depth(thin, t) / bound * (a * on_air + h * on_haze) / (a + h);
+            }
+        }
+        // (kept near 1, and ended by chance where little is left)
+        var mean = 0.0;
+        var most = 0.0;
+        for i in MORE_WAVES { mean += chance[i] / MORE_WAVES; }
+        for i in MORE_WAVES { chance[i] /= mean; light[i] /= mean; most = max(most, light[i]); }
+        if most < 0.1 {
+            if rand_flt(r) < 0.5 { break; }
+            for i in MORE_WAVES { light[i] *= 2.0; }
+        }
+    }
+    return sum;
+}
+
+struct Found { sum: f64[] }
+
+thread_fn find_more(seed: u64, paths: i64) {
+    var r = rng { seed };
+    var all: f64[MORE_ROWS * MORE_AROUND * MORE_WAVES] = [0.0; MORE_ROWS * MORE_AROUND * MORE_WAVES];
+    for i in MORE_ROWS {
+        for j in MORE_AROUND {
+            let up = (i / (MORE_ROWS - 1.0)) * (i / (MORE_ROWS - 1.0));
+            let way = sky_way(up, PI * pow(j / (MORE_AROUND - 1.0), 1.5));
+            for n in paths {
+                let got = wander(r, way);
+                for w in MORE_WAVES { all[(i * MORE_AROUND + j) * MORE_WAVES + w] += got[w] / paths; }
             }
         }
     }
+    qput(Found { sum: copy(all) });
 }
 
-fn fill_sky() {
+fn fill_more() {
+    for i in MORE_WAVES { takes_more[i] = takes_at(more_wave(i)); }
+    for &v in more { v = 0.0; }
+    let workers = max(1, hardware_threads());
+    for i in workers { thread_spawn(find_more, 0xD1B54A32D192ED03 * (i as u64 + 1), PATHS / workers); }
+    for i in workers {
+        let found = qget<Found>();
+        for v, k in found.sum { more[k] += v / workers; }
+    }
+}
+
+// What is scattered more than once, for a sun of 1 and per steradian. Between its places it changes by even shares.
+fn more_at(up: f64, turn: f64, nm: f64) -> f64 {
+    let y = sqrt(clamp(up, 0.0, 1.0)) * (MORE_ROWS - 1);
+    let x = pow(clamp(turn / PI, 0.0, 1.0), 2.0 / 3.0) * (MORE_AROUND - 1);
+    let z = clamp((nm - 380.0) / 350.0, 0.0, 1.0) * (MORE_WAVES - 1);
+    let i = min(y as i64, MORE_ROWS - 2);
+    let j = min(x as i64, MORE_AROUND - 2);
+    let w = min(z as i64, MORE_WAVES - 2);
+    var sum = 0.0;
+    for k in 8 {
+        let a = i + k / 4;
+        let b = j + k / 2 % 2;
+        let c = w + k % 2;
+        let share = (if k / 4 == 1 { y - i } else { 1.0 - y + i }) * (if k / 2 % 2 == 1 { x - j } else { 1.0 - x + j }) * (if k % 2 == 1 { z - w } else { 1.0 - z + w });
+        sum += share * log(max(1.0e-30, more[(a * MORE_AROUND + b) * MORE_WAVES + c]));
+    }
+    return exp(sum);
+}
+
+// The sky's light by way and wavelength; without what is scattered more than once if not `often`
+fn fill_sky(often: bool) {
+    for &c in plain { c = 0.0; }
+    for &c in hazy { c = 0.0; }
     let STEPS = 64;
     let flat_sun = sqrt(1.0 - sun_way.y * sun_way.y);
     for i in ROWS {
@@ -193,17 +283,18 @@ fn fill_sky() {
                     behind[w] += took;
                     let direct = if lit { exp(-depth(sun, k)) } else { 0.0 };
                     let cell = (i * AROUND + j) * WAVES + w;
-                    let hazes = d.haze * k.haze * HAZE_ALBEDO;
-                    plain[cell] += through * (d.air * k.air * direct * air_phase(towards)
-                        + (d.air * k.air + hazes) * many_times(there, sine, w));
-                    hazy[cell] += through * hazes * direct;
+                    plain[cell] += through * d.air * k.air * direct * air_phase(towards);
+                    hazy[cell] += through * d.haze * k.haze * HAZE_ALBEDO * direct;
                 }
+            }
+            if often {
+                for w in WAVES { plain[(i * AROUND + j) * WAVES + w] += at(tables::SUN, wave(w)) * more_at(up, turn, wave(w)); }
             }
         }
     }
 }
 
-// Sets the sun, by its way in the sky, and works out the light of the sky it makes. Takes about a second.
+// Sets the sun, by its way in the sky, and works out the light of the sky it makes
 fn prepare(toward_sun: double3) {
     sun_way = normalize(toward_sun);
     for w in WAVES { takes[w] = takes_at(wave(w)); }
@@ -212,10 +303,8 @@ fn prepare(toward_sun: double3) {
         let nm = tables::FIRST + tables::STEP * i;
         sun_here[i] = tables::SUN[i] * exp(-depth(behind, takes_at(nm)));
     }
-    for &c in plain { c = 0.0; }
-    for &c in hazy { c = 0.0; }
-    fill_many_times();
-    fill_sky();
+    fill_more();
+    fill_sky(true);
 }
 
 // The light that comes from this way in the sky, without the sun itself, per steradian
