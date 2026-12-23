@@ -44,7 +44,7 @@ struct MaterialRecipe {
     absorption: f32[8] = [0.0; 8], scatter: f32[8] = [0.0; 8], anisotropy_g: f32 = 0.0,
 }
 
-// What matter has to know of the item "world" in the data folder rules/: mods/agon.base/rules/matter.json. The defaults are
+// What matter has to know of the item "world" in the data folder rules/: mods/agon.base/rules/world.json. The defaults are
 // those of the base game. A mod changes them there; a running world changes them with set_rules (the command Rule).
 struct Rules {
     gravity: f64 = 9.81, air_temperature: f64 = 293.15,          // m/s2, downward; K, of still air

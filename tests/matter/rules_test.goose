@@ -1,5 +1,5 @@
 // tests/matter/rules_test.goose (WS4): the rule world.heat_speed. One number for all of heat: warming, burning and cooling follow it
-// alike. And the file mods/agon.base/rules/matter.json says the same as the defaults in the code (once WS2's data layer is there).
+// alike. And the file mods/agon.base/rules/world.json says the same as the defaults in the code (once WS2's data layer is there).
 import core from "../../src/core";
 import host from "../../src/host";
 import gfx from "../../src/gfx";
@@ -55,5 +55,5 @@ fn main() {
         matter::reload(m, d);
         assert(m.rules == usual);
     }
-    else { print("the data layer is only a stand-in here: mods/agon.base/rules/matter.json was not read"); }
+    else { print("the data layer is only a stand-in here: mods/agon.base/rules/world.json was not read"); }
 }
