@@ -204,7 +204,7 @@ fn check_in(m: Matter&, scene: i32, ticks: i32, mixed: bool) -> Work {
     solver_empty(m);
     m.recipes.clear();  m.shapes.clear();  m.eyes.clear();  m.sources.clear();
     m.recipes_new = true;  m.ground_new = true;
-    m.finest = 1.0;  m.budget = 1.0;  m.gravity = 9.81;  m.now = 0;
+    m.finest = 1.0;  m.budget = 1.0;  m.rules = Rules { .. };  m.now = 0;
     scene_build(m, scene);
     if mixed { births_mix(m); }
     var work = Work { .. };

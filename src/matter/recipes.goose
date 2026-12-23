@@ -10,8 +10,7 @@ let LOWEST: i32 = -6;
 let LAW: i32 = 32;                             // numbers per recipe and level: 8 x 4 in shaders/matter/layout.glsl
 let STIFFEST: f64 = 1.5;                       // more shape than this per step is not stable (measured, plan §2)
 let AIR_PRESSURE: f64 = 101325.0;
-let HEAT_FASTER: f64 = 60.0;                   // a second shows a minute
-let BURN_TICKS: f64 = 600.0;                  // a particle of 3 cm with all the air it wants burns for 10 s; in reality for ten minutes
+let BURN_TICKS: f64 = 36000.0;                 // a particle of 3 cm with all the air it wants burns for ten minutes in nature
 
 fn steps_of(level: i32) -> i32 { return if level <= 0 { 6 } else if level <= 2 { 3 } else { 1 }; }   // per tick
 fn cell_of_level(level: i32) -> f64 {          // metres
@@ -37,7 +36,8 @@ fn shape_of_stretch(share: f64, poisson: f64) -> f64 {
 
 // The numbers of one recipe on one level. A solid that is stiffer than a step can hold becomes as stiff as possible, and
 // its limits are moved so that it still breaks at the same energy: a fall that breaks it in reality breaks it here.
-fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32) -> f32[32] {
+// faster: heat runs so many times faster than in nature (the rule world.heat_speed).
+fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, faster: f64) -> f32[32] {
     let h = cell_of_level(level);
     let step = 1.0 / (60.0 * steps_of(level));
     let u = h / step;
@@ -86,19 +86,19 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32) -
     let coarse = 0.0625 / h;                   // heat needs longer through a larger cell
     let holds = most(rho * r.heat_capacity / 4186000.0, 0.000001);
     let burns = r.ignition_temperature > 0.0 && r.burn_heat > 0.0;
-    // Heat runs HEAT_FASTER times faster than in reality: a plank burns for an hour there, and nobody watches a stone cool
-    // for a day. Everything about heat has the same factor, so all balances stay the real ones.
+    // Heat runs `faster` times faster than in nature: a plank burns for an hour there, and nobody watches a stone cool for a
+    // day. Everything about heat has the same factor, cooling too, so all balances stay the real ones.
     // Two things in touch exchange heat through their outer layers, as deep as heat gets in a second; that decides, not the
     // slow way through the middle: square root of (conductivity x density x heat capacity) x surface / heat it holds.
     let c = most(r.heat_capacity, 1.0);
     let through = 4.0 * r.conductivity / (rho * c * h * h);
     let touch = sqrt(r.conductivity * rho * c) * 2.0 / (rho * c * h);
-    var spread = HEAT_FASTER / 60.0 * most(through, touch);        // share of a difference in heat that is gone after a tick
+    var spread = faster / 60.0 * most(through, touch);        // share of a difference in heat that is gone after a tick
     if shear == 0.0 { spread = most(spread, 0.01 * coarse); }      // a liquid mixes
     if r.boil_start <= 0.0 { spread = 0.1; }
-    let cool = HEAT_FASTER * 0.0000072 * r.emissivity / holds * coarse;          // radiation at 1000 K from one side of a particle
-    let calm = HEAT_FASTER * 0.0000013 / holds * coarse;
-    let burn = if burns { coarse / BURN_TICKS } else { 0.0 };
+    let cool = faster * 0.0000072 * r.emissivity / holds * coarse;          // radiation at 1000 K from one side of a particle
+    let calm = faster * 0.0000013 / holds * coarse;
+    let burn = if burns { coarse * faster / BURN_TICKS } else { 0.0 };
     let gain = if burns { 0.6 * r.burn_heat / c * burn } else { 0.0 };           // what a surface gets back; the rest goes with the flames
     var into: i32 = 0;                         // recipes + 1; 0: none
     var gives: i32 = 0;
