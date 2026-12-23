@@ -2,8 +2,20 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 21:19 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
+Updated: 2026-12-23 22:06 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
 **Not in `freebuff-base` yet: the owner asked to wait until the sea is finished.**
+
+**The exact numbers.** "Before rest" is commit `c45d0f4`; since then matter that stands still falls asleep, and that changes the sea a little.
+
+| What | before rest | now | right would be |
+| --- | --- | --- | --- |
+| waves run up the beach to | x = 30.0 m | x = 29.8 m | not known; 26.6 m was too short |
+| water left after the storm | 19,924 of 19,958 particles | 19,913 of 19,958 | 19,958 |
+| a ditch of 25 m³ is full after | 3.0 s | 3.0 s | less than 2 s |
+| full run of all matter tests | 12 of 12 green | **14 of 14 green, 278 s** | |
+| `cost`, worst tick, limit 1.5 ms (calculated for a phone) | 1.503 ms, 0.003 too much; so the scene was cut on purpose to 3,812 particles: 1.476 ms | 1.476 ms, passes in every full run | |
+
+Two flaws are known: squashed bottom drops in deep water, and a channel over a step that runs at half speed. Which one shows: next table but one.
 
 - **Done:** the whole solver, the sea (piece a), rest (piece b), 21 base materials, fourteen tests, all green in one full run (table below). The nine known numbers are new
   and equal on lavapipe and SwiftShader. Heat 60 times faster is `heat_speed` in WS8's `mods/agon.base/rules/world.json`; there is only one
@@ -13,7 +25,7 @@ Updated: 2026-12-23 21:19 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
 
   | Scene | Before: ms per tick | After: ms per tick | Particles skipped |
   | --- | --- | --- | --- |
-  | still life: water, sand, stone, rubber, wood; cells of 6 cm | 64 | 0.11 | 11,456 of 11,456, from 1.4 s on |
+  | still life: water, sand, stone, rubber; cells of 6 cm | 64 | 0.11 | 11,456 of 11,456, from 1.4 s on |
   | the calm bay, cells of 50 cm | 22 | 0.10 | 19,648 of 19,648, from 2.2 s on |
   | the bay in a storm | 25 to 30 | the same | none once the waves are everywhere: all of it really moves (8 % in the mean, while the first waves come in) |
   | the bay 12 s after the storm | 25 to 30 | the same | **323 of 19,608: it does not come to rest,** not even after 35 s. See "What will show" |
@@ -23,6 +35,12 @@ Updated: 2026-12-23 21:19 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
   - after nine seconds of storm and twelve of calm 19,913 particles are left of 19,958 (19,924 before rest); the surface stands at -2.4 cm
   - a ditch of 5 x 2 x 2.5 m dug into the cliff is full after 3.0 s and holds 1,625 particles (right: 1,600); the bay goes back to the sea's line
   - the account of the sea is exact to the unit in every look
+- **Speed, first cuts; no result changed** (every number of every test is the same as before, to the last digit):
+  - every 16th tick the particles are sorted by cell. So neighbours stand together, and a graphics chip fetches what they share only once
+  - what 16 particles hold of the same kind lies side by side (`value_of`, `entry_of` in `layout.glsl`)
+  - particles near a coarser level have a shader of their own (`step.comp EDGE=1`), which only runs where there are any. All others keep 180 instead of 364 bytes
+    in slow memory per step, because the phone does not run out of registers as badly
+  - a slot is not a name any more: who wants to know a particle again gives it a mark (`births_mark`). `solids` and `falls` do that now
 - **Found and fixed on the way:** false walls at edges and at faces where something was dug away; drops stuck exactly on a wall; dense water taken for
   "held"; a sum of heat that ran over where a wave hits a wall, so that cold water boiled there (`docs/plans/ws4-sea-and-rest.md`, "Learned")
 - **Changed in tests:** `wet` measures how much the wood cools after the water came (253 K in 5 s), no longer the temperature at the end: without false walls
@@ -56,7 +74,7 @@ Updated: 2026-12-23 21:19 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
 ```
 git fetch https://github.com/worldshapergame/agon freebuff/c1ef8826e8a8e14ed3423a11 && git merge FETCH_HEAD
 python3 scripts/test.py --show matter/rest matter/sea matter/water                      # 40 to 60 s each
-python3 scripts/test.py --show matter                                                   # all of matter, 7 to 10 minutes
+python3 scripts/test.py --show matter                                                   # all of matter, 5 to 7 minutes
 python3 scripts/land.py                                                                 # only when the owner wants it in freebuff-base
 ```
 

@@ -24,7 +24,7 @@ What turned out different while building, and why:
 | Gas | keeps its own motion beside heavy matter and is pushed out where it is full; 5 % drag per step |
 | Heat | first step of a tick. Everything about heat runs 60 times faster than in nature ("a second shows a minute"): the rule `world.heat_speed`. The sums have room for water packed 14 times too densely |
 | Fire | chance from place and time: (T - ignition)/150 K x air (emptiest neighbouring node) x heat around it. What burned becomes the recipe of `burns_to` for good; the rest is counted as air, to the unit |
-| New particles on the chip | wait in the second half of `link[]` and become particles at the end of the tick; gaps are closed every 32 ticks |
+| New particles on the chip | wait in the second half of `link[]` and become particles at the end of the tick; every 16th tick all particles are sorted by cell, and that closes the gaps |
 | Budget number | follows the work that is left when every particle has the size that is wanted there, not the work of now (that overshot tenfold), and goes down only if the work with a 6 % smaller number still fits (else everything near the eye splits at once, again and again). Both are counted exactly, 4 ticks old |
 
 **Known limits.** (1) Water stands up to a cell above an edge (6 cm on level 0) before it runs over, and does not enter gaps
@@ -131,7 +131,7 @@ spread     asks for their neighbours             ready   neighbour tables, walls
 change     every 4th tick: join, split           enter   every particle into the lists of step 0
 6 times    cells: sums per used cell, 9 threads each    nodes: sums per node, only where something is
            particles: gather, law, heat (first step), links, walls, move, enter the lists of the next step
-end        counts, hash, events, readings for the CPU; every 32nd tick: sort by brick, close gaps
+end        counts, hash, events, readings for the CPU; (every 16th tick, before the steps: sort by cell, close gaps)
 ```
 
 - **Bricks** of 8³ cells in a hash table that is made new every tick, so nothing is ever deleted from it. A brick
