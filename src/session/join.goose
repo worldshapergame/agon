@@ -208,7 +208,7 @@ fn arriving(s: const Session&) -> f64 { return if s.arriving_size == 0 { 0.0 } e
 // Guest: the snapshot is whole. Called by run_tick, which has everything that is needed.
 fn follow(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&) {
     s.arrived = false;
-    let again = s.role == Role.Guest && s.ready;
+    let again = s.role == Role.Guest && s.ready && s.worlds > 0;
     if !again { save(s, w, m, c); }                                                     // the own world that was open
     let own = s.own;
     // It went on while the snapshot was on its way: the lists after the snapshot are needed once more.
@@ -270,4 +270,100 @@ fn compare_host(s: Session&) {
         s.host_checks.clear();
         return;
     }
+}
+
+// ── The host goes away; somebody comes back: plan §6c ───────────────────────────────────
+
+let CATCH_UP: i64 = 1800;                     // ticks that somebody may have missed and still goes on in its own world
+struct Stand { tick: i64 = 0, mix: u64 = 0, upto: i64 = 0, ahead: u64 = 0, age: u32 = 0 }     // the tick that ran last, the mixture of all orders up to it; the newest list, the mixture of those that have not run
+
+fn pack_ahead(s: const Session&, t: i64, trail: Trail&, out: u8[>..]&) {                  // the list of a tick that has not run yet, as the host packed it
+    var some: Order[>..] = [];
+    for &o in s.ahead { if o.tick == t { some.push(copy(o)); } }
+    put_list(out, some, trail);
+}
+fn standing(s: const Session&) -> Stand {                                              // guest: how far am I? tick 0: I have no world of a host
+    if s.role != Role.Guest || !s.ready || s.worlds == 0 || s.again || s.arrived { return Stand { .. }; }
+    var x = Stand { tick: s.tick, mix: s.mix, upto: s.ahead_to, age: s.age, .. };
+    var trail = s.trail;
+    for t in s.tick + 1..s.ahead_to + 1 {
+        var bytes: u8[>..] = [];
+        pack_ahead(s, t, trail, bytes);
+        x.ahead = hash_combine(x.ahead, ::hash(bytes[..]));
+    }
+    return x;
+}
+fn same_past(s: const Session&, x: const Stand&) -> bool {                              // host: is that my world, only a little earlier?
+    if x.tick <= 0 || x.age != s.age || x.upto < x.tick || x.upto > s.tick || s.tick - x.upto > CATCH_UP { return false; }
+    let mix, there = mix_at(s, x.tick);
+    if !there || mix != x.mix { return false; }
+    var ahead: u64 = 0;
+    for t in x.tick + 1..x.upto + 1 {
+        let bytes, ok = packed(s, t);
+        if !ok { return false; }
+        ahead = hash_combine(ahead, ::hash(bytes));
+    }
+    let next, ok = packed(s, x.upto + 1);
+    return ahead == x.ahead && (ok || x.upto == s.tick);
+}
+// Host: somebody who was player `who` before is here again. False: the place belongs to somebody else now, or there is none.
+fn welcome_back(s: Session&, who: core::PlayerId, name: const u8[:], right: Right, x: const Stand&) -> bool {
+    if s.role != Role.Host || who.slot > 15 || who.slot == s.me.slot { return false; }
+    let there = person(s, who) != null;
+    if !there && (who.slot >= s.rules[PLAYERS] || is_coming(s, who) || s.guests[who.slot].how != Coming.No) { return false; }
+    s.inbox.retain() { match it.command { Leave y => y.who.slot != who.slot, _ => true } };      // not gone after all
+    let round = s.guests[who.slot].round + 1;
+    s.guests[who.slot] = Guest { how: Coming.Waits, name: fitted_name(name), right: right, joined: there, round: round, .. };
+    if same_past(s, x) { s.guests[who.slot].how = Coming.Follows;  s.guests[who.slot].first = x.upto + 1; } else { s.wish_image = true; }
+    s.heard[who.slot] = if there { s.seats[who.slot].last } else { 0 };
+    return true;
+}
+fn goes_on(s: const Session&, who: core::PlayerId) -> bool { return who.slot < 16 && s.guests[who.slot].how == Coming.Follows; }        // needs no new state
+fn going_on(s: Session&, who: core::PlayerId, same_world: bool) {                       // guest: a host has let this device in; its own world goes on, or is not wanted any more
+    if s.role != Role.Guest || s.worlds == 0 { return; }
+    if !same_world { s.worlds = 0;  s.says = 0;  s.host_checks.clear();  return; }        // the next state is taken as if this were the first one
+    s.me = who;
+    s.says = 3;
+    s.host_checks.clear();
+}
+// Guest: all lists after a tick that this device has, for the next host. Size and bytes of each.
+fn lists_after(s: const Session&, tick: i64, out: u8[>..]&) {
+    if s.role != Role.Guest || tick >= s.ahead_to || tick + 1 < oldest_list(s) { return; }
+    for t in tick + 1..s.tick + 1 {
+        let bytes, ok = packed(s, t);
+        put_whole(out, bytes.len as! u64);
+        out.append(bytes);
+    }
+    var trail = s.trail;
+    for t in s.tick + 1..s.ahead_to + 1 {
+        var bytes: u8[>..] = [];
+        pack_ahead(s, t, trail, bytes);
+        if t <= tick { continue; }
+        put_whole(out, bytes.len as! u64);
+        out.append(bytes);
+    }
+}
+// This device orders from the next tick on. All lists of the old host must have run.
+fn lead(s: Session&) {
+    let old = s.host;
+    set_role(s, Role.Host);
+    s.says = 0;  s.again = false;  s.host_checks.clear();
+    for &g in s.guests { g = Guest { .. }; }
+    if old.slot == s.me.slot { return; }                                                // the old host has ordered it itself
+    s.inbox.push(Order { from: core::PlayerId { slot: 255 }, command: Command.NewHost { who: s.me }, .. });
+    if person(s, old) != null { s.inbox.push(Order { from: core::PlayerId { slot: 255 }, command: Command.Leave { who: old }, .. }); }
+}
+// Host that goes: the list of one more tick, which it does not run itself. Returns that tick; 0: not possible now.
+fn last_list(s: Session&, heir: core::PlayerId, out: u8[>..]&) -> i64 {
+    if s.role != Role.Host || s.open || !s.ready || person(s, heir) == null { return 0; }
+    let t = s.tick + 1;
+    s.inbox.push(Order { from: core::PlayerId { slot: 255 }, command: Command.NewHost { who: heir }, .. });
+    s.inbox.push(Order { from: core::PlayerId { slot: 255 }, command: Command.Leave { who: s.me }, .. });
+    s.now.clear();
+    take_inbox(s, t);
+    var trail = s.trail;
+    put_list(out, s.now, trail);
+    s.now.clear();
+    set_role(s, Role.Guest);                                                            // without a list it runs no tick any more
+    return t;
 }

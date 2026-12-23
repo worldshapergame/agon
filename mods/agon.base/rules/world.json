@@ -9,6 +9,7 @@
       "sea_level": "0 m",                   // above the water level of the terrain style
       "breaking": 1,                        // 0: solids never crack
       "loose_falls": 1,                     // 0: what is cut off stays where it is
+      "goes_on": 0,                         // 1: when the owner leaves, the others go on; one of them is the host then
     },
   },
 }

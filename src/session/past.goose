@@ -15,14 +15,16 @@ fn forget_past(s: Session&) {
     s.past.clear();  s.older.clear();  s.lists.clear();  s.older_lists.clear();
     s.past_first = s.tick + 1;  s.older_first = s.tick + 1;
     s.marks.clear();  s.older_marks.clear();
+    s.mixes.clear();  s.older_mixes.clear();
 }
 fn keep_list(s: Session&, t: i64) {
     if s.lists.len >= BLOCK {
         s.older.clear();  s.older.append(s.past);
         s.older_lists.clear();  s.older_lists.append(s.lists);
         s.older_marks.clear();  s.older_marks.append(s.marks);
+        s.older_mixes.clear();  s.older_mixes.append(s.mixes);
         s.older_first = s.past_first;
-        s.past.clear();  s.lists.clear();  s.marks.clear();
+        s.past.clear();  s.lists.clear();  s.marks.clear();  s.mixes.clear();
         s.past_first = t;
     }
     if s.lists.len % MARK == 0 { s.marks.push(s.trail); }
@@ -35,6 +37,14 @@ fn packed(s: const Session&, tick: i64) -> const u8[:], bool {
     if tick >= s.older_first && tick < s.older_first + s.older_lists.len { return part(s.older, s.older_lists, tick - s.older_first), true; }
     return s.past[0..0], false;
 }
+// `Session.mix` after that tick: the same on two devices only if they have run the same orders up to there. False: too old, or it has not run.
+fn mix_at(s: const Session&, tick: i64) -> u64, bool {
+    if tick == s.tick { return s.mix, true; }
+    if tick >= s.past_first && tick < s.past_first + s.mixes.len { return s.mixes[tick - s.past_first], true; }
+    if tick >= s.older_first && tick < s.older_first + s.older_mixes.len { return s.older_mixes[tick - s.older_first], true; }
+    return 0, false;
+}
+fn oldest_list(s: const Session&) -> i64 { return if s.older_lists.len > 0 { s.older_first } else { s.past_first }; }
 fn part(bytes: const u8[:], starts: const i64[:], i: i64) -> const u8[:] { return bytes[starts[i]..if i + 1 < starts.len { starts[i + 1] } else { bytes.len }]; }
 
 // Guest: the list of the next tick as bytes. False: damaged.

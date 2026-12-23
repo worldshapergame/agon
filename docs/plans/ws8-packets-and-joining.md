@@ -109,7 +109,7 @@ first list and `age`. For the session, second byte: 1 a part of a snapshot (64 K
 | 2 | after the guest has proved who it is: parcel 7, the list | equal to the own list, byte for byte: goes on at once. Else state `AskMods`, `manifest()` gives the host's list |
 | 3 | `wanted()` tells `mods` which files guests ask for, `offer()` gives them; 64 KB per parcel, as fast as the line allows | `fetch(hash)` for each missing one; `arrived(hash, out)` when it is whole and its hash is right |
 | 4 | | asks the player, switches to the host's set, then `ready(world_hash)`; or `refuse()` |
-| 5 | parcel 9 has the hash of the list and the world hash. Only if both are the host's own: slot, snapshot. Else "no" with a reason | |
+| 5 | parcel 9 has the hash of the list, the world hash, and where this guest stands (§6c). Only if both are the host's own: slot, snapshot. Else "no" with a reason | |
 
 - So a device with other mods never gets into a world: not when `mods` does nothing (it stays at the question), not when it calculated another hash, and not
   when the host changed its set in the meantime (it gets the new list instead).
@@ -120,6 +120,38 @@ first list and `age`. For the session, second byte: 1 a part of a snapshot (64 K
 
 Parcels: 7 the list, 8 a part of a file (hash 32, size, place, bytes), 9 ready (hash of the list 32, world hash 8), 10 I miss this file (hash 32).
 Limits: list 1 MB, one file 64 MB, 64 files on their way.
+
+## 6c. When the host goes away, and coming back (`src/net/heir.goose`)
+
+Both are the same thing: a guest that still has its world gets a new connection and goes on, without a new state.
+
+**Where I stand.** With "I have the same set" (parcel 9) a guest says how far it is: the tick that ran last and the mixture of all orders up to there
+(`Session.mix`), up to which tick it has lists, a mixture of those, and `age`. The host has the mixture of every tick of the last minutes. If all is the same and
+no more than 30 seconds are missing, only the missing lists are sent. Otherwise the guest gets the state, as somebody new does. A guest is known by its key, so
+it gets its old place back.
+
+**The family.** Only if the rule `goes_on` is 1 (*Others may continue without me*; it starts at 0): the host tells every guest who else is here: place, key,
+address, right, and a secret of this session (parcel 11). Without that no guest learns the address of another, and the world ends when the host goes.
+
+| The host ... | What happens |
+| --- | --- |
+| leaves | It writes one more list, which it does not run itself: `NewHost`, `Leave`. It waits until everybody has confirmed that list, at most 0.6 s. Who runs it knows the new host |
+| hands over and stays (*Take it back*) | The same with `NewHost` alone; it runs that list, too, and is a guest from then on |
+| vanishes | After 5 seconds of silence the guests call the next one: the lowest place that has the whole world. Whoever is that waits for such a call. The secret of the session proves it. Two devices that have both lost the host are enough reason; one alone may just have lost its own line |
+| vanishes, and only one guest was there | It waits for a minute like today, then it goes on alone |
+
+- Each candidate is called for 4 seconds, then the one after it. If the old host is heard again before somebody has answered, nothing happened.
+- The new host first **gathers**, for at most 1.5 seconds: a guest that has newer lists than it hands them over (parcels 12 and 13). So nothing is lost that
+  had reached anybody. Then it orders `NewHost` and `Leave`, and everybody goes on.
+- Whoever has not come after 60 seconds leaves the world.
+- The secret itself never travels in the open: the call has a mixture of it and of the caller's own temporary key. When somebody is sent away, the others get
+  a new secret. When the owner sets `goes_on` back to 0, parcel 11 is one byte: forget what you know.
+- Whoever is sent away or refused is out: it calls nobody and does not lead.
+- Somebody who is behind gets the missing lists as fast as the line allows, not one packet per turn.
+- The `State` of world code goes to the next host every 10 seconds: as soon as WS2 has world code.
+
+Parcels: 11 the family (nearby and ask 1, right for new people 1, secret 16, how many 1; per person: place, right, has the world: 1 each, key 32, address 18),
+12 give me the lists after this tick (8), 13 the lists after this tick (8; then size and bytes of each).
 
 ## 7. Interfaces
 

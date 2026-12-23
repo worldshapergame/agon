@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-23, 19:20 UTC)
+## Handover (read this first; refreshed 2026-12-23, 20:20 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
@@ -25,19 +25,29 @@
      2.4 to 2.7 KB/s, on a fast line in the same network up to 3.7, because it sends 60 packets per second there. The form of lists is number 2 (`PACKED`)
   3. On lines that lose more than one packet in 20 the host sends every list three times instead of twice: the guest on the bad line stood still for 21 to 36
      frames of about 1,960, before 71 to 141
+- **Piece C, the next host: done** (plan §6c, `docs/MULTIPLAYER.md` §9, `src/net/heir.goose`, `tests/net/heir_test.goose`, `tools/nettest.py --away`)
+  1. The host leaves, hands over, or vanishes: somebody else goes on with the same world, and nobody needs a new state. Only if the rule `goes_on` is 1
+  2. With real processes: the host was killed with `kill -9`, after 5.2 to 5.3 s Ana led, all ticks equal; the host's device came back, was player 0 again
+     and got its world back
+  3. Whoever comes back within 30 seconds goes on in its own world and gets only the lists that are missing
+  4. Found on the way and fixed: a guest that was **sent away** led the world on alone; whoever was behind got its lists too slowly (7.2 s, now 5.4 s)
+  5. Two mistakes in the tests themselves: `--spoil` changed its value back in every second frame, so sometimes there was nothing to notice; the host of
+     `nettest.py` counted its time from before it was open
+  6. **The whole suite passed on this state:** 40 tests in 277 s on 4 cores (graphics and the rest at the same time, two tests each)
+  7. Not done: the `State` of world code every 10 seconds (needs world code from WS2); sending and repairing one region alone; *Others may keep a copy*
 - **Next, in this order** (each at most an hour, then test, note, push)
-  1. Piece C: the next host when the host goes away; only what is missing is sent (now a guest gets the whole snapshot); coming back after more than a minute
-  2. The player's body: `src/player/`. It rounds places to 1/256 cell and looks to 1/4,096 turn, so that the short forms are used
-  3. Piece D: pieces over the net; the sheets Play together and Join (with WS7), the list of mods itself (with WS2)
+  1. The player's body: `src/player/`, plan `docs/plans/ws8-player.md`. It rounds places to 1/256 cell and looks to 1/4,096 turn, so that the short forms are used
+  2. Piece D: pieces over the net; the sheets Play together and Join (with WS7), the list of mods itself (with WS2)
 - **To go on:**
   ```bash
   git fetch origin freebuff/fef96017860ac1528c913175 && git merge --ff-only FETCH_HEAD    # in a new chat: the work so far
   python3 scripts/fetch_toolchain.py                    # once per machine, about 2 minutes. The first build after it takes 8 minutes on 2 cores
   python3 scripts/contracts.py check                    # 3 s: every package matches its contract
-  python3 scripts/test.py net                           # the two network tests, about a minute: first this
-  python3 scripts/test.py session net                   # my 15 tests, 5 minutes on 2 cores
+  python3 scripts/test.py net                           # the three network tests, about two minutes: first this
+  python3 scripts/test.py session net                   # my 16 tests, 5.5 minutes on 2 cores
   python3 tools/nettest.py --short                      # a host and three guests as real processes, 25 s (without --short: seven guests, 45 s)
   python3 tools/nettest.py --spoil                      # the control: a guest with a changed world must be noticed
+  python3 tools/nettest.py --away                       # the host is killed, another one goes on, the owner comes back; 36 s. These modes may run at the same time
   python3 tools/replay.py --make /tmp/a.agonplay && python3 tools/replay.py /tmp/a.agonplay     # a recording with the real packages
   python3 scripts/test.py                               # everything: 11 minutes on 2 cores, before every landing
   freebuff git push freebuff/fef96017860ac1528c913175
@@ -76,9 +86,14 @@ packages of WS3 and WS5 are not in the base yet. No phone was measured.
 | Time per frame for the network, debug build | host with 7 guests 0.16 to 0.24 ms, worst 12; guest 0.05 to 0.12 ms, worst 11 (keys, once at joining). On 2 cores that 8 programs share; before on 4 cores 0.09 and 0.03 |
 | A guest whose world is changed by hand (`--spoil`) | wrong for 28 ticks, noticed at the next check value, right again after half a second |
 | `tests/net/wire`: 100,000 invented, repeated, changed or shortened packets | none was taken |
+| The host is killed (`nettest.py --away`, `kill -9`; guests on Wi-Fi, mobile and bad) | the next host leads after 5.2 to 5.3 s; 4 runs, one of them `--wild`: every tick equal, nobody needed a new state |
+| The same in one program (`tests/net/heir`), 0 to 20 % lost, 5 to 80 ms each way | vanished: plays on after 5.3 to 6.4 s. Left on purpose: 0.2 to 1.0 s. The owner takes it back: 0.5 to 1.5 s. About 10,700 ticks compared per run, all equal |
 | 300 times nonsense with the right key, from guests and from the host | no crash; the one who writes it is sent away |
 
 ## Additions to the contract (nothing that was there has changed)
+
+For the next host (`net` calls them): `session::standing`, `welcome_back`, `goes_on`, `going_on`, `lists_after`, `lead`, `last_list`. For the sheets:
+`net::give(n, s, who)` hands the world over and stays (*Take it back*); `net::leave` hands over by itself if the rule allows it.
 
 `session::expect`, `send_again`, `first_list`, `is_wanted`, `pack_commands`, `take_commands`, `has_deed`, `arriving` for `net`. **The host must call
 `session::autosave` every frame**, also in a world without a file: it makes the snapshot for somebody who joins.
@@ -96,6 +111,8 @@ packages of WS3 and WS5 are not in the base yet. No phone was measured.
 - **WS1:** `app::world_file` as a whole path (files opened from other apps copied first); `session::new_world(seed, style)` before `open` for a fresh
   world; the list of worlds can use `session::about` and `session::section(file, "picture")`; Play mode for `player::frame`; a way to flush
   appended files to the disk; a button "Report a problem" that writes `session::recording` to a file and shares it
+- **WS1:** when a phone that hosts goes to the background, call `net::give` with another player, or `net::leave`; else the others wait five seconds
+- **WS2:** the new rule `goes_on` (*Others may continue without me*, 0 or 1) belongs in the list of `docs/MODDING.md`
 - **WS2:** `data::write`, so that the session's section can get new fields without a new version
 - **WS3:** level 127 holds what belongs to no region and the table of all regions with their hashes; which regions are in memory follows from the
   exact state alone; equal state gives equal region hashes; `begin_tick` says no until the regions near players are there; a way to say which

@@ -79,7 +79,7 @@ fn answer(n: Net&, peer: i32, yes: bool) {
 // ── With each packet ────────────────────────────────────────────────────────────────────
 
 fn has_room(p: const Peer&) -> bool { return p.parcels.parcel_count < 20 && p.parcels.row.len < max(p.window * 2.0, 262144.0) as! i64; }
-fn flush_blobs(n: Net&, i: i64) {
+fn flush_blobs(n: Net&, s: const session::Session&, i: i64) {
     let p .= n.peers[i];
     if n.hosting {
         if p.owes_list && has_room(p) {
@@ -119,6 +119,8 @@ fn flush_blobs(n: Net&, i: i64) {
         put_key(t, list);
         binary::write_u64le(t, n.set);
         t.push(if n.their_list[..] == n.own_list[..] { 1 } else { 0 });
+        let x = session::standing(s);
+        binary::write_i64le(t, x.tick);  binary::write_u64le(t, x.mix);  binary::write_i64le(t, x.upto);  binary::write_u64le(t, x.ahead);  binary::write_u32le(t, x.age);
         put_entry(n.heap, p.parcels, t, 0);
     }
 }
@@ -163,11 +165,11 @@ fn file_in(n: Net&, s: session::Session&, bytes: const u8[:]) -> bool {     // g
 fn give_up(n: Net&, s: session::Session&, why: const u8[:]) {               // guest: leaves, and says why
     close_peer(n, 0, 1);
     say(n, why);
-    n.state = State.Lost;
+    it_is_over(n);
 }
 fn ready_in(n: Net&, s: session::Session&, i: i64, bytes: const u8[:]) -> bool {        // host: 9
     let p .= n.peers[i];
-    if bytes.len != 42 { return false; }
+    if bytes.len != 78 { return false; }
     var r = binary::reader(bytes);
     let kind, k = binary::read_u8(r);
     var list = core::Hash { .. };
@@ -180,12 +182,11 @@ fn ready_in(n: Net&, s: session::Session&, i: i64, bytes: const u8[:]) -> bool {
     p.set = if same_list { s.mods } else { set };
     if p.stage != Stage.Choosing { return true; }
     if p.set != s.mods { let no: u8[2] = [5, 5];  put_entry(n.heap, p.parcels, no, 0);  p.stage = Stage.Greeting;  p.since = n.now;  return true; }
-    let who, room = session::expect(s, if p.name.len > 0 { p.name[..] } else { "Guest" }, n.right);
-    if !room { let no: u8[2] = [5, 3];  put_entry(n.heap, p.parcels, no, 0);  p.stage = Stage.Greeting;  p.since = n.now;  return true; }
-    p.who = who;
-    p.stage = Stage.Loading;
-    let yes: u8[2] = [3, who.slot];
-    put_entry(n.heap, p.parcels, yes, 0);
+    let tick, b = binary::read_i64le(bytes, 42);  let mix, c = binary::read_u64le(bytes, 50);  let upto, d = binary::read_i64le(bytes, 58);
+    let ahead, e = binary::read_u64le(bytes, 66);  let age, f = binary::read_u32le(bytes, 74);
+    p.stand = session::Stand { tick: tick, mix: mix, upto: upto, ahead: ahead, age: age };
+    p.waits = true;
+    if !n.gathering { admit(n, s, i); }
     return true;
 }
 fn asked_in(n: Net&, i: i64, bytes: const u8[:]) -> bool {                  // host: 10
