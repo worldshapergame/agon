@@ -1,0 +1,9 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// picture only
+// shaders/common/check/copy.comp (WS1): copies one buffer into another: how fast is the memory of this device?
+#include "../bindings.glsl"
+layout(local_size_x = 64) in;
+layout(std430, binding = AT_CHECK) readonly buffer From { uvec4 from[]; };
+layout(std430, binding = AT_CHECK + 1) writeonly buffer To { uvec4 to[]; };
+void main() { to[gl_GlobalInvocationID.x] = from[gl_GlobalInvocationID.x]; }

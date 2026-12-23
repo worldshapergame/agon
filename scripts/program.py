@@ -1,0 +1,131 @@
+"""What the tests and the builds for phone and PC share: the game as one C file, the C of native/ for one platform, the
+files that are packed. Owner: WS1. These are the steps 3 to 6 and 9 of docs/ARCHITECTURE.md §9.2."""
+import concurrent.futures
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_shaders
+import contracts
+import fetch_toolchain
+import steps
+
+ROOT, BUILD = steps.ROOT, steps.BUILD
+GAME = BUILD / 'gen/game.c'
+MOST_LISTS = 512                       # every growable list reserves address space; a phone has 512 GB of it (§9.2 step 3)
+RESERVE = ['--stack-reserve', '256M']
+FOLDERS = ('platform', 'vk', 'audio', 'net', 'third', 'gen')
+# What decides the simulation: phones and PCs with the same id calculate the same world (§9.2 step 5, §13.1 "world hash").
+DECIDES = [f'src/{p}' for p in ('core', 'world', 'solid', 'matter', 'logic', 'session')] + ['native/exact'] + \
+          [f'shaders/{p}' for p in ('common', 'world', 'solid', 'matter')] + \
+          [f'mods/agon.base/{k}' for k in ('matter', 'parts', 'tools', 'builds', 'rules', 'worlds', 'terrain')]
+OPTIMISE = ['-std=gnu11', '-O2', '-ffp-contract=off', '-fvisibility=hidden']
+WARN = ['-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-missing-field-initializers']
+
+
+def version():
+    return (ROOT / 'version.txt').read_text().strip()
+
+
+def files_in(folder):
+    return sorted(f for f in folder.rglob('*') if f.is_file() and f.name != '.gitkeep' and '__pycache__' not in f.parts) if folder.exists() else []
+
+
+def identity():
+    """native/gen/version.c: the version, and the simulation id."""
+    h = hashlib.blake2b(digest_size=32)
+    h.update(json.loads((ROOT / 'tools/pins.json').read_text())['goose']['version'].encode())
+    for top in DECIDES:
+        for file in files_in(ROOT / top):
+            h.update(b'\0' + file.relative_to(ROOT).as_posix().encode() + b'\0' + file.read_bytes().replace(b'\r\n', b'\n'))
+    steps.write(ROOT / 'native/gen/version.c', '// Made by scripts/program.py: version.txt, and the simulation id (docs/ARCHITECTURE.md §9.2 step 5).\n'
+                f'const char build_version[] = "{version()}";\n'
+                f'const unsigned char build_simulation[32] = {{ {", ".join(str(b) for b in h.digest())} }};\n')
+    return h.hexdigest()
+
+
+def game():
+    """build/gen/game.c and game.h: the whole Goose program with its runtime, without `main`."""
+    contracts.tree()
+    goose, root = fetch_toolchain.goose(), contracts.TREE / 'src/main/game.goose'
+    command = [goose, '--standalone', *RESERVE, '--color', 'never', '--header', GAME.with_suffix('.h'), '-o', GAME, root]
+    inputs = [*sorted((contracts.TREE / 'src').rglob('*.goose')), goose]
+    if steps.fresh(GAME, inputs, command) and GAME.with_suffix('.h').exists():
+        return
+    text = steps.run([goose, 'check', '--stacks', '--color', 'never', root], 'checking the game', cwd=contracts.TREE)
+    lists = sum(int(n) for n in re.findall(r'^main program: (\d+) data stacks \+ (\d+) global', text, re.M)[0])
+    if lists > MOST_LISTS:
+        raise steps.Failed(f'the game has {lists} growable lists; a phone has room for {MOST_LISTS} (docs/ARCHITECTURE.md §9.2 step 3)')
+    GAME.parent.mkdir(parents=True, exist_ok=True)
+    steps.run(command, 'compiling the game with Goose', cwd=contracts.TREE)
+    steps.made(GAME, inputs, command)
+
+
+def prepare():
+    """Everything that is the same for every platform."""
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        for job in [pool.submit(f) for f in (game, build_shaders.build, identity)]:
+            job.result()
+
+
+def headers():
+    return ['-I', fetch_toolchain.path('vulkan-headers') / 'include', '-I', fetch_toolchain.path('sdl') / 'include']
+
+
+def native(folder, command, without=()):
+    """Compiles the C of native/ for one platform. Returns the object files."""
+    sources = [f for top in FOLDERS for f in sorted((ROOT / 'native' / top).rglob('*.c')) if f.relative_to(ROOT / 'native').as_posix() not in without]
+    return steps.compile_c(sources, folder, [*command, *OPTIMISE, *headers()], lambda f: ['-w'] if 'third' in f.parts or 'gen' in f.parts else WARN)
+
+
+def linux():
+    """The compiler for Linux PCs, and the folder with SDL3 and what it needs."""
+    command = [*steps.zig(), '-target', steps.LINUX, '-fno-sanitize=undefined', '-D_GNU_SOURCE']
+    libraries = BUILD / 'linux-libraries'
+    shim, source = libraries / 'libiconv.so.2', ROOT / 'platform/pc/linux/iconv.c'
+    make = [*command, '-O2', '-s', '-shared', '-fPIC', '-Wl,-soname,libiconv.so.2', source, '-o', shim]
+    libraries.mkdir(parents=True, exist_ok=True)
+    if not steps.fresh(shim, [source], make):
+        steps.run(make, 'building libiconv.so.2')
+        steps.made(shim, [source], make)
+    sdl = libraries / 'libSDL3.so.0'
+    if not sdl.exists() or sdl.stat().st_size != (fetch_toolchain.path('sdl-linux') / 'lib/libSDL3.so.0').stat().st_size:
+        shutil.copyfile(fetch_toolchain.path('sdl-linux') / 'lib/libSDL3.so.0', sdl)
+    return command, libraries
+
+
+def link_linux(target, objects, libraries, command):
+    whole = [*command, '-o', target, *objects, libraries / 'libSDL3.so.0', libraries / 'libiconv.so.2', '-lm', '-lpthread', '-ldl', '-Wl,-rpath,$ORIGIN']
+    if not steps.fresh(target, objects, whole):
+        steps.run(whole, f'linking {Path(target).name}')
+        steps.made(target, objects, whole)
+
+
+# ── The files that come with the game: assets/ ──────────────────────────────────────────
+
+def packed():
+    """{'docs/ARCHITECTURE.md': path, ...}: everything below assets/ in the APK and beside the PC program."""
+    files = {}
+    for inside, folder in (('docs', 'docs'), ('base', 'mods/agon.base'), ('sdk', 'mods/sdk'), ('examples', 'mods/examples'),
+                           ('engine/src', 'src'), ('engine/shaders', 'shaders')):
+        for file in files_in(ROOT / folder):
+            files[f'{inside}/{file.relative_to(ROOT / folder).as_posix()}'] = file
+    for name in ('README.md', 'THIRD_PARTY.md', 'version.txt'):
+        files[f'docs/{name}'] = ROOT / name
+    return files
+
+
+def assets(folder=BUILD / 'assets'):
+    """Makes the folder exactly equal to packed()."""
+    wanted = packed()
+    for file in files_in(folder):
+        if file.relative_to(folder).as_posix() not in wanted:
+            file.unlink()
+    for name, file in wanted.items():
+        steps.write(folder / name, file.read_bytes())
+    return folder

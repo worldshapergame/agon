@@ -1,0 +1,39 @@
+# Build output. The APK in the root is committed on purpose; PC builds are made again by scripts/build_pc.py
+/build/
+/Agon-v*-windows-x64.zip
+/Agon-v*-linux-x64.tar.gz
+/native/gen/
+out/
+*.o
+*.obj
+*.so
+*.a
+*.exe
+*.class
+*.dex
+*.apk.idsig
+*.keystore
+*.jks
+
+# Generated C from Goose, generated SPIR-V and embedding sources
+*.gen.c
+*.gen.h
+generated/
+
+# Toolchain caches fetched by scripts
+.goose/
+.cache/
+__pycache__/
+*.pyc
+
+# IDE and OS noise
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/goose-language.vsix
+*.swp
+*.log
+logcat-*.txt
+
+# Local screenshots that were not accepted into images/ (staging only)
+images/tmp/

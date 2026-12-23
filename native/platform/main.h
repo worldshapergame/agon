@@ -1,0 +1,68 @@
+// native/platform/main.h (WS1): the main loop and what the C files of WS1 share with each other.
+#pragma once
+#include "../abi.h"
+
+#ifdef __ANDROID__
+enum { ON_ANDROID = true };
+#else
+enum { ON_ANDROID = false };
+#endif
+
+typedef struct {
+    uint8_t (*boot)(void);
+    uint8_t (*frame_begin)(void);
+    void (*input)(void);
+    uint8_t (*tick_open)(void);
+    uint8_t (*is_host)(void);
+    void (*tick_run)(void);
+    void (*screen_begin)(void);
+    void (*frame_end)(void);
+    void (*close)(void);
+} Phases;
+extern Phases phases;
+
+int agon_main(int argc, char **argv);
+
+// ── log.c ───────────────────────────────────────────────────────────────────────────────
+void host_logf(int level, const char *format, ...)
+#if defined(__GNUC__)
+    __attribute__((format(printf, 2, 3)))
+#endif
+    ;
+void host_complain(const char *format, ...)       // an error that may come back with every frame: said three times at most
+#if defined(__GNUC__)
+    __attribute__((format(printf, 1, 2)))
+#endif
+    ;
+void log_open(const char *folder);                 // PC: the same lines also go to log.txt there
+// The first thing that stopped the game, as a sentence for the player. Later ones are only logged.
+void host_problem(const char *text);
+void host_say_problem(bool started);               // shows it, if there was one, also when nothing can be drawn
+
+// ── window.c ────────────────────────────────────────────────────────────────────────────
+struct SDL_Window;
+struct SDL_Window *window_get(void);               // NULL: without a window
+bool window_in_front(void);                        // false: nothing may be drawn now (Android in the background, minimised)
+uint32_t window_surface_age(void);                 // changes when the system took the surface away: make a new one
+bool window_closing(void);                         // the player closed the window, or Android ends the app
+void window_quit(void);
+enum { MESSAGE_BACK = 1, MESSAGE_NETWORK, MESSAGE_FILE };
+void window_message(int what, int number, const char *text);     // from any thread; arrives with the next poll
+
+// ── files.c ─────────────────────────────────────────────────────────────────────────────
+void files_open(void);                             // finds the folder, starts the writer; happens by itself with the first use
+void files_close(void);                            // waits until everything is written
+const char *files_folder(void);                    // Agon's own folder, ends with "/"
+bool files_path(Bytes name, bool to_write, char *out, size_t room);   // checks a name and makes a path of it
+void *files_load(const char *path, size_t *bytes); // from malloc; ends with an extra zero
+bool files_save(const char *path, const void *data, size_t bytes);    // new name first, then renamed
+
+// ── squeeze.c ───────────────────────────────────────────────────────────────────────────
+void *squeeze_png(const unsigned char *data, int bytes, int *out_bytes);          // deflate for stb_image_write
+
+// ── android.c, or empty functions elsewhere ─────────────────────────────────────────────
+void android_haptic(float strength);
+void android_share(const char *name, const char *mime);
+void android_finish(void);
+void android_program(const char *name, char *out, size_t room);                   // path of a program inside the APK
+int android_network(void);

@@ -1,0 +1,101 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// build: KIND=0,1,2,3,4,5,6,7,8 DEEP=0,1
+// picture only
+// shaders/common/check/format.comp (WS1): every image format of gfx::Format, flat and deep: written by a shader, read as an
+// image, read as a texture, and between the pixels.
+#include "../bindings.glsl"
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+
+#if KIND == 0
+#define FORMAT rgba8
+const vec4 ALLOWED = vec4(0.003);           // how far a value may be from what was written
+const vec4 HAS = vec4(1, 1, 1, 1);          // the parts that the format keeps
+#elif KIND == 1
+#define FORMAT rgb10_a2
+const vec4 ALLOWED = vec4(0.001, 0.001, 0.001, 0.17);
+const vec4 HAS = vec4(1, 1, 1, 1);
+#elif KIND == 2
+#define FORMAT rgba16f
+const vec4 ALLOWED = vec4(0.001);
+const vec4 HAS = vec4(1, 1, 1, 1);
+#elif KIND == 3
+#define FORMAT r11f_g11f_b10f
+const vec4 ALLOWED = vec4(0.017, 0.017, 0.033, 0.0);
+const vec4 HAS = vec4(1, 1, 1, 0);
+#elif KIND == 4
+#define FORMAT rg16f
+const vec4 ALLOWED = vec4(0.001);
+const vec4 HAS = vec4(1, 1, 0, 0);
+#elif KIND == 5
+#define FORMAT r16f
+const vec4 ALLOWED = vec4(0.001);
+const vec4 HAS = vec4(1, 0, 0, 0);
+#elif KIND == 6
+#define FORMAT r32f
+const vec4 ALLOWED = vec4(0.0);
+const vec4 HAS = vec4(1, 0, 0, 0);
+#elif KIND == 7
+#define FORMAT r32ui
+#define WHOLE
+const vec4 HAS = vec4(1, 0, 0, 0);
+#else
+#define FORMAT rgba32ui
+#define WHOLE
+const vec4 HAS = vec4(1, 1, 1, 1);
+#endif
+
+#if DEEP == 1
+#define PLACE ivec3
+#define SIZE ivec3(16, 8, 8)
+#ifdef WHOLE
+layout(FORMAT, binding = AT_CHECK + 1) uniform uimage3D image;
+layout(binding = AT_CHECK + 2) uniform usampler3D tex;
+#else
+layout(FORMAT, binding = AT_CHECK + 1) uniform image3D image;
+layout(binding = AT_CHECK + 2) uniform sampler3D tex;
+#endif
+#else
+#define PLACE ivec2
+#define SIZE ivec3(16, 16, 1)
+#ifdef WHOLE
+layout(FORMAT, binding = AT_CHECK + 1) uniform uimage2D image;
+layout(binding = AT_CHECK + 2) uniform usampler2D tex;
+#else
+layout(FORMAT, binding = AT_CHECK + 1) uniform image2D image;
+layout(binding = AT_CHECK + 2) uniform sampler2D tex;
+#endif
+#endif
+layout(std430, binding = AT_CHECK) buffer Result { uint wrong[4]; };
+layout(push_constant) uniform Push { uint read; };
+
+vec4 value(ivec3 p) { return vec4(p.x, p.y * SIZE.x / SIZE.y, (p.x + p.y) % 16, (p.x + p.z * 2) % 16) / 15.0 * HAS + (HAS.w == 0.0 ? vec4(0, 0, 0, 1) : vec4(0)); }
+
+void main() {
+    ivec3 p = ivec3(gl_GlobalInvocationID);
+    if (any(greaterThanEqual(p, SIZE))) return;
+#ifdef WHOLE
+    uvec4 want = uvec4(value(p) * 15.0 + 0.5) * 286331153u;     // up to 0xffffffff
+    if (HAS.w == 0.0) want.w = 1u;
+    if (read == 0u) { imageStore(image, PLACE(p), want); return; }
+    if (imageLoad(image, PLACE(p)) != want) atomicAdd(wrong[0], 1u);
+    if (texelFetch(tex, PLACE(p), 0) != want) atomicAdd(wrong[1], 1u);
+#else
+    vec4 want = value(p);
+    if (read == 0u) { imageStore(image, PLACE(p), want); return; }
+    if (any(greaterThan(abs(imageLoad(image, PLACE(p)) - want), ALLOWED))) atomicAdd(wrong[0], 1u);
+    if (any(greaterThan(abs(texelFetch(tex, PLACE(p), 0) - want), ALLOWED))) atomicAdd(wrong[1], 1u);
+#if KIND != 6       // the others are read smoothly between the pixels
+    if (p.x < 15 && p.x + p.y != 15 && p.x + p.y != 31 && (p.x + p.z * 2) % 16 != 15) {
+        vec3 at = (vec3(p) + vec3(1.0, 0.5, 0.5)) / vec3(SIZE);
+#if DEEP == 1
+        vec4 got = textureLod(tex, at, 0.0);
+#else
+        vec4 got = textureLod(tex, at.xy, 0.0);
+#endif
+        vec4 middle = (want + value(p + ivec3(1, 0, 0))) * 0.5;
+        if (any(greaterThan(abs(got - middle), ALLOWED + 0.003))) atomicAdd(wrong[2], 1u);
+    }
+#endif
+#endif
+}
