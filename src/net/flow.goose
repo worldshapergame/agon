@@ -41,6 +41,26 @@ fn add_part(parts: Part[160]&, count: i32&, new: Part) -> bool {
     if less > 0 { for k in i + 1..count - less { parts[k] = parts[k + less]; }  count -= less as! i32; }
     return true;
 }
+// Takes a place out of sorted parts. If that would make one part more than there is room for, that part stays whole.
+fn cut_out(parts: Part[160]&, count: i32&, gone: Part) {
+    var i = 0;
+    while i < count {
+        let p = parts[i];
+        if p.to <= gone.from { i += 1;  continue; }
+        if p.from >= gone.to { break; }
+        let front = p.from < gone.from;  let back = p.to > gone.to;
+        if front && back {
+            if count >= MOST_PARTS { break; }
+            for k in 0..count - i - 1 { parts[count - k] = parts[count - k - 1]; }
+            parts[i].to = gone.from;
+            parts[i + 1] = Part { from: gone.to, to: p.to };
+            count += 1;
+            break;
+        }
+        if front { parts[i].to = gone.from;  i += 1; } else if back { parts[i].from = gone.to;  i += 1; }
+        else { for k in i + 1..count { parts[k - 1] = parts[k]; }  count -= 1; }
+    }
+}
 fn drop_first(parts: Part[160]&, count: i32&) { for k in 1..count { parts[k - 1] = parts[k]; }  count -= 1; }
 
 // ── Coming in ───────────────────────────────────────────────────────────────────────────
@@ -93,6 +113,7 @@ struct Outflow {
     done: Part[160] = [Part { .. }; 160], done_count: i32 = 0,                // arrived beyond a gap
     again: Part[160] = [Part { .. }; 160], again_count: i32 = 0,              // lost
     parcels: Posted[24] = [Posted { .. }; 24], parcel_count: i32 = 0,
+    repeated: i64 = 0,                  // bytes that were sent once more
 }
 fn out_end(o: const Outflow&) -> i64 { return o.start + o.row.len; }
 fn put_entry(heap: u8[>..]&, o: Outflow&, bytes: const u8[:], id: u32) {
@@ -113,6 +134,7 @@ fn next_part(o: Outflow&, room: i64) -> Part {                               // 
     if o.again_count > 0 {
         let p = Part { from: o.again[0].from, to: min(o.again[0].to, o.again[0].from + room) };
         if p.to == o.again[0].to { drop_first(o.again, o.again_count); } else { o.again[0].from = p.to; }
+        o.repeated += p.to - p.from;
         return p;
     }
     let p = Part { from: o.next, to: min(out_end(o), o.next + room) };
@@ -122,6 +144,7 @@ fn next_part(o: Outflow&, room: i64) -> Part {                               // 
 fn confirmed(o: Outflow&, p: Part) {
     if p.to <= o.start { return; }
     if !add_part(o.done, o.done_count, p) { lost(o, p);  return; }             // too many gaps to remember this one: it goes once more
+    cut_out(o.again, o.again_count, p);                                     // it was only late: what has arrived need not go again
     if o.done[0].from > o.start { return; }
     let n = o.done[0].to - o.start;
     drop_first(o.done, o.done_count);
@@ -129,12 +152,21 @@ fn confirmed(o: Outflow&, p: Part) {
     forget_front(o.row, n);
     trim_again(o);
 }
-fn trim_again(o: Outflow&) {                                                // it was only late: what has arrived need not go again
+fn trim_again(o: Outflow&) {
     while o.again_count > 0 && o.again[0].to <= o.start { drop_first(o.again, o.again_count); }
     if o.again_count > 0 { o.again[0].from = max(o.again[0].from, o.start); }
 }
 fn lost(o: Outflow&, what: Part) {
-    let p = Part { from: max(what.from, o.start), to: what.to };
+    var from = max(what.from, o.start);
+    for i in 0..o.done_count {                                              // some of it may have arrived with another packet
+        if o.done[i].to <= from { continue; }
+        if o.done[i].from >= what.to { break; }
+        if o.done[i].from > from { go_again(o, Part { from: from, to: o.done[i].from }); }
+        from = o.done[i].to;
+    }
+    go_again(o, Part { from: from, to: what.to });
+}
+fn go_again(o: Outflow&, p: Part) {
     if p.to <= p.from || add_part(o.again, o.again_count, p) { return; }
     var i = 0;                                                              // too many gaps: the nearest one gets wider and carries something twice
     while i + 1 < o.again_count && o.again[i + 1].from <= p.from { i += 1; }
@@ -161,11 +193,11 @@ fn cut_chunks(o: Orders&, end: i64) {                                       // `
         o.given = to;
     }
 }
-// The next chunk for this packet, if there is one that fits: new ones go into two packets in a row, late ones again.
-fn next_chunk(o: Orders&, packet: i64, now: f64, late: f64, room: i64) -> Part, bool {
+// The next chunk for this packet, if there is one that fits: new ones go into so many packets in a row, late ones again.
+fn next_chunk(o: Orders&, packet: i64, now: f64, late: f64, room: i64, in_a_row: i64) -> Part, bool {
     for i in 0..o.count {
         let c .= o.chunks[(o.first + i) % CHUNKS];
-        if c.done || c.last == packet || (c.times >= 2 && now - c.ms < late) { continue; }
+        if c.done || c.last == packet || (c.times >= in_a_row && now - c.ms < late) { continue; }
         if c.to - c.from > room { return Part { .. }, false; }
         c.times += 1;
         c.ms = now;

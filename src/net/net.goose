@@ -20,6 +20,7 @@ let PORT = 41720;                       // where a host listens, if nobody else 
 let CALL = 41721;                       // where hosts call and guests listen: Nearby
 let PEERS = 16;
 let KEEP_MS = 60000.0;                  // a broken connection is kept so long
+let JUMP: u8 = 255;                     // begins an entry of the orders that is no list; no list begins with it
 
 enum State { Off, Hosting, Looking, Joining, AskMods, Loading, In, Lost }
 struct Status {
@@ -46,7 +47,6 @@ root struct Net {
     step: i32 = 0, their: core::Hash = core::Hash { .. }, cookie: u8[16] = [0; 16], asked_at: Address = Address { .. }, begun: f64 = 0.0, last_try: f64 = -1000.0,
     late_by: f64 = 0.0, uneven: f64 = 0.0, has_late: bool = false,
     next_list: i64 = 0,                 // guest: the tick of the next list in the flow; 0: the host has not said it yet
-    jumps: bool = false,                // guest: the next entry says how the lists go on
     age: u32 = 0,                       // host: how often the world went back to a save point when the newest list was made; guest: the same for the next list
     leaving: u32 = 0,                   // host: bits of the slots that were sent away; the session hears of it with the next poll
     heap_limit: i64 = 4194304,
@@ -78,7 +78,7 @@ fn clean(n: Net&) {
     n.given = 0;  n.trail = session::Trail { .. };  n.has_late = false;  n.uneven = 0.0;  n.step = 0;  n.has_wanted = false;
     n.their_list.clear();  n.has_list = false;  n.answered = false;  n.owes_ready = false;  n.wants_out = false;  n.blobs.clear();  n.kept.clear();  n.asks.clear();
     n.differed = 0;  for &x in n.repairs { x = 0.0; }
-    n.next_list = 0;  n.jumps = false;  n.age = 0;  n.leaving = 0;  n.heap_limit = 4194304;  n.addresses.clear();  n.question = 0;
+    n.next_list = 0;  n.age = 0;  n.leaving = 0;  n.heap_limit = 4194304;  n.addresses.clear();  n.question = 0;
     if n.socket >= 0 { c_close(n.socket);  n.socket = -1; }
     if n.call >= 0 { c_close(n.call);  n.call = -1; }
     n.open = false;  n.hosting = false;
@@ -188,13 +188,13 @@ fn flush(n: Net&, s: session::Session&, now_ms: f64) {
     if !n.by_hand { n.worst_ms = max(n.worst_ms, host::now_ms() - start); }
 }
 fn list_orders(n: Net&, s: session::Session&) {                             // host: the lists that are closed since the last frame
-    if s.age != n.age {                                                     // went back to a save point: an empty entry, and one that says how the lists go on
+    if s.age != n.age {                                                     // went back to a save point: an entry that is no list says how they go on
         n.age = s.age;
         n.places.clear();
         n.listed = min(s.tick, n.listed);
         n.first_place = n.listed + 1;
-        n.lists.push(0);
-        n.lists.push(12);
+        n.lists.push(13);
+        n.lists.push(JUMP);
         binary::write_i64le(n.lists, n.first_place);
         binary::write_u32le(n.lists, n.age);
     }
@@ -272,6 +272,7 @@ fn flush_peer(n: Net&, s: session::Session&, i: i64) {
     let since = now - p.said;
     let late = late_after(p);
     let pace = if quiet { 250.0 } else if shortest(p) < 12.0 { 12.0 } else { 28.0 };
+    let in_a_row: i64 = if n.hosting && p.losing > 0.05 { 3 } else { 2 };            // a guest stands still while a list is missing
     let due = since >= pace || (n.hurry && !quiet);
     n.hurry = false;
     for k in 0..64 {
@@ -285,7 +286,7 @@ fn flush_peer(n: Net&, s: session::Session&, i: i64) {
             var parts: Part[..32] = [];
             var used = n.text.len;
             for j in 0..CHUNKS {
-                let c, there = next_chunk(p.orders, number, now, late, LARGEST - used - 14);
+                let c, there = next_chunk(p.orders, number, now, late, LARGEST - used - 14, in_a_row);
                 if !there { break; }
                 used += c.to - c.from;
                 if parts.len > 0 && parts[parts.len - 1].to == c.from { parts[parts.len - 1].to = c.to;  continue; }       // most often: the list of last time and the new one
@@ -296,7 +297,7 @@ fn flush_peer(n: Net&, s: session::Session&, i: i64) {
             for c in parts {
                 n.text.push(1);
                 session::put_whole(n.text, c.from as! u64);
-                binary::write_u16le(n.text, (c.to - c.from) as! u16);
+                session::put_whole(n.text, (c.to - c.from) as! u64);
                 let at = p.orders.base + c.from - n.lists_start;
                 n.text.append(n.lists[at..at + c.to - c.from]);
             }
@@ -310,7 +311,7 @@ fn flush_peer(n: Net&, s: session::Session&, i: i64) {
                 if j == 0 { x.a = part; } else { x.b = part; }
                 n.text.push(2);
                 session::put_whole(n.text, part.from as! u64);
-                binary::write_u16le(n.text, (part.to - part.from) as! u16);
+                session::put_whole(n.text, (part.to - part.from) as! u64);
                 let at = p.parcels.row.at + part.from - p.parcels.start;
                 n.text.append(n.heap[at..at + part.to - part.from]);
             }
@@ -381,10 +382,10 @@ fn data_in(n: Net&, s: session::Session&, from: const Address&, connection: u64,
         if !more { break; }
         if what == 3 { if !get_answer(n.heap, p, r, n.now) { nonsense(n, s, i);  return; }  continue; }
         let place, a = session::get_whole(r);
-        let size, b = binary::read_u16le(r);
-        if (what != 1 && what != 2) || !a || !b || size > n.plain.len - r.pos || place > 1 << 60 { nonsense(n, s, i);  return; }
-        let part = n.plain[r.pos..r.pos + size];
-        r.pos += size;
+        let size, b = session::get_whole(r);
+        if (what != 1 && what != 2) || !a || !b || size > (n.plain.len - r.pos) as! u64 || place > 1 << 60 { nonsense(n, s, i);  return; }
+        let part = n.plain[r.pos..r.pos + size as! i64];
+        r.pos += size as! i64;
         if !arrive(n.heap, if what == 1 { p.orders_in } else { p.parcels_in }, place as! i64, part) { keep = false; }
     }
     if keep { note_seen(p, q);  p.unanswered += 1; }
@@ -420,10 +421,8 @@ fn read_peer(n: Net&, s: session::Session&, i: i64) {
         if !fine { nonsense(n, s, i);  return; }
         if !there { break; }
         if n.hosting { if !session::take_commands(s, n.peers[i].who, one, n.peers[i].trail) { nonsense(n, s, i);  return; }  continue; }
-        if one.len == 0 { n.jumps = true;  continue; }
-        if n.jumps {
-            n.jumps = false;
-            if one.len != 12 || !lists_begin(n, one) { nonsense(n, s, i);  return; }
+        if one.len > 0 && one[0] == JUMP {
+            if one.len != 13 || !lists_begin(n, one[1..]) { nonsense(n, s, i);  return; }
             continue;
         }
         let t = n.next_list;

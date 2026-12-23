@@ -46,7 +46,7 @@ fn recording(s: const Session&, out: u8[>..]&) {
     for b in id.bytes { plain.push(b); }
     put(plain, from);
     put_whole(plain, (s.tick - from) as! u64);
-    put(plain, trail.at);
+    put(plain, trail);
     for t in from + 1..s.tick + 1 {
         let one, there = packed(s, t);
         if !there { return; }
@@ -136,7 +136,7 @@ fn play_back(p: Playback&, s: Session&, w: world::World&, m: matter::Matter&, c:
     var trail = Trail { .. };
     if !get(r, p.from) { return false; }
     let ticks, c1 = get_whole(r);
-    if !c1 || ticks > plain.len as! u64 || p.from < 0 || !get(r, trail.at) { return false; }
+    if !c1 || ticks > plain.len as! u64 || p.from < 0 || !get(r, trail) { return false; }
     for k in 0..ticks as! i64 {
         let n, ok = get_whole(r);
         if !ok || n > (plain.len - r.pos) as! u64 { return false; }

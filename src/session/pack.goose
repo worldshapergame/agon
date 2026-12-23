@@ -13,7 +13,7 @@ import logic;
 import binary;
 namespace session;
 
-let PACKED: u8 = 1;                     // version of the packed form, in front of every history and every save section
+let PACKED: u8 = 2;                     // version of the packed form, in front of every history and every save section
 
 // ── Single values ───────────────────────────────────────────────────────────────────────
 
@@ -230,52 +230,127 @@ fn get(r: binary::Reader&, v: Deed&) -> bool {
 }
 
 // ── The orders of one tick ──────────────────────────────────────────────────────────────
-// Number of groups; per group: the player, the first own number, how many; per order: a head, then the command.
-// Head: 1 refused (a reason follows), 2 numbers were left out before this one (how many follows), 4 a pose as a difference to the last
-// pose of the same player in the lists before. `Trail` is where those poses were; it starts with the places in the snapshot.
+// A list is a row of groups up to its last byte; the list of an empty tick has no byte. A group is a byte (the player, or 16 for world code; how many,
+// 1 to 3, or 0: a number follows; 128: its first number follows, because it is not the next one of this player), then its orders.
+// An order is a byte that says what follows, then that. Below 35 it is the kind of a whole command. What comes 30 times a second has short forms:
+// a place of the player, a point of a stroke, and the hand that carries something say only what is different from the last one. `Trail` keeps the last ones;
+// it is part of every snapshot, so whoever starts there reads the lists in the same way.
 
-struct Trail { at: core::FinePos[16] = [core::FinePos { .. }; 16] }
+let REFUSED: u8 = 250;                  // in front of an order: a mod said no; the reason follows, then the order
+let LEFT_OUT: u8 = 251;                 // in front of an order: so many numbers before it do not exist
+let STANCE: u8 = 252;                   // in front of a short pose: another stance
+let POINT: u8 = 40;                     // + 12 if it goes on like the last one, + 6 if the pressure is new, + how the way is written
+let HOLDS: u8 = 64;                     // + 6 if it goes on, + the way
+let POSE: u8 = 80;                      // + 30 if it goes on, + 5 x the way, + how the look is written
+let WAY_BITS: i64[6] = [0, 5, 8, 10, 13, 16];                           // three differences of so many bits each ...
+let WAY_BYTES: i64[6] = [0, 2, 3, 4, 5, 6];                             // ... in so many bytes
+let LOOK_BITS: i64[5] = [0, 4, 8, 12, 16];                              // two differences: up to 12 bits in steps of 16, so finer looks take all 4 bytes
+
+struct Mover { at: core::FinePos = core::FinePos { .. }, step: i32[3] = [0; 3] }        // where it was, and how it went on last time, in 1/256 cell
+struct Lane {                           // the last orders of one player
+    last: u32 = 0, body: Mover = Mover { .. }, look: i16[2] = [0; 2], turn: i16[2] = [0; 2], stance: u8 = 0,
+    stroke: u32 = 0, step: i16[3] = [0; 3], pressure: u8 = 0,
+    piece: core::PieceId = core::PieceId { .. }, grip: core::FinePos = core::FinePos { .. }, hand: Mover = Mover { .. },
+}
+struct Trail { of: Lane[17] = [Lane { .. }; 17] }
+fn put(out: u8[>..]&, v: const Trail&) { for &x in v.of { put(out, x); } }
+fn get(r: binary::Reader&, v: Trail&) -> bool {
+    for &x in v.of { if !get(r, x) || !sane(x.body.at) || !sane(x.grip) || !sane(x.hand.at) || !small(x.body.step) || !small(x.hand.step) { return false; } }
+    return true;
+}
+fn small(d: i32[3]) -> bool { for x in d { if x > 1 << 24 || x < -(1 << 24) { return false; } }  return true; }
+fn lane_of(slot: u8) -> i64 { return if slot > 15 { 16 } else { slot }; }
 
 fn put_list(out: u8[>..]&, orders: const Order[:], trail: Trail&) {
-    var groups: u64 = 0;
-    for i in 0..orders.len { if i == 0 || orders[i].from.slot != orders[i - 1].from.slot || orders[i].seq <= orders[i - 1].seq { groups += 1; } }
-    put_whole(out, groups);
     var i = 0;
     while i < orders.len {
+        let slot = orders[i].from.slot;
         var n = i + 1;
-        while n < orders.len && orders[n].from.slot == orders[i].from.slot && orders[n].seq > orders[n - 1].seq { n += 1; }
-        out.push(orders[i].from.slot);
-        put(out, orders[i].seq);
-        put_whole(out, (n - i) as! u64);
-        for k in i..n { put_order(out, orders[k], if k == i { orders[k].seq } else { orders[k - 1].seq + 1 }, trail); }
+        while n < orders.len && orders[n].from.slot == slot && orders[n].seq > orders[n - 1].seq { n += 1; }
+        let lane .= trail.of[lane_of(slot)];
+        let next = lane.last < 4294967295 && orders[i].seq == lane.last + 1;
+        out.push((lane_of(slot) | (if n - i < 4 { n - i } else { 0 }) << 5 | (if next { 0 } else { 128 })) as! u8);
+        if n - i >= 4 { put_whole(out, (n - i) as! u64); }
+        if !next { put(out, orders[i].seq); }
+        for k in i..n {
+            if k > i && orders[k].seq > orders[k - 1].seq + 1 { out.push(LEFT_OUT);  put(out, orders[k].seq - orders[k - 1].seq - 1); }
+            put_order(out, orders[k], lane);
+        }
+        lane.last = orders[n - 1].seq;
         i = n;
     }
 }
-fn put_order(out: u8[>..]&, o: const Order&, next: u32, trail: Trail&) {
-    var head: u8 = 0;
-    if o.refused { head = 1; }
-    if o.seq != next { head = head | 2; }
-    let at = out.len;
-    out.push(head);
-    if o.seq != next { put(out, o.seq - next); }
+fn put_order(out: u8[>..]&, o: const Order&, lane: Lane&) {
+    if o.refused { out.push(REFUSED); }
     match o.command {
-        Pose p => {
-            if o.from.slot < 16 {
-                let d, near = apart(p.at, trail.at[o.from.slot]);
-                trail.at[o.from.slot] = p.at;
-                if near {
-                    out[at] = head | 4;
-                    for x in d { put_signed(out, x); }
-                    binary::write_i16le(out, p.look[0]);  binary::write_i16le(out, p.look[1]);
-                    out.push(p.stance);
-                    return;
-                }
-            }
-            put(out, o.command);
-        },
-        _ => { put(out, o.command); },
+        Pose x => { if put_pose(out, x, lane) { return; } },
+        StrokePoint x => { if put_point(out, x, lane) { return; } },
+        Hold x => { if put_carry(out, x, lane) { return; } },
+        _ => {},
+    }
+    put(out, o.command);
+    remember(o.command, lane);
+}
+// A whole command: the next short one is compared with it.
+fn remember(c: const Command&, lane: Lane&) {
+    match c {
+        Pose x => { if sane(x.at) { lane.body = Mover { at: x.at, .. };  lane.look = x.look;  lane.turn = [0; 2];  lane.stance = x.stance; } },
+        StrokeStart x => { lane.stroke = x.stroke;  lane.step = [0; 3];  lane.pressure = 0; },
+        StrokePoint x => { lane.stroke = x.stroke;  lane.step = x.step;  lane.pressure = x.pressure; },
+        Hold x => { if sane(x.grip) && sane(x.to) { lane.piece = x.piece;  lane.grip = x.grip;  lane.hand = Mover { at: x.to, .. }; } },
+        _ => {},
     }
 }
+fn put_pose(out: u8[>..]&, x: const Command.Pose&, lane: Lane&) -> bool {
+    let d, near = apart(x.at, lane.body.at);
+    if !near || !sane(x.at) { return false; }
+    var best = 99;  var goes_on = false;  var way = 0;  var look = 0;       // both guesses are tried: it stands still, it goes on like last time
+    for guess in 0..2 {
+        let a = way_size(rest_of(d, lane.body.step, guess == 1));
+        let b = look_size(look_rest(x.look, lane, guess == 1));
+        if a < 6 && WAY_BYTES[a] + b < best { best = WAY_BYTES[a] + b;  goes_on = guess == 1;  way = a;  look = b; }
+    }
+    if best == 99 { return false; }
+    if x.stance != lane.stance { out.push(STANCE);  out.push(x.stance); }
+    out.push(POSE + ((if goes_on { 30 } else { 0 }) + way * 5 + look) as! u8);
+    put_bits(out, rest_of(d, lane.body.step, goes_on), WAY_BITS[way], WAY_BYTES[way]);
+    let l = look_rest(x.look, lane, goes_on);
+    put_bits(out, if look < 4 { [l[0] >> 4, l[1] >> 4, 0] } else { l }, LOOK_BITS[look], look);
+    went(lane.body, x.at, d);
+    looked(lane, x.look);
+    lane.stance = x.stance;
+    return true;
+}
+fn put_point(out: u8[>..]&, x: const Command.StrokePoint&, lane: Lane&) -> bool {
+    if x.stroke != lane.stroke { return false; }
+    let d = [x.step[0] as i64, x.step[1], x.step[2]];
+    let a = way_size(d);
+    let b = way_size(rest_of(d, lane.step, true));
+    let goes_on = b < a;
+    let way = if goes_on { b } else { a };
+    if way > 5 { return false; }
+    out.push(POINT + ((if goes_on { 12 } else { 0 }) + (if x.pressure != lane.pressure { 6 } else { 0 }) + way) as! u8);
+    if x.pressure != lane.pressure { out.push(x.pressure); }
+    put_bits(out, rest_of(d, lane.step, goes_on), WAY_BITS[way], WAY_BYTES[way]);
+    lane.step = x.step;
+    lane.pressure = x.pressure;
+    return true;
+}
+fn put_carry(out: u8[>..]&, x: const Command.Hold&, lane: Lane&) -> bool {
+    if !x.on || x.piece.id != lane.piece.id || x.grip != lane.grip { return false; }
+    let d, near = apart(x.to, lane.hand.at);
+    if !near || !sane(x.to) { return false; }
+    let a = way_size(d);
+    let b = way_size(rest_of(d, lane.hand.step, true));
+    let goes_on = b < a;
+    let way = if goes_on { b } else { a };
+    if way > 5 { return false; }
+    out.push(HOLDS + ((if goes_on { 6 } else { 0 }) + way) as! u8);
+    put_bits(out, rest_of(d, lane.hand.step, goes_on), WAY_BITS[way], WAY_BYTES[way]);
+    went(lane.hand, x.to, d);
+    return true;
+}
+
 // The way between two places in 1/256 cell, if it is short and has no finer part. Poses are rounded to that by the player.
 fn apart(a: core::FinePos, b: core::FinePos) -> i64[3], bool {
     let d = less(a.cell, b.cell);
@@ -285,58 +360,136 @@ fn apart(a: core::FinePos, b: core::FinePos) -> i64[3], bool {
     if (v[0] | v[1] | v[2]) & 127 != 0 { return [0; 3], false; }
     return [v[0] >> 7, v[1] >> 7, v[2] >> 7], true;
 }
+fn went(m: Mover&, at: core::FinePos, d: i64[3]) {
+    m.at = at;
+    for i in 0..3 { m.step[i] = clamp(d[i], -1048576, 1048576) as! i32; }
+}
+fn looked(lane: Lane&, look: i16[2]) {
+    for i in 0..2 { lane.turn[i] = around(look[i] as i64 - lane.look[i]) as! i16;  lane.look[i] = look[i]; }
+}
+fn around(v: i64) -> i64 { return ((v + 32768) & 65535) - 32768; }                      // angles go around: 65536 is a whole turn
+fn rest_of<N>(d: i64[3], step: N[3], goes_on: bool) -> i64[3] {
+    return if goes_on { [d[0] - step[0], d[1] - step[1], d[2] - step[2]] } else { [d[0], d[1], d[2]] };
+}
+fn look_rest(look: i16[2], lane: const Lane&, goes_on: bool) -> i64[3] {
+    var l: i64[3] = [0; 3];
+    for i in 0..2 { l[i] = around(look[i] as i64 - lane.look[i] - (if goes_on { lane.turn[i] as i64 } else { 0 })); }
+    return l;
+}
+fn way_size(d: i64[3]) -> i64 {                                                  // the smallest way to write it; 6: none
+    for k in 0..6 { let half = (1 << WAY_BITS[k]) >> 1;  if fit_in(d, half) { return k; } }
+    return 6;
+}
+fn look_size(l: i64[3]) -> i64 {
+    if (l[0] | l[1]) & 15 != 0 { return 4; }
+    for k in 0..3 { let half = (1 << LOOK_BITS[k]) >> 1;  if fit_in([l[0] >> 4, l[1] >> 4, 0], half) { return k; } }
+    return 3;
+}
+fn fit_in(d: i64[3], half: i64) -> bool {                                        // half 0: all are 0
+    for x in d { if x != 0 && (x < -half || x >= half) { return false; } }
+    return true;
+}
+fn put_bits(out: u8[>..]&, d: i64[3], bits: i64, bytes: i64) {
+    var v: u64 = 0;
+    for i in 0..3 { if (i + 1) * bits <= bytes * 8 { v = v | ((d[i] & ((1 << bits) - 1)) as! u64) << (i * bits) as! u64; } }
+    for i in 0..bytes { out.push(((v >> (i * 8) as! u64) & 255) as! u8); }
+}
+fn get_bits(r: binary::Reader&, bits: i64, bytes: i64) -> i64[3], bool {
+    var v: u64 = 0;
+    for i in 0..bytes { let b, ok = binary::read_u8(r);  if !ok { return [0; 3], false; }  v = v | (b as u64) << (i * 8) as! u64; }
+    var d: i64[3] = [0; 3];
+    for i in 0..3 { if bits > 0 && (i + 1) * bits <= bytes * 8 { let x = ((v >> (i * bits) as! u64) as! i64) & ((1 << bits) - 1);  d[i] = if x >> (bits - 1) != 0 { x - (1 << bits) } else { x }; } }
+    return d, true;
+}
 
-// Reads one list and adds it to `out`. False: damaged; `out` then has what came before the damage, and the trail is spoiled.
+// Reads one list, up to the end of `r`, and adds it to `out`. False: damaged; `out` then has what came before the damage, and the trail is spoiled.
 fn get_list(r: binary::Reader&, tick: i64, out: Order[>..]&, trail: Trail&, most: i64 = 4096) -> bool {
-    let groups, ok = get_whole(r);
-    if !ok || groups > most as! u64 { return false; }
     var left = most;
-    for g in 0..groups as! i64 {
-        let slot, a = binary::read_u8(r);
-        var seq: u32 = 0;
-        if !a || (slot > 15 && slot != 255) || !get(r, seq) { return false; }
-        let count, b = get_whole(r);
-        if !b || count < 1 || count > left as! u64 { return false; }
-        left -= count as! i64;
-        for k in 0..count as! i64 {
-            let next = if k == 0 { seq } else { seq + 1 };
-            var o = Order { tick: tick, from: core::PlayerId { slot: slot }, command: Command.StrokeEnd { stroke: 0 }, .. };
-            if !get_order(r, o, next, trail) { return false; }
+    while r.pos < r.data.len {
+        let head, a = binary::read_u8(r);
+        let who = head & 31;
+        if !a || who > 16 { return false; }
+        let lane .= trail.of[who];
+        var count = ((head >> 5) & 3) as i64;
+        if count == 0 { let n, b = get_whole(r);  if !b || n < 1 || n > left as! u64 { return false; }  count = n as! i64; }
+        if count > left { return false; }
+        left -= count;
+        var seq = lane.last;
+        if head & 128 != 0 { if !get(r, seq) { return false; } } else if seq == 4294967295 { return false; } else { seq += 1; }
+        for k in 0..count {
+            if k > 0 { if seq == 4294967295 { return false; }  seq += 1; }
+            var o = Order { tick: tick, from: core::PlayerId { slot: if who > 15 { 255 } else { who } }, seq: seq, command: Command.StrokeEnd { stroke: 0 }, .. };
+            if !get_order(r, o, lane, k > 0) { return false; }
             seq = o.seq;
             out.push(o);
         }
+        lane.last = seq;
     }
     return true;
 }
-fn get_order(r: binary::Reader&, o: Order&, next: u32, trail: Trail&) -> bool {
-    let head, ok = binary::read_u8(r);
-    if !ok || head > 7 { return false; }
-    o.refused = head & 1 != 0;
-    o.seq = next;
-    if head & 2 != 0 {
+fn get_order(r: binary::Reader&, o: Order&, lane: Lane&, may_leave_out: bool) -> bool {
+    var kind, ok = binary::read_u8(r);
+    if ok && kind == LEFT_OUT && may_leave_out {
         var gap: u32 = 0;
-        if !get(r, gap) || gap == 0 || gap > 4294967295 - next { return false; }
-        o.seq = next + gap;
+        if !get(r, gap) || gap == 0 || gap > 4294967295 - o.seq { return false; }
+        o.seq += gap;
+        let k, more = binary::read_u8(r);
+        kind = k;  ok = more;
     }
-    if head & 4 == 0 {
+    if ok && kind == REFUSED { o.refused = true;  let k, more = binary::read_u8(r);  kind = k;  ok = more; }
+    if !ok { return false; }
+    if kind < 35 {
+        r.pos -= 1;
         if !get(r, o.command) { return false; }
-        match o.command { Pose p => { if o.from.slot < 16 { trail.at[o.from.slot] = p.at; } }, _ => {} }
+        remember(o.command, lane);
         return true;
     }
-    if o.from.slot > 15 { return false; }
-    var d: i64[3] = [0; 3];
-    for &x in d {
-        let v, fine = get_signed(r);
-        if !fine || v > (1 << 34) || v < -(1 << 34) { return false; }
-        x = v;
+    if kind >= POINT && kind < POINT + 24 {
+        let k = (kind - POINT) as i64;
+        var pressure = lane.pressure;
+        if k % 12 >= 6 { let p, there = binary::read_u8(r);  if !there { return false; }  pressure = p; }
+        let d, fine = get_bits(r, WAY_BITS[k % 6], WAY_BYTES[k % 6]);
+        if !fine { return false; }
+        for i in 0..3 {
+            let x = d[i] + (if k >= 12 { lane.step[i] as i64 } else { 0 });
+            if x < -32768 || x > 32767 { return false; }
+            lane.step[i] = x as! i16;
+        }
+        lane.pressure = pressure;
+        o.command = Command.StrokePoint { stroke: lane.stroke, step: lane.step, pressure: pressure };
+        return true;
     }
-    let x, a = binary::read_i16le(r);
-    let y, b = binary::read_i16le(r);
-    let stance, c = binary::read_u8(r);
-    if !a || !b || !c { return false; }
-    let last = trail.at[o.from.slot];
-    let at = tidy(last.cell, [d[0] * 128 + last.sub[0], d[1] * 128 + last.sub[1], d[2] * 128 + last.sub[2]]);
-    trail.at[o.from.slot] = at;
-    o.command = Command.Pose { at: at, look: [x, y], stance: stance };
+    if kind >= HOLDS && kind < HOLDS + 12 {
+        let k = (kind - HOLDS) as i64;
+        let d, fine = get_bits(r, WAY_BITS[k % 6], WAY_BYTES[k % 6]);
+        if !fine { return false; }
+        walk(lane.hand, d, k >= 6);
+        o.command = Command.Hold { piece: lane.piece, grip: lane.grip, to: lane.hand.at, on: true };
+        return true;
+    }
+    if kind == STANCE {
+        let stance, a = binary::read_u8(r);
+        let k, b = binary::read_u8(r);
+        if !a || !b { return false; }
+        lane.stance = stance;
+        kind = k;
+    }
+    if kind < POSE || kind >= POSE + 60 { return false; }
+    let k = (kind - POSE) as i64;
+    let look = k % 5;
+    let way = k % 30 / 5;
+    let d, fine = get_bits(r, WAY_BITS[way], WAY_BYTES[way]);
+    let l, good = get_bits(r, LOOK_BITS[look], look);
+    if !fine || !good { return false; }
+    walk(lane.body, d, k >= 30);
+    var now: i16[2] = [0; 2];
+    for i in 0..2 { now[i] = around(lane.look[i] + (if look < 4 { l[i] * 16 } else { l[i] }) + (if k >= 30 { lane.turn[i] as i64 } else { 0 })) as! i16; }
+    looked(lane, now);
+    o.command = Command.Pose { at: lane.body.at, look: now, stance: lane.stance };
     return true;
+}
+fn walk(m: Mover&, d: i64[3], goes_on: bool) {
+    var all: i64[3] = [0; 3];
+    for i in 0..3 { all[i] = d[i] + (if goes_on { m.step[i] as i64 } else { 0 }); }
+    went(m, tidy(m.at.cell, [all[0] * 128 + m.at.sub[0], all[1] * 128 + m.at.sub[1], all[2] * 128 + m.at.sub[2]]), all);
 }

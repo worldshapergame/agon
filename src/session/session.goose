@@ -562,6 +562,7 @@ fn forget_state(s: Session&) {                                                  
     s.keeps.clear();  s.kept_bytes.clear();  s.missing.clear();
     s.due = 0;  s.over = 0.0;  s.reserve = 2.0;  s.since = 0;
     for &x in s.checks { x = Check { .. }; }
+    s.trail = Trail { .. };  s.ahead_trail = Trail { .. };
     forget_past(s);
 }
 fn reload(s: Session&, d: const data::Store&) {                                 // rules/, worlds/

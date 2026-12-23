@@ -24,13 +24,14 @@ struct Peer {
     owes_list: bool = false, list: core::Hash = core::Hash { .. }, set: u64 = 0,         // host: must still tell its list of mods; which list this guest has prepared, and its world hash
     follows: bool = false, trail: session::Trail = session::Trail { .. },         // host: gets the lists now
     // the line
-    rtt: f64 = 100.0, least: f64 = 10000.0, least_before: f64 = 10000.0, least_since: f64 = 0.0,        // the shortest round trip of the last 10 to 20 seconds
+    rtt: f64 = 100.0, patience: f64 = 8.0, least: f64 = 10000.0, least_before: f64 = 10000.0, least_since: f64 = 0.0,        // patience: so much later than usual a packet may come, before it counts as lost; the shortest round trip of the last 10 to 20 seconds
     window: f64 = 32768.0, on_way: i64 = 0, doubling: bool = true, was_full: bool = false,
     turn: f64 = 0.0, turn_least: f64 = 10000.0, turn_sent: i32 = 0, turn_lost: i32 = 0,                  // since the window was looked at
+    losing: f64 = 0.0,                  // the part of the packets that gets lost, of the last few hundred
     bytes_in: i64 = 0, bytes_out: i64 = 0, packets_out: i64 = 0, packets_lost: i64 = 0,
 }
 fn shortest(p: const Peer&) -> f64 { return min(p.least, p.least_before); }
-fn late_after(p: const Peer&) -> f64 { return max(p.rtt * 1.25 + 20.0, 45.0); }
+fn late_after(p: const Peer&) -> f64 { return max(p.rtt + max(p.rtt * 0.25 + 20.0, p.patience), 45.0); }
 fn is_quiet(p: const Peer&, now: f64) -> bool { return now - p.heard > 1000.0; }
 
 // ── Numbers that came ───────────────────────────────────────────────────────────────────
@@ -73,19 +74,25 @@ fn get_answer(heap: u8[>..]&, p: Peer&, r: binary::Reader&, now: f64) -> bool {
         p.answered = q;
     }
     chunks_whole(p.orders, whole as! i64);
-    has_arrived(p, q);
+    has_arrived(p, q, now);
     for i in 0..bytes as i64 {
         let bits, ok = binary::read_u8(r);
         if !ok { return false; }
-        for k in 0..8 { if (bits >> k as! u8) & 1 != 0 { has_arrived(p, q - 1 - i * 8 - k); } }
+        for k in 0..8 { if (bits >> k as! u8) & 1 != 0 { has_arrived(p, q - 1 - i * 8 - k, now); } }
     }
     return true;
 }
-fn has_arrived(p: Peer&, q: i64) {
+fn has_arrived(p: Peer&, q: i64, now: f64) {
     if q <= 0 { return; }
     let x .= p.sent[q % SENT];
     if x.came || x.number != q { return; }
-    if x.open { p.on_way -= x.size; } else { p.turn_lost -= 1;  p.packets_lost -= 1; }       // it was only late
+    if x.open { p.on_way -= x.size; }
+    else {                                                                  // it was only late: wait longer from now on
+        p.turn_lost -= 1;
+        p.packets_lost -= 1;
+        let more = now - x.ms - p.rtt + 2.0;
+        if more < 250.0 { p.patience = max(p.patience, more); }              // longer than that: the line was broken, nothing overtook anything
+    }
     x.open = false;
     x.came = true;
     confirmed(p.parcels, x.a);
@@ -111,7 +118,7 @@ fn look_for_lost(p: Peer&, now: f64) {
     while p.oldest <= p.number {
         let x .= p.sent[p.oldest % SENT];
         let age = now - x.ms;
-        if x.open && age < late && (p.oldest > p.answered - 3 || age < p.rtt + 8.0) { break; }
+        if x.open && age < late && (p.oldest > p.answered - 3 || age < p.rtt + p.patience) { break; }
         is_lost(p, p.oldest);
     }
 }
@@ -126,7 +133,9 @@ fn measure(p: Peer&, took: f64, now: f64) {
 fn steer(p: Peer&, now: f64) {
     if now - p.turn < max(p.rtt, 50.0) { return; }
     let waits = p.turn_least - shortest(p);                                 // in the routers between us
-    let loses = p.turn_sent >= 10 && p.turn_lost * 20 > p.turn_sent;        // more than one in twenty
+    let loses = p.turn_lost > 2 + p.turn_sent / 20;                         // more than one in twenty, and not just by chance
+    p.patience = max(p.patience * 0.99, 8.0);
+    if p.turn_sent > 0 { p.losing += (p.turn_lost as f64 / p.turn_sent - p.losing) * min(p.turn_sent / 200.0, 1.0); }
     if loses || (p.turn_least < 10000.0 && waits > 40.0) { p.window *= 0.7;  p.doubling = false; }
     else if p.was_full && p.turn_least < 10000.0 && waits < 15.0 { p.window *= if p.doubling { 2.0 } else { 1.1 }; }
     p.window = clamp(p.window, 8192.0, 6291456.0);
