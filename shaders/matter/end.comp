@@ -11,6 +11,7 @@ void main() {
     int s = (i + base_) * 7;
     ivec4 g = state[s + 6];
     if (g.x <= 0) return;
+    atomicAdd(work[W_ALIVE], 1u);
     int region = region_of(g.y), level = region_level(region);
     ivec3 v = abs(state[s + 1].xyz);
     atomicAdd(found[F_LEVELS + level], 1u);

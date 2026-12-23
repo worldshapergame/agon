@@ -113,7 +113,7 @@ void main() {
         else { region = to; pos -= d * 268435456; state[s].xyz = pos; g.y = kind_of(recipe_of(g.y), region); }
     }
     int level = region_level(region), age = age_of(g.z);
-    if (age < 65535) g.z += 65536;
+    if (age < 32767) g.z += 65536;
     state[s + 6] = g;
     Level here = level_of(level);
     float size = here.cell * 16.0, ratio = wanted(region_origin(region) + size * (vec3(pos) * P20)) * exact_rcp(size);
@@ -127,11 +127,11 @@ void main() {
     if (a > 0.0 && up >= 0) {
         if (a > 1.0) a = 1.0;
         flags |= IS_SHARED;
-        if (ratio > 2.12 && age >= 30) flags |= IS_UP;
+        if (ratio > 2.12 && age >= 30 && !held(g.z)) flags |= IS_UP;
         int h = ask(up, (pos + region_half(region) * 268435456) >> 1, reach * 0.5 + 1.5);
         place.y = uint(max(h, 0));
         place.z = floatBitsToUint(a);
-    } else if (ratio < 0.94 && age >= 30) {
+    } else if (ratio < 0.94 && age >= 30 && !held(g.z)) {
         ivec3 half_ = pos >> 27;                        // which half of this region: 128 cells
         int down = region_down(region, half_);
         if (down >= 0) {

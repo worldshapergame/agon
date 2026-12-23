@@ -28,12 +28,14 @@ struct Law {
     float expand;             // growth for every kelvin above 293.15 K
     float boil, gas;          // above this temperature it is a gas; cells that a unit of mass then fills for every kelvin
     float thin;               // flow, when it is molten
+    float drag;               // share of its motion that a gas loses to the air around it in one step; 0: not a gas
 };
 
 const float THIRD = 0.33333334;
 const float FOLLOW = 0.05;    // how fast the remembered volume of loose matter follows the measured one
 const float DAMP = 0.33333334;// takes ringing out of the volume
 const float AIR = 0.0096;     // 8 x density of air, relative to water: what everything is lighter by
+const float TINY = 0.00390625;// mass below which hot matter is a gas. More than that boils away little by little: it would fill a room at once
 const float CALM = 0.3, CALM_BELOW = 10000.0;           // slow liquid is thicker: below 1/100 cell per step (1 / its square)
 
 float mean(Mat m) { return (m.a.x + m.b.y + m.c.z) * THIRD; }
@@ -74,12 +76,14 @@ float melted(Law l, float heat) {
 }
 // Heat takes the shape away until only a liquid is left. A liquid pushes harder: it has no shape to hold it together.
 // Above the boiling point only its volume is left, and that follows the temperature.
-Law law_warm(Law l, float heat) {
+Law law_warm(Law l, float heat, float mass) {
     float t = melted(l, heat), cold = 1.0 - t;
     l.room = l.room * (1.0 + l.expand * (heat - 293.15));
     l.shape = l.shape * cold; l.yield_ = l.yield_ * cold; l.crack = l.crack * (1.0 - 0.75 * t);
     if (t >= 1.0) { l.press = 3.0; l.pull = 1.0; l.slip = 0.0; l.flow = l.thin; }
-    if (heat >= l.boil) { l.room = l.gas * heat; l.shape = 0.0; l.press = 1.0; l.pull = 1.0; l.slip = 0.0; l.flow = 0.02; }
+    if (heat >= l.boil && (l.boil <= 0.0 || mass < TINY)) {
+        l.room = l.gas * heat; l.shape = 0.0; l.press = 1.0; l.pull = 1.0; l.slip = 0.0; l.flow = 0.02; l.drag = 0.05;
+    }
     return l;
 }
 // Weight, less what the air around it weighs. Hot gas rises.
@@ -123,7 +127,11 @@ Kept law_keep(Mat G, Kept k, float fill, vec3 fibre, Law l) {
     bool loose = l.pull <= 1.0 || k.damage >= 1.0;
     k.J = k.J * grown;
     if (loose) {
-        if (fill >= 0.0) k.J = k.J + FOLLOW * (grown * exact_rcp(fill < 0.0625 ? 0.0625 : fill) - k.J);
+        if (fill >= 0.0) {
+            // Grains only when they are pressed too close: else the pressure that friction needs would leak away.
+            float off = grown * exact_rcp(fill < 0.0625 ? 0.0625 : fill) - k.J;
+            if (l.shape == 0.0 || off < 0.0) k.J = k.J + FOLLOW * off;
+        }
         if (k.J > 1.0) k.J = 1.0;
     }
     if (k.J > l.pull) k.J = l.pull;
@@ -140,17 +148,21 @@ Kept law_keep(Mat G, Kept k, float fill, vec3 fibre, Law l) {
         if (rest > 0.0) load2 = a2 + rest * l.split;
     }
     float size = size2 > 1.0e-12 ? size2 * exact_rsq(size2) : 0.0, load = load2 == size2 ? size : load2 * exact_rsq(load2);
-    float drive = load + l.help * (k.J - 1.0);          // pressure closes cracks, pulling apart opens them
-    float gone = (drive - l.crack) * l.open;
-    if (gone > k.damage) k.damage = gone;
-    if (l.tire > 0.0 && drive > 0.5 * l.crack) {
-        float before2 = size2_of(shifted(k.b, -1.0)), before = before2 > 1.0e-12 ? before2 * exact_rsq(before2) : 0.0;
-        if (size > before) k.damage = k.damage + l.tire * (size - before);
-    }
     float most = l.yield_;
-    if (k.damage > 0.0) {
+    if (l.open > 0.0) {
+        // Pressure closes cracks, pulling apart opens them. What the load is over the limit opens the crack by as much, and
+        // an open crack carries less: so the stretch gathers in the weakest place and runs from there by itself.
+        float limit = l.crack - l.help * (k.J - 1.0);
+        if (limit < 0.0) limit = 0.0;
+        if (l.tire > 0.0 && load > 0.5 * limit) {
+            float before2 = size2_of(shifted(k.b, -1.0)), before = before2 > 1.0e-12 ? before2 * exact_rsq(before2) : 0.0;
+            if (size > before) k.damage = k.damage + l.tire * (size - before);
+        }
+        float over = load - (1.0 - k.damage) * limit;
+        if (over > 0.0) k.damage = k.damage + l.open * over;
         if (k.damage > 1.0) k.damage = 1.0;
-        float left = l.crack * (1.0 - k.damage);
+        float left = (1.0 - k.damage) * limit;
+        if (load > size) left = left * size * exact_rcp(load);
         if (left < most) most = left;
     }
     most = most + l.grow * pressed;

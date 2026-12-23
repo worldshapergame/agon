@@ -3,7 +3,8 @@
 // 0 come: new matter from the processor     1 lists of what wants to join, per fine cell
 // 2 join: all of one recipe in a fine cell become one coarse particle; split: a coarse one becomes eight fine ones
 // Joined values are sums of rounded whole numbers, so the order of a list never shows. Mass is kept to the last unit.
-// build: PASS=0,1,2
+// 3 born: gas that fires and boiling gave off becomes particles     4 and 5: gaps are closed
+// build: PASS=0,1,2,3,4,5
 #extension GL_GOOGLE_include_directive : require
 layout(local_size_x = 64) in;
 #include "particle.glsl"
@@ -15,6 +16,35 @@ void main() {
     int to = (int(work[W_FIRST]) + i + base_) * 7;
     if (int(work[W_FIRST]) + i >= MOST) return;
     for (int k = 0; k < 7; k++) state[to + k] = link[i * 7 + k];
+}
+#endif
+
+#if PASS == 3
+void main() {
+    int i = int(gl_GlobalInvocationID.x), to = int(work[W_COUNT]) + i;
+    if (i >= min(int(work[W_BORN]), BORN) || to >= MOST) return;
+    for (int k = 0; k < 7; k++) state[(to + base_) * 7 + k] = link[(BORN + i) * 7 + k];
+}
+#endif
+
+// Closing gaps: with n living particles, every one beyond place n goes to a free place before n. Which one goes where does
+// not matter: nothing depends on places.
+#if PASS == 4
+void main() {
+    int i = int(gl_GlobalInvocationID.x), n = int(work[W_ALIVE]);
+    if (i >= int(work[W_COUNT])) return;
+    bool lives = state[(i + base_) * 7 + 6].x > 0;
+    if (i < n && !lives) at[int(atomicAdd(work[W_HOLES], 1u))].x = uint(i);
+    if (i >= n && lives) { int q = int(atomicAdd(work[W_MOVES], 1u)); at[q].y = uint(i); atomicMax(work[W_ARGS_MOVES], uint(q >> 6) + 1u); }
+}
+#endif
+#if PASS == 5
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= int(work[W_MOVES])) return;
+    int from = (int(at[i].y) + base_) * 7, to = (int(at[i].x) + base_) * 7;
+    for (int k = 0; k < 7; k++) state[to + k] = state[from + k];
+    state[from + 6].x = 0;
 }
 #endif
 
