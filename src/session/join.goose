@@ -1,0 +1,273 @@
+// src/session/join.goose (WS8): what goes between the sessions of a host and its guests: own commands, the state for somebody who joins, check values.
+// Plan: docs/plans/ws8-packets-and-joining.md §6. `net` carries it and does not know what it is.
+//
+// A guest gets a snapshot, which is a world file with one state, and then follows the lists from the next tick on. A guest that finds
+// another check value than the host asks for a new snapshot: the same way once more.
+import std;
+import core;
+import world;
+import matter;
+import logic;
+import binary;
+namespace session;
+
+let IMAGE_PART: i64 = 65536;                  // bytes of a snapshot in one parcel
+enum Coming { No, Waits, Gets, Follows }        // waits for a snapshot; is getting it; has it and runs along
+struct Guest {
+    how: Coming = Coming.No, name: u8[..24] = "", right: Right = Right.Player, joined: bool = false,
+    first: i64 = 0,                     // the tick after its snapshot
+    size: i64 = 0, posted: i64 = 0,     // bytes of the snapshot; how many parcels have arrived
+    round: u32 = 0,                     // counts the snapshots it was promised: parcels of an older one do not count
+}
+struct Parcel { id: u32 = 0, urgent: bool = false }
+
+// ── Own commands ────────────────────────────────────────────────────────────────────────
+
+// Guest: all commands after number `after`, as one packed list. Returns the newest number; the same as `after`: there is nothing new.
+fn pack_commands(s: const Session&, after: u32, trail: Trail&, out: u8[>..]&) -> u32 {
+    var new: Order[>..] = [];
+    for &o in s.waiting { if o.seq > after { new.push(copy(o)); } }
+    if new.len == 0 { return after; }
+    put_list(out, new, trail);
+    return new[new.len - 1].seq;
+}
+// Guest: is there something new that should not wait for the next packet? Walking, drawing and carrying go on; everything else is one deed.
+fn has_deed(s: const Session&, after: u32) -> bool {
+    for &o in s.waiting {
+        let deed = match o.command { Pose => false, StrokePoint => false, Hold h => !h.on, _ => true };
+        if deed && o.seq > after { return true; }
+    }
+    return false;
+}
+// Host: such a list. False: damaged, or no guest of this game writes such a thing.
+fn take_commands(s: Session&, from: core::PlayerId, bytes: const u8[:], trail: Trail&) -> bool {
+    var list: Order[>..] = [];
+    var r = binary::reader(bytes);
+    if !get_list(r, 0, list, trail, 65536) || r.pos != bytes.len { return false; }
+    for &o in list {
+        if o.from.slot != from.slot || !fits(o.command) || for_host_only(o.command) { return false; }
+        let taken = receive(s, o);                                             // no: it is not in the world yet, or sends far too much
+    }
+    return true;
+}
+
+// ── Host: who comes ─────────────────────────────────────────────────────────────────────
+
+// A slot for a guest, who gets the world from now on and appears in it when it can act. False: the world is full.
+fn expect(s: Session&, name: const u8[:], right: Right) -> core::PlayerId, bool {
+    let most = s.rules[PLAYERS];
+    for slot: u8 in 0..16 {
+        if slot >= most { break; }
+        let who = core::PlayerId { slot: slot };
+        if person(s, who) != null || is_coming(s, who) || s.guests[slot].how != Coming.No { continue; }
+        s.heard[slot] = 0;
+        s.guests[slot] = Guest { how: Coming.Waits, name: fitted_name(name), right: right, .. };
+        s.wish_image = true;
+        return who, true;
+    }
+    return core::PlayerId { slot: 255 }, false;
+}
+fn send_again(s: Session&, who: core::PlayerId) {                                      // the whole state once more
+    let g .= s.guests[who.slot & 15];
+    if g.how == Coming.No { return; }
+    g.how = Coming.Waits;
+    g.posted = 0;
+    g.first = 0;
+    g.round += 1;
+    s.wish_image = true;
+}
+fn first_list(s: const Session&, who: core::PlayerId) -> i64 { return if who.slot > 15 { 0 } else { s.guests[who.slot].first }; }     // the first tick whose list this guest needs; 0: not known yet
+
+// Called by autosave: a snapshot for those who wait. True: it has the save machinery for itself now.
+fn make_image(s: Session&, w: const world::World&, m: matter::Matter&, c: const logic::Circuit&) -> bool {
+    if s.wish_image && !s.saving && !s.image_comes {
+        for slot in 0..16 { if s.guests[slot].how == Coming.Gets { return false; } }     // somebody still reads the one before
+        s.wish_image = false;
+        s.image_comes = true;
+        let old = s.touched;
+        capture(s, w, m, c, "");
+        s.touched = old;
+        let trail, there = trail_before(s, s.tick + 1);
+        s.image_trail = trail;
+    }
+    if !s.image_comes { return false; }
+    for k in 0..64 { if save_some(s, m) { break; } }                                   // somebody waits for it: 4 MB per frame
+    if s.saving { return true; }
+    s.image_comes = false;
+    s.image.clear();
+    var pieces: u64[>..] = [];
+    if s.newest < 0 || !one_state(s, s.newest, s.image, pieces) { s.wish_image = true;  return true; }
+    for slot in 0..16 {
+        let g .= s.guests[slot];
+        if g.how != Coming.Waits { continue; }
+        g.how = Coming.Gets;
+        g.first = s.save_tick + 1;
+        g.size = s.image.len;
+        g.posted = 0;
+    }
+    return true;
+}
+
+// ── Parcels ─────────────────────────────────────────────────────────────────────────────
+// Host → guest: 1 a part of a snapshot, 2 a check value. Guest → host: 3 I can follow now, 4 I have another check value, send it again.
+fn parcel_id(slot: u8, round: u32, number: i64) -> u32 { return (slot as u32 << 24) | (round & 15) << 20 | (number & 0xfffff) as! u32; }
+fn is_wanted(s: const Session&, id: u32) -> bool {                                     // does this parcel on its way still count?
+    return if s.role == Role.Guest { s.says == id } else { (id >> 20) & 15 == s.guests[(id >> 24) & 15].round & 15 };
+}
+
+// The parcel for `to` after `index` others that are on their way. False: there is none now.
+fn parcel(s: const Session&, to: core::PlayerId, index: i32, out: u8[>..]&) -> Parcel, bool {
+    if s.role == Role.Guest {
+        if index > 0 || s.says == 0 { return Parcel { .. }, false; }
+        out.push(s.says);
+        put(out, s.tick);
+        return Parcel { id: s.says, urgent: true }, true;
+    }
+    if to.slot > 15 || (s.guests[to.slot].how != Coming.Gets && s.guests[to.slot].how != Coming.Follows) { return Parcel { .. }, false; }
+    let g .= s.guests[to.slot];
+    let number = g.posted + index;
+    let parts = (g.size + IMAGE_PART - 1) / IMAGE_PART;
+    let id = parcel_id(to.slot, g.round, number);
+    if number < parts {
+        out.push(1);
+        put(out, g.first - 1);
+        put_whole(out, g.size as! u64);
+        put_whole(out, (number * IMAGE_PART) as! u64);
+        if number == 0 { out.push(to.slot);  put(out, s.image_trail.at); }
+        out.append(s.image[number * IMAGE_PART..min(g.size, (number + 1) * IMAGE_PART)]);
+        return Parcel { id: id }, true;
+    }
+    let k, there = check(s, (g.first / 30 + 1 + number - parts) * 30);
+    if !there { return Parcel { .. }, false; }
+    out.push(2);
+    put(out, k.tick);
+    out.push(k.have);
+    for x in k.part { binary::write_u64le(out, x); }
+    return Parcel { id: id }, true;
+}
+fn posted(s: Session&, id: u32) {                                                      // that parcel has arrived
+    if s.role == Role.Guest { if s.says == id { s.says = 0; }  return; }
+    let g .= s.guests[(id >> 24) & 15];
+    if id != parcel_id(((id >> 24) & 15) as! u8, g.round, g.posted) { return; }        // of a snapshot that is not wanted any more
+    g.posted += 1;
+    if g.how == Coming.Gets && g.posted * IMAGE_PART >= g.size { g.how = Coming.Follows; }
+}
+fn take_parcel(s: Session&, from: core::PlayerId, bytes: const u8[:]) -> bool {        // used by the next tick; false: damaged
+    var r = binary::reader(bytes);
+    let kind, ok = binary::read_u8(r);
+    if !ok { return false; }
+    match kind {
+        1 => { return take_part(s, bytes, r); },
+        2 => {
+            var k = Check { .. };
+            let good = get(r, k.tick);
+            let have, there = binary::read_u8(r);
+            if !good || !there { return false; }
+            k.have = have;
+            for &x in k.part { let v, fine = binary::read_u64le(r);  if !fine { return false; }  x = v; }
+            if s.host_checks.len < 256 && !s.again { s.host_checks.push(k); }
+            return true;
+        },
+        3 => {
+            if s.role == Role.Guest || from.slot > 15 { return false; }
+            let g .= s.guests[from.slot];
+            if g.joined || g.how == Coming.No { return true; }
+            g.joined = true;
+            s.inbox.push(Order { from: core::PlayerId { slot: 255 }, command: Command.Join { person: Person { who: from, name: g.name, right: g.right, at: beside(s, from.slot), .. } }, .. });
+            return true;
+        },
+        4 => {
+            if s.role == Role.Guest || from.slot > 15 { return false; }
+            send_again(s, from);
+            return true;
+        },
+        _ => { return false; },
+    }
+}
+fn take_part(s: Session&, bytes: const u8[:], r: binary::Reader&) -> bool {
+    var tick: i64 = 0;
+    let a = get(r, tick);
+    let size, b = get_whole(r);
+    let at, c = get_whole(r);
+    if !a || !b || !c || size > 2147483648 || at != s.arriving.len as! u64 && at != 0 { return false; }
+    if at == 0 {
+        s.arriving.clear();
+        let slot, d = binary::read_u8(r);
+        if !d || slot > 15 || !get(r, s.image_trail.at) { return false; }
+        s.image_me = core::PlayerId { slot: slot };
+    }
+    s.arriving.append(bytes[r.pos..]);
+    s.arriving_size = size as! i64;
+    s.arriving_tick = tick;
+    if s.arriving.len > s.arriving_size { return false; }
+    s.arrived = s.arriving.len == s.arriving_size;
+    return true;
+}
+fn arriving(s: const Session&) -> f64 { return if s.arriving_size == 0 { 0.0 } else { s.arriving.len * 1.0 / s.arriving_size }; }       // 0 to 1, for the page "Loading"
+
+// Guest: the snapshot is whole. Called by run_tick, which has everything that is needed.
+fn follow(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&) {
+    s.arrived = false;
+    let again = s.role == Role.Guest && s.ready;
+    if !again { save(s, w, m, c); }                                                     // the own world that was open
+    let own = s.own;
+    // It went on while the snapshot was on its way: the lists after the snapshot are needed once more.
+    var later: Order[>..] = [];
+    var upto = if again { s.ahead_to } else { 0 };
+    let age = s.age;
+    let trail = s.ahead_trail;
+    if again {
+        for t in s.arriving_tick + 1..s.tick + 1 {
+            let some, there = list(s, t);
+            if !there { upto = 0;  break; }
+            for &o in some { later.push(copy(o)); }
+        }
+        for &o in s.ahead { later.push(copy(o)); }
+    }
+    var differed: Verdict[>..] = [];
+    if again { differed.append(s.differed); }
+    let worlds = if again { s.worlds } else { 0 };
+    forget(s);
+    s.held.append(s.arriving);
+    s.arriving.clear();
+    let place = if is_world_file("", s.held) { index_before("", s.held, s.held.len) } else { -1 };
+    if place < 0 || !load_state(s, w, m, c, place) || s.tick != s.arriving_tick {
+        forget(s);
+        say_trouble(s, "The world did not arrive whole.");
+        s.role = Role.Guest;
+        s.says = 4;
+        s.again = true;
+        return;
+    }
+    s.end = s.held.len;
+    set_role(s, Role.Guest);
+    s.me = s.image_me;
+    s.own = max(own, s.seats[s.me.slot].last);
+    s.ahead_trail = s.image_trail;
+    s.trail = s.image_trail;
+    if s.age == age && upto > s.tick {                                                  // not if the host went back to a save point: those lists are of another history
+        for &o in later { if o.tick > s.tick { s.ahead.push(copy(o)); } }
+        s.ahead_to = upto;
+        s.ahead_trail = trail;
+    }
+    s.differed.append(differed);
+    s.worlds = worlds + 1;
+    s.says = 3;
+}
+// Guest, after each tick: are my check values the host's?
+fn compare_host(s: Session&) {
+    while s.host_checks.len > 0 {
+        let x = s.host_checks[0];
+        let k, there = check(s, x.tick);
+        if !there { if x.tick > s.tick - 60 { return; }  s.host_checks.remove_at(0);  continue; }        // later; or from before my snapshot
+        s.host_checks.remove_at(0);
+        s.compared += 1;
+        let part = differs(k, x);
+        if part < 0 { continue; }
+        s.differed.push(Verdict { tick: x.tick, part: part });
+        s.says = 4;
+        s.again = true;
+        s.host_checks.clear();
+        return;
+    }
+}

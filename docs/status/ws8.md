@@ -1,29 +1,41 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-23, 17:55 UTC)
+## Handover (read this first; refreshed 2026-12-23, 19:20 UTC)
 
-- **Branch:** `freebuff/fa335ffbefd90ee6bd38e381`, here and on GitHub under the same name. Here it has every small commit, on GitHub one commit per
-  finished piece with the same files. `freebuff git push` answers "This chat has no connected GitHub repository", so `publish.py` (below) sends
-  the commits through the GitHub account that is connected. A file over 48 KB cannot go that way (`docs/ARCHITECTURE.md` has 152 KB: I do not change it).
-  `--land` also moves GitHub's `freebuff-base` forward, sources only, as WS4 and WS6 do
+- **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
+  `publish.py` is not needed any more
 - **Done and tested** (plans: `docs/plans/ws8-session-core-and-replay.md`, `docs/plans/ws8-saves.md`)
   1. Session core: all 35 commands, ticks, rights, undo and redo, rules as data, packed orders, check values, the clock of guests
   2. World files: saving, autosave, save points, going back, tidying up, damaged files, regions that lie only in the file
   3. Recordings: `session::recording` gives the last 5 to 10 minutes, `tools/replay.py` plays them again with the real packages
-- **Half done:** nothing in the code. The plan for the network is written: `docs/plans/ws8-packets-and-joining.md`
+  4. Multiplayer, pieces A and B (`docs/plans/ws8-packets-and-joining.md`): sockets, encryption, packets, joining in the middle, following, leaving and
+     coming back, a connection that breaks and comes back from another address, noticing and repairing a difference, the host going back to a save
+     point with guests in the world. Tested with up to 8 real processes over bad lines
+  5. The same mods, or not at all (plan §6b; `src/net/blobs.goose`, `tests/net/mods_test.goose`, `tests/net/pair/`): a guest gets a place in the world only
+     if its list of mods and its world hash are the host's; files come by their hash; the host can be asked; a device that needs the state again five
+     times in two minutes leaves and says why
+  **The whole suite passed on this state:** 39 tests in 641 s on 2 cores. `tools/nettest.py --short`: all equal
+- **Why `tests/net/wire` failed before:** the test itself was wrong. Its host player does things at random, and in tick 15815 an `Undo` took back that
+  player's own last deed: the rule `players` from 1 to 8. So the world was full again. Seen with a print of the orders of that tick. Now nobody acts
+  before the last guest is in
 - **Next, in this order** (each at most an hour, then test, note, push)
-  1. Piece A, packets: `native/net/`, `src/net/`: handshake, encryption, flows, a test over a bad line in one program
-  2. Piece B: joining a running world and following it, `tools/nettest.py` with separate processes
-  3. Piece C: only what is missing is sent, repair, coming back after a long break, the next host
-  4. The player's body: `src/player/`
-  5. Piece D: mods and pieces over the net; the sheets Play together and Join
+  1. Fewer repeated bytes for files: 3.3 MB took 1.4 s and 4.49 MB on the line. Smaller orders: a place of a player takes 17 bytes and a point of a
+     stroke 16; `MULTIPLAYER.md` §4 wants 7 and 4. Upload is 3.0 to 3.9 KB/s, the budget 3
+  2. Piece C: the next host when the host goes away; only what is missing is sent (now a guest gets the whole snapshot); coming back after more than a minute
+  3. The player's body: `src/player/`
+  4. Piece D: pieces over the net; the sheets Play together and Join (with WS7), the list of mods itself (with WS2)
 - **To go on:**
   ```bash
-  cd /workspace/chats/fa335ffbefd90ee6bd38e381 && git log --oneline | head -5 && git status --short
+  git fetch origin freebuff/fef96017860ac1528c913175 && git merge --ff-only FETCH_HEAD    # in a new chat: the work so far
+  python3 scripts/fetch_toolchain.py                    # once per machine, about 2 minutes. The first build after it takes 8 minutes on 2 cores
   python3 scripts/contracts.py check                    # 3 s: every package matches its contract
-  python3 scripts/test.py session                       # my 13 tests, 3 minutes
+  python3 scripts/test.py net                           # the two network tests, about a minute: first this
+  python3 scripts/test.py session net                   # my 15 tests, 5 minutes on 2 cores
+  python3 tools/nettest.py --short                      # a host and three guests as real processes, 25 s (without --short: seven guests, 45 s)
+  python3 tools/nettest.py --spoil                      # the control: a guest with a changed world must be noticed
   python3 tools/replay.py --make /tmp/a.agonplay && python3 tools/replay.py /tmp/a.agonplay     # a recording with the real packages
-  python3 /workspace/homes/fa335ffbefd90ee6bd38e381/ws8/publish.py "WS8: what is new" [--land]    # HEAD to GitHub
+  python3 scripts/test.py                               # everything: 11 minutes on 2 cores, before every landing
+  freebuff git push freebuff/fef96017860ac1528c913175
   ```
 
 ## What was measured
@@ -46,7 +58,25 @@ packages of WS3 and WS5 are not in the base yet. No phone was measured.
 | Recordings | 3,000 ticks of wild play: 314,240 bytes. Played again: 101 of 101 check values equal (host), 100 of 100 (guest). 12 orders with one changed bit: all 12 caught, within a second. 300 damaged files: no crash |
 | Recording with the real packages of today | 899 ticks played again in 96 to 144 ms, 29 check values equal; one changed bit in tick 401 is reported as "from tick 391 to 420" |
 
+**Multiplayer** (each device a process of its own with real sockets; between them a program that delays, loses, doubles and mixes up packets)
+
+| What | Result |
+| --- | --- |
+| Host and 7 guests, 45 s, all walk and build; cable, Wi-Fi, mobile, far, bad (60 to 140 ms each way, 10 % lost) | 13,990 ticks of guests compared with the host's: all equal, and 437 check values |
+| Joining in the middle | cable 183 ms, Wi-Fi 183 to 217, mobile 517 to 617, far 1,117, bad 1,817; the world was 60 to 100 KB |
+| How far a guest is behind the host | 84 ms on cable and Wi-Fi, 117 mobile, 167 far, 217 bad |
+| From an own command to its effect in the own world (the preview hides it) | 100 ms on cable and Wi-Fi, 183 mobile, 283 far, 334 bad |
+| Connection gone for 5 s, back from another address | goes on by itself, no tick missing |
+| Bytes, with the heads of UDP and IP | a guest gets 9.5 to 15 KB/s (with the world it joined; 8 players), and sends 3.3 to 3.6 KB/s |
+| Time per frame for the network, debug build | host with 7 guests 0.09 ms, worst 2.4; guest 0.03 ms, worst 2.5 (keys, once at joining) |
+| A guest whose world is changed by hand (`--spoil`) | wrong for 28 ticks, noticed at the next check value, right again after half a second |
+| `tests/net/wire`: 100,000 invented, repeated, changed or shortened packets | none was taken |
+| 300 times nonsense with the right key, from guests and from the host | no crash; the one who writes it is sent away |
+
 ## Additions to the contract (nothing that was there has changed)
+
+`session::expect`, `send_again`, `first_list`, `is_wanted`, `pack_commands`, `take_commands`, `has_deed`, `arriving` for `net`. **The host must call
+`session::autosave` every frame**, also in a world without a file: it makes the snapshot for somebody who joins.
 
 `session::trouble`, `about`, `section`, `new_world`; `travel` and `between_ticks` for the clock of guests; `Playback`, `play_back`, `feed`, `compare`,
 `differs` for recordings.
@@ -56,6 +86,8 @@ packages of WS3 and WS5 are not in the base yet. No phone was measured.
 - **Everybody:** `const for` may make 100,000 nodes in the **whole program**, counted once per type and again at every call that has a block. The game
   stood at 87,488 because of my rules and commands; now 17,072. Lists of names with flat rows cost almost nothing, loops over fields of an
   enum cost most (30 kinds with 4 fields: 1,120 nodes per loop)
+- **WS1:** `scripts/contracts.py` takes `//` inside a text for a comment (`"agon://..."` stops it). Windows needs `ws2_32` and `iphlpapi` when it links. On Android the
+  multicast lock while a world is open to others or the page Join is shown
 - **WS1:** `app::world_file` as a whole path (files opened from other apps copied first); `session::new_world(seed, style)` before `open` for a fresh
   world; the list of worlds can use `session::about` and `session::section(file, "picture")`; Play mode for `player::frame`; a way to flush
   appended files to the disk; a button "Report a problem" that writes `session::recording` to a file and shares it

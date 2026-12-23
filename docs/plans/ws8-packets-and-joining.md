@@ -44,7 +44,7 @@ kind and version (1): version x 8 + kind      connection (8)      packet number,
 | --- | --- |
 | 1 `ORDERS` | place in the flow (whole), size (2), bytes |
 | 2 `STREAM` | the same for parcels |
-| 3 `ACK` | newest packet number that came (whole), how many ms ago (1), a list of bits for the ones before it (size 1, up to 64 bytes) |
+| 3 `ACK` | newest packet number that came (whole), how many ms ago (1), up to which place all orders are here (whole), a list of bits for the packets before the newest (size 1, then 2, 8 or 64 bytes) |
 
 A packet number is never used twice, so its number and the direction are the nonce. Old and repeated numbers are thrown away (a window of 1,024).
 The host finds a guest by its connection, not by its address: when a valid packet with a newer number comes from another address, the guest
@@ -70,8 +70,10 @@ has moved there.
 
 ## 5. How fast
 
-- Orders: after every second tick, on a fast line (round trip under 12 ms) after every tick. A guest sends commands in the frame they are made.
-- A piece counts as lost when a packet three numbers later was confirmed, or after 1.25 round trips and 20 ms.
+- Orders: after every second tick, on a fast line (round trip under 12 ms) after every tick. A guest sends a deed (a stroke begins, a shape, undo ...) in the
+  frame it is made; walking, drawing and carrying go every second frame.
+- A piece counts as lost when a packet three numbers later was confirmed, or after 1.25 round trips and 20 ms. An answer that comes later still counts:
+  the piece has arrived, and the round trip is measured with it. (Without that a line that becomes slower stays "lost" forever: found by `tests/net/wire`.)
 - Parcels: only so many bytes are on their way at once (the window). It grows while the round trip stays within 15 ms of the shortest one seen, and
   shrinks when it is 40 ms longer or more than one packet in 20 is lost. At most 64 packets per frame and guest.
 - `session::travel` gets the average delay and unevenness of the lists as they arrive; the clock of guests makes the reserve from it.
@@ -85,6 +87,38 @@ has moved there.
 4. Only then its `Join` is ordered: it appears when it can act. (It is not in the world before; the others see its name in the list with "is coming".)
 
 Guests that join at the same time share one snapshot.
+
+**Repair.** A guest whose check value differs from the host's says so (parcel 4). The host sends the state of now, the guest runs on meanwhile, takes the
+state when it is whole, and runs the lists after it once more. It ignores check values until then.
+
+**The host goes back to a save point.** In the flow of orders stands an empty entry and then one of 12 bytes: the tick of the next list and how often this
+world went back (`Session.age`). Every guest gets the state as if it joined. It reads no list of a world that it has not got yet, and leaves out
+lists that are older than its state.
+
+Parcels, first byte: 1 who I am (guest: key, proof, name), 2 wait, the host is asked, 3 come in (slot), 4 for the session, 5 no (why), 6 the tick of the
+first list and `age`. For the session, second byte: 1 a part of a snapshot (64 KB), 2 a check value, 3 I can follow now, 4 I have another check value.
+
+## 6b. The same mods, or not at all
+
+`net` moves lists and files and does not know what they are; `mods` (WS2) knows it and does not know the network.
+
+| Step | Host | Guest |
+| --- | --- | --- |
+| 1 | `set_manifest`: the list of its mods as bytes, on every device whenever the own set changes | the same call: so `net` knows the own list, too |
+| 2 | after the guest has proved who it is: parcel 7, the list | equal to the own list, byte for byte: goes on at once. Else state `AskMods`, `manifest()` gives the host's list |
+| 3 | `wanted()` tells `mods` which files guests ask for, `offer()` gives them; 64 KB per parcel, as fast as the line allows | `fetch(hash)` for each missing one; `arrived(hash, out)` when it is whole and its hash is right |
+| 4 | | asks the player, switches to the host's set, then `ready(world_hash)`; or `refuse()` |
+| 5 | parcel 9 has the hash of the list and the world hash. Only if both are the host's own: slot, snapshot. Else "no" with a reason | |
+
+- So a device with other mods never gets into a world: not when `mods` does nothing (it stays at the question), not when it calculated another hash, and not
+  when the host changed its set in the meantime (it gets the new list instead).
+- A file with a wrong hash is thrown away and asked for once more; the second time the guest leaves with a reason.
+- **The last net:** a guest that needs the state again five times within two minutes calculates differently for a reason nobody has found. It leaves and says so,
+  instead of playing on in a world that is not the others'.
+- While playing: a new list goes to everybody, `manifest()` gives it, each says `ready`; `everyone_has(world_hash)` tells the host when `UseMods` can be ordered.
+
+Parcels: 7 the list, 8 a part of a file (hash 32, size, place, bytes), 9 ready (hash of the list 32, world hash 8), 10 I miss this file (hash 32).
+Limits: list 1 MB, one file 64 MB, 64 files on their way.
 
 ## 7. Interfaces
 

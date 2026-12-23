@@ -349,6 +349,9 @@ Calculated with the sizes above, to be verified with real devices:
 | CPU for session and network | ≤ 0.7 ms per frame |
 | GPU for matter | the one matter budget (`PLAN.md` §5.1), shared by all places where something moves |
 
+Measured so far (2026-12-23, `tools/nettest.py`, 8 processes on one PC, everybody walks and draws): a guest gets 9.5 KB/s and sends 3.3 KB/s, the host sends
+about 70 KB/s to seven guests; 0.09 ms per frame for the network on the host. Not yet with real devices.
+
 For comparison, a published account of a destruction game with multiplayer (Teardown, 2026) uses about
 1 Mbit/s per guest for object states, and found that sending the voxel data itself "completely choked the
 connection". Agon avoids both.
