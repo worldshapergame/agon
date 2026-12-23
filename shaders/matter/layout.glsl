@@ -34,7 +34,7 @@ layout(std430, binding = AT_MATTER + 1) buffer Entries { uvec4 entry[]; };
 // 2: per cell: newest entry, number of the used cell. Both carry the number of their step in the upper bits
 layout(std430, binding = AT_MATTER + 2) buffer Lists { uvec2 list[]; };
 // 3: per used cell and node: motion xyz, mass, volume (and heat, its weight in the first step)
-layout(std430, binding = AT_MATTER + 3) buffer Sums { int sum[]; };
+layout(std430, binding = AT_MATTER + 3) buffer Sums { ivec4 sum[]; };
 // 4: per node: motion, share of the cell that is filled. Behind them four temperatures per value
 layout(std430, binding = AT_MATTER + 4) buffer Nodes { vec4 node[]; };
 // 5: per brick BRICK values: a head, then its eight tables of neighbours
@@ -148,7 +148,7 @@ int cell_at(Corner c, ivec3 p) {
     ivec3 b = (p >> 3) + 1 - c.upper;                   // 0: lower brick of the pair, 1: upper
     if (any(lessThan(b, ivec3(0))) || any(greaterThan(b, ivec3(1)))) return -1;
     int i = b.x * 4 + b.y * 2 + b.z;
-    uint two = c.near[i >> 1], slot = (i & 1) == 0 ? two & 0xffffu : two >> 16;
+    uint two = i < 4 ? (i < 2 ? c.near.x : c.near.y) : i < 6 ? c.near.z : c.near.w, slot = (i & 1) == 0 ? two & 0xffffu : two >> 16;
     ivec3 l = p & 7;
     return slot == 0u ? -1 : int(slot) * 512 + l.x * 64 + l.y * 8 + l.z;
 }

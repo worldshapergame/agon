@@ -78,16 +78,12 @@ struct Wall { vec3 n; float at; };
 Wall wall_of(uint a, uint b) {
     return Wall(vec3(float(int(a) >> 16), float(int(a << 16) >> 16), float(int(b) >> 16)) * 0.00006103515625, float(int(b << 16) >> 16) * 0.000244140625);
 }
-struct Around { Wall w[3]; float dist[3]; };            // the walls around a place; far ones have a large distance
 bool brick_has_walls(int cell) { return brick[(cell >> 9) * BRICK].w != 0u; }
-Around walls_at(int cell, vec3 f) {
-    uvec4 a = wall[cell * 2], b = wall[cell * 2 + 1];
-    vec3 from = vec3(f.x - 0.5, f.y - 0.5, f.z - 0.5);
-    Around o;
-    o.w[0] = wall_of(a.x, a.y); o.w[1] = wall_of(a.z, a.w); o.w[2] = wall_of(b.x, b.y);
-    for (int i = 0; i < 3; i++) o.dist[i] = exact_dot(o.w[i].n, from) + o.w[i].at;
-    return o;
-}
+// No arrays with a changing index here: on phones they live in slow memory and push everything else out there too.
+struct Planes { uvec4 a; uvec2 b; };
+Planes walls_of(int cell) { return Planes(wall[cell * 2], wall[cell * 2 + 1].xy); }
+Wall wall_in(Planes w, int k) { uvec2 u = k == 0 ? w.a.xy : k == 1 ? w.a.zw : w.b; return wall_of(u.x, u.y); }
+float wall_far(Wall w, vec3 f) { return exact_dot(w.n, vec3(f.x - 0.5, f.y - 0.5, f.z - 0.5)) + w.at; }     // f: place in the cell
 // Never come closer to a wall than it is far. What is inside is let out slowly. Friction for what was taken away there and
 // for the pressure (push, as in law_ask) with which the lowest layer lies on the wall. What friction holds back along the
 // wall is also taken out of the gradient: else the shape would remember a stretch that never happened, and grow forever.
@@ -142,6 +138,14 @@ void put(int j, Seen s, Corner c, int target) {
     entry[j + 3] = floatBitsToUint(vec4(s.D.b, s.warm));
     entry[j + 4] = floatBitsToUint(vec4(s.D.c, s.conduct));
 }
+Seen entry_load(int j, vec3 cell) {
+    j = j * 5;
+    vec4 p = real(entry[j]), v = real(entry[j + 1]), a = real(entry[j + 2]), b = real(entry[j + 3]), c = real(entry[j + 4]);
+    Seen s;
+    s.p = cell + p.xyz; s.mass = p.w; s.v = v.xyz; s.room = v.w;
+    s.D.a = a.xyz; s.D.b = b.xyz; s.D.c = c.xyz; s.warm = b.w; s.conduct = c.w;
+    return s;
+}
 int extra_entry(int target) {
     int n = int(atomicAdd(work[W_POOL + target], 1u));
     if (n >= POOL - 1) { atomicOr(work[W_FAULT], FAULT_POOL); return -1; }
@@ -163,39 +167,39 @@ Seen mirrored(Seen s, Wall w, float dist, float weight) {
 // is an image only while the thing comes nearer or presses on the wall, that is, wants to grow in that direction (G: how it
 // moves now). So nothing sticks to a wall, and the force is zero at the moment it lets go. lets: a liquid comes off from this speed on.
 void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, float lets) {
-    Corner c = corner_of(cell >> 9, cell_local(cell));
+    ivec3 local = cell_local(cell);
+    Corner c = corner_of(cell >> 9, local);
     put(j, s, c, target);
     if (!brick_has_walls(cell)) return;
-    Around a = walls_at(cell, s.p - vec3(cell_local(cell)));
+    Planes w = walls_of(cell);
+    vec3 first = vec3(local), f = s.p - first;
     int on = 0;
     for (int k = 0; k < 3; k++) {
-        if (a.dist[k] >= FAR) continue;
-        vec3 n = a.w[k].n;
+        Wall a = wall_in(w, k);
+        if (wall_far(a, f) >= FAR) continue;
+        vec3 n = a.n;
         float grows = n.x * exact_dot(s.D.a - G.a, n) + n.y * exact_dot(s.D.b - G.b, n) + n.z * exact_dot(s.D.c - G.c, n);
         if (grows > 0.0 || exact_dot(s.v, n) < lets) on |= 1 << k;
     }
-    for (int m = 1; m < 8; m++) {
+    for (int m = 1; m <= on; m++) {
         if ((m & on) != m) continue;
-        Seen q = s;
-        bool there = true;
-        for (int k = 0; k < 3; k++) {
-            if ((m >> k & 1) == 0) continue;
-            for (int l = 0; l < k; l++) if ((m >> l & 1) != 0) {       // images of images only where walls stand square
-                float t = exact_dot(a.w[k].n, a.w[l].n);
-                if (t > 0.1 || t < -0.1) there = false;
-            }
-            if (there) q = mirrored(q, a.w[k], a.dist[k], weight);
+        if ((m & (m - 1)) != 0) {                       // images of images only where walls stand square
+            vec3 x = wall_in(w, 0).n, y = wall_in(w, 1).n, z = wall_in(w, 2).n;
+            float xy = exact_dot(y, x), xz = exact_dot(z, x), yz = exact_dot(z, y);
+            if ((m & 3) == 3 && (xy > 0.1 || xy < -0.1)) continue;
+            if ((m & 5) == 5 && (xz > 0.1 || xz < -0.1)) continue;
+            if ((m & 6) == 6 && (yz > 0.1 || yz < -0.1)) continue;
         }
-        if (!there) continue;
+        Seen q = entry_load(j, first);
+        for (int k = 0; k < 3; k++) if ((m >> k & 1) != 0) { Wall a = wall_in(w, k); q = mirrored(q, a, wall_far(a, f), weight); }
         int e = extra_entry(target);
         if (e >= 0) put(e, q, c, target);
     }
 }
 // Tells the grid about a particle for the step `target`: on its own grid and, near a coarser level, also on that one.
 // Its share grows from 0 to 1 across the band; the pressure is the same on both grids (plan §5).
-void announce(int i, Bit o, uvec4 place, Law l, int level, int target) {
+void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int target) {
     float mass = float(o.mass) * P16, slow = exact_dot(o.v, o.v), damage = damage_of(o.wear), a = real(place.z);
-    Level here = level_of(level);
     float room = mass * l.room, weight = here.weight * law_weight(l, o.J), conduct = 0.0;
     if (l.shape > 0.0) weight = 0.0;                    // only a liquid gets heavier toward the wall; a solid would be lifted by it
     bool shared_ = (place.w & IS_SHARED) != 0u;
