@@ -39,7 +39,7 @@ void main() {
     vec2 at = middle + vec2(p.x, -p.y) * scale;
     float r = ROUND * scale;
     ivec2 lo = max(ivec2(floor(at - r)), ivec2(0)) >> shift, hi = min(ivec2(ceil(at + r)), ivec2(size) - 1) >> shift;
-    ball[id] = vec4(at, p.z + float(id) * 0.000004, uintBitsToFloat(uint(clamp(speed / 5.0, 0.0, 1.0) * 63.0) << 2 | uint(state[id * 7 + 6].y) & 3u));     // never two at the same depth
+    ball[id] = vec4(at, p.z + float((state[id * 7].x * 73856093 + state[id * 7].y * 19349663 + state[id * 7].z * 83492791) >> 16 & 1023) * 0.00001, uintBitsToFloat(uint(clamp(speed / 5.0, 0.0, 1.0) * 63.0) << 2 | uint(state[id * 7 + 6].y) & 3u));     // hardly ever two at the same depth, whatever their order in memory; too little to see
     for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++) {
         int t = y * across() + x, k = atomicAdd(tile[t], 1);
         if (k < most) tile[list_of(t) + k] = id;

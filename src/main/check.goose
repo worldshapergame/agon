@@ -195,7 +195,7 @@ fn matter(steps: i64) {                        // the name of the pass says what
     gfx::pass(name);
     for i in 0..steps {
         if scene.tick >= 600 { gfx::check_scene_begin(scene); }
-        gfx::check_scene_step(scene);
+        gfx::check_scene_step(scene, false, i == steps - 1);
     }
 }
 fn best_way() -> i64 {                         // each one a few times, then the fastest
