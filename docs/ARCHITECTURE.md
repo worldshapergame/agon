@@ -1254,7 +1254,7 @@ without noise from the picture.
 | `scripts/build_shaders.py` | WS1 | compiles every `shaders/**/*.{comp,vert,frag}` with `glslc`, sends simulation shaders through the exact pass (§11), counts resources (§5.1), writes `native/gen/shaders.c/.h` |
 | `scripts/build_android.py` | WS1 | the APK pipeline below |
 | `scripts/build_pc.py` | WS1 | Windows x64 and Linux x64 with zig from the same sources |
-| `scripts/test.py` | WS1 | all tests, docs check |
+| `scripts/test.py` | WS1 | all tests, docs check; what failed the last time runs first |
 | `scripts/check_docs.py` | WS1 | files, links, section numbers, version; one-way imports (§1); Goose blocks that name a file still compile against `src/` |
 | `scripts/check_moddable.py` | WS2 | every field of every data kind has a value in `mods/agon.base/`, and every package reads its kinds |
 | `scripts/land.py` | WS1 | the only way into the base branch: merge, test, version, build, commit, push (`WORKSTREAMS.md` §1) |

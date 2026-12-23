@@ -128,7 +128,7 @@ def main():
                 print('nothing to land')
                 return
             step('list of pictures', 'tools/screenshot.py', '--index')
-            step('tests', 'scripts/test.py')
+            step('tests', 'scripts/test.py', '--stop')
             if (ROOT / 'scripts/build_android.py').exists():
                 step('APK', 'scripts/build_android.py', '--no-bump' if HOLD_VERSION else '--next')
             if git('status', '--porcelain').stdout.strip():

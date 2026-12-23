@@ -17,7 +17,8 @@ Last update: 2026-12-23 20:25 UTC.
     driver is lost each time that file appears
   - `scripts/land.py` works with the base on GitHub, and `scripts/build_android.py --next` in a copy that is fresh from there and has no APK
 - **`session/crash` fails by luck** in about every second run (6 of 10), also when nothing is wrong: see the request to WS8 below. Every world file
-  opened as it should. When only this test fails, land again
+  opened as it should. When only this test fails, land again: what failed the last time runs first now, and a landing stops at the first failure
+  (`test.py --stop`), so bad luck costs one minute
 
 **Next, in this order**
 
@@ -30,7 +31,7 @@ Last update: 2026-12-23 20:25 UTC.
 5. Sound step 2 (`docs/plans/ws1-sound.md`)
 
 **To go on:** `cd /workspace/chats/90148461568de874739c2f9f && git status --short && git log --oneline -3 && python3 scripts/test.py gfx/check app/desktop`.
-A landing takes 11 minutes: `nohup setsid python3 scripts/land.py -m "…" > /tmp/ws1/land.log 2>&1 &`. Do not change files while it runs
+A landing takes 5 to 11 minutes: `nohup setsid python3 scripts/land.py -m "…" > /tmp/ws1/land.log 2>&1 &`. Do not change files while it runs
 
 **Tools built for this work:** `tools/ws1/README.md` (the page in a window, cost of a shader on the Adreno 810)
 

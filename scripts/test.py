@@ -5,6 +5,7 @@
   test.py core world      only the tests of these packages
   test.py gfx/check       only this one
   test.py --show gfx      also print what passed tests say
+  test.py --stop          no more tests after the first that fails: a landing (scripts/land.py) cannot succeed any more then
   test.py --list          the names of all tests
   test.py --device        the APK on a phone: one on the cable, or a virtual one (tools/phone.py); about two minutes
 
@@ -14,7 +15,7 @@ How to write a test: put a program into tests/<package>/, it is found by its nam
                       gives a graphics chip without a window. On Linux that is lavapipe, a driver that calculates in software.
                       A file <name>_test.c beside it is compiled with it, for C functions that only the test needs.
   <name>_test.py      a Python program. tests/app/check_test.py shows how one plays the whole game in a real window.
-Passed means: exit code 0 within two minutes, and no complaint of the Vulkan checker (lines with "vulkan"). The current
+Tests that failed the last time run first. Passed means: exit code 0 within two minutes, and no complaint of the Vulkan checker (lines with "vulkan"). The current
 folder of a test is empty and its own, so it may write files there; Agon's own folder (`host::storage_write`) is another.
 """
 import concurrent.futures
@@ -123,8 +124,8 @@ def main():
         return
     if args == ['--device']:
         sys.exit(subprocess.run([sys.executable, str(ROOT / 'tests/app/phone.py')]).returncode)
-    show = '--show' in args
-    args = [a for a in args if a != '--show']
+    show, stop = '--show' in args, '--stop' in args
+    args = [a for a in args if a not in ('--show', '--stop')]
     if any(a.startswith('-') for a in args):
         sys.exit(__doc__)
     failed = 0
@@ -143,14 +144,21 @@ def main():
             count, problems, _ = layout_check.check()    # the same bytes in Goose and in the shaders
             print('\n'.join(f'WRONG {p}' for p in problems) or f'ok      layouts ({count})', flush=True)
             failed += bool(problems)
-        tests = find(args)
+        remember = OUT / 'failed.txt'
+        late = set(remember.read_text().split() if remember.exists() else []) & {name for name, _ in find([])}
+        tests, done = sorted(find(args), key=lambda t: t[0] not in late), 0
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
-            for name, passed, seconds, output in pool.map(lambda t: one(t, tools), tests):
+            for name, passed, seconds, output in pool.map(lambda t: one(t, tools), tests if not (stop and failed) else []):
                 print(f'{"ok     " if passed else "FAILED "} {name} ({seconds:.1f} s)', flush=True)
-                failed += not passed
+                done, failed = done + 1, failed + (not passed)
+                late = late - {name} if passed else late | {name}
+                remember.write_text('\n'.join(sorted(late)))
                 if show or not passed:
                     print('    ' + '\n    '.join(output.strip().split('\n')[-60:]), flush=True)
-    print(f'{len(tests)} tests, {f"{failed} failed" if failed else "all passed"}, {time.time() - start:.0f} s')
+                if stop and failed:
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    break
+    print(f'{len(tests)} tests, {f"{failed} failed" if failed else "all passed"}{f", {len(tests) - done} not run" if done < len(tests) else ""}, {time.time() - start:.0f} s')
     sys.exit(1 if failed else 0)
 
 
