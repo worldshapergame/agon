@@ -1,7 +1,8 @@
 // tests/render/picture.goose (WS6): draws one scene with the game's renderer, without a window, and keeps the picture:
-//     picture <file.scene> <width> <height> <frames> <exposure per cd/m2, or 0> <name> [<pass> <file.spv>]
+//     picture <file.scene> <width> <height> <frames> <exposure per cd/m2, or 0> <name> [pass <pass> <file.spv>] [walk] [last <n>]
 // <name>.pfm holds the light (XYZ in candela per square metre), <name>.rgba what the screen shows. picture.py builds and runs it.
-// With a pass and a compiled shader, that shader takes the pass's place, as a mod's would.
+// pass: this compiled shader takes the pass's place, as a mod's would. walk: 1.5 m/s ahead, turning by 20 degrees per second,
+// and ending where the scene begins. last: of the last n frames the light is kept, as <name>-0.pfm and so on.
 import core from "../../src/core";     import host from "../../src/host";       import gfx from "../../src/gfx";
 import data from "../../src/data";     import world from "../../src/world";     import solid from "../../src/solid";
 import matter from "../../src/matter"; import logic from "../../src/logic";     import render from "../../src/render";
@@ -26,12 +27,18 @@ fn main() {
     var r = render::Renderer { .. };
     assert(render::create(r, width, height));
     r.fixed_exposure = number(a[5]) as f32;
-    if a.len >= 9 {
-        var code: u8[>..] = [];
-        assert(read_file(a[8], code));
-        let mine = gfx::compute_from_spirv(code);
-        loop { let finished, worked = gfx::is_ready(mine); if finished { assert(worked); break; } }
-        render::use_pipeline(r, a[7], mine);
+    var walks = false;
+    var last = 1;
+    for i in 7..a.len {
+        if a[i] == "walk" { walks = true; }
+        if a[i] == "last" { last = number(a[i + 1]) as i64; }
+        if a[i] == "pass" {
+            var code: u8[>..] = [];
+            assert(read_file(a[i + 2], code));
+            let mine = gfx::compute_from_spirv(code);
+            loop { let finished, worked = gfx::is_ready(mine); if finished { assert(worked); break; } }
+            render::use_pipeline(r, a[i + 1], mine);
+        }
     }
     let view = scene::load(r, a[1]);
     let w = world::World { .. };
@@ -44,10 +51,36 @@ fn main() {
     for i in 0..frames {
         gfx::frame_begin();
         if i == 3 { made = clock(); }
-        render::frame(r, w, m, c, view, 0.0);
-        if i == frames - 1 { numbers::ask(reader, r.picture[1 - (r.frame & 1)]); shot = gfx::screenshot(); }
+        let from = if walks { walked(view, i - frames + 1) } else { view };
+        render::frame(r, w, m, c, from, 0.0);
+        let keep = i >= frames - last;
+        if keep { numbers::ask(reader, r.picture[1 - (r.frame & 1)]); }
+        if i == frames - 1 { shot = gfx::screenshot(); }
         gfx::frame_end();
+        if keep { write_light(r, reader, a[6], if last > 1 { i - frames + last } else { -1 }); }
     }
+    var name: u8[>..] = [];
+    var pixels: u8[>..] = [];
+    assert(gfx::read(shot, pixels, true));
+    format(name, a[6], ".rgba");
+    assert(write_file(name, pixels));
+    print(frames, " frames of ", width, " x ", height, " in ", clock() - start, " s, exposure ", r.last_exposure / 1000.0);
+}
+
+// The view so many frames later (or earlier) on the way
+fn walked(view: const core::View&, frames: i64) -> core::View {
+    var v = view;
+    let turn = radians(20.0 / 60.0) as f32;
+    for i in 0..abs(frames) {
+        let level = normalize(float3 { v.forward.x, 0.0, v.forward.z });
+        let a = if frames < 0 { -turn } else { turn };
+        v.position += level * (if frames < 0 { -1.5 / 60.0 } else { 1.5 / 60.0 });
+        v.forward = float3 { v.forward.x * cos(a) - v.forward.z * sin(a), v.forward.y, v.forward.x * sin(a) + v.forward.z * cos(a) };
+    }
+    return v;
+}
+
+fn write_light(r: const render::Renderer&, reader: const numbers::Reader&, to: const u8[:], number: i64) {
     var light: float4[>..] = [];
     numbers::get(reader, light);
     let white = r.last_exposure / 1000.0;
@@ -64,12 +97,6 @@ fn main() {
         out.append(bytes_of(row));
     }
     var name: u8[>..] = [];
-    format(name, a[6], ".pfm");
+    if number >= 0 { format(name, to, "-", number, ".pfm"); } else { format(name, to, ".pfm"); }
     assert(write_file(name, out));
-    var pixels: u8[>..] = [];
-    assert(gfx::read(shot, pixels, true));
-    name.clear();
-    format(name, a[6], ".rgba");
-    assert(write_file(name, pixels));
-    print(frames, " frames of ", width, " x ", height, " in ", clock() - start, " s, exposure ", white);
 }

@@ -1,0 +1,118 @@
+// Ported from Specter (MIT, Copyright (c) 2026 Specter contributors) — shaders/cells.slang, learn.slang: the idea, not the lines
+//
+// shaders/render/memory.glsl (WS6): remembered light. A patch is one of 6 sides in a cube of space: 0.25 m wide near the eye,
+// twice as wide with each doubling of the distance. It holds the light that arrives there, by eight wavelengths, but for the
+// sun's; of the sun it holds which share is seen. A ray that ends on a surface reads it instead of going on, so light goes
+// from bounce to bounce, frame after frame. Patches are made where a ray asks for one, look around themselves (learn.comp),
+// and are forgotten when nobody asks.
+//
+// They lie in a hash table: buckets of 8 keys, then 7 numbers for each patch. When WS3's pages can hold light, they go there.
+#ifndef AGON_RENDER_MEMORY
+#define AGON_RENDER_MEMORY
+#include "common.glsl"
+#include "random.glsl"
+
+const uint PATCHES = 131072u, BUCKET = 8u, NO_PATCH = 0xFFFFFFFFu;
+const float PATCH_NEAR = 8.0;                  // metres: up to here patches are the smallest
+layout(std430, binding = AT_MEMORY) buffer Memory {
+    uint patches_known, patches_asked, memory_free[2];   // how many there were at the last count; how many looks the list holds now
+    uint patch_key[PATCHES];                   // 0: free
+    uint patch_word[PATCHES * 7u];             // cube xy; cube z, level, side; place and normal; light in three; sun, looks so far, last asked
+};
+
+struct Patch { ivec3 cube; int level; uint side; };
+float patch_size(int level) { return 0.25 * float(1 << level); }
+
+// The patch a surface belongs to. `luck`: three numbers from 0 to 1, for going over softly from side to side and from size to size
+Patch patch_of(vec3 p, vec3 n, vec3 luck) {
+    Patch k;
+    float far = max(distance(p, frame.eye.xyz) / PATCH_NEAR, 1.0);
+    k.level = clamp(int(floor(log2(far) + luck.x * 0.5)), 0, 15);
+    vec3 n2 = n * n;
+    uint axis = luck.y < n2.x ? 0u : luck.y < n2.x + n2.y ? 1u : 2u;
+    k.side = axis * 2u + (n[axis] < 0.0 ? 1u : 0u);
+    p[axis] += 0.3 * patch_size(k.level) * sign(n[axis]);               // (off the border between two cubes, where floors often lie)
+    k.cube = (frame.anchor.xyz + ivec3(floor(p * 16.0))) >> (2 + k.level);          // cells of 1/16 m, counted from the world's origin
+    return k;
+}
+uint key_of(Patch k) {
+    uvec3 m = uvec3(k.cube) * uvec3(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu);
+    uint h = (m.x ^ m.y ^ m.z) + uint(k.level) * 0x9e3779b9u + k.side * 0x7f4a7c15u;
+    h = (h ^ (h >> 16)) * 0x85ebca6bu; h = (h ^ (h >> 13)) * 0xc2b2ae35u;
+    return max(h ^ (h >> 16), 1u);
+}
+uint bucket_of(uint key) { return ((key * 0x2545f491u) >> 18) % (PATCHES / BUCKET) * BUCKET; }
+
+uint find_patch(uint key) {
+    uint first = bucket_of(key), found = NO_PATCH;
+    for (uint i = 0u; i < BUCKET; ++i) if (patch_key[first + i] == key) found = first + i;
+    return found;
+}
+// Eight numbers in 96 bits: 11 for each beside the largest, and 8 for how large that is. `luck` decides which way they are rounded, so that many small steps add up
+uvec3 pack_bands(Bands b, float luck) {
+    float most = max(most_of(b), 1.0e-9), power = clamp(ceil(log2(most)) + 100.0, 0.0, 255.0), scale = 2047.0 / exp2(power - 100.0);
+    uvec4 a = uvec4(clamp(b[0] * scale + luck, 0.0, 2047.0)), c = uvec4(clamp(b[1] * scale + luck, 0.0, 2047.0));
+    return uvec3(a.x | (a.y << 11) | (a.z << 22), (a.z >> 10) | (a.w << 1) | (c.x << 12) | (c.y << 23), (c.y >> 9) | (c.z << 2) | (c.w << 13) | (uint(power) << 24));
+}
+Bands unpack_bands(uvec3 v) {
+    float scale = exp2(float(v.z >> 24) - 100.0) / 2047.0;
+    return Bands(vec4(v.x & 2047u, (v.x >> 11) & 2047u, ((v.x >> 22) | (v.y << 10)) & 2047u, (v.y >> 1) & 2047u) * scale,
+                 vec4((v.y >> 12) & 2047u, ((v.y >> 23) | (v.z << 9)) & 2047u, (v.z >> 2) & 2047u, (v.z >> 13) & 2047u) * scale);
+}
+// Which share of the sun is seen (8 bits), how many looks were taken (10), in which frame a ray last asked (14)
+uint pack_state(float sun, uint looks_, uint asked) { return uint(clamp(sun, 0.0, 1.0) * 255.0) | (min(looks_, 1023u) << 8) | ((asked & 16383u) << 18); }
+
+uint pack_place(vec3 inside, vec3 n) { uvec3 q = uvec3(clamp(inside, 0.0, 0.999) * 64.0); return q.x | (q.y << 6) | (q.z << 12) | (pack_way(n, 7u) << 18); }
+
+struct Remembered { Bands light; float sun; bool known; };       // light as a white matt surface would send it on (what falls on it, over pi)
+
+// The light that falls on a surface where a ray ends. Asks for the patch if there is none, and says that it is still needed.
+Remembered remembered(vec3 p, vec3 n, uvec3 seed) {
+    vec3 luck = random3(seed), luck2 = random3(seed + 77u);
+    Patch k = patch_of(p, n, luck);
+    // Read at a place up to half a patch away, so that no borders are seen; but only if light is known there
+    float size = patch_size(k.level);
+    vec3 off = (luck2 - 0.5) * size;
+    off -= n * dot(n, off);
+    Patch near = patch_of(p + off, n, luck);
+    near.level = k.level; near.side = k.side;
+    uint slot = find_patch(key_of(near));
+    Remembered r = Remembered(bands(0.0), 0.0, false);
+    if (slot != NO_PATCH) {
+        uint state = patch_word[slot * 7u + 6u];
+        if (((state >> 8) & 1023u) > 0u) {
+            r.light = unpack_bands(uvec3(patch_word[slot * 7u + 3u], patch_word[slot * 7u + 4u], patch_word[slot * 7u + 5u]));
+            r.sun = float(state & 255u) / 255.0;
+            r.known = true;
+        }
+    }
+    // And the patch here is needed, whichever was read
+    uint key = key_of(k), first = bucket_of(key), mine = NO_PATCH, free_ = NO_PATCH;
+    for (uint i = 0u; i < BUCKET; ++i) {
+        uint there = patch_key[first + i];
+        if (there == key) mine = first + i;
+        if (there == 0u && free_ == NO_PATCH) free_ = first + i;
+    }
+    if (mine == NO_PATCH && free_ != NO_PATCH) {
+        uint before = atomicCompSwap(patch_key[free_], 0u, key);
+        if (before == 0u) {
+            mine = free_;
+            patch_word[mine * 7u] = (uint(k.cube.x) & 0xFFFFu) | (uint(k.cube.y) << 16);
+            patch_word[mine * 7u + 1u] = (uint(k.cube.z) & 0xFFFFu) | (uint(k.level) << 16) | (k.side << 20);
+            patch_word[mine * 7u + 6u] = pack_state(0.0, 0u, frame.count.x);
+        } else if (before == key) mine = free_;
+    }
+    if (mine != NO_PATCH) {
+        uint state = patch_word[mine * 7u + 6u];
+        if (!r.known && ((state >> 8) & 1023u) > 0u) {
+            r.light = unpack_bands(uvec3(patch_word[mine * 7u + 3u], patch_word[mine * 7u + 4u], patch_word[mine * 7u + 5u]));
+            r.sun = float(state & 255u) / 255.0;
+            r.known = true;
+        }
+        vec3 low = vec3((k.cube << (2 + k.level)) - frame.anchor.xyz) / 16.0;
+        patch_word[mine * 7u + 2u] = pack_place((p - low) / size, n);            // (from now on it looks around from here)
+        patch_word[mine * 7u + 6u] = (state & 0x3FFFFu) | ((frame.count.x & 16383u) << 18);
+    }
+    return r;
+}
+#endif

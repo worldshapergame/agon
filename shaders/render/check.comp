@@ -1,0 +1,27 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// build: PASS=0,1
+// shaders/render/check.comp (WS6): asks single functions of the light shaders, for tests/render/{sky,optics}_test.goose.
+//   PASS=0  the sky's light from a way    PASS=1  what a look gives back at a cosine
+#define AT_GLOSS (AT_IMAGE + 6)
+#define AT_SKY (AT_IMAGE + 7)
+#include "optics.glsl"
+#include "sky.glsl"
+layout(local_size_x = 16) in;
+layout(std430, binding = AT_WORK) buffer Asked { vec4 asked[4096]; };       // questions, and in their place the answers
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+#if PASS == 0
+    vec4 q = asked[i];
+    asked[i] = vec4(color_of(sky_light(q.xyz)), 0.0);
+#else
+    // One question is four numbers: look, cosine, which function, index; its answer the two halves of eight bands, in its place and the next one's
+    if ((i & 1u) != 0u) return;
+    vec4 q = asked[i];
+    Look k = looks[uint(q.x)];
+    float on;
+    Bands b = q.z < 0.5 ? given_back(k, q.y) : q.z < 1.5 ? given_back_all(k, q.y) : q.z < 2.5 ? bands(dielectric(q.y, q.w, on)) : q.z < 3.5 ? index_of(k) : matt_of(k, q.y);
+    asked[i] = b[0];
+    asked[i + 1u] = b[1];
+#endif
+}

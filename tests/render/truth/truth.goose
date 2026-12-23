@@ -2,6 +2,7 @@
 //
 //     truth picture <scene> <width> <height> <seconds> <file.pfm> [<seed>]     XYZ in candela per square metre
 //     truth scene <scene> <file>                                               the scene as text, for the game's renderer
+//     truth sky <file.goose>                                                   the exact sky as a table, for sky_test.goose
 //     truth check                                                              against numbers known without any renderer
 
 import std;
@@ -86,6 +87,35 @@ fn picture(scene: const u8[:], width: i32, height: i32, seconds: f64, path: cons
     print(scene, ": ", passes, " passes by ", workers, " workers, sky ready after ", ready, " s, all in ", clock() - t0, " s");
 }
 
+// The exact light of the sky for five heights of the sun: 7 heights above the horizon times 6 ways around, in red, green
+// and blue (linear, as sRGB has them) and candela per square metre; and for each sun the light on a surface facing it, in lux
+fn sky_table(out: u8[>..]&) {
+    fn color(xyz: double3) -> double3 { return matter::to_rgb(xyz.x, xyz.y, xyz.z); }
+    fn seen_all(light: f64[tables::COUNT]) -> double3 {
+        var sum = double3_0;
+        for v, i in light { sum = sum + double3 { tables::CIE_X[i], tables::CIE_Y[i], tables::CIE_Z[i] } * (v * 683.0 * tables::STEP); }
+        return sum;
+    }
+    let ups = [0.004, 0.02, 0.06, 0.15, 0.35, 0.65, 0.95];          // sines
+    let turns = [4.0, 20.0, 45.0, 90.0, 135.0, 178.0];              // degrees around from the sun
+    format(out, "// Written by tests/render/truth/truth.goose: the exact sky.\nnamespace sky;\nlet SKY: f32[6][210] = [         // sun's height in degrees, sine of the way's height, degrees around from the sun; red, green, blue\n");
+    var suns: double3[>..] = [];
+    for degrees_up in [75.0, 45.0, 20.0, 6.0, 1.0] {
+        let u = radians(degrees_up);
+        air::prepare(double3 { cos(u), sin(u), 0.0 }, true);
+        suns.push(color(seen_all(air::sun_here)));
+        for up in ups { for turn in turns {
+            var light: f64[tables::COUNT] = [0.0; tables::COUNT];
+            for i in tables::COUNT { light[i] = air::sky(air::sky_way(up, radians(turn)), tables::FIRST + tables::STEP * i); }
+            let c = color(seen_all(light));
+            format(out, "    [", degrees_up, ", ", up, ", ", turn, ", ", c.x as f32, ", ", c.y as f32, ", ", c.z as f32, "],\n");
+        } }
+    }
+    format(out, "];\nlet SUN: f32[3][5] = [\n");
+    for c in suns { format(out, "    [", c.x as f32, ", ", c.y as f32, ", ", c.z as f32, "],\n"); }
+    format(out, "];\n");
+}
+
 fn main() {
     let a = args();
     if (a.len == 7 || a.len == 8) && a[1] == "picture" {
@@ -97,10 +127,14 @@ fn main() {
         format(text, "// ", a[2], ", written by tests/render/truth/truth.goose\n");
         scenes::write_down(text);
         guard write_file(a[3], text) else { print("cannot write ", a[3]); exit(2); }
+    } else if a.len == 3 && a[1] == "sky" {
+        var text: u8[>..] = [];
+        sky_table(text);
+        guard write_file(a[2], text) else { print("cannot write ", a[2]); exit(2); }
     } else if a.len == 2 && a[1] == "check" {
         exit(if checks::run() { 0 } else { 1 });
     } else {
-        print("truth picture <scene> <width> <height> <seconds> <file.pfm> [<seed>], truth scene <scene> <file>, or truth check");
+        print("truth picture <scene> <width> <height> <seconds> <file.pfm> [<seed>], truth scene <scene> <file>, truth sky <file.goose>, or truth check");
         exit(2);
     }
 }

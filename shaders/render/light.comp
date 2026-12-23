@@ -1,14 +1,19 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// build: PASS=0
+// build: PASS=0,1
 // shaders/render/light.comp (WS6): the light on what the eye's rays have found.
 //   PASS=0  every pixel: the sun, by one ray without luck; the sky where nothing is; what glows by itself
+//   PASS=1  one of each 2 x 2 pixels: a ray to where light may come from. A matt surface sends it anywhere above itself:
+//           4 x 4 neighbours share the half sphere out among them and swap every frame, so any 4 x 4 of them together have
+//           looked everywhere once. A shiny one sends it where its tiny mirrors do; glass where its first face does.
 #define AT_GLOSS (AT_IMAGE + 6)
 #define AT_SKY (AT_IMAGE + 7)
-#include "world.glsl"
+#include "ray.glsl"
 #include "surface.glsl"
-#include "sky.glsl"
+#include "quads.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
+
+#if PASS == 0
 layout(binding = AT_IMAGE + 4, r11f_g11f_b10f) uniform writeonly image2D direct_image;
 
 void main() {
@@ -32,3 +37,51 @@ void main() {
     }
     imageStore(direct_image, pixel, vec4(min(max(light, 0.0) * frame.down.w, 6.0e4), 0.0));
 }
+#else
+layout(binding = AT_IMAGE + 5, r11f_g11f_b10f) uniform writeonly image2D bounce_image;
+
+void main() {
+    ivec2 quad = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(quad * 2, frame.size.xy))) return;
+    ivec2 pixel = pixel_of(quad);
+    Surface s = surface_of(pixel);
+    uint word = pixel.y * frame.size.x + pixel.x;
+    bool sky = s.look == NO_LOOK;
+    Look k = looks[min(s.look, frame.count.w - 1u)];
+    int how = ray_of(quad, k, sky, s.turned && turned_pixels[word].first > 0.0);
+    // Which of the 16 parts of the half sphere, and where in it: the parts swap every frame, the place in them after 16
+    uint t = frame.count.x, turn = ((t & 1u) << 3) | ((t & 2u) << 1) | ((t & 4u) >> 1) | ((t & 8u) >> 3);
+    uint part = (uint((quad.x & 1) + (quad.y & 1) * 2) * 4u + uint((quad.x >> 1 & 1) + (quad.y >> 1 & 1) * 2)) ^ turn;
+    vec2 luck = fract(spread(t >> 4) + random3(uvec3(quad, 3u)).xy), u = (vec2(part & 3u, part >> 2) + luck) * 0.25;
+    uvec3 seed = uvec3(quad, frame.count.z);
+
+    vec3 from = s.p + s.n * s.off, along = s.n;
+    Bands weight = bands(1.0);
+    bool wanted = true;
+    if (how == RAY_GLASS) {
+        Turned g = turned_pixels[word];
+        vec3 straight = normalize(way_through(ray_place(pixel))), n = unpack_way(g.first_way, 16u);
+        along = reflect(straight, n);
+        from = frame.eye.xyz + straight * g.first + n * 1.0e-3;
+        float on;
+        weight = bands(dielectric(-dot(straight, n), looks[g.first_look].body.x, on));
+    } else if (how == RAY_GLOSS) {
+        mat3 a = axes(s.n);
+        vec3 v = -s.along * a;
+        v.z = max(v.z, 1.0e-3);
+        vec3 m = seen_mirror(v, k.body.z, u), l = 2.0 * dot(v, m) * m - v;
+        wanted = l.z > 0.0;
+        along = normalize(a * vec3(l.xy, max(l.z, 1.0e-3)));
+        weight = given_back(k, dot(v, m)) * not_caught(v.z, max(l.z, 1.0e-3), k.body.z);
+    } else if (how == RAY_MATT) {
+        along = normalize(axes(s.n) * matt_way(u));
+        weight = matt_of(k, -dot(s.n, s.along));
+    } else wanted = false;
+    bool exact = how == RAY_GLASS || (how == RAY_GLOSS && k.body.z < 0.35);
+    float far;
+    Bands light = light_along(from, along, 1.0e-3, how == RAY_MATT ? 0.03 : 0.002, wanted, exact, how == RAY_GLASS, seed, far);
+    // Without the surface's own colour, which every pixel has in full (filter.comp puts it back)
+    vec3 color = color_of(times(light, weight)) / without(how, k, -dot(s.n, s.along));
+    imageStore(bounce_image, quad, vec4(clamp(color * frame.down.w, 0.0, 6.0e4), 0.0));
+}
+#endif

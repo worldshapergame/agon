@@ -7,6 +7,7 @@ struct Turned {
     uint way;            // the way the eye's light goes when it gets there
     float first;         // how far it is to the first face, if that mirrors something else (0: it does not)
     uint first_way;      // out of that face
+    uint first_look;
 };
 layout(std430, binding = AT_TURNED) buffer TurnedPixels { Turned turned_pixels[]; };
 #endif
