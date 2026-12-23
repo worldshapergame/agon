@@ -34,17 +34,27 @@ float part_distance(int i, vec3 p) {
     if (way.w > 1.5) v -= way.xyz * dot(way.xyz, v);
     return length(v) - at.w;
 }
+const float SAFE = 0.94;
 // How far to the surface of a body, below 0 inside it; `most`: which of its parts that is
 float body_distance(int b, vec3 p, out int most) {
     ivec4 k = bodies[b].parts;
     float d = part_distance(k.x, p);
     most = k.x;
-    if ((k.w & 1) != 0 && d < 0.2) d = (d - waves(p.xz).x) * 0.94;          // (as steep as these waves get, the way to them is no shorter)
+    if ((k.w & 1) != 0 && d < 0.2) d = (d - waves(p.xz).x) * SAFE;          // (as steep as these waves get, the way to them is no shorter)
     for (int i = 1; i < k.y; ++i) {
         float e = part_distance(k.x + i, p);
         if (e > d) { d = e; most = k.x + i; }
     }
     return d;
+}
+
+// The share of the true distance that body_distance gives right at a surface. (A ray that is put onto water with less than the
+// true distance is still above it, meets it again at once and goes on the wrong way, darker each time.)
+float short_of(int b, vec3 p) {
+    ivec4 k = bodies[b].parts;
+    if ((k.w & 1) == 0) return 1.0;
+    vec3 w = waves(p.xz);
+    return abs(part_distance(k.x, p) - w.x) < 0.02 ? SAFE * sqrt(1.0 + dot(w.yz, w.yz)) : 1.0;
 }
 
 // The bodies a ray can come near to, a bit for each, and how far away the first of them begins. `wide`: how far beside the ray, for each metre
@@ -88,7 +98,7 @@ bool find(vec3 from, vec3 along, float begin, float end, float wide, int inside,
             if (b == inside) e = -e;
             if (e < d) { d = e; what = b; }
         }
-        if (d < max(wide * t * 0.25, 2.0e-6 * (1.0 + t))) { met = Met(t, what, d); return true; }
+        if (d < max(wide * t * 0.25, 2.0e-6 * (1.0 + t))) { met = Met(t, what, d / short_of(what, p)); return true; }
         t += d;
     }
     return met.what != NOTHING;
