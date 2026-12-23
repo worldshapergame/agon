@@ -211,3 +211,60 @@ fn check_in(m: Matter&, scene: i32, ticks: i32, mixed: bool) -> Work {
     for t in 0..ticks { work = tick_whole(m, t, t == ticks - 1); }
     return work;
 }
+
+// ── For the page "Check this phone" ─────────────────────────────────────────────────────────────
+
+// The hash that every device must get from check(scene, 40). Proven on two graphics drivers: docs/status/ws4.md.
+fn check_known(scene: i32) -> u64 { return if scene == 0 { 0x22ca4bc3c30f0e8f } else if scene == 1 { 0xd33beb191f8e0587 } else { 0xf9823cdd817ac093 }; }
+// What matter really costs on this device: water, fire and solids at once, about 4,000 particles. Call cost_start once, then
+// cost_run(m, 8, 8), cost_run(m, 16, 8) and so on, and measure the time around each: divided by 8 it is the time of one tick.
+fn cost_start(m: Matter&) {
+    cost_build(m, true, true, true, true);
+    for t in 0..8 { tick_whole(m, t, false); }     // shaders and regions get ready
+}
+fn cost_run(m: Matter&, from: i64, count: i32) -> Work {               // the chip gets all of them together, so waiting for results hardly counts
+    var work = Work { .. };
+    gfx::frame_begin();
+    for t in from..from + count { m.now = t;  tick_run(m, t, false); }
+    for t in from..from + count { assert(tick_result(m, t, true, work)); }
+    gfx::frame_end();
+    return work;
+}
+// recipes: 0 water, 1 wood, 2 char, 3 smoke, 4 stone, 5 sand, 6 rubber, 7 a brittle beam
+fn cost_build(m: Matter&, water: bool, fire: bool, solids: bool, small: bool) {
+    solver_empty(m);
+    m.recipes.clear();  m.shapes.clear();  m.eyes.clear();  m.sources.clear();
+    m.recipes_new = true;  m.ground_new = true;
+    ground_box(m, [-4.0, -1.0, -4.0], [8.0, 0.0, 12.0]);
+    ground_box(m, [-0.5, 0.0, -0.5], [2.5, 1.0, 0.0]);                 // a tray, 2 m x 0.5 m
+    ground_box(m, [-0.5, 0.0, 0.5], [2.5, 1.0, 1.0]);
+    ground_box(m, [-0.5, 0.0, -0.5], [0.0, 1.0, 1.0]);
+    ground_box(m, [2.0, 0.0, -0.5], [2.5, 1.0, 1.0]);
+    for name in ["water", "wood", "char", "smoke", "stone", "sand", "rubber", "wood"] { m.recipes.push(test_recipe(name)); }
+    var wood: MaterialRecipe& = &m.recipes[1];
+    wood.burns_to.push(Share { recipe: 2, share: 0.25 });
+    wood.burns_to.push(Share { recipe: 3, share: 0.75 });
+    m.recipes[7] = MaterialRecipe { name: "beam", rest_density: 625.0, shear_modulus: 60000.0, bulk_modulus: 100000.0, damage_threshold: 0.05, toughness: 10.0, melt_start: 500.0, melt_end: 600.0, boil_start: 9000.0, boil_end: 9000.0 };
+    if water {                                 // a pond with a column that falls into it
+        place_box(m, 0, [0, 0, 0], [(if small { 15 } else { 64 }) as i32, 4, 16], 0, 293.0);
+        place_box(m, 0, [0, 4, 0], [(if small { 8 } else { 16 }) as i32, if small { 6 } else { 16 }, 16], 0, 293.0);
+    }
+    if fire {                                  // two piles of sticks beside glowing stone
+        for n in 0..(if small { 1 } else { 2 }) {
+            let z = 48 + n * 32;
+            place_box(m, 0, [0, 0, z], [4, 6, 8], 4, 1400.0);
+            for k in 0..3 { for j in 0..3 {
+                if k == 1 { place_box(m, 0, [4 + j * 5, 2, z], [2, 2, 12], 1, 600.0); }
+                else { place_box(m, 0, [4, k * 2, z + j * 5], [12, 2, 2], 1, 600.0); }
+            } }
+        }
+    }
+    if solids {                                // a beam that breaks, rubber and stone that fall, a block of sand
+        let n: i32 = if small { 4 } else { 8 };  let c: i32 = if small { 5 } else { 10 };
+        place_box(m, 0, [40, 32, 48], [4 as i32, n, n], 7, 293.0, [0.0; 3], true);
+        place_box(m, 0, [44, 32, 48], [24 as i32, n, n], 7, 293.0);
+        place_box(m, 0, [40, 20, 70], [c, c, c], 6, 293.0);
+        place_box(m, 0, [60, 0, 70], [c, c, c], 5, 293.0);
+        place_box(m, 0, [40, 6, 90], [n, n, n], 4, 293.0);
+    }
+}

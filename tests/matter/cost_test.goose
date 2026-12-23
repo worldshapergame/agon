@@ -11,7 +11,6 @@ import solid from "../../src/solid";
 import matter from "../../src/matter";
 import std;
 
-let WATER: u32 = 0;  let WOOD: u32 = 1;  let CHAR: u32 = 2;  let SMOKE: u32 = 3;  let STONE: u32 = 4;  let SAND: u32 = 5;  let RUBBER: u32 = 6;  let BEAM: u32 = 7;
 let BUDGET: f64 = 1.5;                         // ms per frame for matter and solids (docs/ARCHITECTURE.md §12)
 // Accesses per thread: upper and lower figure
 let STEP: f64[2] = [70.1, 45.0];               // step PASS=3 per particle: at a wall; in the open, with the shared lines counted once
@@ -23,45 +22,8 @@ let NODE: f64[2] = [32.0, 7.3];                // step PASS=2 per node: 27 cells
 let SHARE: f64[2] = [54.0, 54.0];              // and for each cell in use: 27 nodes read two values
 let CLOCK: f64 = 890000.0 * 7.0;               // cycles of all cores in a ms
 
-fn scene(m: matter::Matter&, water: bool, fire: bool, solids: bool, small: bool) {
-    matter::solver_empty(m);
-    m.recipes.clear();  m.shapes.clear();  m.eyes.clear();  m.sources.clear();
-    m.recipes_new = true;  m.ground_new = true;
-    matter::ground_box(m, [-4.0, -1.0, -4.0], [8.0, 0.0, 12.0]);
-    matter::ground_box(m, [-0.5, 0.0, -0.5], [2.5, 1.0, 0.0]);                 // a tray, 2 m x 0.5 m
-    matter::ground_box(m, [-0.5, 0.0, 0.5], [2.5, 1.0, 1.0]);
-    matter::ground_box(m, [-0.5, 0.0, -0.5], [0.0, 1.0, 1.0]);
-    matter::ground_box(m, [2.0, 0.0, -0.5], [2.5, 1.0, 1.0]);
-    for name in ["water", "wood", "char", "smoke", "stone", "sand", "rubber", "wood"] { m.recipes.push(matter::test_recipe(name)); }
-    var wood: matter::MaterialRecipe& = &m.recipes[WOOD];
-    wood.burns_to.push(matter::Share { recipe: CHAR, share: 0.25 });
-    wood.burns_to.push(matter::Share { recipe: SMOKE, share: 0.75 });
-    m.recipes[BEAM] = matter::MaterialRecipe { name: "beam", rest_density: 625.0, shear_modulus: 60000.0, bulk_modulus: 100000.0, damage_threshold: 0.05, toughness: 10.0, melt_start: 500.0, melt_end: 600.0, boil_start: 9000.0, boil_end: 9000.0 };
-    if water {                                 // a pond with a column that falls into it
-        matter::place_box(m, 0, [0, 0, 0], [(if small { 15 } else { 64 }) as i32, 4, 16], WATER, 293.0);
-        matter::place_box(m, 0, [0, 4, 0], [(if small { 8 } else { 16 }) as i32, if small { 6 } else { 16 }, 16], WATER, 293.0);
-    }
-    if fire {                                  // two piles of sticks beside glowing stone
-        for n in 0..(if small { 1 } else { 2 }) {
-            let z = 48 + n * 32;
-            matter::place_box(m, 0, [0, 0, z], [4, 6, 8], STONE, 1400.0);
-            for k in 0..3 { for j in 0..3 {
-                if k == 1 { matter::place_box(m, 0, [4 + j * 5, 2, z], [2, 2, 12], WOOD, 600.0); }
-                else { matter::place_box(m, 0, [4, k * 2, z + j * 5], [12, 2, 2], WOOD, 600.0); }
-            } }
-        }
-    }
-    if solids {                                // a beam that breaks, rubber and stone that fall, a block of sand
-        let n: i32 = if small { 4 } else { 8 };  let c: i32 = if small { 5 } else { 10 };
-        matter::place_box(m, 0, [40, 32, 48], [4 as i32, n, n], BEAM, 293.0, [0.0; 3], true);
-        matter::place_box(m, 0, [44, 32, 48], [24 as i32, n, n], BEAM, 293.0);
-        matter::place_box(m, 0, [40, 20, 70], [c, c, c], RUBBER, 293.0);
-        matter::place_box(m, 0, [60, 0, 70], [c, c, c], SAND, 293.0);
-        matter::place_box(m, 0, [40, 6, 90], [n, n, n], STONE, 293.0);
-    }
-}
 fn measure(m: matter::Matter&, name: const u8[:], water: bool, fire: bool, solids: bool, ticks: i32, small: bool = false) -> f64 {
-    scene(m, water, fire, solids, small);
+    matter::cost_build(m, water, fire, solids, small);
     var ms: f64[>..] = [];
     var names: u8[..32][>..] = [];
     var pass_ms: f64[>..] = [];
@@ -111,6 +73,17 @@ fn main() {
     measure(m, "solids alone", false, false, true, 60);
     measure(m, "water, fire and solids at once", true, true, true, 120);
     let worst = measure(m, "water, fire and solids at once, as much as surely fits on a phone", true, true, true, 120, true);
+    matter::cost_start(m);                     // the same once more as the page "Check this phone" measures it: eight ticks at a time
+    var best = 1000000.0;  var sum = 0.0;  var faults: u32 = 0;
+    for k in 1..9 {
+        let start = host::now_ms();
+        let work = matter::cost_run(m, k * 8, 8);
+        let ms = (host::now_ms() - start) / 8.0;
+        faults = faults | work.faults;  sum += ms / 8.0;  best = matter::least(best, ms);
+    }
+    print("eight ticks at a time: ", sum, " ms per tick here, best ", best);
+    assert(faults == 0);
+    for scene in 0..matter::SCENES { assert(matter::check_in(m, scene, 40, false).hash == matter::check_known(scene)); }
     matter::solver_close(m);
     assert(worst < BUDGET);
 }
