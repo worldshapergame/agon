@@ -2,12 +2,14 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 17:14 UTC
+Updated: 2026-12-23 17:20 UTC
 
 - **Done and run:** the whole solver on the chip (`shaders/matter/*.comp`, driven by `src/matter/solver.goose`): water, rubber, sand,
   wood, stone and gas in one box; bending, staying bent, cracking, breaking, tiring, softening; heat, fire with char, boiling; splitting
   and joining over the size levels; one budget number; mass equal to the unit. Nine tests in `tests/matter/`, all with asserts.
   21 base materials in `mods/agon.base/matter/`
+- **Where it is:** landed three times in the local `freebuff-base` (last `ba64124`: 23 tests of all chats passed, APK 1.81 MB);
+  on GitHub in `freebuff-base` too, without the APK (too large for the only way that works from this chat)
 - **Next, in this order:** 1. page "Check this phone" shows matter (WS1, see Requests): the proof on a real phone; 2. water runs over an
   edge without standing a cell high (cause and first try: plan §0, known limit 1); rest and sleep, so that still matter costs nothing; 3. the sea below the sea line; 4. `law_bond` for WS5; 5. links (cloth, rope); 6. brushes,
   `write`/`read`, readings, events; 7. materials from WS8's data layer (`matter::reload`)
