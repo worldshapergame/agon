@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-23, 21:18 UTC)
+## Handover (read this first; refreshed 2026-12-23, 21:32 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
@@ -38,8 +38,6 @@
 - **The player's body: done** (plan `docs/plans/ws8-player.md`, `src/player/`, `tests/player/`): walks, runs, sneaks, jumps, climbs, flies, goes up steps, slides down what is too
   steep; keys, mouse and fingers; camera; poses in the short forms (4.7 bytes each in a minute of walking). **In the game nobody can walk yet:** the main program has to say
   when Play mode is on (two lines, see the request to WS1). Tested on the toy world, because the real world of WS3 is not in the base
-  **Tested:** my 22 tests, and the 20 others: all passed, but not all in one run. The build machine had become slow (up to 65 % of its processor went to other machines, `steal` in
-  `/proc/stat`), so four tests that depend on time needed a second or third try
 - **Piece D, first half: saved pieces over the net: done** (plan `docs/plans/ws8-packets-and-joining.md` §6d, `src/session/fetch.goose`, `tests/net/pieces_test.goose`, `tools/nettest.py --pieces`)
   1. `PlacePiece` with a file that only one device has: the file travels to everybody who lacks it, once. Before, everybody else refused the command
   2. Four real processes, each places a piece of 100 KB of its own: there after 0.9 s (Wi-Fi), 3.5 s (the host: waits for the slowest guest), 5.2 s (bad line), 7.8 s (its line broke
@@ -47,6 +45,10 @@
   3. The first version let a guest on a bad line stand still for 53 seconds, because the host waited only 2 seconds for it. Now the piece comes later and nobody stands still
   4. A piece that waits is overtaken by later commands of the same player. If the host vanishes meanwhile, `finished` says `Gone` for it; whoever leads next keeps its own
   5. On a line that loses one packet in ten a file goes with only about 35 KB/s. A better way to find the right speed there is not begun
+  6. Open: nothing limits how many pieces one builder may send. Each is at most 16 MB, all of them stay in memory and in the world file, and everybody who joins gets them all
+- **Landed:** the player's body and the pieces are in `freebuff-base` as 0.0.14 (`a280fa5`), with `scripts/land.py`: 53 tests in one run, all passed, 830 s.
+  Four runs before that failed only because the build machine was slow: up to 65 % of its processor went to others (`steal` in `/proc/stat`), then tests hit their limits. Look there first
+  when tests fail that have nothing to do with your change. With a quiet machine `matter/fire` takes 42 s, with a slow one more than 120
 - **For WS1, done:** `tests/session/crash` no longer passes or fails by luck. 20 of its 40 kills now come as soon as a part of a save is really in the file. 13 runs one after the
   other: all passed, 15 to 25 kills each time in the middle of a save (before 1 to 11), and it is faster
 - **Landing:** only with `scripts/land.py` (`docs/WORKSTREAMS.md` §1 rule 12). `2b8154e` came into the base by hand, because the script of that time did not know GitHub;
