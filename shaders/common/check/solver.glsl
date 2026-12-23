@@ -1,4 +1,4 @@
-// From docs/plans/ws4-solver-prototype.md, word for word: the reference scene of the self-test (docs/ARCHITECTURE.md §11.9).
+// From docs/plans/ws4-solver-prototype.md, word for word: the reference scene of the self-test (docs/ARCHITECTURE.md §11 rule 9).
 // solver.glsl: what one particle does in one matter step. Shared word for word by the shader and the C++ check.
 // Strict single decimals: only + - *, comparisons and conversions, each rounded on its own, in this order.
 // Three rows of a matrix.

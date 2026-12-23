@@ -77,6 +77,8 @@ void host_poll(Out events);
 void host_event_text(uint32_t id, Out out);
 void host_window(WindowInfo *out);
 float host_frame_time(void);
+void host_wish_hz(float hz);
+float host_display_hz(void);
 double host_now_ms(void);
 int64_t host_clock(void);
 void host_date(int64_t time, Out out);
@@ -92,6 +94,7 @@ void host_storage_write_later(Bytes name, Bytes data);
 int32_t host_storage_list(Bytes dir, Out out);
 int64_t host_storage_time(Bytes name);
 bool host_storage_remove(Bytes name);
+bool host_storage_move(Bytes from, Bytes to);
 void host_share_file(Bytes name, Bytes mime);
 void host_pick_file(void);
 bool host_zip_make(Bytes dir, Bytes file);
@@ -105,6 +108,7 @@ bool host_compile_done(int32_t id, Out messages, bool *worked);
 void host_device_name(Out out);
 void host_log(int32_t level, Bytes message);
 void host_close_app(void);
+void host_leave(void);
 
 // ── gfx: native/vk/, described in native/vk/vk.h ────────────────────────────────────────
 
@@ -135,6 +139,7 @@ void gfx_write_texture(const Handle *texture, Bytes data);
 uint32_t gfx_read_later(const Handle *buffer, uint64_t offset, uint64_t bytes);
 bool gfx_read(uint32_t ticket, Out out, bool wait);
 void gfx_frame_begin(void);
+uint32_t gfx_renewals(void);
 void gfx_pass(Bytes name);
 void gfx_run(const Handle *pipeline, Bytes push, uint32_t x, uint32_t y, uint32_t z);
 void gfx_run_indirect(const Handle *pipeline, Bytes push, const Handle *args, uint64_t offset);
@@ -145,6 +150,19 @@ void gfx_draw(const Handle *pipeline, Bytes push, uint32_t vertices, uint32_t in
 void gfx_frame_end(void);
 void gfx_times(Out out);
 uint32_t gfx_screenshot(void);
+
+// ── audio: native/audio/ ────────────────────────────────────────────────────────────────
+
+typedef struct {                       // audio::Voice: one sound. docs/plans/ws1-sound.md §2 says what the fields do
+    uint32_t id, wave, colour, ring;
+    float noise, pitch, glide, attack, hold, decay, low_pass, sharp, loud, side, wait;
+    uint32_t file;
+} Voice;
+bool audio_open(void);                 // false: no loudspeaker
+bool audio_order(int32_t kind, Bytes voice);           // 0: begin, 1: change, 2: end, 3: end all; false: too many are waiting
+void audio_quiet(bool on);
+uint32_t audio_lost(void);             // orders for which there was no room
+void audio_close(void);
 
 #pragma pack(pop)
 

@@ -1,0 +1,41 @@
+#version 450
+// build: PASS=0,1,2
+// shaders/common/check/sort.comp (WS1): the order in which fast.comp takes the particles, new once in a tick. A group of 64 threads is as
+// slow as its slowest: so water and solids stay apart, and so do particles near no wall, one, two and more. Inside of that they follow the
+// blocks of the grid: neighbours read the same nodes. The numbers of the world do not depend on the order.
+// PASS 0 counts the particles of each kind of place, 1 adds up where each begins, 2 writes the list.
+// exact
+#extension GL_GOOGLE_include_directive : require
+#include "../bindings.glsl"
+#include "common.glsl"
+const int PLACES = 8 * 512;                    // two kinds x four numbers of walls x blocks
+layout(local_size_x = 64) in;
+layout(std430, binding = AT_CHECK + 0) readonly buffer States { ivec4 state[]; };
+layout(std430, binding = AT_CHECK + 8) buffer Orders { int order[]; };         // the list; behind it the counts, zero between two sorts; then where each place begins
+layout(push_constant) uniform Pc { int n; float gravity; };  // layout: gfx.CheckPush
+int place_of(int id) {
+    ivec3 p = state[id * 7].xyz, low = ivec3(lessThan(p, ivec3(4718592))), high = ivec3(greaterThan(p, ivec3(28835840))), b = p >> 22;           // 4.5 and 27.5 cells
+    int walls = low.x + low.y + low.z + high.x + high.y + high.z + (4 * p.y - 3 * p.x < -55050240 ? 1 : 0);                                   // and the slope: 5 x -10.5 cells
+    return ((state[id * 7 + 6].y & 3) != 0 ? 2048 : 0) + (min(walls, 3) * 512) + ((b.x << 3 | b.y) << 3 | b.z);
+}
+#if PASS == 1
+shared int sum[65];
+void main() {                                                      // one group: each thread cares for 64 places in a row
+    int t = int(gl_LocalInvocationIndex), all = 0;
+    for (int i = 0; i < PLACES / 64; i++) all += order[n + t * (PLACES / 64) + i];
+    sum[t] = all;
+    barrier();
+    all = 0;
+    for (int i = 0; i < t; i++) all += sum[i];
+    for (int i = 0; i < PLACES / 64; i++) { int at = n + t * (PLACES / 64) + i, here = order[at]; order[at] = 0; order[PLACES + at] = all; all += here; }
+}
+#else
+void main() {
+    int id = int(gl_GlobalInvocationID.x);
+#if PASS == 0
+    if (id < n) atomicAdd(order[n + place_of(id)], 1);
+#else
+    if (id < n) order[atomicAdd(order[n + PLACES + place_of(id)], 1)] = id;
+#endif
+}
+#endif

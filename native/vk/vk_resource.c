@@ -49,6 +49,7 @@ Handle thing_new(Kind kind, Thing **out) {
     return (Handle){ i, generation };
 }
 static void thing_end(Handle h) {                       // nothing of it stays: at the end, all that is still here is destroyed
+    free(things[h.index].copy);
     things[h.index] = (Thing){ .kind = NOTHING, .generation = h.generation + 1 };
     free_list[free_count++] = h.index;
 }
@@ -69,6 +70,45 @@ bool buffer_make(uint64_t bytes, VkBufferUsageFlags usage, Purpose purpose, VkBu
     return false;
 }
 
+static bool make_buffer(Thing *t) {                     // of t->bytes, empty
+    if (!buffer_make(t->bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                     FOR_BUFFERS, &t->buffer, &t->piece)) return false;
+    frame_clear_buffer(t->buffer, t->bytes);
+    return true;
+}
+static bool make_texture(Thing *t) {                    // of its size and format, empty
+    VkImageCreateInfo info = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = t->depth > 1 ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D, .format = formats[t->format].vk,
+        .extent = { t->width, t->height, t->depth }, .mipLevels = 1, .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+    };
+    VkImageFormatProperties can;
+    VkFormatProperties kinds;
+    vkGetPhysicalDeviceFormatProperties(vk.physical, info.format, &kinds);
+    if (vkGetPhysicalDeviceImageFormatProperties(vk.physical, info.format, info.imageType, info.tiling, info.usage, 0, &can) < 0 ||
+        t->width > can.maxExtent.width || t->height > can.maxExtent.height || t->depth > can.maxExtent.depth ||
+        (formats[t->format].linear && !(kinds.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT))) {
+        host_complain("gfx::texture: this chip has no %s texture of %u x %u x %u", formats[t->format].name, t->width, t->height, t->depth);
+        return false;
+    }
+    if (!vk_ok(vkCreateImage(vk.device, &info, NULL, &t->image), "making a texture")) return false;
+    VkMemoryRequirements needs;
+    vkGetImageMemoryRequirements(vk.device, t->image, &needs);
+    VkImageViewCreateInfo look = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = t->image, .viewType = t->depth > 1 ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D,
+        .format = info.format, .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
+    };
+    if (memory_take(needs, FOR_IMAGES, &t->piece) && vk_ok(vkBindImageMemory(vk.device, t->image, t->piece.memory, t->piece.at), "placing a texture") &&
+        vk_ok(vkCreateImageView(vk.device, &look, NULL, &t->view), "looking at a texture")) {
+        frame_clear_image(t->image);
+        return true;
+    }
+    vkDestroyImage(vk.device, t->image, NULL);
+    memory_give(&t->piece);
+    t->image = VK_NULL_HANDLE;
+    return false;
+}
+
 void gfx_buffer(uint64_t bytes, Handle *out) {
     *out = (Handle){ 0 };
     bytes = bytes < 16 ? 16 : (bytes + 3) & ~3ull;
@@ -76,15 +116,11 @@ void gfx_buffer(uint64_t bytes, Handle *out) {
         host_complain("gfx::buffer: %llu bytes, but this chip allows %u in one buffer", (unsigned long long)bytes, vk.about.limits.maxStorageBufferRange);
         return;
     }
-    VkBuffer buffer;
-    Piece piece;
-    if (!buffer_make(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                     FOR_BUFFERS, &buffer, &piece)) return;
     Thing *t;
-    *out = thing_new(BUFFER, &t);
-    if (!t) { vkDestroyBuffer(vk.device, buffer, NULL); memory_give(&piece); return; }
-    t->buffer = buffer; t->piece = piece; t->bytes = bytes;
-    frame_clear_buffer(buffer, bytes);
+    Handle h = thing_new(BUFFER, &t);
+    if (!t) return;
+    t->bytes = bytes;
+    if (make_buffer(t)) *out = h; else thing_end(h);
 }
 
 void gfx_texture(uint32_t width, uint32_t height, uint32_t depth, uint32_t format, Handle *out) {
@@ -94,44 +130,29 @@ void gfx_texture(uint32_t width, uint32_t height, uint32_t depth, uint32_t forma
         host_complain("gfx::texture: %u x %u x %u is not possible; this chip allows up to %u per side", width, height, depth, most);
         return;
     }
-    VkImageCreateInfo info = {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = depth > 1 ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D, .format = formats[format].vk,
-        .extent = { width, height, depth }, .mipLevels = 1, .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
-        .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-    };
-    VkImageFormatProperties can;
-    VkFormatProperties kinds;
-    vkGetPhysicalDeviceFormatProperties(vk.physical, info.format, &kinds);
-    if (vkGetPhysicalDeviceImageFormatProperties(vk.physical, info.format, info.imageType, info.tiling, info.usage, 0, &can) < 0 ||
-        width > can.maxExtent.width || height > can.maxExtent.height || depth > can.maxExtent.depth ||
-        (formats[format].linear && !(kinds.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT))) {
-        host_complain("gfx::texture: this chip has no %s texture of %u x %u x %u", formats[format].name, width, height, depth);
-        return;
-    }
-    VkImage image;
-    if (!vk_ok(vkCreateImage(vk.device, &info, NULL, &image), "making a texture")) return;
-    VkMemoryRequirements needs;
-    vkGetImageMemoryRequirements(vk.device, image, &needs);
-    Piece piece = { 0 };
-    VkImageView view = VK_NULL_HANDLE;
-    VkImageViewCreateInfo look = {
-        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = image, .viewType = depth > 1 ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D,
-        .format = info.format, .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 },
-    };
-    Thing *t = NULL;
-    if (memory_take(needs, FOR_IMAGES, &piece) && vk_ok(vkBindImageMemory(vk.device, image, piece.memory, piece.at), "placing a texture") &&
-        vk_ok(vkCreateImageView(vk.device, &look, NULL, &view), "looking at a texture")) *out = thing_new(TEXTURE, &t);
-    if (!t) {
-        if (view) vkDestroyImageView(vk.device, view, NULL);
-        vkDestroyImage(vk.device, image, NULL);
-        memory_give(&piece);
-        return;
-    }
-    t->image = image; t->view = view; t->piece = piece;
+    Thing *t;
+    Handle h = thing_new(TEXTURE, &t);
+    if (!t) return;
     t->width = width; t->height = height; t->depth = depth; t->format = format;
     t->linear = formats[format].linear;
     t->bytes = (uint64_t)width * height * depth * formats[format].bytes;
-    frame_clear_image(image);
+    if (make_texture(t)) *out = h; else thing_end(h);
+}
+
+// ── Copies for a lost device ────────────────────────────────────────────────────────────
+// What the processor wrote and no shader changes can be written once more. For anything else the owner has to do it.
+
+enum { MOST_COPIED = 16 << 20 };
+
+void thing_keep(Thing *t, uint64_t offset, Bytes data) {
+    if (t->calculated || t->bytes > MOST_COPIED) return;
+    if (!t->copy) t->copy = calloc(1, t->bytes);
+    if (t->copy) memcpy(t->copy + offset, data.data, (size_t)data.len);
+}
+void thing_calculated(Thing *t) {
+    t->calculated = true;
+    free(t->copy);
+    t->copy = NULL;
 }
 
 void gfx_destroy(const Handle *what) {
@@ -154,9 +175,7 @@ void gfx_put(uint32_t number, const Handle *what) {
     numbers_version++;
 }
 
-bool resources_open(void) {
-    things = calloc(MOST_THINGS, sizeof *things);
-    if (!things) return false;
+static bool open_samplers(void) {
     VkSamplerCreateInfo info = {
         .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, .magFilter = VK_FILTER_LINEAR, .minFilter = VK_FILTER_LINEAR,
         .addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE, .addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
@@ -166,17 +185,46 @@ bool resources_open(void) {
     info.magFilter = info.minFilter = VK_FILTER_NEAREST;
     return vk_ok(vkCreateSampler(vk.device, &info, NULL, &sampler_nearest), "making a sampler");
 }
+bool resources_open(void) {
+    if (!things) things = calloc(MOST_THINGS, sizeof *things);
+    return things && open_samplers();
+}
 
-void resources_close(void) {
+void resources_lose(void) {
     for (uint32_t i = 1; i < things_used; i++) {
         Thing *t = &things[i];
         if (t->buffer) vkDestroyBuffer(vk.device, t->buffer, NULL);
         if (t->view) vkDestroyImageView(vk.device, t->view, NULL);
         if (t->image) vkDestroyImage(vk.device, t->image, NULL);
-        if (t->kind == PIPELINE) pipeline_free(t->pipeline);
+        if (t->kind == PIPELINE) pipeline_lose(t->pipeline);
+        t->buffer = VK_NULL_HANDLE; t->view = VK_NULL_HANDLE; t->image = VK_NULL_HANDLE; t->piece = (Piece){ 0 };
     }
     if (sampler_linear) vkDestroySampler(vk.device, sampler_linear, NULL);
     if (sampler_nearest) vkDestroySampler(vk.device, sampler_nearest, NULL);
+    sampler_linear = sampler_nearest = VK_NULL_HANDLE;
+}
+
+bool resources_again(void) {
+    for (uint32_t i = 1; i < things_used; i++) {
+        Thing *t = &things[i];
+        Handle h = { i, t->generation };
+        if (t->kind == BUFFER && !make_buffer(t)) return false;
+        if (t->kind == TEXTURE && !make_texture(t)) return false;
+        if (t->kind == PIPELINE) pipeline_again(t->pipeline);
+        if (!t->copy) continue;
+        Bytes all = { t->copy, (int64_t)t->bytes };
+        if (t->kind == BUFFER) gfx_write_buffer(&h, 0, all); else gfx_write_texture(&h, all);
+    }
+    numbers_version++;                                  // every descriptor set has to be made again
+    return true;
+}
+
+void resources_close(void) {
+    resources_lose();
+    for (uint32_t i = 1; i < things_used; i++) {
+        if (things[i].kind == PIPELINE) pipeline_free(things[i].pipeline);
+        free(things[i].copy);
+    }
     free(things);
     things = NULL;
     things_used = 1; free_count = 0;

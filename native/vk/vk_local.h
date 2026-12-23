@@ -46,6 +46,8 @@ extern Vk vk;
 
 bool vk_ok(VkResult result, const char *what);          // logs what failed; notices a lost device
 const char *vk_result_name(VkResult result);
+bool device_gone(void);                                 // the driver gave up, or a test pretends it
+void device_again(void);                                // opens the chip again; every handle keeps its meaning
 
 // ── vk_memory.c: a few big blocks, cut into pieces ──────────────────────────────────────
 typedef struct Block Block;
@@ -76,6 +78,8 @@ typedef struct {
     uint64_t bytes;
     uint32_t width, height, depth, format;
     bool linear;
+    bool calculated;                   // a shader may have written here, so there is no copy
+    uint8_t *copy;                     // what the processor wrote, for a lost device
     Pipeline *pipeline;
 } Thing;
 Thing *thing_at(const Handle *h);                               // of any kind; NULL: empty or destroyed
@@ -84,6 +88,10 @@ const char *kind_name(Kind kind);                               // "a buffer"
 Handle thing_new(Kind kind, Thing **out);
 bool resources_open(void);
 void resources_close(void);
+void resources_lose(void);                                      // the device goes, the handles stay
+bool resources_again(void);
+void thing_keep(Thing *t, uint64_t offset, Bytes data);         // notes what the processor writes
+void thing_calculated(Thing *t);                                // a shader may write to it from now on
 extern Handle numbers[NUMBERS];
 extern uint64_t numbers_version;                                // counts every change of the table
 extern VkSampler sampler_linear, sampler_nearest;
@@ -94,6 +102,8 @@ bool buffer_make(uint64_t bytes, VkBufferUsageFlags usage, Purpose purpose, VkBu
 // ── vk_pipeline.c ───────────────────────────────────────────────────────────────────────
 bool pipelines_open(void);
 void pipelines_close(void);
+void pipeline_lose(Pipeline *p);                                // its Vulkan objects go, the shader stays
+void pipeline_again(Pipeline *p);
 void pipeline_free(Pipeline *p);
 // Waits until the pipeline is ready and binds it with its resources. False: it cannot run; the reason is in the log.
 bool pipeline_bind(VkCommandBuffer cmd, const Handle *h, Bytes push, bool graphics);

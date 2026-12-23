@@ -3,19 +3,30 @@
 #include <SDL3/SDL.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #ifdef __ANDROID__
 #include <android/log.h>
 #endif
 
 static FILE *file;
 static char problem[512];
+#ifndef __ANDROID__
+static int details = -1;                                 // lines of level 0: only for whoever asks with AGON_DETAILS=1
+#endif
 
 static void line(int level, const char *text, int bytes) {
 #ifdef __ANDROID__
     static const int levels[4] = { ANDROID_LOG_DEBUG, ANDROID_LOG_INFO, ANDROID_LOG_WARN, ANDROID_LOG_ERROR };
-    __android_log_print(levels[level & 3], "agon", "%.*s", bytes, text);
+    char copy[4001];                                     // __android_log_print would cut it at 1024
+    int n = bytes < 0 ? 0 : bytes > 4000 ? 4000 : bytes;
+    memcpy(copy, text, (size_t)n);
+    copy[n] = 0;
+    __android_log_write(levels[level & 3], "agon", copy);
 #else
     static const char *const levels[4] = { "", "", "warning: ", "ERROR: " };
+    if (details < 0) details = getenv("AGON_DETAILS") != NULL;
+    if (level == 0 && !details) return;
     fprintf(stderr, "agon: %s%.*s\n", levels[level & 3], bytes, text);
     if (file) { fprintf(file, "%s%.*s\n", levels[level & 3], bytes, text); fflush(file); }
 #endif

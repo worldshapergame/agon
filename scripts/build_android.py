@@ -2,6 +2,7 @@
 """Builds the APK. Owner: WS1. The steps are numbered as in docs/ARCHITECTURE.md §9.2.
 
   build_android.py             the next version, if the root already has an APK of the one in version.txt
+  build_android.py --next      always the next version, also when no APK lies in the root: landing (land.py)
   build_android.py --no-bump   the version stays: test runs, and as long as the version is held
   build_android.py --emulator  for the emulator on a PC (x86-64): build/Agon-emulator.apk; the root stays as it is
   build_android.py --all       both, from one run
@@ -62,7 +63,8 @@ def sdl(abi):
     ninja = next(f for f in fetch_toolchain.path('ninja').rglob('ninja*') if f.is_file() and f.stem == 'ninja' and os.access(f, os.X_OK))
     target = folder / 'libSDL3.so'
     configure = [cmake, '-G', 'Ninja', f'-DCMAKE_MAKE_PROGRAM={ninja}', f'-DCMAKE_TOOLCHAIN_FILE={ndk}/build/cmake/android.toolchain.cmake', f'-DANDROID_ABI={abi}',
-                 f'-DANDROID_PLATFORM=android-{LEAST}', '-DCMAKE_BUILD_TYPE=Release', '-DSDL_SHARED=ON', *(f'-DSDL_{part}=OFF' for part in SDL_WITHOUT), '-B', folder, source]
+                 f'-DANDROID_PLATFORM=android-{LEAST}', '-DCMAKE_BUILD_TYPE=Release', '-DSDL_SHARED=ON', *(f'-DSDL_{part}=OFF' for part in SDL_WITHOUT),
+                 f'-DCMAKE_C_FLAGS=-ffile-prefix-map={source}=SDL3 -ffile-prefix-map={folder}=.', '-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--build-id=none', '-B', folder, source]
     if not steps.fresh(target, [], configure):
         shutil.rmtree(folder, ignore_errors=True)
         steps.run(configure, 'preparing SDL3 for Android')
@@ -265,15 +267,18 @@ def next_version(version):
 
 def main():
     args = sys.argv[1:]
-    if set(args) - {'--no-bump', '--emulator', '--all'}:
+    if set(args) - {'--no-bump', '--next', '--emulator', '--all'}:
         sys.exit(__doc__)
     note, before = ROOT / 'version.txt', (ROOT / 'version.txt').read_text()
     version = before.strip()
     want = [EMULATOR] if '--emulator' in args else [PHONE, EMULATOR] if '--all' in args else [PHONE]
-    if PHONE in want and '--no-bump' not in args and (ROOT / f'Agon-v{version}.apk').exists():
+    if PHONE in want and '--no-bump' not in args and ('--next' in args or (ROOT / f'Agon-v{version}.apk').exists()):
         version = next_version(version)
         note.write_text(version + '\n')
+    told = {file: file.read_text(encoding='utf-8') for file in (ROOT / 'docs/STATUS.md', ROOT / 'README.md')}        # they name the version of the APK, and lie inside it
     try:
+        for file, text in told.items():
+            steps.write(file, re.sub(r'(Agon-v|\| Version \| `)\d+\.\d+\.\d+', rf'\g<1>{version}', text).encode())
         with fetch_toolchain.heavy():
             program.prepare()
             simulation = program.identity()
@@ -291,6 +296,8 @@ def main():
                 print(f'{target.relative_to(ROOT)}: {target.stat().st_size / 1e6:.2f} MB')
     except (steps.Failed, OSError, subprocess.SubprocessError) as problem:
         note.write_text(before)
+        for file, text in told.items():
+            file.write_text(text, encoding='utf-8')
         sys.exit(f'FAILED; the old APK is untouched\n{problem}')
 
 
