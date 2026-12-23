@@ -28,7 +28,7 @@ let W_AIR: i32 = W_REST + 1024 * 24;           // mass that became air, per reci
 let W_SEA: i32 = W_AIR + 1024 * 24;            // the account of the sea: four words per level
 let W_WINDOW: i32 = W_SEA + 24 * 4;            // the cells of its windows
 let WINDOW_CELLS: i32 = 65536;
-let W_WORDS: i32 = W_WINDOW + WINDOW_CELLS;
+let W_WORDS: i32 = W_WINDOW + WINDOW_CELLS + 64;       // behind them: what each open side holds too much
 let F_WANT: i32 = 4;  let F_LESS: i32 = 5;  let F_LEVELS: i32 = 8;  let F_FAST: i32 = 32;  let F_NEED: i32 = 64;  let F_DOWN: i32 = 320;  let F_WORDS: i32 = 576;
 let R_REGIONS: i32 = 256;
 let R_SEA: i32 = 3328;                         // 256 + 12 for each region
@@ -45,7 +45,7 @@ struct Solver {                                // handles; all other state of a 
     begin: gfx::Handle[4] = [gfx::Handle { .. }; 4], finish: gfx::Handle = gfx::Handle { .. },
     brick: gfx::Handle[4] = [gfx::Handle { .. }; 4], change: gfx::Handle[6] = [gfx::Handle { .. }; 6],
     step: gfx::Handle[10] = [gfx::Handle { .. }; 10],              // 2 x pass + 1 when it carries heat; 8 and 9: pass 3 near the sea
-    sea: gfx::Handle[2] = [gfx::Handle { .. }; 2],
+    sea: gfx::Handle[3] = [gfx::Handle { .. }; 3],
     recipes_most: i32 = 0,
 }
 struct Push { tick: i32 = 0, step: i32 = 0, base: i32 = 0, flag: i32 = 0 }
@@ -97,6 +97,7 @@ fn solver_open(m: Matter&) {
     g.step[9] = gfx::compute("matter/step.comp PASS=3 HEAT=1 SEA=1", push);
     g.sea[0] = gfx::compute("matter/sea.comp PASS=0", push);
     g.sea[1] = gfx::compute("matter/sea.comp PASS=1", push);
+    g.sea[2] = gfx::compute("matter/sea.comp PASS=2", push);
     solver_empty(m);
     g.open = true;
 }
@@ -327,6 +328,7 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
         gfx::run_indirect(g.change[2], gfx::flat(push), g.work, W_ARGS * 4);
         gfx::barrier();
     }
+    if m.windows.len > 0 { sea_measure(m, push);  gfx::barrier(); }
     gfx::pass("matter: steps");
     gfx::run_indirect(g.step[1], gfx::flat(push), g.work, W_ARGS * 4);
     sea_beside(m, push, 0);

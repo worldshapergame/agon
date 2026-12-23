@@ -87,7 +87,9 @@ const int W_AIR = W_REST + RESTS * LEVELS;               // mass that became air
 const int W_SEA = W_AIR + RESTS * LEVELS;             // the account of the sea, per level: given (low, high word), taken (low, high word)
 const int W_WINDOW = W_SEA + LEVELS * 4;              // per cell of a window: which eighths hold something (8 bits), how much (24 bits, 1/4096 particle)
 const int WINDOW_CELLS = 65536;
-const int W_WORDS = W_WINDOW + WINDOW_CELLS;
+const int W_FLOW = W_WINDOW + WINDOW_CELLS;           // per window and side: how much too much water its edge holds, and how much belongs there (1/16 particle)
+const int FLOWS = 8 * 8;
+const int W_WORDS = W_FLOW + FLOWS;
 const int BORN = 32768;       // half of link[]: from here on it holds what was born; before that what the processor sends
 
 const uint FAULT_BRICKS = 1u, FAULT_TABLE = 2u, FAULT_USED = 4u, FAULT_POOL = 8u, FAULT_REGION = 16u, FAULT_FULL = 32u,

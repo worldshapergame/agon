@@ -2,59 +2,42 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 18:18 UTC. **This branch is in the middle of piece a) the sea. Do not merge it into `freebuff-base` yet.**
+Updated: 2026-12-23 18:51 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
+**In the middle of piece a) the sea. Do not merge it into `freebuff-base` yet.**
 
-- **Done, tested and in the local `freebuff-base`** (`3de38c4`, 24 tests passed): the whole solver (`shaders/matter/*.comp`,
-  `src/matter/solver.goose`), nine tests with asserts, 21 base materials. The tables below are from that state
-- **Done and tested, only on this branch** (`01b4e2a`): heat 60 times faster is the value `world.heat_speed` in
-  `mods/agon.base/rules/matter.json`; line about cooling in `docs/MODDING.md`; `tests/matter/rules_test.goose`. The file itself is not read
-  yet: the data layer is a stand-in, so the same values stand in `matter::Rules`
-- **In work: the sea** (`src/matter/sea.goose`, `shaders/matter/sea.comp`, `sea.glsl`; plan `docs/plans/ws4-sea-and-rest.md`).
-  Seen in real runs of the bay (`tests/matter/bay.goose`, about 20,000 particles, 41 ms per tick on this machine):
-  - right: the window fills in one tick; the account is exact to the unit in every look; the still bay keeps its 19,648 particles for 360 ticks;
-    the current of 1 m/s up every slope is gone (mean speed of all water after 360 ticks 5 cm/s, 1 in 200 particles still above 40 cm/s); `water` passes (24.2 / 37.5 / 34.9 cm; right: 25 / 37.5 / 33.3)
-  - **wrong 1:** waves no longer run up the beach (farthest water stays at x = 26.6 m; at 17:48 it still came to 30.1 m)
-  - **wrong 2:** after the storm the bay keeps 5 % too much water, 32 cm too high, and it hardly runs out
+- **Done:** the whole solver, nine tests, 21 base materials (the tables below are from that state, before the sea). Heat 60 times faster is
+  `heat_speed` in WS8's `mods/agon.base/rules/world.json`; there is only one `world` item now. The file is not read yet: the data layer is a
+  stand-in, so the same values stand in `matter::Rules`
+- **Sea, both known faults are fixed** (real runs of `matter/sea`, 1,320 ticks, storm from tick 60 to 600):
+  - waves run up the beach again: farthest water at x = 30.0 m (it was 26.6 m), 1,414 l on the beach. Cause: a false wall, the plane through an
+    edge that stands out, closed the channel beside the cliff. `faces` in `bricks.comp` now asks for ground at the foot of every plane
+  - the amount comes back: 19,958 particles before, 19,924 after (it was +5 %). Surface +1.3 cm before, -2.7 cm after. Four causes, all fixed:
+    drops pressed exactly onto a wall never left it (`GAP`); dense water was taken for "held" and froze (it has a mark of its own now); water
+    stopped by a wall counted a growth that never happened, so more and more gathered there; the open side held back what wanted to run out (`sea_runs`)
+- **Open: `matter/hole` FAILS** (new test: a ditch dug into the cliff has to fill to the sea's line). After 900 ticks 1,799 of 3,200 particles
+  are in it. Water enters at about a third of the right speed when the ditch has a step at its mouth (2.5 of 8.4 m3/s); without a step it is right (14 of
+  14.8 m3/s). Not the cause, each tried alone: `CALM`, `DAMP`, liquid flow, faster `FOLLOW`
 - **Not run since the walls changed:** `reference`, `cost`, `fire`, `wet`, `solids`, `falls`, `sizes`, `budget`. `reference` and `cost` must fail
-  at first: the nine known numbers have changed and are not written down yet
-- `sea_test` has no asserts yet for waves and level. `tests/matter/zzstill_test.goose` is a lab file: delete it before landing
+  at first: the known numbers have changed and are not written down yet. `water` and `sea` pass on this state
 
 **Next, in this order**
 
-1. Sea, wrong 1: find the change that stops the waves. Run `matter/sea` once with `CLINGS = 0.0` (`particle.glsl`), once without the limit
-   to 1 in `gather` (`step.comp`: `if (o.fill > 1.0) o.fill = 1.0;`). Then suspect the skimming at the edge (`sea_took` in `bricks.comp`)
-2. Sea, wrong 2: the cells outside and `sea_leads` want the sea's own motion (0 when calm), so they hold back what wants to run out. Idea, not
-   tried: `sea.comp` PASS=1 sums how much the outermost layer has too much, one number per window; both then aim at
-   `move + outward * sqrt(weight / depth) * extra height` (cells and steps)
-3. Sea, the proof: asserts in `sea_test` (level and amount after the storm as before, run-up, splash, account), a second test with a hole dug
-   into the cliff that fills to the sea's level (`ground_box` with `EditOp.Remove`), a picture in `images/`
-4. All matter tests; new known numbers into `tests/matter/reference_test.goose`, `check_known` in `src/matter/scenes.goose` and the table below;
-   the same numbers on a second graphics driver; then land
-5. b) rest: a brick that is slow for about 60 ticks holds, and sleeps when all its neighbours hold; motion, pressure, heat and commands wake it. What it
+1. The slow ditch, then `matter/hole` green
+2. All matter tests; new known numbers into `tests/matter/reference_test.goose`, `check_known` in `src/matter/scenes.goose` and the table below;
+   the same numbers on a second graphics driver; a picture of the sea in `images/`
+3. b) rest: a brick that is slow for about 60 ticks holds, and sleeps when all its neighbours hold; motion, pressure, heat and commands wake it. What it
    remembers must lie in the particles, not in bricks. Real ms before and after on a big still scene
-6. c) speed: `cost_test` prints real ms per pass. First suspect: the mirror images at walls (more of them than particles in the bay)
-7. d) the 21 materials from their files, then `matter::write` / `read`
+4. c) speed: `cost_test` prints real ms per pass. First suspect: the mirror images at walls (more of them than particles in the bay)
+5. d) the 21 materials from their files, links (cloth, rope), brushes, `matter::write` / `read`, readings, events, `matter::reload`
 
 **Commands**
 
 ```
-# in another chat, on its own branch: first the shared base, then this work (checked: merges without conflicts)
-git fetch https://github.com/worldshapergame/agon freebuff-base && git merge FETCH_HEAD
-git fetch https://github.com/worldshapergame/agon freebuff/e03de48a209090c1c3fb042b && git merge FETCH_HEAD
-git apply docs/status/ws4-modding.patch
-# then
-python3 scripts/test.py --show matter/sea matter/water                                  # 40 s each
+git fetch https://github.com/worldshapergame/agon freebuff/c1ef8826e8a8e14ed3423a11 && git merge FETCH_HEAD
+python3 scripts/test.py --show matter/sea matter/water matter/hole                      # 40 s each
 python3 scripts/test.py --show matter                                                   # all of matter
 python3 scripts/land.py                                                                 # only when all of them pass
 ```
-
-**Take both branches from GitHub, not this one alone:** the push tool leaves out what GitHub's `freebuff-base` has already, so WS6's drawing files are
-older on this branch. **After merging, two files define the item `world`:** WS8's `rules/world.json` (new in GitHub's base) and `rules/matter.json`
-from here. Keep WS8's file, move the line `heat_speed` with its comment there, delete `rules/matter.json`.
-
-**Not on GitHub:** two files are too large for the way from this chat. `Agon-v0.0.3.apk` (the user brings it), and `docs/MODDING.md`: its change (4 lines
-added, 2 removed, about heat and cooling) lies in `docs/status/ws4-modding.patch`. In a copy from GitHub: `git apply docs/status/ws4-modding.patch`,
-then delete that file. In this chat's own folder it is applied already.
 
 Answered by the user on 2026-12-23: heat stays 60 times faster; the two rows on "Check this phone" go to WS1 through the user; the user puts
 the APK on GitHub from the new project.

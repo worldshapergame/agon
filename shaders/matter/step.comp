@@ -69,6 +69,7 @@ void main() {
     float unit = real(rule[R_HEAD + 1].w), ox = float(a) - 0.5, oy = float(b) - 0.5;
     ivec4 s0 = ivec4(0), s1 = ivec4(0), s2 = ivec4(0);
     ivec3 room = ivec3(0), warm = ivec3(0), conduct = ivec3(0);
+    int held_ = 0;
     uint j = list[cell].x & INDEX;
     for (int n = 0; j != INDEX && n < 8192; n++) {
         int e = int(j) * 5;
@@ -83,7 +84,8 @@ void main() {
         s0 += ivec4(near(m.x * u), near(m.x)); u = u + dz;
         s1 += ivec4(near(m.y * u), near(m.y)); u = u + dz;
         s2 += ivec4(near(m.z * u), near(m.z));
-        room += near(r);
+        if (v.w > 4.5) held_ |= (m.x > 0.0 ? 1 : 0) | (m.y > 0.0 ? 2 : 0) | (m.z > 0.0 ? 4 : 0);        // it is held: so are the nodes that it touches
+        else room += near(r);
 #if HEAT == 1
         vec3 c = (w * dc.w) * wz;
         conduct += near(c * CONDUCT_UNIT); warm += near((db.w * c) * HEAT_UNIT);
@@ -91,7 +93,7 @@ void main() {
     }
     int s = q * SUM + k * 3;
     sum[s] = s0; sum[s + 1] = s1; sum[s + 2] = s2;
-    sum[s + 27] = ivec4(room, 0);
+    sum[s + 27] = ivec4(room, held_);
 #if HEAT == 1
     sum[s + 28] = ivec4(warm, 0); sum[s + 29] = ivec4(conduct, 0);
 #endif
@@ -108,6 +110,7 @@ void main() {
     uint now = stamp_of(tick_, step_);
     ivec4 m = ivec4(0);
     ivec3 r = ivec3(0);
+    bool still_ = false;
     for (int k = 0; k < 27; k++) {
         int i = cell_at(c, l + 1 - ivec3(k / 9, k / 3 % 3, k % 3));
         if (i < 0) continue;
@@ -115,16 +118,17 @@ void main() {
         if ((used & ~INDEX) != now) continue;
         int s = int(used & INDEX) * SUM, line = s + 27 + k / 3 * 3, at_ = k % 3;
         m += sum[s + k];
-        r.x += sum[line][at_];
+        ivec4 full = sum[line];
+        r.x += full[at_]; still_ = still_ || (full.w >> at_ & 1) != 0;
 #if HEAT == 1
         r.y += sum[line + 1][at_]; r.z += sum[line + 2][at_];
 #endif
     }
     int n = slot * 512 + l.x * 64 + l.y * 8 + l.z;
     float per = real(rule[R_HEAD + 2].x);
-    // Fuller than matter can be: something is held here (particle.glsl). It stands still; a large weight alone would creep.
+    // Something is held here: the place stands still; a large weight alone would creep.
     float fill = float(r.x) * per;
-    if (fill >= 4.0) node[n] = vec4(0.0, 0.0, 0.0, 1.0);
+    if (still_) node[n] = vec4(0.0, 0.0, 0.0, 1.0);
     else if (m.w <= 0) node[n] = vec4(0.0, 0.0, 0.0, fill);
     else { float v = exact_rcp(float(m.w)); node[n] = vec4(float(m.x) * v, float(m.y) * v, float(m.z) * v, fill); }
 #if HEAT == 1
@@ -271,7 +275,8 @@ void warm_up(int i, inout Bit o, int level, Law l, float warm, float low, vec4 a
 #endif
 
 #if SEA == 1
-// Toward an open side the motion becomes that of the sea, so that waves run out and are not thrown back, and the swell comes in.
+// Toward an open side the motion becomes that of the sea, so that waves run out and are not thrown back, and the swell comes in;
+// and what the window holds too much runs out.
 // Only the sea's own water can pass there.
 void sea_leads(inout vec3 v, int recipe, int region, int level, float cell, vec3 pos, float steps) {
     vec3 at_ = region_origin(region) + cell * pos;
@@ -289,7 +294,9 @@ void sea_leads(inout vec3 v, int recipe, int region, int level, float cell, vec3
         if (recipe == int(rule[w + 1].w)) {
             Swell s = sea_at(w, p, steps);
             float x = 1.0 - d * exact_rcp(edge.y);
-            if (p.y < s.high + 0.5) v = v + (edge.z * (x * x)) * (s.move - v);
+            vec3 way;
+            int side_ = window_side(sides, size, p, d, way);
+            if (p.y < s.high + 0.5) v = v + (edge.z * (x * x)) * (s.move + sea_runs(w, side_) * way - v);
         } else if (d < 1.0) {
             if ((sides & SIDE_X0) != 0 && p.x < 1.0 && v.x < 0.0) v.x = 0.0;
             if ((sides & SIDE_X1) != 0 && size.x - p.x < 1.0 && v.x > 0.0) v.x = 0.0;

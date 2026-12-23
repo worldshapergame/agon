@@ -15,16 +15,17 @@ struct Window {
 }
 
 // [session] From the next tick on the sea is matter in this box. Its size: at most 65,536 cells, and 32,768 eighths of a cell full of
-// water. -1: too large, or too many windows.
+// water. Each open side leads over into the sea within 6 cells, so it needs that much room. -1: too small, too large, or too many windows.
 fn sea_window(m: Matter&, level: i32, lo: i64[3], size: i32[3], sides: u32) -> i32 {
     let water, ok = find(m, "water");
     var cells: i64 = size[0] as i64 * size[1] * size[2];
     for w in m.windows { cells += w.size[0] as i64 * w.size[1] * w.size[2]; }
-    if !ok || m.windows.len >= WINDOWS || cells > WINDOW_CELLS as i64 || size[0] > 256 || size[1] > 256 || size[2] > 256 { return -1; }
+    if !ok || m.windows.len >= WINDOWS || cells > WINDOW_CELLS as i64 || narrow(size[0], sides & 3) || narrow(size[2], sides >> 2 & 3) || size[0] > 256 || size[1] > 256 || size[2] > 256 { return -1; }
     m.windows.push(Window { level: level, lo: lo, size: size, sides: sides, recipe: water });
     m.begun = true;
     return m.windows.len as i32 - 1;
 }
+fn narrow(size: i32, open: u32) -> bool { return size < (if open == 3 { 12 } else if open != 0 { 6 } else { 1 }); }
 // [session] The sea takes back all of its water that is in the window. Afterwards the numbers of later windows are one smaller.
 fn sea_close(m: Matter&, window: i32) { m.windows[window].doing = Doing.Closes; }
 
@@ -93,6 +94,15 @@ fn sea_beside(m: Matter&, push: Push, step: i32) {                 // the sea ou
         if step % (6 / steps_of(w.level)) != 0 { continue; }
         p.flag = (push.flag & 255) | (i as i32) << 8;
         gfx::run(m.gpu.sea[0], gfx::flat(p), groups_of(sea_edge(w, 2, true)));
+    }
+}
+fn sea_measure(m: Matter&, push: Push) {       // what the edges hold too much or too little: so fast the water runs out or in there
+    var p = push;
+    for i in 0..m.windows.len {
+        let w .= m.windows[i];
+        if w.doing != Doing.Open || (w.sides & 15) == 0 { continue; }
+        p.flag = (push.flag & 255) | (i as i32) << 8;
+        gfx::run(m.gpu.sea[2], gfx::flat(p), groups_of(sea_edge(w, EDGE as! i32, false)));
     }
 }
 fn sea_fill(m: Matter&, push: Push) {          // what is missing at the edges; and windows that opened or closed in this tick

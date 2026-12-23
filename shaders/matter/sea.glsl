@@ -54,6 +54,27 @@ float window_depth(int sides, vec3 size, vec3 p) {
     if ((sides & SIDE_Z1) != 0 && size.z - p.z < d) d = size.z - p.z;
     return d;
 }
+// The side that is nearest: 0 -x, 1 +x, 2 -z, 3 +z, and the way out through it.
+int window_side(int sides, vec3 size, vec3 p, float depth, out vec3 way) {
+    way = vec3(-1.0, 0.0, 0.0);
+    if ((sides & SIDE_X0) != 0 && p.x <= depth) return 0;
+    way.x = 1.0;
+    if ((sides & SIDE_X1) != 0 && size.x - p.x <= depth) return 1;
+    way = vec3(0.0, 0.0, -1.0);
+    if ((sides & SIDE_Z0) != 0 && p.z <= depth) return 2;
+    way.z = 1.0;
+    return 3;
+}
+// How fast water runs out through this side (below 0: in), beside the motion of the swell: as fast as a long wave carries away what the
+// edge holds too much. So the window keeps the level of the sea, and waves from inside run out through the side as if it were not there.
+float sea_runs(int w, int side_) {
+    int at_ = W_FLOW + (w - R_SEA) + side_ * 2, belongs = int(work[at_ + 1]);
+    if (belongs <= 0) return 0.0;
+    vec4 a = real(rule[w + 4]);
+    float deep = 0.25 * real(rule[w + 7]).w * a.w, share = float(int(work[at_])) * exact_rcp(float(belongs));        // weight x depth: the square of its speed
+    share = share < -0.5 ? -0.5 : share > 0.5 ? 0.5 : share;
+    return share * (deep * exact_rsq(deep));
+}
 bool window_holds(vec3 size, vec3 p) { return p.x >= 0.0 && p.y >= 0.0 && p.z >= 0.0 && p.x < size.x && p.z < size.z; }     // upward it is open
 void sea_account(int at_, uint mass) { uint old = atomicAdd(work[at_], mass); if (old + mass < old) atomicAdd(work[at_ + 1], 1u); }
 #endif

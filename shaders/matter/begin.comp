@@ -28,6 +28,7 @@ void main() {
     size_of_pass(W_ARGS_BORN, 0u);
     size_of_pass(W_ARGS_READY, work[W_LIVE + 1 - side()]);      // it also gives back the bricks of the last tick
     for (int i = 0; i < F_WORDS; i++) found[i] = 0u;
+    if ((flag_ & HAS_SEA) != 0) for (int i = 0; i < FLOWS; i++) work[W_FLOW + i] = 0u;
 #endif
 #if PASS == 1
     n += min(work[W_BORN], uint(BORN));

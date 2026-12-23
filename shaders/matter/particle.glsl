@@ -78,6 +78,10 @@ struct Wall { vec3 n; float at; };
 Wall wall_of(uint a, uint b) {
     return Wall(vec3(float(int(a) >> 16), float(int(a << 16) >> 16), float(int(b) >> 16)) * 0.00006103515625, float(int(b << 16) >> 16) * 0.000244140625);
 }
+const float HOLDS = 48.0;       // cells: what is held says it is this large; on the coarser grid 6. Nothing else says more than 4 (announce): that is the mark
+// The middle of a drop never lies closer to a wall than this, in cells. Exactly on a mirror everything stands still, however hard it is
+// pushed: water that a wave had pressed onto the ground would never get away again, and more and more of it would gather there.
+const float GAP = 0.1;
 const float CLINGS = 0.016666668;   // share of the slowest motion along a wall that the friction of a liquid takes away in 1/360 s
 bool brick_has_walls(int cell) { return brick[(cell >> 9) * BRICK].w != 0u; }
 // No arrays with a changing index here: on phones they live in slow memory and push everything else out there too.
@@ -90,9 +94,13 @@ float wall_far(Wall w, vec3 f) { return exact_dot(w.n, vec3(f.x - 0.5, f.y - 0.5
 // wall is also taken out of the gradient: else the shape would remember a stretch that never happened, and grow forever.
 void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float slip, float push, float cling) {
     vec3 n = w.n;
-    float vn = exact_dot(v, n), free = dist > 0.0 ? -dist : dist < -0.05 ? 0.05 : -dist, took = 0.0;
+    float room = slip == 0.0 ? dist - GAP : dist, vn = exact_dot(v, n), free = room < -0.05 ? 0.05 : -room, took = 0.0;
     if (vn < free) { took = free - vn; v = v + took * n; vn = free; }
     if (slip == 0.0) {                                  // a liquid: slow, it clings to its bed, and so it comes to rest; fast, it slides
+        // What the wall stopped did not move away from it either. Else a layer that lies pressed on the ground would believe that it
+        // expands, forget that it is pressed together, and never push back: more and more water would gather in it.
+        float grows = n.x * exact_dot(G.a, n) + n.y * exact_dot(G.b, n) + n.z * exact_dot(G.c, n);
+        if (took > 0.0 && grows > 0.0) { G.a = G.a - (grows * n.x) * n; G.b = G.b - (grows * n.y) * n; G.c = G.c - (grows * n.z) * n; }
         float slow = 1.0 - exact_dot(v, v) * CALM_BELOW;
         if (dist < 1.0 && slow > 0.0) v = v - (cling * slow) * (v - vn * n);
         return;
@@ -118,7 +126,6 @@ void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float sl
 struct Seen { vec3 p, v; Mat D; float mass, room, warm, conduct; };     // p: counted from the first cell of the brick
 
 const float FAR = 2.0;          // cells: farther from a wall the image changes nothing that anyone looks at
-const float HOLDS = 48.0;       // cells: what is held says it is this large. So every node it touches knows that it has to stand still
 int floor_of(float x) { int i = int(x); return float(i) > x ? i - 1 : i; }
 // Into the list of its cell for one of the steps of this tick. The only atomic operations of a step are here.
 void put(int j, Seen s, Corner c, int target) {

@@ -98,7 +98,7 @@ void need(int region, ivec3 pos, bool finer) {
     if ((found[F_NEED + region] & near_) != near_) atomicOr(found[F_NEED + region], near_);
 }
 // Windows of the sea. What flowed out through an open side, below the surface, belongs to the sea again. What lies at the edge is
-// counted, so that the sea can fill what is missing there (sea.comp). Near the edge matter has the size of the window's cells.
+// counted, so that the sea can fill what is missing there, and knows how much too much there is (sea.comp). Near the edge matter has the size of the window's cells.
 // Answers true when the sea took it. size: the wanted size, in cells of level 0
 bool sea_took(ivec3 pos, ivec4 g, int region, int level, float cell, inout float size) {
     vec3 at_ = region_origin(region) + cell * (vec3(pos) * P20);
@@ -120,7 +120,7 @@ bool sea_took(ivec3 pos, ivec4 g, int region, int level, float cell, inout float
             if (mine && ((now & WINDOW_CLOSES) != 0u || (edge < 1.0 && p.y > sea_at(w, p, 0.0).high + 0.15))) { sea_account(W_SEA + int(a.y) * 4 + 2, uint(g.x)); return true; }
             inside = true;
             ivec3 c = ivec3(p);
-            bool counts = (now & WINDOW_OPENS) != 0u || edge < 1.0 || ((sides & SIDE_BELOW) != 0 && c.y == 0);
+            bool counts = (now & WINDOW_CLOSES) != 0u ? false : (now & WINDOW_OPENS) != 0u || edge < real(rule[w + 7]).y || ((sides & SIDE_BELOW) != 0 && c.y == 0);
             if (counts && c.y < int(z.y)) {
                 vec3 f = p - vec3(c);
                 int i = W_WINDOW + int(a.w) + (c.x * int(z.y) + c.y) * int(z.z) + c.z, finer = int(a.y) - level;
@@ -222,17 +222,20 @@ void main() {
 #endif
 
 #if PASS == 2
-const int EDGES = 1;
 shared uint beside[27];
-// Is the nearest point an edge or a corner that stands out, with nothing solid beside it? A plane through it would bar the way
-// straight over the edge: water would have to stand a cell high before it runs over. The faces beside it have planes of their own.
-bool stands_out(vec3 q, vec3 n, int first, int count, float size) {
+// Is this plane a face of the ground in front of this cell? Not when there is no ground at its foot (the point of the plane nearest
+// to the middle of the cell), and not when it only touches an edge or a corner that stands out: beside such a point the ground falls
+// away to both sides. A plane there would bar the way straight past the edge: it would close a gap beside a corner, and water would have
+// to stand a cell high before it runs over. The faces beside the edge have planes of their own. A ball falls away too, but less close to
+// the foot; from half a cell of radius on it is a wall.
+bool faces(vec3 foot, vec3 n, int first, int count, float size) {
+    if (ground_at(foot, first, count).d > 0.2 * size) return false;
     vec3 t = abs(n.x) < 0.6 ? vec3(0.0, n.z, -n.y) : vec3(-n.z, 0.0, n.x);
-    t = (0.5 * size * exact_rsq(exact_dot(t, t))) * t;
+    t = (0.125 * size * exact_rsq(exact_dot(t, t))) * t;
     vec3 u = vec3(n.y * t.z - n.z * t.y, n.z * t.x - n.x * t.z, n.x * t.y - n.y * t.x);
-    float most = 0.2 * size;
-    return (ground_at(q + t, first, count).d > most && ground_at(q - t, first, count).d > most)
-        || (ground_at(q + u, first, count).d > most && ground_at(q - u, first, count).d > most);
+    float most = 0.016 * size;
+    return !((ground_at(foot + t, first, count).d > most && ground_at(foot - t, first, count).d > most)
+          || (ground_at(foot + u, first, count).d > most && ground_at(foot - u, first, count).d > most));
 }
 // Three planes around the middle of one cell. The first comes from the distance and its slope. The second and third are
 // found by stepping away from the walls already known and looking again: that finds both sides of a corner.
@@ -255,9 +258,9 @@ void look_for_walls(int slot, int region, ivec3 b, int cell, int first, int coun
         if (n2 < 3.98 * e * e) { from = from + size * vec3(0.24, 0.12, 0.0); continue; }
         n = exact_rsq(n2) * n;
         float at_middle = (d + exact_dot(n, middle - from)) * exact_rcp(size);
-        bool known = d > 0.0 && EDGES != 0 && stands_out(from - d * n, n, first, count, size);
+        bool known = false;
         for (int k = 0; k < have; k++) if (exact_dot(found_[k], n) > 0.995) known = true;
-        if (!known && at_middle < 2.6) {
+        if (!known && at_middle < 2.6 && faces(middle - (at_middle * size) * n, n, first, count, size)) {
             uvec2 plane;
             plane.x = uint(near(n.x * 16384.0)) << 16 | (uint(near(n.y * 16384.0)) & 0xffffu);
             plane.y = uint(near(n.z * 16384.0)) << 16 | (uint(near((at_middle < -7.9 ? -7.9 : at_middle) * 4096.0)) & 0xffffu);

@@ -1,6 +1,6 @@
-// tests/matter/sea_test.goose (WS4): a bay on the endless sea (bay.goose). It is still, then a swell of 1.2 m runs in for seven seconds,
-// then it calms down again. Waves have to run up the beach, throw water up the cliff and run back; afterwards the bay has to hold
-// the water it began with, at the level it began with. And in every look the sum has to be right to the last unit: what is
+// tests/matter/sea_test.goose (WS4): a bay on the endless sea (bay.goose). It is still, then a swell of 1.2 m runs in for nine
+// seconds, then it calms down again. Waves have to run up the beach, throw water up the cliff and run back; afterwards the bay has to
+// hold the water it began with, at the level it began with. And in every look the sum has to be right to the last unit: what is
 // here = what the sea gave - what it took back.
 import core from "../../src/core";
 import host from "../../src/host";
@@ -23,27 +23,32 @@ fn main() {
     m.rules.sea_wave_length = 20.0;
     var bits: matter::Bit[>..] = [];
     let start = host::now_ms();
-    var still: bay::State = bay::State { .. };
-    var most_land: f64 = 0.0;  var most_shore: f64 = 0.0;  var most_high: f64 = 0.0;  var least_shore: f64 = 100.0;
-    for t: i64 in 0..840 {
-        if t == 60 { m.rules.sea_waves = 1.2; }
-        if t == 480 { m.rules.sea_waves = 0.0; }
+    let storm: i64 = 60;  let calm: i64 = 600;  let ticks: i64 = 1320;
+    var still = bay::State { .. };  var last = bay::State { .. };
+    var land: f64 = 0.0;  var shore: f64 = 0.0;  var high: f64 = 0.0;  var back: f64 = 100.0;
+    for t: i64 in 0..ticks {
+        if t == storm { m.rules.sea_waves = 1.2; }
+        if t == calm { m.rules.sea_waves = 0.0; }
         let work = matter::tick_whole(m, t, false);
         assert(work.faults == 0);
         if t % 12 != 11 { continue; }
-        let s = bay::look(m, bits);
-        assert(s.mass + s.air == s.gave - s.took);                                    // no water is lost, and none appears
-        if t % 60 == 59 { show(t + 1, s, work); }
-        if t == 59 { still = s; }
-        if t > 200 && t < 480 {
-            most_land = matter::most(most_land, s.land);  most_shore = matter::most(most_shore, s.shore);  most_high = matter::most(most_high, s.high);
-            least_shore = matter::least(least_shore, s.shore);
+        last = bay::look(m, bits);
+        assert(last.mass + last.air == last.gave - last.took);                        // no water is lost, and none appears
+        if t % 60 == 59 { show(t + 1, last, work); }
+        if t == storm - 1 { still = last; }
+        if t > storm && t < calm + 180 {       // the last waves are still on their way when the wind has gone
+            land = matter::most(land, last.land);  high = matter::most(high, last.high);
+            shore = matter::most(shore, last.shore);
         }
-        if t == 839 {
-            print("waves ran up to x = ", most_shore, " m and back to ", least_shore, " m, at most ", most_land * 1000.0, " l on the beach, drops at the cliff up to ", most_high, " m");
-            print("before ", still.mass / 65536, " particles of water at ", still.level * 100.0, " cm, now ", s.mass / 65536, " at ", s.level * 100.0, " cm");
-        }
+        if t > calm + 180 { back = matter::least(back, last.shore); }
     }
-    print("840 ticks in ", host::now_ms() - start, " ms");
+    print("waves ran up to x = ", shore, " m and back to ", back, " m, at most ", land * 1000.0, " l on the beach, drops at the cliff up to ", high, " m");
+    print("before ", still.mass / 65536, " particles of water at ", still.level * 100.0, " cm, now ", last.mass / 65536, " at ", last.level * 100.0, " cm");
+    print(ticks, " ticks in ", host::now_ms() - start, " ms");
     matter::solver_close(m);
+    assert(abs(still.level) < 0.03 && still.uneven < 0.05 && still.speed < 0.08);     // the still sea is flat, at its line, and rests
+    assert(shore > 29.5 && land > 1.0 && back < 29.0);                                // the shore is at 28 m: up the beach and back
+    assert(high > 0.8);                                                               // the swell is 0.6 m high above the line: it splashes higher
+    assert(abs(last.level - still.level) < 0.04);                                     // the level is where it was
+    assert(abs((last.mass - still.mass) as f64) < still.mass * 0.015);                // and so is the amount
 }
