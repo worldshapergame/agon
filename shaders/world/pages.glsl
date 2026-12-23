@@ -59,13 +59,14 @@ const uint P_REST = 0x0fffffffu, P_NUMBER = 0x00ffffffu, P_BRICK = 0x0003ffffu, 
 
 // Dust: edits lie in a block or page that are too small for its level, so what it says is not all. How many levels finer the largest of them
 // is there: 1 to 15; 0: no dust. A ray that needs nothing so fine passes, any other one has to look finer. (1.5 cells around a page count as well.)
-//   a free block: 4 bits from bit 8 on; a free page: the lowest 4 bits of its second word; a baked page: 1, 2 or 4, 2 bits from bit 26 on
-// Of a free one it is also known where: a bit for each of its 8 parts (x + 2 y + 4 z), the next 8 bits. 1.5 cells beside it do not count there.
+//   baked: 1, 2 or 4, in 2 bits from bit 26 on; free: 4 bits, and then a bit for each of its 8 parts (x + 2 y + 4 z) in which it lies (1.5 cells
+//   beside it do not count there). Of a block from bit 12 on, of a page in its second word. P_DUSTY says that there is some.
+const uint P_DUSTY = 0x100u, P_DUSTY_BAKED = 0x0c000000u;
 // Of a baked one: how many cells the dust reaches out of the plate, measured like its ends: 0, 1 or 2; 3: farther. 2 bits from bit 18 on.
 uint p_little(uint dust) { return dust == 0u ? 0u : dust == 1u ? 0x04000000u : dust < 4u ? 0x08000000u : 0x0c000000u; }
 uint p_dust(uint word, uint second, bool page) {
     uint kind = word & P_KIND, n = (word >> 26) & 3u;
-    return kind == P_FREE ? (page ? second & 15u : (word >> 8) & 15u) : kind == P_HERE && page && n != 0u ? 1u << (n - 1u) : 0u;
+    return kind == P_FREE ? (page ? second & 15u : (word >> 12) & 15u) : kind == P_HERE && page && n != 0u ? 1u << (n - 1u) : 0u;
 }
 uint p_more_dust(uint a, uint b) { return a == 0u ? b : b == 0u ? a : min(a, b); }             // both of them: the larger things count
 uint p_more_dust_there(uint a, uint b) { return p_more_dust(a & 15u, b & 15u) | ((a | b) & 0xff0u); }
@@ -126,7 +127,7 @@ vec3 p_unpack(uint v) {
     return normalize(n);
 }
 uint p_free_page(float far, float sure, vec3 away) { return P_FREE | min(uint(max(far, 0.0) * 8.0), 255u) | (min(uint(max(sure, 0.0)), 31u) << 9) | (p_pack(away) << 14); }
-uint p_free_block(float blocks, uint dust) { return P_FREE | min(uint(max(blocks, 0.0) * 16.0), 255u) | (dust << 8); }     // dust: as in the second word of a page
+uint p_free_block(float blocks, uint dust) { return P_FREE | min(uint(max(blocks, 0.0) * 16.0), 255u) | (dust == 0u ? 0u : P_DUSTY | (dust << 12)); }           // dust: as in the second word of a page
 float p_page_far(uint word) { return float(word & 255u) * 0.125; }     // cells to the next surface from the middle of a free page
 float p_page_sure(uint word) { return float((word >> 9) & 31u); }      // so far from its middle nothing can be, at least
 vec3 p_page_away(uint word) { return p_unpack(word >> 14); }

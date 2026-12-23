@@ -28,7 +28,7 @@ void main() {
     bool in_it = all(lessThan(low, hi.xyz + ROUND)) && all(greaterThan(low + 1.0, lo.xyz - ROUND));
     if (kind == P_FREE) {
         float far = length(max(max(lo.xyz - mid, mid - hi.xyz), 0.0));
-        if (dust != 0u && in_it) word = P_STALE | (word & ~0xfff00u) | (p_more_dust_there(dust | (p_parts(lo.xyz - low, hi.xyz - low) << 4), (word >> 8) & 0xfffu) << 8);
+        if (dust != 0u && in_it) word = P_STALE | P_DUSTY | (word & ~0xfff000u) | (p_more_dust_there(dust | (p_parts(lo.xyz - low, hi.xyz - low) << 4), (word >> 12) & 0xfffu) << 12);
         if (far < p_free_blocks(word) && (!in_it || dust != 0u)) word = (word & ~255u) | uint(far * 16.0);
         p_mem[at] = word;
     } else if (kind == P_HERE) {
@@ -41,8 +41,11 @@ void main() {
                 uint of = page & P_KIND;
                 if (dust == 0u) { if (of != P_NOTHING) p_mem[p] = page | P_STALE; continue; }
                 if (of != P_NOTHING) page |= P_STALE;
-                if (of == P_HERE) page = 0xc0000u | (page & ~(P_ERROR | 0x0c000000u)) | (min((page >> 20) & 15u, dust - 1u) << 20) | p_little(p_more_dust(dust, p_dust(page, 0u, true)));
-                else p_mem[p + 1u] = p_more_dust_there(dust | (p_parts((lo.xyz - corner) * 8.0, (hi.xyz - corner) * 8.0) << 4), p_mem[p + 1u]);
+                if (of == P_HERE) page = 0xc0000u | (page & ~(P_ERROR | P_DUSTY_BAKED)) | (min((page >> 20) & 15u, dust - 1u) << 20) | p_little(p_more_dust(dust, p_dust(page, 0u, true)));
+                else {
+                    p_mem[p + 1u] = p_more_dust_there(dust | (p_parts((lo.xyz - corner) * 8.0, (hi.xyz - corner) * 8.0) << 4), p_mem[p + 1u]);
+                    if (of == P_FREE || of == P_NOTHING && (page & P_REST) != 0u) page |= P_DUSTY;
+                }
                 p_mem[p] = page;
             }
             if ((page & P_KIND) == P_FREE) {

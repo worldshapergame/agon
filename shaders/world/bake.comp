@@ -129,7 +129,11 @@ void main() {
         memoryBarrierShared();
         barrier();
         found = k_free >> 1;
-        if (me == 0u) p_mem[k_at + 1u] = (found & 0x7fffu) == 0u ? 0u : uint(findLSB(found)) + 1u | ((found >> 16) << 4);
+        if (me == 0u) {
+            uint says = (found & 0x7fffu) == 0u ? 0u : uint(findLSB(found)) + 1u | ((found >> 16) << 4);
+            p_mem[k_at + 1u] = says;
+            if (says != 0u) p_mem[k_at] |= P_DUSTY;
+        }
     } else if (k_free != 0u && me == 0u) p_mem[k_at + 1u] = 0u;
     if (k_brick == P_NONE) return;
     uint wide = p_mem[P_POOL], mask = (1u << wide) - 1u;

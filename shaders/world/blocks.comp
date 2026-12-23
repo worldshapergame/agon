@@ -149,7 +149,9 @@ void main() {
         if ((old & P_KIND) != P_NOTHING && (old & P_STALE) == 0u) continue;            // the edit did not reach it
         float sure = sure_at(i);
         uint says = p_free_page(distance_at(i), w_dust > 0 ? min(sure, 4.0) : sure, away_at(g)), little = w_dust > 0 ? dust[y] : 0u;
-        if ((old & P_KIND) != P_HERE || sure >= HALF) p_mem[at + 1u] = dust_word(little);
+        little = dust_word(little);
+        if (little != 0u) says |= P_DUSTY;
+        if ((old & P_KIND) != P_HERE || sure >= HALF) p_mem[at + 1u] = little;
         if (sure >= HALF) { p_mem[at] = distance_at(i) > 0.0 ? says : P_SOLID | (m[y].recipe & P_REST); continue; }
         // It could have a surface. An old brick is shown until the new one is there. If there is none after all, bake.comp says what is known here.
         if ((old & P_KIND) != P_HERE) { old = P_NOTHING | (says & P_REST); p_mem[at] = old; }

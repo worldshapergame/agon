@@ -32,10 +32,12 @@ fn main() {
         setting::name_all(w);
         setting::open(w, styles[0], 1);
         let ground = setting::ground_at(w, 0, 0, -2) / 16.0;
+        if only == "ditch" { setting::compare_rays("land, a ditch from 60 m", w, setting::place(0.0, ground + 60.0, 0.0), 43.5, -24.0, 1.0, 40); }
         if only.len == 0 || only == "land" {
             setting::compare_rays("land, from 1.7 m", w, setting::place(0.0, ground + 1.7, 0.0), 40.0, -8.0, 1.0, 25);
             setting::compare_rays("land, along a crest", w, setting::place(0.0, ground + 1.7, 0.0), 58.0, 9.0, 1.0, 25);
             setting::compare_rays("land, from 60 m", w, setting::place(0.0, ground + 60.0, 0.0), 40.0, -14.0, 1.0, 25);
+            setting::compare_rays("land, a ditch from 60 m", w, setting::place(0.0, ground + 60.0, 0.0), 43.5, -24.0, 1.0, 40);
             setting::compare_rays("land, from 2 km", w, setting::place(0.0, ground + 2000.0, 0.0), 40.0, -30.0, 1.0, 25);
             setting::compare_rays("land, from 5 cm", w, setting::place(0.0, ground + 0.05, 0.0), 200.0, -20.0, 1.0, 25);
         }
