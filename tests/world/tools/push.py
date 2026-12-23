@@ -8,7 +8,6 @@ It only ever moves a branch forward. Limit of that way: about 45 KB for one file
 import json
 import subprocess
 import sys
-import urllib.request
 
 OWNER, REPO = 'worldshapergame', 'agon'
 LIMIT = 46000
@@ -73,8 +72,9 @@ handle = ''
 
 
 def branches():
-    with urllib.request.urlopen(f'https://api.github.com/repos/{OWNER}/{REPO}/branches?per_page=100', timeout=30) as f:
-        return {b['name']: b['commit']['sha'] for b in json.load(f)}
+    # Through git itself: GitHub's web interface answers only 60 such questions an hour without a sign-in.
+    lines = git('ls-remote', '--heads', f'https://github.com/{OWNER}/{REPO}.git').split('\n')
+    return {name.removeprefix('refs/heads/'): sha for sha, name in (line.split('\t') for line in lines if line)}
 
 
 def push(branch, head):

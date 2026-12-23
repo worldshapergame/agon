@@ -5,8 +5,7 @@
 Updated: 2026-12-23 18:17 UTC. Everything is committed; nothing runs in the background.
 
 - **Where:** chat `a05539d6d8dbb2437e6d64ad`, folder `/workspace/chats/a05539d6d8dbb2437e6d64ad`, branch
-  `freebuff/a05539d6d8dbb2437e6d64ad`. The same branch is on GitHub (`python3 tests/world/tools/push.py` brings it there; if it says
-  "rate limit exceeded", wait some minutes and run it again).
+  `freebuff/a05539d6d8dbb2437e6d64ad`. The same branch is on GitHub (`python3 tests/world/tools/push.py` brings it there).
 
 **Done**
 
