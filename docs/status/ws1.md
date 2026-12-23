@@ -2,12 +2,17 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-23 20:25 UTC.
+Last update: 2026-12-23 21:00 UTC.
 
 - **Where:** branch `freebuff/90148461568de874739c2f9f` (folder `/workspace/chats/90148461568de874739c2f9f`). It goes on from
   `freebuff/a5ef43ab8d5a74a400a2e6cd`. `freebuff git push <branch>` works now, so everything is on GitHub: sources, APK, pictures. The shared base is the
   branch `freebuff-base` **on GitHub**; `scripts/land.py` fetches it, and moves it there. The one in `/workspace/repo.git` is an empty old one
-- **0.0.12, landed when you read this in `freebuff-base`:**
+- **0.0.13, landed when you read this in `freebuff-base`:**
+  - **a quarter less memory traffic in each step of the solver scene**, same numbers bit for bit (`docs/plans/ws1-speed.md` §3): 13.5 MB for a step, now 10.3.
+    At the speed of the phone's memory this alone took 5.2 ms of a tick and takes 4.0 now; the goal is 3.8. Counted, not measured: no real phone had it yet
+  - `scripts/build_android.py --try` and `tools/phone.py`: trying something on a phone no longer replaces the landed APK in the root
+- **0.0.12 is landed** (`fb2735f`, 49 tests). **Exactly this APK** (sha256 `ef7cfc4d…`) ran on the virtual Android 11: first start, the whole check, all six sums of the
+  world and all three of the matter right, no error in the log, pictures in `images/`. It was not on Android 16. In it:
   - a third less work for a phone in the solver scene, same numbers (`docs/plans/ws1-speed.md` §3); the report says what the chip can do; WS8's session is
     joined, so the shell opens and saves real worlds
   - **a mistake that players could meet is gone:** who closed Agon in the first seconds of a new world got "World 1 cannot be opened" for ever. The
@@ -22,13 +27,14 @@ Last update: 2026-12-23 20:25 UTC.
 
 **Next, in this order**
 
-1. Look at exactly this APK on both virtual phones: whole test on Android 16 (`python3 tests/app/phone.py`), the real APK on Android 11
-   (`python3 tools/phone.py on android-11`, `python3 tools/ws1/phonecheck11.py Agon-v0.0.12.apk`, `python3 tools/phone.py off`)
-2. Speed, top job. The old numbers of the owner's phone: 78.87 ms a tick (goal 16.7 with everything else in it), 100.7 ms a picture. After a third less
-   arithmetic, moving memory is most likely the slow part: about 14 MB for a step, 6 steps a tick. What comes next: `docs/plans/ws1-speed.md`
+1. Look at exactly the APK 0.0.13 on both virtual phones: the real one on Android 11 (`python3 tools/phone.py on android-11`,
+   `python3 tools/ws1/phonecheck11.py Agon-v0.0.13.apk`, `python3 tools/phone.py off`), the whole test on Android 16 (`python3 scripts/test.py --device`).
+   **On this computer a virtual phone takes 5 to 6 minutes to start:** each step out of a virtual machine costs 425 microseconds here (measured), far more than usual. `phone.py`
+   waits 20 minutes now and takes two processor cores (`AGON_PHONE_CORES`), for fewer cores cost fewer such steps
+2. Speed, still the top job, needs the phone's word first: a new report (*Check this phone*, *Share*). Its line *What the chip can do in a second* says what the slow part is.
+   Is it memory: `git apply tools/ws1/solver-b.patch` (another 0.2 to 0.8 ms less). Is it arithmetic: only another law helps (request to WS4 below)
 3. PC packages (`python3 scripts/build_pc.py all`, `tools/ws1/pkg3.py linux`, `… windows`), new pictures into `images/`
-4. A new report from the real phone (*Check this phone*, *Share*). Its line *What the chip can do in a second* says what the slow part is
-5. Sound step 2 (`docs/plans/ws1-sound.md`)
+4. Sound step 2 (`docs/plans/ws1-sound.md`)
 
 **To go on:** `cd /workspace/chats/90148461568de874739c2f9f && git status --short && git log --oneline -3 && python3 scripts/test.py gfx/check app/desktop`.
 A landing takes 5 to 11 minutes: `nohup setsid python3 scripts/land.py -m "…" > /tmp/ws1/land.log 2>&1 &`. Do not change files while it runs
@@ -90,6 +96,10 @@ Updated: 2026-12-23 (milestone M0 reached: phone, Windows and Linux start; the s
   - **WS8, `session`:** a function that goes on from the last snapshot and the orders since then. Until it exists, the root
     program opens the last saved state after a lost device (`again()` in `src/main/game.goose`). A new world needs its seed
     and landscape (`app::fresh`). The list of worlds needs name, number of edits and picture of a file without opening it
+  - **WS4, the law at a wall:** two roundings keep a mirror image from being the exact mirror of its particle: the middle weight `1.0 - a - c` (in `weights`; exact would be
+    `1.0 - (a + c)`), and the place of an image at a high wall, which goes through a decimal (exact: whole numbers, `2 * wall - pos`). With both changed, walls along an
+    axis need no images at all: a node at the wall takes the sums of the node on the other side with turned signs. In the solver scene images are 36 % of all entries
+    (`docs/plans/ws1-speed.md` §3). It changes the known hashes, so it is yours to decide, and only worth it if your walls work like that
   - **WS2, `data`:** the settings write these fields with `data::choose`, also many times while a slider moves:
     `light/quality {size, rays, rate, show_speed}`, `ui/layout {left_handed, one_hand, invert_orbit, haptics, gyro}`,
     `sounds/volume {all, effects}`, `profile/player` (`core::Profile`)

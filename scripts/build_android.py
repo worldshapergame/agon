@@ -4,6 +4,7 @@
   build_android.py             the next version, if the root already has an APK of the one in version.txt
   build_android.py --next      always the next version, also when no APK lies in the root: landing (land.py)
   build_android.py --no-bump   the version stays: test runs, and as long as the version is held
+  build_android.py --try       only build/Agon-try.apk: what lies in the root was tested and landed, and stays as it is
   build_android.py --emulator  for the emulator on a PC (x86-64): build/Agon-emulator.apk; the root stays as it is
   build_android.py --all       both, from one run
 
@@ -267,12 +268,12 @@ def next_version(version):
 
 def main():
     args = sys.argv[1:]
-    if set(args) - {'--no-bump', '--next', '--emulator', '--all'}:
+    if set(args) - {'--no-bump', '--next', '--try', '--emulator', '--all'}:
         sys.exit(__doc__)
     note, before = ROOT / 'version.txt', (ROOT / 'version.txt').read_text()
     version = before.strip()
     want = [EMULATOR] if '--emulator' in args else [PHONE, EMULATOR] if '--all' in args else [PHONE]
-    if PHONE in want and '--no-bump' not in args and ('--next' in args or (ROOT / f'Agon-v{version}.apk').exists()):
+    if PHONE in want and not {'--no-bump', '--try'} & set(args) and ('--next' in args or (ROOT / f'Agon-v{version}.apk').exists()):
         version = next_version(version)
         note.write_text(version + '\n')
     told = {file: file.read_text(encoding='utf-8') for file in (ROOT / 'docs/STATUS.md', ROOT / 'README.md')}        # they name the version of the APK, and lie inside it
@@ -286,6 +287,8 @@ def main():
                 made = pack(OUT / f'Agon-{abi}.apk', abi, version, simulation)
                 if abi == EMULATOR:
                     target = steps.BUILD / 'Agon-emulator.apk'
+                elif '--try' in args:
+                    target = steps.BUILD / 'Agon-try.apk'
                 else:
                     target = ROOT / f'Agon-v{version}.apk'
                     for old in ROOT.glob('Agon-v*.apk'):

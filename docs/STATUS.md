@@ -34,7 +34,7 @@ Windows PC or a real network yet.
 
 | Question | Answered by | Where |
 | --- | --- | --- |
-| Do real phone and PC GPUs calculate the solver with equal results, and how fast? **Equal: yes** on an Adreno 810. **Speed: no**, 78.9 ms for a tick instead of 3.8 in the first arrangement; the new one has not been on the phone yet | WS4 step 1, WS1 step 6 | `ARCHITECTURE.md` §4.4, §11 |
+| Do real phone and PC GPUs calculate the solver with equal results, and how fast? **Equal: yes** on an Adreno 810. **Speed: no**, 78.9 ms for a tick instead of 3.8 in the first arrangement; since then a third less arithmetic (0.0.12) and a quarter less memory traffic (0.0.13), not yet on the phone | WS4 step 1, WS1 step 6 | `ARCHITECTURE.md` §4.4, §11 |
 | Does the same water on two size levels side by side stay exact and calm at the border? | WS4 step 2 | `ARCHITECTURE.md` §4.7 |
 | Does a beam of blocks and bonds bend and snap as the textbook says, within the budget? | WS5 step 1 | `ARCHITECTURE.md` §4.8 |
 | Is the picture calm with so few rays? | WS6 step 2 | `ARCHITECTURE.md` §7, `PLAN.md` §11 |
