@@ -9,20 +9,24 @@ layout(local_size_x = 8, local_size_y = 8) in;
 #if PASS == 0
 layout(binding = AT_IMAGE + 7, r32f) uniform writeonly image2D start;
 const int WIDE = 8;
-const float REACH = 6.4;                                                    // pixels: half the tile's diagonal, and as far as rays may be off
+const float REACH = 5.3;                                                    // pixels: from the middle to the outermost ray, and a little
 #else
 layout(binding = AT_IMAGE + 6) uniform sampler2D before;
-layout(binding = AT_IMAGE + 7, r32f) uniform writeonly image2D start;
+layout(binding = AT_IMAGE + 7, rg16f) uniform writeonly image2D start;
 const int WIDE = 2;
-const float REACH = 1.6;
+const float REACH = 1.0;
 #endif
 void main() {
     ivec2 tile = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(tile * WIDE, frame.size.xy))) return;
-    vec3 way = way_through(vec2(tile * WIDE) + 0.5 * float(WIDE));
+    vec3 way = way_through(vec2(tile * WIDE) + 0.5 * float(WIDE) + frame.jitter.xy);
     float wide = frame.eye.w * REACH / length(way), begin = 0.02;
 #if PASS == 1
     begin = texelFetch(before, tile >> 2, 0).x;
 #endif
-    imageStore(start, tile, vec4(clear_way(frame.eye.xyz, normalize(way), begin, FAR, wide)));
+    float end = clear_way(frame.eye.xyz, normalize(way), begin, FAR, wide);
+#if PASS == 1
+    end = min(end * 0.999, 6.5e4);                                          // (16 bits may round it up)
+#endif
+    imageStore(start, tile, vec4(end));
 }

@@ -34,6 +34,7 @@ What the picture needs from `trace.glsl` (names as in `world.glsl`):
 | `normal_of(met, p)`, `look_at(met)`, `moves(met)` | the way out of the surface there; the recipe; whether it moved lately (caustics then keep few frames) |
 | `open_to(from, along, begin, end, disc, through)` | which share of a round light of this size is seen; `through`: clear things count as open |
 | `clear_way(from, along, begin, end, wide)` | how far a wide bundle of eye rays may jump (`start.comp`) |
+| `open_from(from, round, along, begin, end, disc)` | from where on nothing is in the way of any ray to the sun that begins within `round` of here (`sun.comp`) |
 
 **One thing WS3 has to know now:** a ray that enters water must find the stone in it, and a ray inside glass the air
 behind it. So inside clear matter the distance has to be that to the next *other* recipe, not only to the next air. One
@@ -47,6 +48,13 @@ field that is negative in water and stone alike cannot give that.
 with how wide the sun's disc is there. That says which share of the disc is seen: exact behind a straight edge, close
 elsewhere. Distances are kept inside matter too, so the dark half of the soft edge comes out as well. So the strongest light
 in the game needs neither a filter nor luck.
+
+**Most pixels ask for no sun ray of their own** (`sun.comp`). One beam for 8 × 8 pixels and then one for 4 × 4 find out how far a ray to the
+sun has to look at all: behind that nothing is in the way. Then one of each 2 × 2 pixels sends its ray. If the 16 of these around a
+pixel say the same, all of the sun or nothing of it, the pixel takes that; else it sends its own. The four of a square of quads ask at four
+different places, so no line of shadow, however thin, lies between them. With only the 4 nearest that happened: shadows
+one or two pixels high under flat stones went missing. In WS3's landscape 12 of 100 pixels ask for themselves, and at most 2 of
+100,000 pixels in six test pictures come out more than a tenth brighter or darker than if all had asked.
 
 **Bounce: one ray for 2 × 2 pixels, spread by a plan.** 4 × 4 neighbouring quads share out the half sphere above a surface:
 each takes another sixteenth of it, and every frame they swap. The filter then averages exactly 4 × 4 quads on the same
@@ -116,27 +124,45 @@ is Specter's `appearance`; here it is worked out once for a cube of 32³ colours
 Inner size half the output on a phone. In this order; milliseconds are Arm's count for the Mali-G715 with 7 cores (the slowest
 phone), if neighbours read the same memory … if each reads elsewhere (`python3 tests/render/budget.py`).
 
-| Shader | Threads on the phone | Does | ms |
-| --- | --- | --- | --- |
-| `sky.comp PASS=0,1` | 32 × 16, only when the air changes | how light goes about in the air | – |
-| `sky.comp PASS=2` | 24 × 48, only when the sun moves | the sky's table | – |
-| `start.comp` | 68 × 150 | how far eye rays may jump | 0.0 |
-| `primary.comp` | 540 × 1200 | eye rays, through glass and water | 0.4 |
-| `light.comp PASS=0` (bounce) | 270 × 600 | bounce and reflection | 0.4 … 0.7 |
-| `learn.comp PASS=0,1` | 131,072 short, 4,096 long | remembered light | 0.0 … 0.2 |
-| `filter.comp` | 270 × 600 | bounce light on one surface, and over time | 0.2 |
-| `caustics.comp PASS=0,1,2` | 384; 10,240; 131,072 short | squares, paths, cells (PASS=3: as 1, and counts for the test) | 0.2 … 0.6 |
-| `light.comp PASS=1` (light) | 540 × 1200 | sun on the pixel's surface, bounce, caustics, sky, glow, haze | 0.7 … 0.9 |
-| `gather.comp` | 540 × 1200, each 2 × 2 | the last frames, at output size | 0.8 |
-| `tone.comp PASS=1` (meter) | 135 × 300 | how bright it is | 0.0 … 0.1 |
-| `tone.comp PASS=0` (tone) | 32³, only when the eye changes | the cube of colours | 0.0 |
-| `final.vert/.frag` | 1080 × 2400 | the colour from the cube, dither | 0.3 |
-| rays | 23 to 34 steps for each inner pixel, as `PLAN.md` §5 counts | steps through WS3's pages, and of caustics | 2.4 … 3.4 |
-| **together** | | | **5.4 … 7.5** |
+| Shader | Threads on the phone | Does | ms without rays | with rays |
+| --- | --- | --- | --- | --- |
+| `sky.comp PASS=0,1` | 32 × 16, only when the air changes | how light goes about in the air | – | |
+| `sky.comp PASS=2` | 24 × 48, only when the sun moves | the sky's table | – | |
+| `start.comp PASS=0` | 68 × 150 | how far the eye rays of 8 × 8 pixels may jump | 0.0 | 0.0 |
+| `start.comp PASS=1` (closer) | 270 × 600 | from there on, how far those of 2 × 2 may | 0.0 | 0.3 |
+| `primary.comp` | 540 × 1200 | eye rays, through glass and water | 0.4 | 2.1 … 2.3 |
+| `light.comp PASS=0` (bounce) | 288 × 608 | bounce and reflection | 0.4 … 0.7 | 1.7 … 1.9 |
+| `learn.comp PASS=0,1` | 131,072 short, 4,096 long | remembered light | 0.0 … 0.1 | 0.1 |
+| `filter.comp` | 270 × 600 | bounce light on one surface, and over time | 0.2 | |
+| `sun.comp PASS=0,1` | 68 × 150, 135 × 300 | how far rays to the sun have to look | 0.0 | 0.1 |
+| `sun.comp PASS=2` | 270 × 600 | what one of 2 × 2 pixels sees of the sun | 0.0 | 0.3 |
+| `caustics.comp PASS=0,1,2` | 384; 10,240; 131,072 short | squares, paths, cells (PASS=3: as 1, and counts for the test) | 0.2 … 0.5 | 0.2 … 0.5 |
+| `light.comp PASS=1` (light) | 540 × 1200 | sun on the pixel's surface, bounce, caustics, sky, glow, haze | 0.9 | 1.1 … 1.2 |
+| `gather.comp` | 540 × 1200, each 2 × 2 | the last frames, at output size | 0.8 | |
+| `tone.comp PASS=1` (meter) | 135 × 300 | how bright it is | 0.0 … 0.1 | |
+| `tone.comp PASS=0` (tone) | 32³, only when the eye changes | the cube of colours | 0.0 | |
+| `final.vert/.frag` | 1080 × 2400 | the colour from the cube, dither | 0.2 | |
+| **together** | | | **3.2 … 3.9** | **7.3 … 7.7** |
 
-`PLAN.md` §5 gives the picture 5.8 ms by the count and 8.2 ms with cache misses. In those 8.2 ms rays have 4.5; here they have 3.4 at most, as
-nobody knows yet how WS3's pages lie in memory. With 4.5 for rays the high end is 8.6. A pixel that is written is counted as lying beside its
-neighbours', which it always does (Arm, "The Valhall shader core", Load/store unit); counted as before, the high end is 8.6 instead of 7.5.
+`PLAN.md` §5 gives the picture 5.8 ms by the count and 8.2 ms with cache misses. A pixel that is written is counted as lying beside its
+neighbours', which it always does (Arm, "The Valhall shader core", Load/store unit). **What is not in the count:** waiting for memory
+outside the chip, and the longer way of eye rays where water or glass fills much of the picture.
+
+**What rays cost, really.** WS3's `trace.glsl` is not in `freebuff-base` yet, but it is on their branch. This renderer drew two views of their
+landscape through it, at a phone's full size, and counted every step of every ray. Cycles for a step are those of WS3's own `cost.py`; 16 rays
+that run together wait for the longest. **8.0 and 7.7 ms before, 4.1 and 4.2 ms now** (1.7 m and 60 m above the ground, 24th frame). What was wasteful:
+
+| Repair | rays, ms (1.7 m / 60 m) |
+| --- | --- |
+| before | 8.0 / 7.7 |
+| rays to the sun end where one beam for 8 × 8 pixels says that nothing comes any more | 6.2 / 6.5 |
+| eye rays begin where a beam for 2 × 2 pixels ends; 16 bounce rays that run together look into the same part of the sky | 5.6 / 5.9 |
+| remembered light: only 4,096 of 33,000 waiting patches ever got their look, the first in the table. So bounce rays asked for the sun themselves | 5.0 / 4.9 |
+| bounce rays are as wide as what they stand for, also where they begin; beams for 4 × 4 | 4.4 / 4.7 |
+| most pixels take the sun from the quads around them | 4.1 / 4.2 |
+
+**What an operation costs** on this chip, in 128ths of a cycle for each thread: multiply and add 1; convert, compare, add whole numbers 2; 1/x, 1/√x, 2^x, log, multiply 32-bit
+whole numbers 8; √x 16. So a fourth root is `inversesqrt(inversesqrt(x))`.
 
 **For shaders:** never pick x, y or z of a vector by a number that is only known then (`p[axis]`). The chip then goes through memory: this
 cost half of what giving light to a cell cost. Turn the vector so that the wanted one is always `z` (`turned()` in `caustics.glsl`).
@@ -153,12 +179,14 @@ wait for the four that trace.
 | `tint`: surface colour with what glass took; roughness and kind | `Rgba8` | 4 |
 | `motion` | `Rg16f` | 4 |
 | `quads`: distance, way and kind in one word for each 2 × 2 | `R32ui` at half size | 1 |
+| `closer`: first where eye rays begin; later what is seen of the sun, and how far rays to it look | `Rg16f` at half size | 1 |
+| `start`, `sun_ends`: how far beams came | `R32f` for 8 × 8, for 8 × 8 and for 4 × 4 | 0.4 |
 | `bounce`, before the filter | `Rg11b10f` at half size | 1 |
 | `settled`, after it, with facts: this frame and the last | 2 × (`Rg11b10f` + `R32ui`) at half size | 4 |
 | `joined` picture | `Rg11b10f` | 4 |
 | `known`: how many frames are known here | 2 × `R16f` | 4 |
 
-30 bytes per inner pixel (limit 32) and 2 × 4 per output pixel for the history. **Besides:** 28 bytes per inner pixel for what is
+31.4 bytes per inner pixel (limit 32) and 2 × 4 per output pixel for the history. **Besides:** 28 bytes per inner pixel for what is
 seen through glass and in mirrors (`turned.glsl`, 18 MB on a phone, written only there). It can become a list with a
 fixed length if memory gets short.
 

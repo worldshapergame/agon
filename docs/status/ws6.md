@@ -1,44 +1,32 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-23, 21:12 UTC)
+## Handover (read this first; refreshed 2026-12-23, 22:25 UTC)
 
-- **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. It goes on from `029417e` of `freebuff/d4560a5ba9518a96c2095639`
-- **Landed:** everything up to 17:17. **Not landed:** the caustics work, from `cdebc75` on. GitHub's `freebuff-base` has been moved on by
-  others (`fb2735f` at 20:52): merge it first
+- **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`fb2735f`, v0.0.12) is merged into it
+- **Landed:** everything up to 17:17. **Not landed:** what came after `cdebc75`: sharp caustics, cheap rays
 - **Done in this chat, and checked**
-  - **Lines of light under water are sharp.** Beside two clean truths, at the size of a phone's pixels (means of 2 x 2), 1 is perfect:
-
-    | | lines in the right places | pattern alike | light |
-    | --- | --- | --- | --- |
-    | still water, before | 0.812 | 0.941 | – |
-    | still water, now | **0.980** | **0.984** | 0.992 |
-    | moving water, before | 0.237 | 0.406 | – |
-    | moving water, now | **0.912** | **0.950** | 0.971 |
-
-    The contrast that was aimed at before (0.372) was partly grain of the truth. Without grain the truth has 0.55 (still) and 0.53 (moving)
-  - **Moving water looked at beside its truth** (960 x 540, 96 frames, 1.6 s): lines in the same places; sunlit floor 1.004 of the true light, white
-    wall 1.004, wall under water 1.056, floor in shadow 1.081. Colour difference: half of the picture under 0.39, half of the pool under 2.5
-  - **At a phone's full size, from the side and with water all over the picture** (`study/counts.py`): 15 in 100 of the table of cells is used, no
-    holes, no dots. Small pictures do not show this: a path gave light to 72 cells there and not to 22, and the table was nearly full
-  - How: paths on one regular grid; each path's light shared out exactly; cells that also keep how their light rises; the light makes the cells, only
-    where somebody looks (plan, §3 Caustics)
-  - Truth renderer: all workers and all seeds drew the same light, only shifted. Repaired. The full `truth check` passes (98 s, two cores)
-  - All 8 render tests pass. `render/caustics` now also tries 8 heights of a floor: at 7 heights of 100 the lines had vanished for a while,
-    and no test had seen it
-  - **Milliseconds by Arm's compiler: 5.4 … 7.5** (plan: 5.8 and 8.2). At the start of this chat 5.3 … 10.7. Really saved at the high end: 2.0 ms
-    (looks in 64 bytes instead of 128, vectors turned, cells found at the first place). 1.1 ms less is only better counting: pixels
-    that are written lie side by side. Loops over cells are now counted as often as they run; before they counted once. In the plan's 8.2 rays have
-    4.5 ms, here 3.4: with 4.5 it is 8.6. No phone was measured
-- **Not done**
-  - Never seen in the running app or on a phone
-  - WS2's data layer and WS3's `trace.glsl` are not in `freebuff-base` yet (looked at 20:52: only `.gitkeep`)
+  - **Rays cost 4.1 and 4.2 ms instead of 8.0 and 7.7** (two views, 1.7 m and 60 m above the ground). For the first time these are real rays: this
+    renderer drew WS3's landscape through WS3's own `trace.glsl` (their branch, `74f10c6`) at a phone's full size, and every step was counted.
+    What was wasteful, and what each repair saved: plan, §4
+  - **All of the picture with those rays: 7.3 … 7.7 ms**, by Arm's compiler (plan: 5.8 … 8.2). Without rays 3.2 … 3.9.
+    The old 3.4 ms for rays was only a guess; the truth was about 8, so before today's repairs the picture took about 11.5 (reckoned, not run)
+  - **The picture stayed the same.** All 8 render tests pass. Colour difference to the truth (half of the picture is under it): `noon` 0.58,
+    `evening` 2.09, `optics` 0.35; before these repairs 0.55, 2.09 and 0.35. Light: 1.000, 0.960, 0.987; before 1.000, 0.960, 0.988.
+    In the landscape it is as near to a slow reference picture as before (0.9 and 1.8 of 255; before 0.8 and 2.0)
+  - Remembered light was broken in large landscapes: only the first 4,096 of 33,000 waiting patches ever got their look. Repaired
+  - **Lines of light under water are sharp** (earlier today): 0.980 of them in the right places in still water, 0.912 in moving water (1 is perfect)
+- **Not in these milliseconds:** waiting for memory outside the chip; the longer way of eye rays where much water or glass is in the picture.
+  **No phone was measured**
+- **Not there yet from others** (looked at 22:25): WS2's data layer and WS3's `trace.glsl` are not in `freebuff-base`
 - **Next, in this order**
-  1. See the picture in the running app and on a phone, with the real milliseconds of every pass (`gfx::times`), as soon as the app shows it
-  2. Merge `freebuff-base`, land
+  1. The three faults: ragged mirrored wall in moving water; borders of the widest cells of caustics; the floor in shadow under water with
+     1.14 times its red
+  2. See the picture in the running app and on a phone, with the real milliseconds of every pass (`gfx::times`), as soon as the app shows it
   3. When WS2's data layer is there: the body of `read_light` in `src/render/light.goose` becomes `return data::item(d, "light", name, v);`
-  4. When WS3's `trace.glsl` is there: `shaders/render/world.glsl` onto it. What it says is left to a surface has to be the true distance,
-     or what lies under waves gets 11 % too dark again
-  5. Speed control: inner size by the measured milliseconds (`gfx::times`); `hooks.glsl`; `lamp`. Then the faults below
+  4. When WS3's `trace.glsl` is there: `shaders/render/world.glsl` onto it. A door that works lies in
+     `/workspace/homes/d4565e630e4e1c82f33b4191/ws6-tools/land/world.glsl` (with counting; `world_n.glsl` without). What it says is left to a surface
+     has to be the true distance, or what lies under waves gets 11 % too dark again
+  5. Speed control: inner size by the measured milliseconds; `hooks.glsl`; `lamp`
 - **To go on** (from the workspace of the chat, on this branch):
   ```bash
   git log --oneline | head -5 && git status --short
@@ -55,9 +43,11 @@
   /tmp/venv/bin/python tests/render/study/phone.py /tmp/still1.pfm,/tmp/still2.pfm
   /tmp/venv/bin/python tests/render/study/phone.py /tmp/moves1.pfm,/tmp/moves2.pfm moves
   # the whole pool, moving
-  python3 tests/render/picture.py pool 960 540 96 --exposure 0.00004 --out pool-moves moves       # 90 s
+  python3 tests/render/picture.py pool 960 540 96 --exposure 0.00004 --out pool-moves moves       # 60 s
   /tmp/truth picture tests/render/golden/pool.scene 960 540 420 /tmp/pool-moves.pfm 1 1.6         # 7 minutes
   /tmp/venv/bin/python tests/render/study/pool.py /tmp/pool-moves.pfm build/pictures/pool-moves.pfm /tmp/beside.png
+  # rays in WS3's landscape: a copy of their branch in /tmp/land; then this renderer into it, both views, what they cost (tools as above, in ws6-tools/)
+  python3 ws6-tools/landsync.py && ws6-tools/land2.sh new 24                       # 75 s
   freebuff git push freebuff/d4565e630e4e1c82f33b4191
   ```
   All decisions: `docs/plans/ws6-spectral-core-and-first-light.md`

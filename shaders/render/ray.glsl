@@ -30,13 +30,17 @@ float aim(vec3 n, uint part, vec2 luck, out vec3 way) {
 // cells: for reflections in which one sees shadows.
 // `disc`: the sun's own disc counts too. `far`: how far to what is met.
 // `asks`: remembered light that this ray reads is kept, and made where there is none. `inside`: the clear thing it starts in, or NOTHING.
-Bands light_along(vec3 from, vec3 along, float begin, float wide, bool wanted, bool exact, bool disc, bool asks, int inside, uvec3 seed, out float far) {
+// `wide`: how wide it is at a metre; `at_first`: and where it begins, in metres. (Where it is wide, the world has fewer and coarser pages to look
+// at. More than three times as far as it begins off the surface, and it meets that surface.)
+Bands light_along(vec3 from, vec3 along, float begin, float wide, float at_first, bool wanted, bool exact, bool disc, bool asks, int inside, uvec3 seed, out float far) {
     Bands took = bands(1.0), light = bands(0.0);
     Met met;
     vec3 p = from, n = vec3(0.0, 1.0, 0.0);
     bool landed = false, open_ = false;
-    float end = wanted ? FAR : 0.0;
-    far = 0.0;
+    float end = wanted ? FAR : 0.0, back = at_first / wide;                 // (as if it had begun so much farther back)
+    from -= along * back;
+    begin += back;
+    far = -back;
     Look k;
     for (int face = 0; face < 6; ++face) {
         if (!find(from, along, begin, end, wide, inside, met)) { open_ = true; break; }
@@ -45,11 +49,12 @@ Bands light_along(vec3 from, vec3 along, float begin, float wide, bool wanted, b
         vec3 out_ = normal_of(met, p);
         p -= (dot(out_, along) > 0.0 ? -out_ : out_) * met.left;
         k = look_of(look_at(met));
-        if (inside != NOTHING) took = times(took, fading(more_of(look_at(Met(0.0, inside, 0.0))) * met.far));
+        if (inside != NOTHING) took = times(took, fading(more_of(look_at(Met(0.0, inside, 0.0))) * (met.far - back)));
         if (!is_clear(k) && !is_mirror(k)) { landed = true; n = dot(out_, along) > 0.0 ? -out_ : out_; break; }
         at_face(k, met.what, out_, random3(seed + uvec3(0u, 0u, 101u + uint(face))).x, along, inside, took, n);
         from = p;
         begin = off_face(along, n, far);
+        back = 0.0;
     }
     float up = dot(n, frame.sun.xyz);
     bool lit = landed && up > 0.0, sharp = exact;
