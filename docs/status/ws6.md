@@ -2,7 +2,7 @@
 
 ## Handover (read this first; refreshed 2026-12-23, 23:20 UTC)
 
-- **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`a280fa5`, v0.0.14) is merged into it
+- **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`8715c3b`, v0.0.16) is merged into it
 - **Landed:** everything up to 17:17. **Not landed:** what came after `cdebc75`: sharp caustics, cheap rays, water
 - **Done in this chat, and checked**
   - **Rays cost 4.1 and 4.2 ms instead of 8.0 and 7.7** (two views, 1.7 m and 60 m above the ground). For the first time these are real rays: this
@@ -25,7 +25,7 @@
   - **Lines of light under water are sharp** (earlier today): 0.980 of them in the right places in still water, 0.912 in moving water (1 is perfect)
 - **Not in these milliseconds:** waiting for memory outside the chip; a view full of water. That one costs 0.5 to 0.9 ms more, so it may go over 8.2
   (reckoned from single counts, not run). **No phone was measured**
-- **Not there yet from others** (looked at 22:28): WS2's data layer and WS3's `trace.glsl` are not in `freebuff-base`
+- **Not there yet from others** (looked at 23:25): WS2's data layer and WS3's `trace.glsl` are not in `freebuff-base`
 - **Next, in this order**
   1. See the picture in the running app and on a phone, with the real milliseconds of every pass (`gfx::times`), as soon as the app shows it
   2. When WS2's data layer is there: the body of `read_light` in `src/render/light.goose` becomes `return data::item(d, "light", name, v);`

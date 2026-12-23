@@ -107,16 +107,19 @@ first list and `age`. For the session, second byte: 1 a part of a snapshot (64 K
 | --- | --- | --- |
 | 1 | `set_manifest`: the list of its mods as bytes, on every device whenever the own set changes | the same call: so `net` knows the own list, too |
 | 2 | after the guest has proved who it is: parcel 7, the list | equal to the own list, byte for byte: goes on at once. Else state `AskMods`, `manifest()` gives the host's list |
-| 3 | `wanted()` tells `mods` which files guests ask for, `offer()` gives them; 64 KB per parcel, as fast as the line allows | `fetch(hash)` for each missing one; `arrived(hash, out)` when it is whole and its hash is right |
+| 3 | `wanted()` tells `mods` which files guests ask for, `offer()` gives them; 64 KB per parcel, as fast as the line allows | `fetch(hash)` for each missing one; `arrived(hash, out)` when it is whole; `mods` compares the hash, because it is the one of the files inside |
 | 4 | | asks the player, switches to the host's set, then `ready(world_hash)`; or `refuse()` |
 | 5 | parcel 9 has the hash of the list, the world hash, and where this guest stands (§6c). Only if both are the host's own: slot, snapshot. Else "no" with a reason | |
 
 - So a device with other mods never gets into a world: not when `mods` does nothing (it stays at the question), not when it calculated another hash, and not
   when the host changed its set in the meantime (it gets the new list instead).
-- A file with a wrong hash is thrown away and asked for once more; the second time the guest leaves with a reason.
+- A file that is not what the list says: `mods` notices it after unpacking, asks for it again up to three times, then the guest leaves with a reason. (Until 0.0.14 `net` compared the bytes;
+  but the hash in the list is the one of the files inside a mod.)
 - **The last net:** a guest that needs the state again five times within two minutes calculates differently for a reason nobody has found. It leaves and says so,
   instead of playing on in a world that is not the others'.
 - While playing: a new list goes to everybody, `manifest()` gives it, each says `ready`; `everyone_has(world_hash)` tells the host when `UseMods` can be ordered.
+- **No tick with other data than the host's:** when `UseMods` ran and the guest has not read the new data yet, its ticks wait (`session::waits_for_data`). The host never waits. After 20 s the
+  guest asks for the whole world once more: with two changes at once it may only have the second one, and the ticks between them cannot run then.
 
 Parcels: 7 the list, 8 a part of a file (hash 32, size, place, bytes), 9 ready (hash of the list 32, world hash 8), 10 I miss this file (hash 32).
 Limits: list 1 MB, one file 64 MB, 64 files on their way.

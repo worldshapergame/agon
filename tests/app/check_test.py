@@ -69,7 +69,7 @@ with screenshot.Game((450, 900), 1.25, FILES, program=steps.BUILD / 'pc/linux/ag
     (HERE / 'start.png').write_bytes(screenshot.png(*game.shot()))
     game.tap('Check this computer')                      # on the start screen
     game.wait('the check begins', 5)
-    game.wait('the check is done', 90)
+    game.wait('the check is done', 200)                  # 55 s when nothing else runs
     time.sleep(0.5)
     (HERE / 'done.png').write_bytes(screenshot.png(*game.shot()))
 

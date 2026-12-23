@@ -119,6 +119,36 @@ fn ::main() {
     frames(60);
     print("new mods while playing: everyone has them after ", waited, " frames; both worlds switched in the same tick");
     assert(waited < 100 && pair::wrong == 0 && pair::s2.mods == 99 && pair::s.mods == 99);
+
+    // The new data of the guest comes later than the change: no tick runs with the old one. Both devices had the hash 99 so far.
+    pair::d.world = 99;  session::reload(pair::s, pair::d);  session::reload(pair::s2, pair::d);
+    pair::d.world = 100;  session::reload(pair::s, pair::d);
+    session::submit_world(pair::s, session::Command.UseMods { world_hash: 100 }, 0);
+    for i in 0..120 { frames(1);  if session::waits_for_data(pair::s2) { break; } }
+    let stood = pair::s2.tick;
+    frames(120);
+    assert(session::waits_for_data(pair::s2) && pair::s2.tick == stood && pair::s2.mods == 100 && pair::s.tick >= stood + 100);
+    session::reload(pair::s2, pair::d);
+    frames(300);
+    print("the data of the guest comes two seconds late: it stood still at tick ", stood, " and is ", pair::s.tick - pair::s2.tick, " ticks behind afterwards; the world came ", pair::s2.worlds, " time");
+    assert(pair::wrong == 0 && pair::s.tick - pair::s2.tick < 30 && pair::s2.worlds == 1);
+    // Two changes, and the guest has only the second one: it cannot run what lies between. After twenty seconds the world comes once more.
+    session::submit_world(pair::s, session::Command.UseMods { world_hash: 101 }, 0);
+    frames(30);
+    pair::d.world = 102;  session::reload(pair::s, pair::d);  session::reload(pair::s2, pair::d);
+    session::submit_world(pair::s, session::Command.UseMods { world_hash: 102 }, 0);
+    frames(600);
+    assert(session::waits_for_data(pair::s2) && pair::s2.mods == 101 && pair::s.mods == 102);
+    var long = 600;
+    while pair::s2.worlds == 1 && long < 1500 { frames(1);  long += 1; }
+    frames(120);
+    print("only the newest of two changes: the world comes once more after ", long / 60, " s, then ", pair::s.tick - pair::s2.tick, " ticks behind");
+    assert(long < 1500 && pair::wrong == 0 && pair::s2.mods == 102 && pair::g.state == net::State.In && pair::s.tick - pair::s2.tick < 30);
+    let key, known = net::host_key(pair::g);
+    let theirs_too, knows = net::host_key(pair::h);
+    let real = net::public_key(pair::h.own);
+    assert(known && net::same(key, real) && !knows);
+    pair::d.world = 0;  session::reload(pair::s, pair::d);  session::reload(pair::s2, pair::d);
     go();
 
     // The host changes its list while the guest still reads the old one: the old answer does not count.
@@ -137,14 +167,21 @@ fn ::main() {
     new_file(200000);  store[store.len - 1].lies = true;
     come("other mods", net::State.AskMods);
     net::fetch(pair::g, store[store.len - 1].hash);
-    gives_up("a file with other bytes", "A file of the host's mods is not what its list says.", 600);
+    var lie: u8[>..] = [];
+    for i in 0..600 { frames(1);  if net::arrived(pair::g, store[store.len - 1].hash, lie) { break; } }
+    assert(lie.len == 200000 && pair::g.state == net::State.AskMods);       // `mods` compares, because only it knows what the hash is made of
+    net::refuse(pair::g);
+    frames(60);
+    print("a file with other bytes: it arrives, and mods says no");
+    assert(pair::g.state == net::State.Off && pair::h.peers[0].stage == net::Stage.Free);
     new_file(50);  store[store.len - 1].gone = true;
     come("other mods", net::State.AskMods);
     net::fetch(pair::g, store[store.len - 1].hash);
     gives_up("a file that is not there", "The host does not have a file that its mods need.", 600);
 
-    // The host is asked.
+    // The host is asked, if it is somebody new: this Ana has a key that the host has never seen.
     net::set_manifest(pair::g, "honey 1.4");
+    pair::g.has_own = false;
     pair::h.ask = true;
     var who: net::Question[>..] = [];
     pair::join();
@@ -158,8 +195,13 @@ fn ::main() {
     for i in 0..60 { frames(1);  who.clear();  net::questions(pair::h, who);  if who.len > 0 { break; } }
     net::answer(pair::h, who[0].peer, true);
     assert(wait(net::State.In, 200) >= 0);
+    let name = who[0].name;
+    go();
+    pair::join();                                                       // was let in before: comes back without a question
+    for i in 0..200 { frames(1);  who.clear();  net::questions(pair::h, who);  assert(who.len == 0);  if pair::g.state == net::State.In { break; } }
+    assert(pair::g.state == net::State.In);
     pair::h.ask = false;
-    print("the host is asked: \"", who[0].name, "\", the same picture on both; no: gone; yes: in");
+    print("the host is asked: \"", name, "\", the same picture on both; no: gone; yes: in; once in, back again without a question");
 
     // A device that calculates differently, every time: it leaves and says why.
     frames(60);

@@ -1,8 +1,8 @@
 # WS1 — Sound (`src/audio/`, `native/audio/`, `mods/agon.base/sounds/`)
 
 Owner: WS1. Step 9 of `docs/WORKSTREAMS.md` §4, for M2 to M5. Contract: `docs/ARCHITECTURE.md` §8.2 and §10.6. How mods write
-sounds: `docs/MODDING.md` §3 and §11. **State: step 1 is done.** The mixer makes its samples and was tested without a loudspeaker.
-Nothing uses it yet: `audio::play` and `audio::frame` still have neutral bodies, and Agon is silent.
+sounds: `docs/MODDING.md` §3 and §11. **State: steps 1 and 2 are done.** Buttons tick, the end of *Check this phone* chimes, and what
+world code plays (`audio::play`) has a place. Matter and circuits are still silent: `frame` does not read their events yet.
 
 ## 1. What the player hears
 
@@ -18,6 +18,7 @@ Nothing uses it yet: `audio::play` and `audio::frame` still have neutral bodies,
 | Part | What it does |
 | --- | --- |
 | `native/audio/mixer.c` | Opens one SDL3 audio stream, 48 kHz, stereo, 32-bit decimals. SDL calls it from its own thread; there it makes the samples of at most 64 voices. No memory is asked for, nothing waits. |
+| The loudspeaker, same file | A small thread opens it with the first touch or sound, so that no picture waits, and closes it after 60 quiet seconds or 0.3 s behind another app. Pausing it as SDL does would only play silence, and the hardware would stay awake. Without a loudspeaker orders are thrown away, and one is looked for again every 10 s. |
 | The way between both | One ring of 256 orders, written only by the game and read only by the mixer: *begin* (whole record), *change* (loudness, side, pitch, filter), *end*, *end all*. When it is full an order is dropped and counted. |
 | `src/audio/audio.goose` | Turns events into voices, once per frame. Knows which voice belongs to what, how far away it is, and which ones matter most. |
 | `mods/agon.base/sounds/` | The sounds and the tables `on_hit`, `on_break`, `on_fire`, `on_phase`, `on_signal`, `on_touch`: recipe or part → sound. |
@@ -43,16 +44,22 @@ the recipe) and the size of the piece, loudness from the force, decay from its d
 other and of one kind become one voice, with their energies added. At most 8 new voices per frame. When more than 64 are wanted
 the quietest one ends.
 
+**A sound with a place** (`heard` in `audio.goose`): half as loud at its `reach` (4 m, if it does not say another), weaker by `reach / (reach + distance)`;
+to the side by at most 0.85, so that no ear is ever quite empty; duller with the distance (from 10,000 Hz on at 60 m) and by up to 40 % from behind;
+later by the time sound needs, at most 1 s. Equal sounds within a metre become one. What is weaker than 0.002 is not begun. While it sounds it moves with the
+player. A slider in the middle is a quarter of the strength, which the ear takes for about half. *Effects* counts for sounds with a place, *Everything* for all.
+
 **Files of mods** (`.ogg`, `.wav`): decoded once when a mod is loaded, into one pool of 32 MB; a voice then plays from it. Own
 reader for `.wav`; `stb_vorbis` for `.ogg` (public domain, pinned like the others).
 
 ## 3. Steps
 
-1. **Done:** `mixer.c` with a function that makes samples into a list instead of the loudspeaker, and its test. The function
-   that opens the loudspeaker (`audio_open`) is written, but was never run.
-2. The loudspeaker opens with the first sound, and is silent when Agon is not in front. `audio.goose`: `play`, voices, places, the settings. The buttons of the shell get a quiet tick, so that sound can be heard
-   and tried before matter sends events.
-3. The base sounds and tables, `on_hit` and `on_break` first (M3), then fire and phases (M4), circuits (M5).
+1. **Done:** `mixer.c` with a function that makes samples into a list instead of the loudspeaker, and its test.
+2. **Done:** the loudspeaker opens with the first touch and is closed when Agon is not in front. `audio.goose`: `play`, `touch`, places, the settings. The buttons
+   of the shell tick (`tap`), the end of *Check this phone* chimes, and its report names the loudspeaker. The sounds are in the code (`BASE`) and in
+   `mods/agon.base/sounds/base.json`, the same in both, until `data` can read files.
+3. The base sounds and tables, `on_hit` and `on_break` first (M3), then fire and phases (M4), circuits (M5). To mind then: a sound without an end (a motor) has to begin again when
+   the loudspeaker was missing at its beginning, and `describe` for `Sound` belongs to it (`data::Unit` has no Hertz yet: request to WS2).
 4. Files of mods, together with WS2.
 
 ## 4. How it is checked
@@ -65,9 +72,14 @@ reader for `.wav`; `stb_vorbis` for `.ogg` (public domain, pinned like the other
 - a sound that waits begins on time, and never when it was ended before;
 - 3,000 damaged records (no numbers, endless ones, negative times) never give a number outside -1 to 1;
 - 64 voices with four tones, noise and filter each need less than a tenth of the time they play, on one core of this computer
-  (measured: 6.7 %; the test fails only above a quarter, because other programs may be running). A phone was not measured;
+  (measured: 7 %, counted in processor time, so other programs do not matter much; the test fails above a quarter). A phone was not measured;
 - 100,000 orders from one thread while another makes samples: those that did not fit are counted, and all voices end. That no
   order is read half written follows from how the ring is built; the test cannot show it.
 
-On a phone: a row *Sound* on the page *Check this phone*: a short tone and the question whether it was heard. Nobody can hear
+`tests/audio/sound_test.goose`, over the orders: side, distance, delay, joining, the eight loudest, turning around, leaving a world, the slider *Effects*.
+
+`tests/audio/game_test.py`, the real game in a window, with SDL's driver that writes a file instead of playing: nothing is open before the first touch; three taps are three
+ticks of 48 ms with nothing between; a hidden window closes the loudspeaker; the next tap opens it again; *Everything* at 0 is silent; and a computer without sound plays on.
+
+On a phone the report of *Check this phone* has a line *Sound* with the driver, its speed and how long it took to open. Nobody can hear
 anything in the cloud, so how it **sounds** has to be judged by Philipi.

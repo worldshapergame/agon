@@ -72,7 +72,7 @@ fn allowed(s: const Session&, who: core::PlayerId, c: const Command&) -> bool {
         Redo x => if x.whose.slot == who.slot { has(s, who, BUILD) || has(s, who, PAINT) || has(s, who, PARTS) || has(s, who, MATTER) } else { has(s, who, PEOPLE) },
         Run => has(s, who, PAUSE),
         Pose => person(s, who) != null,
-        Say => has(s, who, SAY),
+        Say x => has(s, who, SAY) || (x.mod == 65535 && x.what == Talk.Message),        // 65535: the game itself; `mods` of a guest tells the host how far it is
         SetRight => has(s, who, PEOPLE),
         Drive, MovePlayer, Join, Leave, NewHost, UseMods => who.slot == 255,
     };
@@ -329,7 +329,7 @@ fn obey(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&, o
         SetRight x => {
             for &p in s.crowd { if p.who.slot == x.who.slot { p.right = x.right; } }
         },
-        UseMods x => { s.mods = x.world_hash; },
+        UseMods x => { s.mods = x.world_hash;  s.no_data = s.data != 0 && s.data != s.mods; },
     }
     return Answer.Done;
 }
@@ -347,6 +347,8 @@ fn put_body(w: world::World&, p: const Person&) {
     world::set_piece(w, body(p.who), b);
 }
 fn join(s: Session&, w: world::World&, o: const Order&, p: const Person&) {
+    // Whoever leads was here all the time and only gets another name: place, body and the list of own actions stay.
+    if p.hosting { for &x in s.crowd { if x.who.slot == p.who.slot && x.hosting { x.name = p.name;  return; } } }
     if person(s, p.who) != null { leave_world(s, w, p.who); }
     var n = copy(p);
     n.placed = o.tick;                                                      // their device starts here

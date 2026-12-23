@@ -5,6 +5,7 @@ import core;
 import host;
 import gfx;
 import gfx.check;
+import audio;
 import matter;
 import vec;
 import std;
@@ -234,6 +235,9 @@ fn under(x: f32, y: f32) -> u8 {
     for b in buttons { if core::inside(b.place, x, y) { return b.what; } }
     return 0;
 }
+var clicked = false;                           // a button was used
+var ended = false;                             // the tests are done
+fn sounds() -> bool, bool { let c = clicked; let e = ended; clicked = false; ended = false; return c, e; }       // for the root program, which has the loudspeaker
 fn events(list: const host::Event[:]) -> bool { // true: the player leaves
     for &e in list {
         match e {
@@ -259,6 +263,7 @@ fn leave() -> bool {                           // while it runs, going back only
 }
 fn act(what: u8) {
     host::haptic(0.3, 10.0);
+    clicked = true;
     if what == START { begin(); }
     if what == STOP { step = IDLE; }
     if what == SHARE { host::share_file("check.txt", "text/plain"); }
@@ -600,6 +605,7 @@ fn memory_speed() {
 }
 fn finish() {
     step = DONE;
+    ended = true;
     finished = true;
     var text: u8[>..] = [];
     report(text);
@@ -629,6 +635,9 @@ fn report(out: u8[>..]&) {
     for r in rows { format(out, r.name, ": ", r.text, "\n"); }
     format(out, "\n", details);
     if pages.len > 0 { format(out, "The pages before this check: ", pages, "\n"); }
+    format(out, "Sound: ");
+    audio::about(out);
+    format(out, "\n");
 }
 
 // ── The page ────────────────────────────────────────────────────────────────────────────

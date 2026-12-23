@@ -95,6 +95,19 @@ fn rules_change_it() {
     assert(not_allowed(session::Command.RemoveShape { id: first }) && not_allowed(session::Command.SetShape { id: first, edit: world::Edit { .. } }) && not_allowed(session::Command.RemovePiece { id: thing() }));
     assert(works(session::Command.AddShape { id: core::EditId { .. }, edit: world::Edit { .. } }));
     assert(works(session::Command.RemoveShape { id: core::EditId { id: w.items[w.items.len - 1].id } }));
+    // Nobody but the owner may talk: the game itself still tells the host how far its mods are, and every byte arrives as it was sent.
+    let talk, there4 = session::rule_number(s, "say");
+    session::submit(s, session::Command.Rule { rule: talk, value: 0.0 });
+    play::tick(s, w, m, c);
+    var bytes: u8[..120] = [];
+    for i in 0..120 { bytes.push((i * 37 % 256) as! u8); }
+    let all = core::PlayerId { slot: 254 };
+    assert(there4 && not_allowed(session::Command.Say { what: session::Talk.Message, to: all, mod: 3, name: "#ready", value: 0.0, at: HERE, text: bytes }));
+    assert(not_allowed(session::Command.Say { what: session::Talk.Ping, to: all, mod: 65535, name: "", value: 0.0, at: HERE, text: "" }));
+    assert(works(session::Command.Say { what: session::Talk.Message, to: all, mod: 65535, name: "#ready", value: 0.0, at: HERE, text: bytes }));
+    var heard = false;
+    for &o in session::talk(s) { match o.command { Say x => { if x.name == "#ready" && x.text[..] == bytes[..] { heard = true; } }, _ => {} } }
+    assert(heard);
     // Only near the start.
     let area, there3 = session::rule_number(s, "area");
     session::submit(s, session::Command.Rule { rule: area, value: 20.0 });

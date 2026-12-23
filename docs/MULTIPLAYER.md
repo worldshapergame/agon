@@ -283,6 +283,9 @@ Built with WS7's UI toolkit, one sheet, the same on phone and PC. Quick menu →
 - **One field** takes a code (six characters without look-alikes), an address, or a pasted invitation.
 - **A link** (`agon://join/…`) opens the game and joins directly. On a PC, `agon --join CODE` and
   `agon --host FILE`.
+- **Ask me before someone joins** means somebody new. Whoever was let in once comes back without a question as long as this world is shared: after a broken
+  line, after a restart of Agon, or when somebody else has become the host. *Send away* takes that back.
+- ***Others may continue without me*** stands on the same page, only for the owner, and starts at no (§9).
 - There is no QR code: people in one room see the world in the list, people elsewhere get a link.
 - While sharing, a small badge with the number of players sits on the status pill.
 - **Plain messages:** "Philipi has a newer version of Agon (0.6.2). Update to join." · "This Wi-Fi does not
