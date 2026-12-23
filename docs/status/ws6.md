@@ -1,15 +1,17 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-23, 16:10 UTC)
+## Handover (read this first; refreshed 2026-12-23, 16:20 UTC)
 
 - **Branch:** `freebuff/d4560a5ba9518a96c2095639`, here and on GitHub under the same name, with the same commit ids
 - **Done:** exact truth renderer; spectral core, metals, glass, gloss and the eye in Goose; sky and sun beside the exact sky;
-  eye rays, sun and soft shadows, bounced light, remembered light, filter, gathering; tests `spectral`, `sky`, `optics`, `calm`;
-  `tests/render/budget.py` counts what every pass costs on a Mali-G715
-- **Results:** colour difference beside the truth without caustics, median: `noon` 0.50, `evening` 1.69, `optics` 0.42.
-  Cost by the count: my own passes 2.5 ms, rays 2.2 ms more, together 4.7 ms; the plan gives the picture 5.8 ms
-- **Next, in this order:** caustics (`shaders/render/caustics.comp`); tone (CAM16) and the eye that adapts; the kind `light` and
-  `mods/agon.base/light/`; glass details; `calm` in under a minute; screenshots into `images/`; land in `freebuff-base`
+  eye rays, sun and soft shadows, bounced light, remembered light, filter, gathering; **caustics** (`caustics.comp`, colours parted);
+  water with waves, light under water; **display as Specter's** (CAM16 as a colour cube, light meter, an eye that adapts);
+  tests `spectral`, `sky`, `optics`, `display`, `calm`; `tests/render/budget.py` counts what every pass costs on a Mali-G715
+- **Results:** beside the full truth with caustics, median colour difference: `noon` 0.52, `evening` 1.70, `optics` 0.46; light 0.999, 0.951, 0.989.
+  Cost by the count (Mali-G715, 540×1200 inner pixels): 5.0 ms if neighbours read alike, 10.4 ms if each reads elsewhere; the plan gives 5.8 ms and 8.2 ms
+- **Next, in this order:** the kind `light` (`src/render/light.goose`, `mods/agon.base/light/*.json`, `reload`); `budget.py` again with the new
+  passes; `calm` in under a minute; bands on the rough copper ball in `optics`; glass details; plan file up to date; screenshots into
+  `images/`; land in `freebuff-base`
 - **To go on:**
   ```bash
   cd /workspace/chats/d4560a5ba9518a96c2095639 && git log --oneline | head -5 && git status --short
