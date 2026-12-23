@@ -102,7 +102,9 @@ fn ::main() {
     pair::s2.file.clear();  pair::g.world = "";
     must(session::open(pair::s, pair::w, pair::m, pair::c, pair::d, "Dunes.agon", true), "a new world in a file");
     pair::h.by_hand = true;  pair::g.by_hand = true;
-    pair::s.profile.name = "Philomena";    // as reload reads it from the settings
+    pair::d.player = "Philomena";  pair::d.versions += 1;    // typed on the settings page: no reload comes for that
+    session::settings(pair::s, pair::d);
+    assert(pair::s.profile.name[..] == "Philomena");
     pair::g.name = "Ana";
     frames(30);
 

@@ -23,7 +23,7 @@ let NOWHERE = core::RegionKey { .. };   // the key of sections that are no regio
 let REST_KEY = core::RegionKey { level: REST, .. };
 
 struct Pending { name: u8[..56] = "", key: core::RegionKey = core::RegionKey { .. }, hash: u64 = 0, from: i64 = 0, size: i64 = 0 }     // waits in Session.raw
-struct Kept { name: u8[..56] = "", from: i64 = 0, size: i64 = 0 }                      // a section of somebody else, in Session.kept_bytes
+struct Kept { name: u8[..56] = "", from: i64 = 0, size: i64 = 0, stamp: i64 = 0 }                      // a section of somebody else, in Session.kept_bytes
 struct About { name: u8[..48] = "", tick: i64 = 0, saved: i64 = 0, bytes: i64 = 0, mods: u64 = 0, things: i64 = 0 }      // for the list of worlds; saved: seconds since 1970
 
 fn trouble(s: const Session&) -> const u8[:] { return s.trouble[..]; }                 // what went wrong with the file, in words; "": nothing
@@ -350,6 +350,7 @@ fn keep(s: Session&, section: const u8[:], bytes: const u8[:]) {
     if i >= 0 {
         if bytes.len > 0 && s.kept_bytes[s.keeps[i].from..s.keeps[i].from + s.keeps[i].size] == bytes { return; }
         s.keeps.remove_at(i);
+        s.stamp += 1;
     }
     var used = 0;
     for &k in s.keeps { used += k.size; }
@@ -365,7 +366,8 @@ fn keep(s: Session&, section: const u8[:], bytes: const u8[:]) {
         if old >= 0 { s.gone.push(Where { name: section, .. });  take_out(s.sections, s.homes, old); }
         return;
     }
-    s.keeps.push(Kept { name: section, from: s.kept_bytes.len, size: bytes.len });
+    s.stamp += 1;
+    s.keeps.push(Kept { name: section, from: s.kept_bytes.len, size: bytes.len, stamp: s.stamp });
     s.kept_bytes.append(bytes);
 }
 fn kept(s: const Session&, section: const u8[:], out: u8[>..]&) -> bool {

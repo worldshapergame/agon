@@ -274,6 +274,7 @@ fn flush_peer(n: Net&, s: session::Session&, i: i64) {
             if !session::piece_parcel(s, p.who, one) { break; }
             put_entry(n.heap, p.parcels, one, 0);
         }
+        memory_out(n, s, p);
     }
     flush_blobs(n, s, i);
     if n.hosting && p.stage == Stage.In && has_room(p) {                        // who is here, when that has changed

@@ -2,7 +2,7 @@
 
 Owner: WS8. What the player sees: `docs/MULTIPLAYER.md` §14. Drawn with the widgets of `ui` (`docs/ARCHITECTURE.md` §10.5), like the pages of
 the shell (`docs/plans/ws1-shell.md` §2). State: **built** (`src/net/sheets.goose`, `tests/net/sheets_test.goose`).
-Two things came out differently than planned, see §2a.
+Three things came out differently than planned, see §2a.
 
 ## 1. One page, five faces
 
@@ -41,6 +41,8 @@ Two things came out differently than planned, see §2a.
    settings does nothing; WS1 is asked to take it away.
 2. **Whoever was let in is not asked for again.** The test showed it: Philomena gave her world to Ana, and then Ana was asked whether Philomena may come in. `net` knows the keys of
    those who were let in (`family`), and a key cannot be copied. *Send away* forgets the key.
+3. **`session::reload` alone does not bring a new name.** With the real settings of WS2, Ana typed her name and was still called "Linux PC" on the page: `data::choose` changes the
+   data at once, but `reload` comes only when files or mods have changed. Now `session::settings(s, d)` looks once per frame whether the profile is another one (one line in the patch for WS1).
 
 Found by the same test: **a host whose disk is full** let guests wait at "Loading the world, 0 %" for ever, because the world for guests goes through the save file. Now the host tries
 ten times, then the guest reads "The host cannot save its world right now, so nobody can come in."

@@ -114,6 +114,7 @@ fn mind_the_host(n: Net&, s: session::Session&) {                           // g
     if slot == session::me(s).slot {
         if n.calling >= 0 { stop_calling(n); }
         n.waits_for_call = !s.again;                                        // a world that is not right does not lead
+        if n.said_goodbye && session::memory_comes(s, n.now - n.lost_ms) { return; }
         if n.waits_for_call && (n.said_goodbye || many == 1 && silence > KEEP_MS - 2000.0) { take_over(n, s); }
         return;
     }
@@ -249,6 +250,7 @@ fn say_goodbye(n: Net&, s: session::Session&) -> bool {
     if !n.hosting || n.gathering || session::role(s) != session::Role.Host || !may_go_on(s) { return false; }
     let heir = next_host(n, s);
     if heir < 0 { return false; }
+    hand_memory(n, s, heir);
     list_orders(n, s);
     var one: u8[>..] = [];
     let tick = session::last_list(s, core::PlayerId { slot: heir as! u8 }, one);
@@ -259,8 +261,19 @@ fn say_goodbye(n: Net&, s: session::Session&) -> bool {
     n.listed = tick;
     return true;
 }
-fn everybody_knows(n: const Net&) -> bool {                                 // has every guest confirmed all lists?
-    for &p in n.peers { if p.stage == Stage.In && n.now - p.heard < 2000.0 && p.orders.base + p.orders.arrived < n.lists_start + n.lists.len { return false; } }
+fn memory_out(n: Net&, s: session::Session&, p: Peer&) {                    // what mods remember, for the guests
+    while has_room(p) {
+        var one: u8[>..] = [4];
+        if !session::memory_parcel(s, p.who, one) { return; }
+        put_entry(n.heap, p.parcels, one, 0);
+    }
+}
+fn hand_memory(n: Net&, s: session::Session&, heir: i64) {                   // now, because with the next tick this device may be the host no more
+    session::hurry_memory(s, core::PlayerId { slot: heir as! u8 });
+    for &p in n.peers { if p.stage == Stage.In && p.who.slot as i64 == heir { memory_out(n, s, p); } }
+}
+fn everybody_knows(n: const Net&) -> bool {                                 // has every guest confirmed all lists, and what mods remember?
+    for &p in n.peers { if p.stage == Stage.In && n.now - p.heard < 2000.0 && (p.parcels.parcel_count > 0 || p.orders.base + p.orders.arrived < n.lists_start + n.lists.len) { return false; } }
     return true;
 }
 // The owner takes the world back, or the host gives it to somebody and stays. Called on the host.
@@ -268,6 +281,7 @@ fn give(n: Net&, s: session::Session&, who: core::PlayerId) -> bool {
     n.told_ms = -1.0;
     remember(n, s);
     if !n.hosting || n.gathering || who.slot > 15 || who.slot == session::me(s).slot || !n.family[who.slot].can || !may_go_on(s) { return false; }
+    hand_memory(n, s, who.slot);
     session::submit_world(s, session::Command.NewHost { who: who }, 0);
     return true;
 }

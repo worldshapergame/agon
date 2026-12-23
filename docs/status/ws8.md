@@ -1,11 +1,12 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-23, 23:35 UTC)
+## Handover (read this first; refreshed 2026-12-23, 23:55 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
 - **Rules of the owner since 23:30:** commit and push every 20 minutes; after 80 minutes stop and write the report; **do not merge into `freebuff-base`** (0.0.16 was landed before that)
-- **Nothing is unsaved:** at 23:33 the working folder was clean and GitHub had the newest commit, `644ec67`
+- **Newest piece, on my branch, not in the base:** what mods remember goes to the next host (plan §6e, `src/session/memory.goose`), and a name typed in the settings counts at once
+  (`session::settings`, plan `ws8-sheets.md` §2a no. 3). Results: see *New since 0.0.16* below
 - **Done and tested** (plans: `docs/plans/ws8-session-core-and-replay.md`, `docs/plans/ws8-saves.md`)
   1. Session core: all 35 commands, ticks, rights, undo and redo, rules as data, packed orders, check values, the clock of guests
   2. World files: saving, autosave, save points, going back, tidying up, damaged files, regions that lie only in the file
@@ -48,6 +49,15 @@
   4. A piece that waits is overtaken by later commands of the same player. If the host vanishes meanwhile, `finished` says `Gone` for it; whoever leads next keeps its own
   5. On a line that loses one packet in ten a file goes with only about 35 KB/s. A better way to find the right speed there is not begun
   6. Open: nothing limits how many pieces one builder may send. Each is at most 16 MB, all of them stay in memory and in the world file, and everybody who joins gets them all
+- **New since 0.0.16 (on my branch only; the owner has said: do not merge into the base)**
+  1. **What mods remember goes to the next host** (plan §6e, `src/session/memory.goose`, `tests/net/heir_test.goose`). Every 10 s what has changed goes to every guest; whoever is
+     handed the world gets the newest at once. In the test, on a line that loses one packet in 20: 200 KB arrived everywhere; the host vanished: the next one remembered everything up to
+     257 ticks (4.3 s) before; left on purpose and *Let lead*: at most 3 ticks. 20,183 worlds compared, all equal
+  2. **The player's name.** With the real settings of WS2 everybody was still called "Linux PC". Two reasons. `session` read the settings only at the start: now `session::settings(s, d)` looks
+     once per frame. And the base game has no item `player` in `profile/`, so `me/profile/chosen.json` changed something that is not there, and name and colour were lost with every
+     start, also for the pages of WS1. Cure: `mods/agon.base/profile/player.json`. Both are in `ws8-for-ws1.patch`. In two real windows Ben now reads "dunes / ana, 1 of 8 players", and
+     Ana "ben wants to join"
+  3. Devices with 0.0.16 and with this branch do not understand each other: `net` is version 3
 - **Landed:** the page Play together and my half of the mods are in `freebuff-base` as 0.0.16 (`8715c3b`), with `scripts/land.py`: 57 tests in one run, all passed, 899 s.
   `tools/nettest.py --short --spoil --away --pieces` before that: every world equal; the host killed, Ana led after 5.2 s. The title of that commit says "landed as 0.0.15": that is
   wrong. 0.0.15 is WS1's, it came into the base while my first run was going on, so I joined it and tested everything again
@@ -72,9 +82,8 @@
   picture, on a graphics card that is only calculated. How long it takes on a real one, nobody has measured
 - **Next, in this order** (each at most an hour, then test, note, push)
   1. When WS4 is in the base: `session` hands gravity, `heat_speed` and the sea to the matter (`matter::set_rules`, marked "[session]" there) and calls it again after `Command.Rule`
-  2. The `State` of world code every 10 seconds, for the next host. WS2's world code is not in the base yet
-  3. Sending and repairing one region alone; *Others may keep a copy*
-  4. *Played before*, *Block for this world*, *Undo everything by this player*
+  2. Sending and repairing one region alone; *Others may keep a copy*
+  3. *Played before*, *Block for this world*, *Undo everything by this player*
 - **To go on:**
   ```bash
   git fetch origin freebuff/fef96017860ac1528c913175 && git merge --ff-only FETCH_HEAD    # in a new chat: the work so far
@@ -191,6 +200,8 @@ What you have to know about the page:
   now"); after a visit the own world opens again; and Play mode for the player's body. Your setting *Others may continue without me* does nothing any more, please take it away: it is chosen per
   world on my page and starts at no, as `docs/MULTIPLAYER.md` §9 says. **In `ui`:** a tap that begins and ends in one picture presses everything that is drawn at this place in the
   same picture, also a page that the tap has just opened. My page leaves out its first picture; others may need it too
+- **WS1, WS2, seen on the way:** the pages for sound (`sounds/volume`) and controls (`ui/layout`) change items that no file of the base game adds, as it was with `profile/player`. If I read it
+  right, those choices are lost with the next start, too. I have not tried it. And *Settings* can only be reached from inside a world: whoever begins with *Join* cannot say a name before
 - **WS1:** in `src/main/game.goose`, before `player::frame`: `p.playing = b.mode == build::Mode.Play; player::fingers(p, u);`. Without that the body only follows the camera
 - **WS3:** `world::distance` must leave out the pieces 1 to 16 (the bodies of the players) for walking, else everybody stands in their own body as soon as bodies have a look. The body asks for
   8 to 25 distances per frame. To stand on something that moves, it would need to know which piece it stands on
