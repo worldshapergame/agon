@@ -36,6 +36,7 @@ layout(std430, binding = AT_FRAME) readonly buffer FrameFacts {
     Bands sun_above, air, haze, ozone; // sunlight above the air; what a kilometre of each at the ground takes
     vec4 air_facts;                    // how far forward haze scatters, how much of what it meets, what the ground gives back, how dense haze counts for light scattered more than once
     vec4 haze_wide;                    // what a metre of air and haze at the ground takes, red, green, blue; w: how high haze goes, km
+    vec4 sun_across, sun_along;        // two ways that span a plane facing the sun; w: where the anchor is on it
 } frame;
 
 // The way of the eye's ray through a place of the inner picture, in pixels; not of length 1 (its part ahead is)

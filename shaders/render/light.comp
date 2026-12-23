@@ -6,13 +6,15 @@
 //           4 x 4 neighbours share all ways out among them and swap every frame, so any 4 x 4 of them together have
 //           looked everywhere once. A shiny one sends it where its tiny mirrors do; glass where its first face does.
 //   PASS=1  every pixel: the sun, by one ray without luck; the light the rays of PASS=0 found, after filter.comp; what
-//           glows by itself; the sky where nothing is. All of it goes through the air to the eye.
+//           sunlight that comes by way of glass or mirrors, from caustics.comp; what glows by itself; the sky where nothing
+//           is. All of it goes through the air to the eye.
 // What many pixels in a row know exactly by themselves, as how much of the light a surface sends on, is left out of the light of the
 // rays while it is averaged, and put back here.
 #define AT_GLOSS (AT_IMAGE + 6)
 #define AT_SKY (AT_IMAGE + 7)
 #include "ray.glsl"
 #include "quads.glsl"
+#include "caustics.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 
 // How much of the light such a ray looks for goes on to the eye
@@ -124,6 +126,7 @@ void main() {
             Remembered r = remembered(s.p, s.n, uvec3(pixel, frame.count.z), false);
             around = color_of(r.light) * frame.down.w;
         }
+        if (!gloss) around += caustic_light(s.p, s.n, luck * 0x9E3779B1u) * (frame.down.w / PI);
         light = color_of(sent) * frame.down.w + around * color_of(gloss || (k.face.x > 0.0 && k.body.z >= 0.5) ? face + matt : matt);
         if (needs == NEEDS_BOTH) {
             // What a smooth coat mirrors, straight from the rays of the nearest quads of that colour of the chess board

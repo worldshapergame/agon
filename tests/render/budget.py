@@ -44,6 +44,7 @@ float clear_way(vec3 from, vec3 along, float begin, float end, float wide) { ret
 vec3 normal_of(Met met, vec3 p) { return normalize(answer(p, p).xyz); }
 uint look_at(Met met) { return uint(met.what); }
 bool looks_clear(int what) { return what > 7; }
+bool moves(Met met) { return met.what > 9; }
 float open_to(vec3 from, vec3 along, float begin, float end, float disc, out bool turned) { vec4 a = answer(from, along); turned = a.y > 0.0; return a.x; }
 #endif
 '''

@@ -26,7 +26,7 @@ struct FrameFacts {
     old_eye: f32[4], old_right: f32[4], old_down: f32[4], old_ahead: f32[4],
     jitter: f32[4], size: i32[4], anchor: i32[4], count: u32[4],
     sun: f32[4], sunlight: Bands, sun_above: Bands, air: Bands, haze: Bands, ozone: Bands,
-    air_facts: f32[4], haze_wide: f32[4],
+    air_facts: f32[4], haze_wide: f32[4], sun_across: f32[4], sun_along: f32[4],
 }
 
 struct Pass { name: u8[..24] = "", after: u8[..24] = "", pipeline: gfx::Handle = gfx::Handle { .. }, groups: bool = false }     // groups: a mod's own, over the whole picture
@@ -50,6 +50,7 @@ root struct Renderer {
     facts: gfx::Handle = gfx::Handle { .. }, looks: gfx::Handle = gfx::Handle { .. }, bodies: gfx::Handle = gfx::Handle { .. },
     turned: gfx::Handle = gfx::Handle { .. }, orders: gfx::Handle = gfx::Handle { .. },
     memory: gfx::Handle = gfx::Handle { .. }, listed: gfx::Handle = gfx::Handle { .. },
+    cells: gfx::Handle = gfx::Handle { .. }, tiles: gfx::Handle = gfx::Handle { .. },
     passes: Pass[..48] = [],
     // what the last frame was like
     began: i64 = 0,                                    // the frame since which pictures are gathered
@@ -77,15 +78,20 @@ fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
     add_own(r, "learn 0", gfx::compute("render/learn.comp PASS=0"));
     add_own(r, "learn 1", gfx::compute("render/learn.comp PASS=1"));
     add_own(r, "filter", gfx::compute("render/filter.comp"));
+    add_own(r, "caustics 0", gfx::compute("render/caustics.comp PASS=0"));
+    add_own(r, "caustics 1", gfx::compute("render/caustics.comp PASS=1"));
+    add_own(r, "caustics 2", gfx::compute("render/caustics.comp PASS=2"));
     add_own(r, "light", gfx::compute("render/light.comp PASS=1"));
     add_own(r, "gather", gfx::compute("render/gather.comp"));
     add_own(r, "final", gfx::graphics("render/final.vert", "render/final.frag"));
-    r.facts = gfx::buffer(16 * 13 + 32 * 5 + 32);
+    r.facts = gfx::buffer(16 * 13 + 32 * 5 + 64);
     r.looks = gfx::buffer(128 * (MOST_LOOKS + 1) as u64);
     r.bodies = gfx::buffer(16 + 32 * 32 + 32 * 256);
     r.orders = gfx::buffer(32 * (16 * 32 * 4 + 32 * 2));
     r.memory = gfx::buffer(16 + 32 + 131072 * 36);
     r.listed = gfx::buffer(16 + 4096 * 4);
+    r.cells = gfx::buffer(16 + 131072 * 36);
+    r.tiles = gfx::buffer(16 + 384 * 32 + 24576 * 4);
     r.sky_table = gfx::texture(gfx::TextureInfo { width: 24, height: 48 * 4 });
     r.gloss = gfx::texture(gfx::TextureInfo { width: GLOSS_STEPS as u32, height: GLOSS_STEPS as u32 });
     var table: u16[4 * 32 * 32] = [0; 4 * 32 * 32];
@@ -184,6 +190,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     let moved = core::metres(r.last_view.anchor, view.anchor);
     let air = air_of(r.sky);
     let wide_air = color_of(air.air + air.haze);
+    let across = normalize(cross(if abs(sun_to.y) < 0.9 { float3 { 0.0, 1.0, 0.0 } } else { float3 { 1.0, 0.0, 0.0 } }, sun_to));
     var facts: FrameFacts[1] = [FrameFacts {
         eye: four(view.position, 2.0 * tan(view.fov_y_rad / 2.0) / r.inner[1]), right: four(now.right, fract(r.seconds / 3600.0) as f32 * 3600.0),
         down: four(now.down, exposed), ahead: four(now.ahead, r.last_exposure),
@@ -194,6 +201,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
         sun: four(sun_to, radians(r.sky.sun_size) / 2.0), sunlight: light, sun_above: sun_above(r.sun), air: air.air, haze: air.haze, ozone: air.ozone,
         air_facts: [r.sky.haze_forward, r.sky.haze_keeps, r.sky.ground, 1.0 - r.sky.haze_forward * r.sky.haze_keeps],
         haze_wide: [wide_air.x / 1000.0, wide_air.y / 1000.0, wide_air.z / 1000.0, r.sky.haze_height / 1000.0],
+        sun_across: four(across, 0.0), sun_along: four(cross(sun_to, across), 0.0),
     }];
     gfx::write_buffer(r.facts, 0, bytes_of(facts));
     if r.stand_in_changed { let all = [r.stand_in]; gfx::write_buffer(r.bodies, 0, bytes_of(all)); r.stand_in_changed = false; }
@@ -244,6 +252,16 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     gfx::barrier();
     put_images([r.quads, none, r.tint, r.bounce, r.settled[1 - new], r.settled_facts[1 - new], r.settled[new], r.settled_facts[new]]);
     gfx::run(begin_pass(r, "filter"), nothing, qw8, qh8);
+    gfx::barrier();
+    gfx::put(37, r.cells);
+    gfx::put(38, r.tiles);
+    gfx::write_buffer(r.tiles, 0, bytes_of(zero));
+    put_images([none, none, none, none, none, none, r.gloss]);
+    gfx::run(begin_pass(r, "caustics 0"), nothing, 384 / 64);
+    gfx::barrier();
+    gfx::run(begin_pass(r, "caustics 1"), nothing, (2048 + 8192) / 64);
+    gfx::barrier();
+    gfx::run(begin_pass(r, "caustics 2"), nothing, 131072 / 64);
     gfx::barrier();
     gfx::put(39, r.quads);
     put_images([r.far, r.surface, r.tint, r.settled[new], r.bounce, r.joined, r.gloss, r.sky_table]);
