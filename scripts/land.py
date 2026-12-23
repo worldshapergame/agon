@@ -130,7 +130,7 @@ def main():
             step('list of pictures', 'tools/screenshot.py', '--index')
             step('tests', 'scripts/test.py')
             if (ROOT / 'scripts/build_android.py').exists():
-                step('APK', 'scripts/build_android.py', *(['--no-bump'] if HOLD_VERSION else []))
+                step('APK', 'scripts/build_android.py', '--no-bump' if HOLD_VERSION else '--next')
             if git('status', '--porcelain').stdout.strip():
                 version = (ROOT / 'version.txt').read_text().strip()
                 last = git('log', '-1', '--no-merges', '--format=%B', f'{target}..HEAD').stdout.strip()

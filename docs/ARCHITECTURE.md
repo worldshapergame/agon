@@ -1267,7 +1267,7 @@ without noise from the picture.
 
 1. `fetch_toolchain.py`. Every later step is skipped when its inputs have not changed.
 2. If the root already holds an APK of the version in `version.txt`, add 1 to `build` (never with
-   `--no-bump`, for a test run). So the first APK is `Agon-v0.0.3.apk`.
+   `--no-bump`, for a test run; always with `--next`, for a landing: a copy fresh from GitHub may have no APK yet).
 3. `goose --standalone --stack-reserve 256M --header build/gen/game.h -o build/gen/game.c src/main/game.goose`
    emits the whole program and its runtime as one C file without `main`, because the C main loop starts it
    (§5.3). Exactly this command was run with the pinned release. **Why 256M:** every growable list reserves

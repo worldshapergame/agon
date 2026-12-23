@@ -76,8 +76,8 @@ def sections(files, problems):
 def version(problems):
     now = (ROOT / 'version.txt').read_text().strip()
     packages = [p.name for p in ROOT.glob('Agon-v*.apk')]
-    if packages != [f'Agon-v{now}.apk']:
-        problems.append(f'version.txt says {now}, in the root lie: {", ".join(packages) or "no APK"}')
+    if packages not in ([], [f'Agon-v{now}.apk']):           # none: a copy of the sources that has not built yet
+        problems.append(f'version.txt says {now}, in the root lie: {", ".join(packages)}')
     for file in (ROOT / 'README.md', ROOT / 'docs/STATUS.md'):
         for other in set(re.findall(r'Agon-v(\d+\.\d+\.\d+)', text_of(file))) - {now}:
             problems.append(f'{file.relative_to(ROOT)}: speaks of version {other}, version.txt says {now}')

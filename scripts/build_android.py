@@ -2,6 +2,7 @@
 """Builds the APK. Owner: WS1. The steps are numbered as in docs/ARCHITECTURE.md §9.2.
 
   build_android.py             the next version, if the root already has an APK of the one in version.txt
+  build_android.py --next      always the next version, also when no APK lies in the root: landing (land.py)
   build_android.py --no-bump   the version stays: test runs, and as long as the version is held
   build_android.py --emulator  for the emulator on a PC (x86-64): build/Agon-emulator.apk; the root stays as it is
   build_android.py --all       both, from one run
@@ -266,12 +267,12 @@ def next_version(version):
 
 def main():
     args = sys.argv[1:]
-    if set(args) - {'--no-bump', '--emulator', '--all'}:
+    if set(args) - {'--no-bump', '--next', '--emulator', '--all'}:
         sys.exit(__doc__)
     note, before = ROOT / 'version.txt', (ROOT / 'version.txt').read_text()
     version = before.strip()
     want = [EMULATOR] if '--emulator' in args else [PHONE, EMULATOR] if '--all' in args else [PHONE]
-    if PHONE in want and '--no-bump' not in args and (ROOT / f'Agon-v{version}.apk').exists():
+    if PHONE in want and '--no-bump' not in args and ('--next' in args or (ROOT / f'Agon-v{version}.apk').exists()):
         version = next_version(version)
         note.write_text(version + '\n')
     told = {file: file.read_text(encoding='utf-8') for file in (ROOT / 'docs/STATUS.md', ROOT / 'README.md')}        # they name the version of the APK, and lie inside it
