@@ -196,6 +196,24 @@ fn after_a_crash() {
     assert(mods::running.len == 0 && !host_has("cache/starting"));
     mods::held = false;
 }
+fn a_short_start() {                                              // no crash: closed soon, or ended by a phone in the background
+    mods::turn_on(at("ana.tick"));
+    mods::boot(all);
+    for i in 20 { frame(); }
+    assert(host_has("cache/starting"));
+    mods::closed();                                               // mod_detach() calls it
+    assert(!host_has("cache/starting"));
+    mods::boot(all);
+    assert(!mods::held && mods::running.len > 0);
+    lists.events.push(host::Event.Focus { focused: false });
+    for i in 20 { frame(); }
+    assert(host_has("cache/starting"));                           // too early to say
+    for i in 20 { frame(); }
+    lists.events.clear();
+    assert(!host_has("cache/starting"));
+    mods::boot(all);
+    assert(!mods::held);
+}
 
 fn without_compiler() {                                           // the Python side took it away: argument "alone"
     put("mods/ana.tick/world.goose", TICKS);
@@ -220,5 +238,6 @@ fn ::main() {
     stopped();
     from_cache();
     after_a_crash();
+    a_short_start();
     print("ok");
 }

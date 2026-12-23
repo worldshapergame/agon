@@ -1,15 +1,18 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-23, 20:15 UTC.
+Updated: 2026-12-23, 20:38 UTC.
 
 ## Start here
 
 **Done and checked:** the data layer, compiling mods on the device, the library, packs and load order, search, mods that arrive and
 change while the game runs, the bridge between running mods and the game, the pages (manager, packs, settings, sharing), playing together (a guest gets the mods
-of the host), and the checker with JSON schemas and eight templates. Commands and numbers are in the table below.
+of the host), the checker with JSON schemas and eight templates, and **the whole game with real mods**: the real program in a real window, no doubles, 18 checks.
+Commands and numbers are in the table below.
 
-**Next:** the whole game with real mods. The other workstreams have pushed real packages (world, matter, render, session, net, app). Joined with this branch
-they compile. How to make such a copy: "The joined copy" below.
+**Next:** two whole games playing together, one with mods, with the real `session` and `net`. Then the pages on a phone.
+
+**The whole game runs mods only in the joined copy** ("The joined copy" below), until the owners take three small patches: `ws2-for-ws1.patch` (the build),
+`ws2-for-ws3.patch` (a mod no longer makes the land new), `ws2-for-ws4.patch` (materials by name). On this branch alone `whole_test.py` says "not tested".
 
 **To go on in another chat:** check out `freebuff/6d31ffee3ac72679abf98ae5`. Then:
 
@@ -28,16 +31,17 @@ they compile. How to make such a copy: "The joined copy" below.
 | Data layer `src/data/`: JSON with comments, units, formulas, merging, conflicts, saving | `python3 scripts/test.py data` | 3 tests passed. 200 materials with 20 mods: read 6.8 ms, table 6.6 ms |
 | Mods compile on the device: `native/mod/`, `mods/sdk/agon.goose` | `python3 tests/mods/unit_test.py` | 8 of 8, 3.7 s. 20 mods: `agonc` 188 ms, TinyCC and start 19 ms, one frame 0.045 ms |
 | The same as Windows code (Wine) | `python3 tests/mods/unit_test.py windows` | 10 of 10. Recursion without end stopped after 5 to 15 ms, about 157,000 calls deep; stack 16 MB, 64 KB kept free |
-| The same as arm64 Android code (emulated processor) | `QEMU=<path>/qemu-aarch64-static python3 tests/mods/unit_test.py android` | 10 of 10, about a minute |
+| The same as arm64 Android code (emulated processor) | `QEMU=<path>/qemu-aarch64-static python3 tests/mods/unit_test.py android` | 10 of 10, about half a minute |
 | What is on the device, `src/mods/library.goose`: installed mods with automatic tags, copies, sharing, importing, bin, versions | `python3 scripts/test.py mods/library` | passed, 32 s (almost all of it compiling). 229 mods: reading them 6.0 ms, hashes of all their files 10.8 ms |
 | Packs and load order, `src/mods/packs.goose`, `order.goose`: turning on with needs, circles, clashes, moving, sorting, settings and conflict choices that reach the data, two versions of one mod, update with undo, a pack as one file, labels | `python3 scripts/test.py mods/packs` | passed. A pack taken to a second device gives the same order and the same world hash. 200 mods (fast compile without optimising): load order 5 ms, the whole start 31 to 45 ms |
 | Finding mods, `src/mods/search.goose`: every filter with its opposite, sorting, chips | `python3 scripts/test.py mods/search` | passed. A search among 519 mods: 2.3 ms |
 | Mods arrive, change and break while the game runs, `src/mods/code.goose`, `live.goose`: compiling in the background with a cache, a saved file takes effect, a mistake is told and the last good version keeps running, a mod with a fault is left out, a start without mods after a crash | `python3 scripts/test.py mods/live` | passed, 27.8 s. A data mod is on after 1.1 ms, a saved data file after 301 ms; new code after 256 ms, a saved code file after 552 ms, a mistake told after 566 ms; the next start takes the C text from the cache: 2.2 ms |
-| The bridge, `src/mods/turns.goose`, `bridge.goose`, `memory.goose`: all 52 functions, 24 kinds of actions, events, `State` in the world, faults, wrong names, the six examples, settings | `python3 tests/mods/bridge_test.py` | 8 of 8, 5.6 s: the three code templates run too. In the test it runs with doubles for the packages that do not exist yet |
+| The bridge, `src/mods/turns.goose`, `bridge.goose`, `memory.goose`: all 52 functions, 24 kinds of actions, events, `State` in the world, faults, wrong names, the six examples, settings | `python3 tests/mods/bridge_test.py` | 9 of 9, 4.5 s: the three code templates run too, and panels never cover each other. In the test it runs with doubles for the packages that do not exist yet |
 | The pages, `src/mods/pages.goose`: mods, settings, questions before a change, conflicts, load order, packs, bin, sharing, files from others, the start after a crash | `python3 tests/mods/pages_test.py` (`--show` prints every page) | 15 checks passed, 51 s (almost all of it compiling). Two devices: a pack shared by the first gives the second the same world hash. With 516 mods an open page costs under 0.01 ms per frame; making it again 0.37 ms on average, 5.2 ms at most |
 | Playing together, `src/mods/together.goose`: the list of the host, the question to the guest, files by hash, changes in one tick, `Shared` for guests, a guest takes over, a world remembers its pack | `python3 tests/mods/together_test.py` (`--show` prints both sides) | 4 checks passed, five runs in a row; 11 s, 59 s with compiling. Two programs with a real socket; `session` and `net` are doubles. The host changed its mods four times, and every tick ran with the same data on both sides. 10 harmful lists refused. `Shared` took 2.3 to 2.6 KB a second; the budget is 2 KB, new code on a guest asks for everything again |
 | The checker, `scripts/check_moddable.py`, the schemas in `mods/sdk/schemas/`, the templates in `mods/sdk/templates/` | `python3 tests/mods/moddable_test.py` | passed, 3.4 s; in the joined copy with the real packages too, 24 s. The 52 functions and 26 structs are the same in all places. 12 files of the base game, 8 templates and 12 examples have no mistake with the real structs. 11 kinds of mistakes, made in a copy, are all found |
 | What mods cost in the running game | `python3 tests/mods/bridge_test.py --time` | 20 mods: 0.015 to 0.023 ms per frame on average, 0.063 to 0.096 ms in a tick with 29 orders. Without mods 0.0003 ms |
+| **The whole game with real mods**, in the joined copy: the page Mods, turning on, code, rules, a material, building, a panel with a button, a saved file, a mistake, closing, starting again | `python3 tests/mods/whole_test.py` (`--pictures` saves what the window shows, `--show` the log) | 18 checks passed, 36 s. New code runs 307 ms after the tap, rules after 100 ms; the longest picture while a mod is turned on: 37 to 85 ms on a computer without a graphics chip (4,584 ms before the patch for WS3); the world remembers `State` over a restart |
 | The whole game still starts, now with the real `mods::boot` and `mods::poll` | `python3 scripts/test.py app` (alone: see below) | passed, 46 s |
 | Contracts | `python3 scripts/contracts.py check` | passed: 8 packages, 10 stand-ins |
 
@@ -52,13 +56,16 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 
 ## Half done
 
-- The game itself does not call the bridge before WS1 builds `native/mod` in (request 1). The test uses doubles for the packages that do
-  not exist yet (`tests/mods/doubles.py`).
+- The game itself does not call the bridge before WS1 builds `native/mod` in (request 1, the patch is ready).
+- In the whole game nobody says yet which place is under the mouse (`build`, WS7, is a stand-in). So a mod cannot follow the pointer there, and the small game
+  shows its points but not its button "Begin here". With doubles both work.
 - `src/mods/mods.goose`: everything of the contract is real now.
-- Playing together was never tried with a real `session` and `net`: they do not exist yet. What they have to do stands in request 13.
+- Playing together was never tried with the real `session` and `net`. They exist now in other branches. What they have to do stands in request 13.
 - World code that calls `note`, `tell` or `sound` too often is not slowed down yet (`MULTIPLAYER.md` §12).
 - "Always trust mods from this host" is not built: a name is easy to copy, `net` has to say for certain who the host is.
-- The pages were only seen as text, through a double for `ui`. Nobody has seen them drawn: `ui` does not exist yet.
+- The pages were seen drawn by WS1's small stand-in for `ui` in a window of 900 x 700. The real `ui` (WS7) does not exist yet, and nobody has seen them on a phone.
+- The height of a mod's panel is calculated from the heights in `docs/UI_SPEC.md`, because `ui::card` wants it before the rows are there. Letters are counted, not
+  measured: about 28 in one line.
 - `ui/`, `sounds/`, `matter/`, `parts/`, `tools/`, `controls/` and `text/` have no JSON schema: the packages that own them do not read them yet.
 - Templates for tools, panels and sounds are missing for the same reason.
 - The schemas were checked with a small checker of our own. No editor was tried.
@@ -66,13 +73,16 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 ## The joined copy
 
     git clone https://github.com/worldshapergame/agon build/others/all, there: git checkout -B whole origin/<this branch>
-    git merge origin/freebuff/<branch> for each other workstream (list: git branch -r), then: git apply docs/status/ws1-architecture.patch
+    git merge origin/freebuff/<branch> for each other workstream (list: git branch -r)
+    git apply docs/status/ws2-for-ws1.patch docs/status/ws2-for-ws3.patch docs/status/ws2-for-ws4.patch
+    python3 scripts/build_pc.py linux, then: python3 tests/mods/whole_test.py --pictures
 
-On 2026-12-23 there was no conflict. One line had to be changed by hand, see request 14.
+The build takes a minute and a half. On 2026-12-23 at 20:12 the only conflict was in `docs/ARCHITECTURE.md` (WS1's text is the newer one). Joined were WS1 `9014846…`,
+WS3 `9ccea6b…`, WS4 `c1ef882…`, WS6 `d4560a5…` and `d4565e6…`, WS8 `fef9601…`.
 
 ## What the checker says is missing (joined copy, 2026-12-23)
 
-- `matter/` is read by nobody: the recipes of the base game and of mods do not reach the matter (WS4).
+- `matter/` is read by nobody: the recipes of the base game and of mods do not reach the matter (WS4; a patch is ready, see request 7).
 - `light/quality`: the shell writes `size`, `rays`, `rate`, `show_speed`; the renderer reads `scale`, `short_side` and others. So the slider "Picture size"
   changes nothing (WS1, WS6). `size`, `rays` and `rate` have no unit, limits or help.
 - No value in the base game: `ui/layout` (5 fields), `sounds/volume` (2), `profile/player` (5), `rules/world` `sea_waves`, `sea_wave_length`, `sea_wave_direction`,
@@ -89,9 +99,9 @@ A real phone, a real Android system, a real Windows PC.
 
 ## Requests to other workstreams
 
-1. **WS1, build:** add `mod` to `FOLDERS` in `scripts/program.py` (only `mod.c`), define `AGON_MODS`, and pack `agonc` and
-   `libagonmod` / `agonmod.dll` with `native/mod/build.py` (`agonc(system)`, `library(system)`). Build them in the preparation of
-   `scripts/test.py`: the first time takes longer than a test may. Pin the Goose source, later glslang. Publish
+1. **WS1, build:** `git apply docs/status/ws2-for-ws1.patch` does it all: `mod.c` and `AGON_MODS` in `scripts/program.py`, `agonc` and `libagonmod` beside the program
+   and in the APK, the rows for the pages in `src/app/app.goose`, and `src/app/pages.goose` asks for its own items only (it read all of `light/`, so each field of the
+   renderer counted as a mistake: 30 of them). Checked on Linux with 18 checks. Pin the Goose source, later glslang. Publish
    `agonmod-source-v<version>.zip` (`build.py source <file.zip>`), because TinyCC is LGPL.
 2. **WS1, checker:** `scripts/contracts.py` stops at `'"'`, `\"`, `//` inside a text, and brackets as characters.
 3. **WS1, tools:** the shared zig cache belongs to its first user; other chats need their own. No SDL for Windows is pinned.
@@ -105,6 +115,10 @@ A real phone, a real Android system, a real Windows PC.
    ending in `.agonmod` and `.agonpack` belong to `mods`, worlds to `app`.
    **WS7:** `sends` of a page holds `<mod>:<name>`. A function of `mods` will take it; it is not defined yet.
 7. **WS8, WS1:** mods must hear before a world closes (`on_stop`). `mod_detach` only runs at the end of the app.
+   **WS3, please take `docs/status/ws2-for-ws3.patch`:** `world::reload` made the whole land new whenever any data changed. A mod that only changes gravity then stopped the
+   picture for 4.6 s here; with the patch 57 ms. The land stays when `terrain/` did not change.
+   **WS4, `docs/status/ws2-for-ws4.patch`** is a first step for your 5d: `matter::reload` reads `matter/`, all 21 materials arrive without a mistake (0.2 ms), and names in
+   `burns_to` are numbers already. Still open: a row's number may be another one when mods change, so a world has to keep the names of its recipes.
 8. **Everyone:** `const for` may make 100,000 nodes in the whole game.
 9. **WS4:** units the bridge sends in `matter::Brush`, because the contract names none: `heat` 1/256 K, `charge` millivolts, `move`
    1/2^24 cell of its level per step, `amount` 65536 for all of it.

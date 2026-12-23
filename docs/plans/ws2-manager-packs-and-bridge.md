@@ -74,7 +74,8 @@ or newer`, `someone.jars is not on this device`, `never together with …`, `mad
 - After a fault the mod is off until its files change or the player turns it on again; a new unit without it is ordered.
 - **Hot reload**: one own mod per frame, ten rounds a second at most: names and times of its files. When a round found something else than before and the next round
   the same again (nobody is still writing), everything is read again: data through `data::open`, code through a new job.
-- **Safe start**: `cache/starting` is written before mods are loaded and removed after 300 good frames. When it is there at the start, no code runs until the
+- **Safe start**: `cache/starting` is written before mods are loaded and removed after 300 good frames, or earlier when the
+  player closes the game (`mods_closed`, called by `mod_detach`) or a phone puts it into the background after 30 frames. When it is there at the start, no code runs until the
   player chose: start without mods, turn off the mod changed last, or try again.
 
 ### 2.5 The queue of calls

@@ -1,0 +1,17 @@
+diff --git a/src/matter/matter.goose b/src/matter/matter.goose
+index 3ef8936..63ccd57 100644
+--- a/src/matter/matter.goose
++++ b/src/matter/matter.goose
+@@ -109,6 +109,12 @@ struct Sample {
+ 
+ fn create(m: Matter&, most_awake: i32) { if !m.gpu.open { solver_open(m); } }          // sizes the buffers for this device
+ fn reload(m: Matter&, d: const data::Store&) {                      // matter/ recipes, and what rules/ says about matter
++    var all: data::Row<MaterialRecipe>[>..] = [];
++    if data::table(d, "matter", all) {                              // a name in burns_to is already the number of its row
++        m.recipes.clear();
++        for &row in all { m.recipes.push(row.value);  m.recipes[m.recipes.len - 1].name = row.name; }     // find() asks for the name of the item
++        m.recipes_new = true;
++    }
+     var rows: data::Row<Rules>[>..] = [];
+     if data::table(d, "rules", rows) { for &row in rows { if row.name == "world" { set_rules(m, row.value); } } }
+ }

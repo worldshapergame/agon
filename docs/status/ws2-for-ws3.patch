@@ -1,0 +1,30 @@
+diff --git a/src/world/world.goose b/src/world/world.goose
+index bb8f1dc..773c6be 100644
+--- a/src/world/world.goose
++++ b/src/world/world.goose
+@@ -3,6 +3,7 @@
+ import vec;
+ import core;
+ import data;
++import gfx;
+ import .ask;
+ import .index;
+ import .memory;
+@@ -61,6 +62,7 @@ root struct World {
+     table_from: f32 = 0.0, table_by: f32 = 0.0,  // heights of the tables
+     rag: Lattice = Lattice { .. },               // makes borders between materials uneven
+     version: u32 = 0,                            // grows with every new style
++    read: u32 = 0, renewed: u32 = 0,             // which state of terrain/ and of the graphics chip the land was made for
+     // the memory that both halves read (memory.goose)
+     number: u32 = 0,                             // which world this is: 1, 2, ...
+     mem: u32[>..] = [], stamps: i64[>..] = [],   // stamps: the last change in every part of it
+@@ -95,6 +97,9 @@ fn create(w: World&, style: u32, seed: u64) {
+     w.ready = true;
+ }
+ fn reload(w: World&, d: const data::Store&) {                       // terrain/ styles
++    let now = data::version(d, "terrain");
++    if w.ready && now == w.read && gfx::renewals() == w.renewed { return; }     // another folder changed: the land stays, nothing is baked again
++    w.read = now;  w.renewed = gfx::renewals();
+     data::table(d, "terrain", w.styles);
+     if w.ready { build_land(w); }
+ }

@@ -181,4 +181,4 @@ void mod_input(void) { run(AT_INPUT); }
 void mod_world_tick(void) { run(AT_WORLD); }
 void mod_screen_frame(void) { run(AT_SCREEN); }
 void mod_poll(void) { poll(); }
-void mod_detach(void) { if (next.thread) take_next(); end_unit(); }
+void mod_detach(void) { if (next.thread) take_next(); end_unit(); mods_closed(); }

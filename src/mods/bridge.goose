@@ -451,11 +451,13 @@ export "mx_go_back" fn api_go_back(name: const u8[:]) -> bool { let all .= engin
 
 // ── the screen ──────────────────────────────────────────────────────────────────────────
 
-struct Panel { key: u64 = 0, rows: i32 = 0 }
-var panels: Panel[>..] = [];                                      // how many rows each card had in the last frame: its height is needed before its rows
-var open_card: u64 = 0;           var card_rows: i32 = 0;         var card_loose = false;     // loose: made for rows that stand outside a card
-var cards_x: f32 = 0.0;           var cards_y: f32 = 0.0;
-let ROW: f32 = 44.0;                                              // points, large enough for a finger
+struct Panel { key: u64 = 0, high: f32 = 0.0 }
+var panels: Panel[>..] = [];                                      // how high the rows of each card were in the last frame: a card needs this before its rows
+var open_card: u64 = 0;           var card_high: f32 = 0.0;       var card_loose = false;     // loose: made for rows that stand outside a card
+var cards_x: f32 = 0.0;           var cards_y: f32 = 0.0;         var cards_top: f32 = 0.0;
+let CARD: f32 = 260.0;                                            // how wide, in points
+let TITLE: f32 = 56.0;
+let ROW: f32 = 56.0;                                              // 48 points for a finger and 8 between two (docs/UI_SPEC.md §5)
 fn on_screen() -> bool { return turn >= 0 && phase == Phase.Screen; }
 fn begin_card(all: Reach&, title: const u8[:], loose: bool) -> bool {
     if !on_screen() { return false; }
@@ -463,13 +465,18 @@ fn begin_card(all: Reach&, title: const u8[:], loose: bool) -> bool {
     let h = core::hash_of(str(coded[turn].id, "\n", title));
     var key: u64 = 1;
     for i in 7 { key = key << 8 | h.bytes[i]; }
-    var rows: i32 = 1;
-    for &p in panels { if p.key == key { rows = p.rows; } }
-    let height = rows * ROW + (if title.len > 0 { 40.0 as f32 } else { 12.0 as f32 });
-    if cards_y + height > host::screen().h || !ui::card(all.u, core::Rect { x: cards_x, y: cards_y, w: 260.0, h: height }, title) { return false; }
-    cards_y += height + 8.0;
+    let top = if title.len > 0 { TITLE } else { 8.0 as f32 };
+    var high = top + ROW;
+    for &p in panels { if p.key == key { high = top + p.high; } }
+    high += 8.0;
+    let area = host::screen();
+    if cards_y > cards_top && cards_y + high > area.h { cards_x += CARD + 8.0; cards_y = cards_top; }          // the next column
+    if cards_x + CARD > area.w { return false; }
+    high = min(high, area.h - cards_y);                           // higher than the screen: its end is cut off
+    if !ui::card(all.u, core::Rect { x: cards_x, y: cards_y, w: CARD, h: high }, title) { return false; }
+    cards_y += high + 8.0;
     open_card = key;
-    card_rows = 0;
+    card_high = 0.0;
     card_loose = loose;
     return true;
 }
@@ -477,21 +484,27 @@ fn end_card(all: Reach&) {
     if open_card == 0 { return; }
     ui::card_end(all.u);
     var known = false;
-    for &p in panels { if p.key == open_card { p.rows = card_rows; known = true; } }
-    if !known { if panels.len > 200 { panels.clear(); } panels.push(Panel { key: open_card, rows: card_rows }); }
+    for &p in panels { if p.key == open_card { p.high = card_high; known = true; } }
+    if !known { if panels.len > 200 { panels.clear(); } panels.push(Panel { key: open_card, high: card_high }); }
     open_card = 0;
 }
-fn row(all: Reach&) -> bool {
+fn row(all: Reach&, high: f32) -> bool {
     if !on_screen() || (open_card == 0 && !begin_card(all, "", true)) { return false; }
-    card_rows += 1;
+    card_high += high;
     return true;
 }
+fn label_high(text: const u8[:]) -> f32 {                         // long lines go on below: about 28 letters fit side by side
+    var lines: i64 = 0;
+    for line in split(text, '\n') { lines += 1 + max(letters(line) - 1, 0) / 28; }
+    return lines as f32 * 32.0 + 4.0;
+}
+fn letters(text: const u8[:]) -> i64 { var n: i64 = 0; for c in text { if c & 0xc0 != 0x80 { n += 1; } } return n; }
 export "mx_ui_card" fn api_card(title: const u8[:]) -> bool { let all .= engine(); return begin_card(all, title, false); }
 export "mx_ui_end" fn api_card_end() { let all .= engine(); if !card_loose { end_card(all); } }
-export "mx_ui_label" fn api_label(text: const u8[:]) { let all .= engine(); if row(all) { ui::label(all.u, text); } }
-export "mx_ui_button" fn api_button(text: const u8[:]) -> bool { let all .= engine(); return row(all) && ui::button(all.u, text); }
-export "mx_ui_toggle" fn api_toggle(text: const u8[:], on: bool&) -> bool { let all .= engine(); return row(all) && ui::toggle(all.u, text, on); }
-export "mx_ui_slider" fn api_slider(text: const u8[:], v: f32&, lo: f32, hi: f32) -> bool { let all .= engine(); return row(all) && ui::slider(all.u, text, v, lo, hi); }
+export "mx_ui_label" fn api_label(text: const u8[:]) { let all .= engine(); if row(all, label_high(text)) { ui::label(all.u, text); } }
+export "mx_ui_button" fn api_button(text: const u8[:]) -> bool { let all .= engine(); return row(all, ROW) && ui::button(all.u, text); }
+export "mx_ui_toggle" fn api_toggle(text: const u8[:], on: bool&) -> bool { let all .= engine(); return row(all, ROW) && ui::toggle(all.u, text, on); }
+export "mx_ui_slider" fn api_slider(text: const u8[:], v: f32&, lo: f32, hi: f32) -> bool { let all .= engine(); return row(all, ROW + 14.0) && ui::slider(all.u, text, v, lo, hi); }
 fn opaque(color: u32) -> u32 { return if color >> 24 == 0 { color | 0xff000000 } else { color }; }                   // 0xRRGGBB, or 0xAARRGGBB
 export "mx_line" fn api_line(a: agon::Pos, b: agon::Pos, color: u32) { let all .= engine(); if on_screen() { ui::line(all.u, to_anchor(all.view, a), to_anchor(all.view, b), opaque(color)); } }
 export "mx_ring" fn api_ring(at: agon::Pos, normal: agon::Dir, radius: f32, color: u32) {

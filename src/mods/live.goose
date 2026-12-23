@@ -16,6 +16,9 @@ let GOOD: i64 = 300;                                              // so many fra
 let PAUSE: f64 = 100.0;                                           // milliseconds between two looks at the files of own mods
 var good_frames: i64 = -1;                                        // -1: nothing to prove
 var taken: u32 = 0;                                               // the state of `changes` that data and code have
+var told: u32 = 0;                                                // the state of the data whose mistakes stand in the log
+var told_lines: u8[>..] = [];
+let MOST_TOLD: i64 = 20;
 
 fn start_all(d: data::Store&) {
     held = host::storage_time(STARTING) != 0;                     // the last start did not get through
@@ -32,6 +35,15 @@ fn prove_start() {
     if held || running.len == 0 { return; }
     host::storage_write(STARTING, "a start with mods is under way");
     good_frames = 0;
+}
+fn got_through() {
+    if good_frames < 0 { return; }
+    host::storage_remove(STARTING);
+    good_frames = -1;
+}
+export "mods_closed" fn closed() { got_through(); }               // the player closed the game: that is no crash, however short it was
+fn left(events: const host::Event[:]) {                           // a phone often ends an app that is in the background, without a word
+    if good_frames > 30 { for &e in events { match e { Focus f => { if !f.focused { got_through(); } }, _ => {}, } } }
 }
 enum AfterCrash { WithoutMods, WithoutLast, Again }
 fn decide(d: data::Store&, what: AfterCrash) {                    // what the player chose on the page after a crash
@@ -74,8 +86,27 @@ fn take_over(d: data::Store&) -> bool {
     want_code();
     return data::changes(d) != before;
 }
+// All mistakes in data, also those of the game itself: a player cannot repair those, so the page does not list them. The packages read their
+// data after take_over(), so this is the first moment when all of them have.
+fn log_problems(d: const data::Store&) {
+    if told == data::changes(d) { return; }
+    told = data::changes(d);
+    let all .= data::problems(d);
+    var lines: u8[>..] = [];
+    for &p, i in all {
+        if i == MOST_TOLD { format(lines, "and ", all.len - i, " more mistakes in data\n"); break; }
+        let who = if p.source > 0 { str(name_of(data::source(d, p.source).id)) } else { str("Agon itself") };
+        format(lines, who, ": ", place_of(p), p.text, "\n");
+    }
+    if lines == told_lines { return; }                            // another file changed, and these mistakes are still the same
+    for line in split(lines, '\n') { if line.len > 0 { host::log(2, line); } }
+    told_lines.clear();
+    told_lines.append(lines);
+}
+fn place_of(p: const data::Problem&) -> u8[>..] { return if p.line > 0 { str(p.file, " line ", p.line, ": ") } else { str(p.file, ": ") }; }
 fn each_frame(d: data::Store&) -> bool {                          // true: packages read their data again
-    if good_frames >= 0 { good_frames += 1; if good_frames >= GOOD { host::storage_remove(STARTING); good_frames = -1; } }
+    log_problems(d);
+    if good_frames >= 0 { good_frames += 1; if good_frames >= GOOD { got_through(); } }
     watch();
     let news = (taken != changes && may_take() && take_over(d)) || news_waiting;           // with guests here all change in the same tick
     news_waiting = false;

@@ -158,7 +158,7 @@ ALL_WORLD = [
     'order 0 ' + say('Tell', 254, '', 0.0, fine(0, 0, 0), 'one 2 three'), f'order 0 MovePlayer {{ core::PlayerId {{ 3 }}, {AT} }}', 'order 0 ' + say('Note', 1, 'boom', 0.5, AT, 'text'),
     'save_point before', 'go_back before', 'order 0 ' + say('Sound', 254, '', '0.800000011920929', AT, 'test.all:glug'),
 ]
-ALL_SCREEN = '''card core::Rect { 12.0, 64.0, 260.0, 216.0 } Card
+ALL_SCREEN = '''card core::Rect { 12.0, 64.0, 260.0, 282.0 } Card
 label a 1 b
 button Press
 toggle Switch false
@@ -404,6 +404,26 @@ def templates():
     return 'the three code templates of the SDK run as they are: rain, what is under the pointer, and two rounds of the small game, one lost and one won'
 
 
+def panels():
+    """Panels of mods stand below each other, and in a second column when the first one is full. None covers another one."""
+    screen = """fn on_ui(ui: agon::Ui&) {
+    ui.card("One") { ui.label("short"); ui.button("A"); ui.button("B"); }
+    ui.card("Two") { ui.label("a sentence that is much too long to stand in one single line of it"); }
+    for i in 9 { ui.card(["a", "b", "c", "d", "e", "f", "g", "h", "i"][i]) { ui.button("here"); } }
+}
+"""
+    lines, _ = play('panels', 'on test.all\nwait\nframe 4\nevents\nframe 1\n', {'test.all': {'screen.goose': screen}})
+    last = [i for i, line in enumerate(lines) if line.startswith('card ') and line.endswith(' One')][-1]
+    cards = [[float(x) for x in re.findall(r'-?\d+\.\d+', line)] for line in lines[last:] if line.startswith('card ')]
+    assert [c[3] for c in cards[:3]] == [56 + 36 + 2 * 56 + 8, 56 + 3 * 32 + 4 + 8, 56 + 56 + 8], cards
+    for i, (x, y, w, h) in enumerate(cards):
+        for a, b, c, d in cards[:i]:
+            assert x >= a + c or y >= b + d, cards
+    columns = sorted({c[0] for c in cards})
+    assert len(cards) >= 8 and len(columns) >= 2 and all(c[1] == 64.0 for c in cards if c == next(k for k in cards if k[0] == c[0])), cards
+    return f'{len(cards)} panels in {len(columns)} columns, none covers another one'
+
+
 def cost():
     """20 mods: the six examples and 14 more. Against the same frames without any mod."""
     folder = ROOT / 'mods/examples'
@@ -426,7 +446,7 @@ def cost():
     return '\n'.join(out)
 
 
-ALL = [everything, players, happenings, remembers, goes_on, names, examples, templates]
+ALL = [everything, players, happenings, remembers, goes_on, names, examples, templates, panels]
 
 if __name__ == '__main__':
     try:

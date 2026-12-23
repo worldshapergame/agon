@@ -172,7 +172,7 @@ fn fill_screen(all: Reach&) {
     open_card = 0;
     let insets = host::safe_insets();
     cards_x = insets.x + 12.0;
-    cards_y = insets.y + 64.0;                                    // under the status pill (docs/UI_SPEC.md §11)
+    cards_top = insets.y + 64.0;      cards_y = cards_top;        // under the status pill (docs/UI_SPEC.md §11)
     let place, pointing = build::pointer(all.b);
     let area = host::screen();
     let now = agon::Frame {

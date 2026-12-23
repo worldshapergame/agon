@@ -1,0 +1,118 @@
+diff --git a/scripts/build_android.py b/scripts/build_android.py
+index 97fbbf5..60561a1 100644
+--- a/scripts/build_android.py
++++ b/scripts/build_android.py
+@@ -98,6 +98,8 @@ def libraries(abi):
+             steps.run(strip, f'making {name} smaller')
+             steps.made(small, [file], strip)
+         out[name] = small
++    for made in program.mod_build.build('android' if abi == PHONE else 'emulator'):       # the code of mods (WS2): libagonc.so and libagonmod.so, already small
++        out[made.name] = made
+     return out
+ 
+ 
+diff --git a/scripts/build_pc.py b/scripts/build_pc.py
+index ec9db25..d888c29 100644
+--- a/scripts/build_pc.py
++++ b/scripts/build_pc.py
+@@ -27,6 +27,13 @@ def folder(system):
+     return steps.BUILD / 'pc' / system
+ 
+ 
++def beside(out, system):
++    """The two programs for the code of mods: the compiler, and the library that runs what it made (native/mod/build.py)."""
++    for made in program.mod_build.build(system):
++        steps.write(out / made.name, made.read_bytes())
++        (out / made.name).chmod(0o755)
++
++
+ def linux():
+     command, libraries = program.linux()
+     out, objects = folder('linux'), steps.BUILD / 'obj/linux'
+@@ -36,6 +43,7 @@ def linux():
+     program.link_linux(out / 'agon', made, libraries, [*command, '-s'])         # without names, a third smaller
+     for name in ('libSDL3.so.0', 'libiconv.so.2'):
+         steps.write(out / name, (libraries / name).read_bytes())
++    beside(out, 'linux')
+     steps.write(out / 'icon.png', icons.make()[1].read_bytes())
+     program.assets(out / 'assets')
+     return out / 'agon'
+@@ -50,6 +58,7 @@ def windows():
+     out.mkdir(parents=True, exist_ok=True)
+     program.link_windows(out / 'agon.exe', made, sdl, command)
+     steps.write(out / 'SDL3.dll', (sdl / 'bin/SDL3.dll').read_bytes())
++    beside(out, 'windows')
+     program.assets(out / 'assets')
+     return out / 'agon.exe'
+ 
+diff --git a/scripts/program.py b/scripts/program.py
+index cb1057c..7f53b21 100644
+--- a/scripts/program.py
++++ b/scripts/program.py
+@@ -9,11 +9,12 @@ import shutil
+ import sys
+ from pathlib import Path
+ 
+-sys.path.insert(0, str(Path(__file__).resolve().parent))
++sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent / 'native/mod')]
+ import build_shaders
+ import contracts
+ import fetch_toolchain
+ import steps
++import build as mod_build               # native/mod/build.py (WS2): agonc and libagonmod
+ 
+ ROOT, BUILD = steps.ROOT, steps.BUILD
+ GAME = BUILD / 'gen/game.c'
+@@ -25,7 +26,7 @@ DECIDES = [f'src/{p}' for p in ('core', 'world', 'solid', 'matter', 'logic', 'se
+           [f'shaders/{p}' for p in ('common', 'world', 'solid', 'matter')] + \
+           [f'mods/agon.base/{k}' for k in ('matter', 'parts', 'tools', 'builds', 'rules', 'worlds', 'terrain')]
+ # Error texts name source files: from the root folder on, never with the folders of the computer that built it.
+-OPTIMISE = ['-std=gnu11', '-O2', '-ffp-contract=off', '-fvisibility=hidden', f'-ffile-prefix-map={ROOT}=.']
++OPTIMISE = ['-std=gnu11', '-O2', '-DAGON_MODS', '-ffp-contract=off', '-fvisibility=hidden', f'-ffile-prefix-map={ROOT}=.']
+ WARN = ['-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-missing-field-initializers']
+ 
+ 
+@@ -83,6 +84,7 @@ def headers():
+ def native(folder, command, without=()):
+     """Compiles the C of native/ for one platform. Returns the object files."""
+     sources = [f for top in FOLDERS for f in sorted((ROOT / 'native' / top).rglob('*.c')) if f.relative_to(ROOT / 'native').as_posix() not in without]
++    sources.append(ROOT / 'native/mod/mod.c')                       # the other files in that folder belong to agonc and libagonmod
+     return steps.compile_c(sources, folder, [*command, *OPTIMISE, *headers()], lambda f: ['-w'] if 'third' in f.parts or 'gen' in f.parts else WARN)
+ 
+ 
+diff --git a/src/app/app.goose b/src/app/app.goose
+index c45d47f..775bc5c 100644
+--- a/src/app/app.goose
++++ b/src/app/app.goose
+@@ -14,9 +14,9 @@ import worlds;
+ namespace app;
+ 
+ // Pages that other packages draw. A row for one appears as soon as there is a page behind it.
+-let HAS_MODS = false;                                            // mods::frame (WS2)
+-let HAS_NET = false;                                             // net::frame (WS8)
+-let HAS_DATA = false;                                            // data::choose keeps settings (WS2)
++let HAS_MODS = true;                                             // mods::frame (WS2)
++let HAS_NET = true;                                              // net::frame (WS8)
++let HAS_DATA = true;                                             // data::choose keeps settings (WS2)
+ 
+ root struct App {                                                // private
+     page: i32 = 0,                                               // how many were opened so far
+diff --git a/src/app/pages.goose b/src/app/pages.goose
+index f79fc60..20f70f4 100644
+--- a/src/app/pages.goose
++++ b/src/app/pages.goose
+@@ -272,10 +272,10 @@ fn read_settings(a: App&, d: const data::Store&) {
+     var l: data::Row<Layout>[>..] = [];
+     var v: data::Row<Volume>[>..] = [];
+     var p: data::Row<core::Profile>[>..] = [];
+-    if data::table<Quality>(d, "light", q) { for r in q { if r.name == "quality" { a.quality = r.value; } } }
+-    if data::table<Layout>(d, "ui", l) { for r in l { if r.name == "layout" { a.layout = r.value; } } }
+-    if data::table<Volume>(d, "sounds", v) { for r in v { if r.name == "volume" { a.volume = r.value; } } }
+-    if data::table<core::Profile>(d, "profile", p) { for r in p { if r.name == "player" { a.profile = r.value; } } }
++    if data::table<Quality>(d, "light", "quality", q) { for r in q { if r.name == "quality" { a.quality = r.value; } } }
++    if data::table<Layout>(d, "ui", "layout", l) { for r in l { if r.name == "layout" { a.layout = r.value; } } }
++    if data::table<Volume>(d, "sounds", "volume", v) { for r in v { if r.name == "volume" { a.volume = r.value; } } }
++    if data::table<core::Profile>(d, "profile", "player", p) { for r in p { if r.name == "player" { a.profile = r.value; } } }
+     a.styles.clear();
+     host::wish_hz(a.quality.rate);
+ }

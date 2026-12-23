@@ -186,6 +186,7 @@ export "mods_built" fn built(about: const u8[:], problem: const u8[:]) {
         if word == "list" { let mod, folder, _ = split_once(b, ' '); var x = List { mod: num(mod) as! i32 }; data::say(x.folder, folder); next_lists.push(x); }
     }
 }
+export "mods_closed" fn closed() {}                                // the game was closed: no crash (src/mods/live.goose)
 export "mods_attached" fn attached(on: bool) {
     print(if on { "attached" } else { "nothing attached" });
     mods = [];

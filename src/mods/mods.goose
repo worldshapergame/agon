@@ -43,6 +43,7 @@ fn poll() -> bool {                                              // true: data c
     let all = reach;
     guard all else { return false; }
     if switch_now { use_coming(all); }
+    left(all.lists.events);
     let before = taken;
     let news = each_frame(all.d);
     if taken != before { if visiting { check_visit(all); } else { after_take(all); } }

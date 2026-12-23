@@ -357,7 +357,7 @@ fn wrong_with(all: Reach&, m: const Installed&) -> u8[>..] {
     if trouble_of(m.id).len > 0 { return str(trouble_of(m.id)); }
     if m.problem.len > 0 { return str(m.problem); }
     for &s in said { if s.error && s.id == m.id { return with(t(all, "mistake", "A mistake: {1}"), str(s.file, if s.line > 0 { str(" line ", s.line, ": ") } else { str(": ") }, s.text)); } }
-    for &p in data::problems(all.d) { if data::source(all.d, p.source).id == m.id { return with(t(all, "mistake", "A mistake: {1}"), str(p.file, if p.line > 0 { str(" line ", p.line, ": ") } else { str(": ") }, p.text)); } }
+    for &p in data::problems(all.d) { if data::source(all.d, p.source).id == m.id { return with(t(all, "mistake", "A mistake: {1}"), str(place_of(p), p.text)); } }
     if cost_of(m.id) > SLOW { return with(t(all, "slow", "It is slow: {1} ms"), hundredths(cost_of(m.id))); }
     return str();
 }
@@ -373,7 +373,8 @@ fn sort_after(s: Sort) -> Sort {
     };
 }
 fn count_wrong(all: Reach&) -> i64 {
-    var n = data::conflicts(all.d).len + data::problems(all.d).len + troubles.len + faults.len;
+    var n = data::conflicts(all.d).len + troubles.len + faults.len;
+    for &p in data::problems(all.d) { if p.source > 0 { n += 1; } }                    // those of the game itself stand in the log
     for &s in said { if s.error { n += 1; } }
     return n;
 }
@@ -716,7 +717,7 @@ fn rows_conflicts(all: Reach&) {
     for &x in troubles { say_text(str(name_of(x.id), ": ", x.text)); }
     for &f in faults { say_text(fault_sentence(f)); }
     for &s in said { if s.error { say_text(sentence_of(s)); } }
-    for &p in data::problems(all.d) { say_text(str(source_name(all, p.source), ": ", p.file, if p.line > 0 { str(" line ", p.line, ": ") } else { str(": ") }, p.text)); }
+    for &p in data::problems(all.d) { if p.source > 0 { say_text(str(source_name(all, p.source), ": ", place_of(p), p.text)); } }
     if widgets.len == 0 { say_text(t(all, "all_fine", "Everything is fine.")); }
     let end = widgets.len;
     put_button(Act.Back, t(all, "back", "Back"));
