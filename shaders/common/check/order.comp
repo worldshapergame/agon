@@ -7,7 +7,7 @@
 layout(local_size_x = 64) in;
 layout(std430, binding = AT_CHECK) buffer Numbers { uint number[]; };
 #if STEP == 0
-layout(push_constant) uniform Push { uint add; };
+layout(push_constant) uniform Push { uint add; };  // layout: gfx.CheckAdd
 void main() {
     uint i = gl_GlobalInvocationID.x;
     if (i < number.length()) number[i] = number[i] * 3u + add + i;

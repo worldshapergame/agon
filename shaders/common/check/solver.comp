@@ -1,6 +1,6 @@
 #version 450
 // build: PASS=0,1,2,3,4
-// From docs/plans/ws4-solver-prototype.md, word for word: the reference scene of the self-test (docs/ARCHITECTURE.md §11.9).
+// From docs/plans/ws4-solver-prototype.md, word for word: the reference scene of the self-test (docs/ARCHITECTURE.md §11 rule 9).
 // Only the numbers of the buffers are its own, so that it can run beside the game (shaders/common/bindings.glsl).
 // solver.comp: one matter step in three passes: 1 cells, 2 nodes, 3 particles.
 // PASS 0 enters all particles once at the start, PASS 4 forgets the lists of the last step.
@@ -24,7 +24,7 @@ layout(std430, binding = AT_CHECK + 6) buffer Sums { ivec4 sum[]; };
 // per used cell and node: momentum, mass | fill, heat
 layout(std430, binding = AT_CHECK + 7) buffer Nodes { vec4 node[]; };     // motion, fill
 layout(std430, binding = AT_CHECK + 8) buffer Heats { float warm[]; };
-layout(push_constant) uniform Pc { int n; float gravity; };
+layout(push_constant) uniform Pc { int n; float gravity; };  // layout: gfx.CheckPush
 #include "common.glsl"
 #define NODE_V(i) node[i].xyz
 #define NODE_FILL(i) node[i].w

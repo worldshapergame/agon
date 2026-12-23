@@ -1,0 +1,147 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// build: PASS=0,1,2
+// shaders/render/sky.comp (WS6): the light of the sky, by eight wavelengths. Runs only when the air or the sun changed.
+//
+// Air, haze and ozone lie in layers as Hillaire has them ("A Scalable and Production Ready Sky and Atmosphere Rendering
+// Technique", 2020). Light scattered once is added up along each way. His shortcut for all other light is up to 28 % off
+// for this air, so it is worked out by orders instead: how much light arrives on average at each height, for each height
+// of the sun, from what arrived the time before. Haze sends most light nearly straight on; for this part that counts as
+// not scattered at all (as if the haze were thinner). What is left is one broad brightening towards the sun; its five numbers
+// are fitted to the exact sky of tests/render/truth, which is met within 5 % in 85 of 100 places, for the sun from 1 to 75 degrees.
+//   PASS=0  sunlight that is left at each height     PASS=1  one order     PASS=2  the table of the sky
+// Lengths are kilometres.
+#include "sky.glsl"
+const int HEIGHTS = 16, SUNS = 32;
+layout(local_size_x = 4, local_size_y = 4) in;
+layout(std430, binding = AT_WORK) buffer Orders {
+    Bands sun_left[HEIGHTS * SUNS];              // through haze that counts as thinner
+    Bands mean[3][HEIGHTS * SUNS];               // light that arrives, on average over all ways: two orders in turn, and all together
+    Bands on_ground[2][SUNS];                    // and what falls on the ground
+};
+#if PASS == 1
+layout(push_constant) uniform Push { uint order; };
+#elif PASS == 2
+layout(binding = AT_IMAGE, rgba16f) uniform writeonly image2D table;
+#endif
+
+const float GROUND = 6360.0, TOP = 6460.0, HIGHEST = 80.0;
+vec3 layers(float h) { return vec3(exp(-h / 8.43), exp(-h / frame.haze_wide.w), max(0.0, 1.0 - abs(h - 25.0) / 15.0)); }     // air, haze, ozone beside the most there is
+float far(float h, float up, out bool ground) {
+    float r = GROUND + h, b = r * r * up * up;
+    ground = up < 0.0 && b >= h * (2.0 * GROUND + h);
+    return ground ? max(0.0, -r * up - sqrt(max(0.0, b - h * (2.0 * GROUND + h)))) : sqrt(max(0.0, b + TOP * TOP - r * r)) - r * up;
+}
+float height_after(float h, float up, float t) {
+    float r = GROUND + h, more = t * (2.0 * r * up + t);
+    return max(0.0, h + more / (sqrt(max(r * r + more, 0.0)) + r));
+}
+vec3 columns(float h, float up, float len, int steps) {
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < steps; ++i) {
+        float s = (float(i) + 0.5) / float(steps);
+        sum += layers(height_after(h, up, len * s * s)) * (2.0 * s * len / float(steps));
+    }
+    return sum;
+}
+Bands taken(vec3 c, float haze) { return frame.air * c.x + frame.haze * (c.y * haze) + frame.ozone * c.z; }
+float air_phase(float c) { return 3.0 / (16.0 * PI * 1.0284) * (1.0426 + 0.9858 * c * c); }
+
+float height_of(int i) { return HIGHEST * pow(float(i) / float(HEIGHTS - 1), 2.5); }
+float sine_of(int j) { float u = -0.55 + 1.55 * float(j) / float(SUNS - 1); return sign(u) * u * u; }
+float row_of(float h) { return clamp(pow(max(h, 0.0) / HIGHEST, 0.4) * float(HEIGHTS - 1), 0.0, float(HEIGHTS) - 1.001); }
+float column_of(float sine) { return clamp((sign(sine) * sqrt(abs(sine)) + 0.55) / 1.55 * float(SUNS - 1), 0.0, float(SUNS) - 1.001); }
+
+#define BETWEEN(list, y, x) between(list[int(y) * SUNS + int(x)], list[int(y) * SUNS + int(x) + 1], list[(int(y) + 1) * SUNS + int(x)], list[(int(y) + 1) * SUNS + int(x) + 1], fract(y), fract(x))
+Bands between(Bands a, Bands b, Bands c, Bands d, float y, float x) { return (a * (1.0 - x) + b * x) * (1.0 - y) + (c * (1.0 - x) + d * x) * y; }
+
+void main() {
+    float thinner = frame.air_facts.w, scatters = frame.air_facts.y, straight_on = frame.air_facts.x, land = frame.air_facts.z;
+#if PASS == 0
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (at.x >= SUNS || at.y >= HEIGHTS) return;
+    float h = height_of(at.y), up = sine_of(at.x);
+    bool blocked;
+    float len = far(h, up, blocked);
+    sun_left[at.y * SUNS + at.x] = blocked ? bands(0.0) : fading(taken(columns(h, up, len, 40), thinner));
+    mean[2][at.y * SUNS + at.x] = bands(0.0);
+#elif PASS == 1
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (at.x >= SUNS || at.y >= HEIGHTS) return;
+    int from = int(order & 1u), to = 1 - from;
+    float h = height_of(at.y), sun = sine_of(at.x), flat_sun = sqrt(max(0.0, 1.0 - sun * sun));
+    // Ways: six heights above and six below the horizon as Gauss has them, six around
+    const float PLACE[6] = float[6](0.0337652, 0.1693953, 0.3806904, 0.6193096, 0.8306047, 0.9662348);
+    const float WEIGHT[6] = float[6](0.0856622, 0.1803808, 0.2339570, 0.2339570, 0.1803808, 0.0856622);
+    Bands sum = bands(0.0), falls = bands(0.0);
+    for (int i = 0; i < 12; ++i) {
+        float up = i < 6 ? PLACE[i] : -PLACE[i - 6], weight = WEIGHT[i % 6] / 12.0;
+        bool ground;
+        float len = far(h, up, ground), flat_ = sqrt(1.0 - up * up);
+        for (int j = 0; j < 6; ++j) {
+            float c = up * sun + flat_ * flat_sun * cos(PI * (float(j) + 0.5) / 6.0);
+            Bands behind = bands(0.0), light = bands(0.0);
+            const int STEPS = 24;
+            for (int s = 0; s < STEPS; ++s) {
+                float q = (float(s) + 0.5) / float(STEPS), t = len * q * q, dt = 2.0 * q * len / float(STEPS);
+                float there = height_after(h, up, t), sine = ((GROUND + h) * sun + t * c) / (GROUND + there);
+                vec3 thin = layers(there);
+                Bands takes = taken(thin, thinner) * dt, source;
+                float y = row_of(there), x = column_of(sine);
+                float haze = thin.y * scatters * (1.0 - straight_on);
+                if (order == 0u) source = times(frame.air * (thin.x * air_phase(c)) + frame.haze * (haze / (4.0 * PI)), BETWEEN(sun_left, y, x));
+                else source = times(frame.air * thin.x + frame.haze * haze, BETWEEN(mean[from], y, x));
+                light += times(fading(behind + takes * 0.5), source) * dt;
+                behind += takes;
+            }
+            if (ground) {
+                float sine = ((GROUND + h) * sun + len * c) / GROUND, x = column_of(sine);
+                Bands on = order == 0u ? BETWEEN(sun_left, 0.0, x) * max(sine, 0.0) : on_ground[from][int(x)] * (1.0 - fract(x)) + on_ground[from][int(x) + 1] * fract(x);
+                light += times(on, fading(behind)) * (land / PI);
+            }
+            sum += light * weight;
+            if (i < 6) falls += light * (weight * up * 4.0 * PI);
+        }
+    }
+    mean[to][at.y * SUNS + at.x] = sum;
+    mean[2][at.y * SUNS + at.x] += sum;
+    if (at.y == 0) on_ground[to][at.x] = falls;
+#else
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (at.x >= SKY_COLUMNS || at.y >= SKY_ROWS) return;
+    float up = square(float(at.y) / float(SKY_ROWS - 1)), half_turn = square(float(at.x) / float(SKY_COLUMNS - 1));
+    float sun = frame.sun.y, c = up * sun + sqrt(max(0.0, 1.0 - up * up)) * sqrt(max(0.0, 1.0 - sun * sun)) * (1.0 - 2.0 * half_turn * half_turn);
+    bool ground;
+    float len = far(0.0, up, ground);
+    Bands behind = bands(0.0), behind_thin = bands(0.0), once = bands(0.0), once_thin = bands(0.0), hazy = bands(0.0), often = bands(0.0);
+    const int STEPS = 48;
+    for (int s = 0; s < STEPS; ++s) {
+        float q = (float(s) + 0.5) / float(STEPS), t = len * q * q, dt = 2.0 * q * len / float(STEPS);
+        float there = height_after(0.0, up, t), sine = (GROUND * sun + t * c) / (GROUND + there);
+        vec3 thin = layers(there);
+        Bands takes = taken(thin, 1.0) * dt, takes_thin = taken(thin, thinner) * dt;
+        Bands through = fading(behind + takes * 0.5) * dt, through_thin = fading(behind_thin + takes_thin * 0.5) * dt;
+        bool blocked;
+        float to_top = far(there, sine, blocked);
+        if (!blocked) {
+            vec3 on_way = columns(there, sine, to_top, 24);
+            Bands left = fading(taken(on_way, 1.0));
+            once += times(through, times(frame.air, left)) * (thin.x * air_phase(c));
+            hazy += times(through, times(frame.haze, left)) * (thin.y * scatters);
+            once_thin += times(through_thin, times(frame.air, fading(taken(on_way, thinner)))) * (thin.x * air_phase(c));
+        }
+        float y = row_of(there), x = column_of(sine);
+        often += times(through_thin, times(frame.air * thin.x + frame.haze * (thin.y * scatters * (1.0 - straight_on)), BETWEEN(mean[2], y, x)));
+        behind += takes;
+        behind_thin += takes_thin;
+    }
+    float near = 0.84 / pow(1.16 - 0.8 * c, 1.5), nearer = 0.743964 / pow(1.256036 - 1.012 * c, 1.5);            // one lobe each, with g 0.4 and 0.506
+    Bands plain = once + (once_thin - once) * (0.089 + 0.196 * near) + often * (1.157 + 0.022 * nearer);
+    plain = times(plain, frame.sun_above);
+    hazy = times(hazy, frame.sun_above);
+    imageStore(table, at, max(plain[0], 0.0));
+    imageStore(table, at + ivec2(0, SKY_ROWS), max(plain[1], 0.0));
+    imageStore(table, at + ivec2(0, SKY_ROWS * 2), hazy[0]);
+    imageStore(table, at + ivec2(0, SKY_ROWS * 3), hazy[1]);
+#endif
+}

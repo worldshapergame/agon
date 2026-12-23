@@ -1,7 +1,8 @@
 # Third-party software and licenses
 
-Owner: WS1. Exact versions and SHA-256 sums will be in `tools/pins.json` (first task of WS1). Every
-license text that ships goes into the APK and the PC builds and is shown in the About screen.
+Owner: WS1. Exact versions, addresses and SHA-256 sums are in `tools/pins.json`; `scripts/fetch_toolchain.py` refuses
+anything else. The license text of every part that ships lies in the APK and the PC builds, in `assets/docs/licenses/`
+(`scripts/program.py` collects them), and the About screen shows it.
 
 Licenses in this list were read from each project's own license file on 2026-12-23. This is a working
 list for developers, not legal advice.
@@ -11,10 +12,10 @@ list for developers, not legal advice.
 | Component | Version | License | Use | Where |
 | --- | --- | --- | --- | --- |
 | Goose runtime and standard library | v2026.6 | Apache-2.0 | The game is written in Goose | `libagon` |
-| SDL3 | pinned | zlib | Window, Vulkan surface, touch, mouse, keys, gamepad, sensors, haptics, sound device, Android activity | own library `libSDL3` |
-| Monocypher | pinned | BSD-2-Clause or CC0-1.0 | Encryption of multiplayer, BLAKE2b hashes | `native/third/` |
-| miniz | pinned | MIT | Zip files of mods and packs, compression of saves | `native/third/` |
-| stb_image, stb_image_write, stb_vorbis | pinned | MIT or public domain | Pictures and `.ogg` sounds of mods, saving screenshots | `native/third/` |
+| SDL3 | 3.4.22 | zlib | Window, Vulkan surface, touch, mouse, keys, gamepad, sensors, haptics, sound device, Android activity | own library `libSDL3`. Android: built here from the source. Windows: the official DLL. Linux: the library of conda-forge (`tools/pins.json`), because a build needs the headers of a whole desktop |
+| Monocypher | 4.0.3 | BSD-2-Clause or CC0-1.0 | Encryption of multiplayer, BLAKE2b hashes | `native/third/` |
+| miniz | 3.1.2 | MIT | Zip files of mods and packs, compression of saves | `native/third/` |
+| stb_image, stb_image_write, stb_vorbis | commit `2186693` | MIT or public domain | Pictures and `.ogg` sounds of mods, saving screenshots | `native/third/` |
 | Goose compiler | v2026.6 | Apache-2.0 | Compiles code mods on the device | the program `agonc` (`libagonc.so` in the APK) |
 | TinyCC (the copy inside the Goose source) | as in Goose v2026.6 | **LGPL-2.1** ("version 2 or later" in its files) | Turns the compiled mods into machine code | `libagonmod` |
 | glslang | pinned | BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0; one generated file GPL-3 with the Bison exception, which allows any use | Compiles shader mods on the device | `agonc` |
@@ -33,9 +34,14 @@ list for developers, not legal advice.
 | Tool | License | Use |
 | --- | --- | --- |
 | Goose compiler as a program, v2026.6 | Apache-2.0 | Goose → C |
+| Vulkan-Headers 1.4.350 | Apache-2.0 or MIT | Declarations of Vulkan, only for compiling |
 | Android NDK r29, SDK build-tools 36, platform 36 | Android SDK License; `glslc` in the NDK is Apache-2.0 | Android build; `glslc` turns GLSL into SPIR-V |
-| zig as C and C++ compiler | MIT | PC builds. Its Windows target adds small start-up parts of mingw-w64; keep the notice `lib/libc/mingw/COPYING` in the Windows build |
-| Mesa lavapipe | MIT | Vulkan without a graphics chip, for tests on the build machine |
+| zig 0.17.1 as C compiler | MIT | PC builds, tests, Windows resources. Its Windows target adds small start-up parts of mingw-w64; their notice is `licenses/mingw-w64.txt` |
+| CMake 4.5, Ninja 1.13 | BSD-3-Clause, Apache-2.0 | Build SDL3 for Android |
+| Mesa lavapipe 25.2.8, with Xvfb and X11 libraries of Ubuntu 24.04 | MIT and similar | Vulkan without a graphics chip and a screen without a monitor, for tests on the build machine |
+| Vulkan validation layer | Apache-2.0 | Watches every call of the tests |
+| Wine 11.23 | LGPL-2.1 | Starts the Windows program on the build machine |
+| Android emulator 37.3, platform-tools 37, system images of Android 11 and 16 | Android SDK License | A virtual phone, `tools/phone.py`. Only fetched when used |
 | Arm Mali Offline Compiler | Arm's own terms, free to use | Estimates of shader cost while developing. Not needed to build |
 | Python 3, Java 17 | PSF, GPL with Classpath exception | Scripts, Android glue |
 

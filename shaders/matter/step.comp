@@ -1,0 +1,360 @@
+#version 450
+// shaders/matter/step.comp (WS4): the matter step on all levels at once. docs/ARCHITECTURE.md §4.4, plan §6.
+// 0 enter: every particle into the lists of step 0     1 cells: every used cell adds up its particles for the 27 nodes around
+// 2 nodes: every node adds up the 27 cells around it   3 particles: gather, law, walls, move, enter the lists of the next step
+// The first step of a tick also carries heat. Coarse levels act in every second step, or only in the first.
+// build: PASS=0,1,2,3 HEAT=0,1
+#extension GL_GOOGLE_include_directive : require
+#if PASS == 2
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+#else
+layout(local_size_x = 64) in;
+#endif
+#if PASS == 0 || PASS == 3
+#define ENTERS
+#endif
+#include "particle.glsl"
+
+// Per used cell: motion and mass for its 27 nodes, then for each line of three nodes how full, how warm, how well it conducts.
+const int SUM = 54;
+const float HEAT_UNIT = 1048576.0, CONDUCT_UNIT = 4294967296.0;
+
+// How much a particle at f (0 to 1 in its cell) counts for the node before, of and behind its cell.
+vec3 weights(float f) { float u = 1.0 - f, a = 0.5 * (u * u), c = 0.5 * (f * f); return vec3(a, 1.0 - a - c, c); }
+float pick(vec3 v, int i) { return i == 0 ? v.x : i == 1 ? v.y : v.z; }
+
+#if PASS == 0
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= int(work[W_COUNT])) return;
+    uvec4 place = at[i];
+    if ((place.w & IS_GONE) != 0u) state[(i + base_) * 7 + 6].x = 0;    // joined another one; its place is free now
+    if ((place.w & IS_ALIVE) == 0u) return;
+    if ((place.w & IS_SHARED) == 0u) place.z = 0u;
+    Bit o = bit_load(i);
+    place.x = uint(cell_in(int(place.x), o.pos >> 20));
+    if ((place.w & IS_SHARED) != 0u) place.y = uint(cell_in(int(place.y), (o.pos + region_half(region_of(o.kind)) * 268435456) >> 21));
+    at[i] = place;
+    int level = int(place.w & IS_LEVEL);
+    announce(i, o, place, law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16), level, level_of(level), 0);
+}
+#endif
+
+#if PASS == 1
+void list_block(Corner c, ivec3 p) {                    // the block of 4 x 4 x 4 nodes that a node lies in
+    int n = cell_at(c, p);
+    if (n < 0) return;
+    ivec3 l = cell_local(n) >> 2;
+    int block = (n >> 9) * 8 + l.x * 4 + l.y * 2 + l.z;
+    uint now = uint(tick_ * 6 + step_) + 1u;
+    if (work[W_STAMP + block] == now || atomicExchange(work[W_STAMP + block], now) == now) return;
+    uint q = atomicAdd(work[W_BLOCK + step_], 1u);
+    work[W_BLOCKS + int(q)] = uint(block);
+    atomicMax(work[W_ARGS_NODES + step_ * 3], q + 1u);
+}
+// One thread per line of three nodes.
+void main() {
+    int id = int(gl_GlobalInvocationID.x), q = id / 9, k = id - q * 9, a = k / 3, b = k - a * 3;
+    if (q >= min(int(work[W_USED + step_]), USED)) return;
+    int cell = int(work[W_CELLS + (step_ % 3) * USED + q]);
+    if (a != 1 && b != 1) {
+        ivec3 l = cell_local(cell);
+        Corner c = corner_of(cell >> 9, l);
+        list_block(c, l + ivec3(a, b, 0) - 1); list_block(c, l + ivec3(a, b, 2) - 1);
+    }
+    float unit = real(rule[R_HEAD + 1].w), ox = float(a) - 0.5, oy = float(b) - 0.5;
+    ivec4 s0 = ivec4(0), s1 = ivec4(0), s2 = ivec4(0);
+    ivec3 room = ivec3(0), warm = ivec3(0), conduct = ivec3(0);
+    uint j = list[cell].x & INDEX;
+    for (int n = 0; j != INDEX && n < 8192; n++) {
+        int e = int(j) * 5;
+        vec4 p = real(entry[e]), v = real(entry[e + 1]);
+        uvec4 row = entry[e + 2];
+        vec4 da = real(row), db = real(entry[e + 3]), dc = real(entry[e + 4]);
+        j = row.w;
+        float w = pick(weights(p.x), a) * pick(weights(p.y), b), x = ox - p.x, y = oy - p.y, z = -0.5 - p.z;
+        vec3 wz = weights(p.z), dz = vec3(da.z, db.z, dc.z);
+        vec3 u = vec3(v.x + da.x * x + da.y * y + da.z * z, v.y + db.x * x + db.y * y + db.z * z, v.z + dc.x * x + dc.y * y + dc.z * z);
+        vec3 m = (w * p.w * unit) * wz, r = (w * v.w * unit) * wz;
+        s0 += ivec4(near(m.x * u), near(m.x)); u = u + dz;
+        s1 += ivec4(near(m.y * u), near(m.y)); u = u + dz;
+        s2 += ivec4(near(m.z * u), near(m.z));
+        room += near(r);
+#if HEAT == 1
+        vec3 c = (w * dc.w) * wz;
+        conduct += near(c * CONDUCT_UNIT); warm += near((db.w * c) * HEAT_UNIT);
+#endif
+    }
+    int s = q * SUM + k * 3;
+    sum[s] = s0; sum[s + 1] = s1; sum[s + 2] = s2;
+    sum[s + 27] = ivec4(room, 0);
+#if HEAT == 1
+    sum[s + 28] = ivec4(warm, 0); sum[s + 29] = ivec4(conduct, 0);
+#endif
+}
+#endif
+
+#if PASS == 2
+void main() {
+    int g = int(gl_WorkGroupID.x);
+    if (g >= int(work[W_BLOCK + step_])) return;
+    int block = int(work[W_BLOCKS + g]), slot = block >> 3;
+    ivec3 l = ivec3(block >> 2 & 1, block >> 1 & 1, block & 1) * 4 + ivec3(gl_LocalInvocationID.zyx);      // z runs fastest in memory
+    Corner c = corner_of(slot, l);
+    uint now = stamp_of(tick_, step_);
+    ivec4 m = ivec4(0);
+    ivec3 r = ivec3(0);
+    for (int k = 0; k < 27; k++) {
+        int i = cell_at(c, l + 1 - ivec3(k / 9, k / 3 % 3, k % 3));
+        if (i < 0) continue;
+        uint used = list[i].y;
+        if ((used & ~INDEX) != now) continue;
+        int s = int(used & INDEX) * SUM, line = s + 27 + k / 3 * 3, at_ = k % 3;
+        m += sum[s + k];
+        r.x += sum[line][at_];
+#if HEAT == 1
+        r.y += sum[line + 1][at_]; r.z += sum[line + 2][at_];
+#endif
+    }
+    int n = slot * 512 + l.x * 64 + l.y * 8 + l.z;
+    float per = real(rule[R_HEAD + 2].x);
+    // Fuller than matter can be: something is held here (particle.glsl). It stands still; a large weight alone would creep.
+    float fill = float(r.x) * per;
+    if (fill >= 4.0) node[n] = vec4(0.0, 0.0, 0.0, 1.0);
+    else if (m.w <= 0) node[n] = vec4(0.0, 0.0, 0.0, fill);
+    else { float v = exact_rcp(float(m.w)); node[n] = vec4(float(m.x) * v, float(m.y) * v, float(m.z) * v, fill); }
+#if HEAT == 1
+    node[BRICKS * 512 + (n >> 2)][n & 3] = r.z > 0 ? float(r.y) * exact_rcp(float(r.z)) * (CONDUCT_UNIT * 0.00000095367431640625) : 0.0;
+#endif
+}
+#endif
+
+#if PASS == 3
+// What the grid says around a place: motion, how it changes, how full it is there, and how warm.
+struct Near { vec3 v; Mat G; float fill, warm, low; vec4 slope; };    // slope: where it gets fuller; w: how full, as measured; low: emptiest node
+Near gather(int cell, vec3 f, Corner c) {
+    ivec3 l = cell_local(cell);
+    vec3 wx = weights(f.x), wy = weights(f.y), wz = weights(f.z), oz = vec3(-0.5 - f.z, 0.5 - f.z, 1.5 - f.z), wo = wz * oz;
+    vec4 all = vec4(0.0), gx = vec4(0.0), gy = vec4(0.0), gz = vec4(0.0);
+    float warm = 0.0, low = 1.0;
+    for (int k = 0; k < 9; k++) {
+        int a = k / 3, b = k - a * 3;
+        ivec3 p = l + ivec3(a, b, 0) - 1;
+        int i0 = max(cell_at(c, p), 0), i1 = max(cell_at(c, p + ivec3(0, 0, 1)), 0), i2 = max(cell_at(c, p + ivec3(0, 0, 2)), 0);
+        vec4 n0 = node[i0], n1 = node[i1], n2 = node[i2];
+        float w = pick(wx, a) * pick(wy, b), x = float(a) - 0.5 - f.x, y = float(b) - 0.5 - f.y;
+        vec4 line = w * (wz.x * n0 + wz.y * n1 + wz.z * n2);
+        all = all + line; gx = gx + x * line; gy = gy + y * line;
+        gz = gz + w * (wo.x * n0 + wo.y * n1 + wo.z * n2);
+#if HEAT == 1
+        if (n0.w < low) low = n0.w;
+        if (n1.w < low) low = n1.w;
+        if (n2.w < low) low = n2.w;
+        warm = warm + w * (wz.x * node[BRICKS * 512 + (i0 >> 2)][i0 & 3] + wz.y * node[BRICKS * 512 + (i1 >> 2)][i1 & 3] + wz.z * node[BRICKS * 512 + (i2 >> 2)][i2 & 3]);
+#endif
+    }
+    Near o;
+    o.v = all.xyz;
+    o.G.a = 4.0 * vec3(gx.x, gy.x, gz.x); o.G.b = 4.0 * vec3(gx.y, gy.y, gz.y); o.G.c = 4.0 * vec3(gx.z, gy.z, gz.z);
+    // Near a free surface part of what is measured lies outside. The slope says how much (lab: worst error 0.006).
+    vec3 slope = 4.0 * vec3(gx.w, gy.w, gz.w);
+    float s2 = exact_dot(slope, slope), s = s2 > 1.0e-12 ? s2 * exact_rsq(s2) : 0.0;
+    o.fill = all.w + 0.3 * s + 1.3 * (s2 * s);
+    o.warm = warm; o.low = low; o.slope = vec4(slope, all.w);
+    return o;
+}
+// Moving on is only possible where the grid exists for everything around the new cell. Else it waits for the next tick.
+int moved_to(int cell, ivec3 by) {
+    Corner c = corner_of(cell >> 9, cell_local(cell));
+    ivec3 l = cell_local(cell) + by;
+    int to = cell_at(c, l);
+    if (to < 0) return -1;
+    for (int k = 0; k < 8; k++) if (cell_at(c, l + ivec3(k >> 2, k >> 1 & 1, k & 1) * 2 - 1) < 0) return -1;
+    return to;
+}
+
+#if HEAT == 1
+// ---- heat, burning, boiling: once per tick (plan §7) ------------------------------------------------------------------------------
+// Fire needs three things and all three are measured here: fuel (the recipe burns), air (what its surroundings leave free;
+// water, smoke and more fuel take it away) and heat (it has to stay above its ignition temperature by itself).
+const int PUFF = 16;                                    // units of mass in one particle of gas
+int account(int level, int recipe) { return W_AIR + (recipe & (RESTS - 1)) * LEVELS + level; }
+// Gas that begins to exist: it waits in link[] and becomes a particle at the end of the tick.
+void give_off(Bit o, int level, int recipe, int mass, float heat, vec3 slope) {
+    int n = int(atomicAdd(work[W_BORN], 1u));
+    if (n >= BORN) { atomicOr(work[W_FAULT], FAULT_FULL); atomicAdd(work[account(level, recipe)], uint(mass)); return; }
+    atomicMax(work[W_ARGS_BORN], uint(n >> 6) + 1u);
+    // It comes out where there is room: away from what fills the surroundings, else upward.
+    float s2 = exact_dot(slope, slope);
+    vec3 out_ = s2 > 0.0025 ? -exact_rsq(s2) * slope : vec3(0.0, 1.0, 0.0);
+    ivec3 pos = o.pos + near(0.6 * out_ * 1048576.0), move = near((o.v + vec3(0.0, 0.02, 0.0)) * 16777216.0);
+    int j = (BORN + n) * 7;
+    link[j] = ivec4(pos, 4194304);
+    link[j + 1] = ivec4(move, near(heat * 256.0));
+    link[j + 2] = ivec4(0); link[j + 3] = ivec4(0); link[j + 4] = ivec4(0);
+    link[j + 5] = ivec4(4194304, 4194304, 4194304, 0);
+    link[j + 6] = ivec4(mass, kind_of(recipe, region_of(o.kind)), 0, 0);
+}
+void warm_up(int i, inout Bit o, int level, Law l, float warm, float low, vec4 around) {
+    int recipe = recipe_of(o.kind), region = region_of(o.kind);
+    Warmth w = warmth_load(level, recipe);
+    bool gas = l.drag > 0.0;
+    float mass = float(o.mass) * P16, holds = holds_heat(w, mass, gas), t = o.heat, air = real(rule[R_HEAD + 4].z);
+    // Chance comes from place and time, never from a slot.
+    uvec4 head = rule[R_HEAD];
+    uint dice = exact_rand(head.zw, head.xy, uvec2(uint(o.pos.x), region_key(region, 0).x), uvec2(uint(o.pos.y), region_key(region, 1).x), uvec2(uint(o.pos.z), region_key(region, 2).x), uint(level));
+    float chance = float(dice & 0xffffu) * P16, second = float(dice >> 16) * P16;
+    vec3 slope = around.xyz;
+    // Air: how empty the emptiest place beside it is. Where two things touch it is a little emptier too, but never empty.
+    float breath = (0.5 - low) * 2.5, open = 3.5 * (1.0 - around.w);
+    breath = breath < 0.0 ? 0.0 : breath > 1.0 ? 1.0 : breath;
+    open = open < 0.0 ? 0.0 : open > 2.0 ? 2.0 : open;  // about how many of its sides are free
+    open = open * breath;
+    float d = 0.0;
+    if (warm > 0.0) d = conducts(w, holds) * exact_rcp(holds) * (warm - t);     // what one gives another one gets
+    float hot = t * 0.001, lose = (w.cool * (hot * hot * hot) + w.calm) * open;
+    if (gas) lose = 0.02;                               // mixes with the air
+    if (lose > 0.25) lose = 0.25;
+    d = d - lose * (t - air);
+    float burns = 0.0;
+    if (w.ignite > 0.0 && t > w.ignite) {
+        burns = (t - w.ignite) * 0.0066666667;
+        if (burns > 1.0) burns = 1.0;
+        // The flame needs heat around it too. Water beside it takes that away, even where the water leaves a pocket of air.
+        float around_ = (warm - w.ignite) * 0.0066666667 + 1.0;
+        burns = burns * breath * (around_ < 0.0 ? 0.0 : around_ > 1.0 ? 1.0 : around_);
+        d = d + w.gain * burns;
+    }
+    // Melting and freezing take and give heat without a change of temperature.
+    if (w.melt > 0.0) {
+        float width = exact_rcp(l.melt_range), from = (t - l.melt) * l.melt_range;
+        from = from < 0.0 ? 0.0 : from > 1.0 ? 1.0 : from;
+        float whole_ = t + from * w.melt + d, low = l.melt, high = l.melt + width + w.melt;     // heat content in K
+        t = whole_ <= low ? whole_ : whole_ >= high ? whole_ - w.melt : low + (whole_ - low) * width * exact_rcp(width + w.melt);
+    } else t = t + d;
+    if (t < 1.0) t = 1.0;
+    bool room = work[W_ROOM] != 0u;
+    // Boiling: what is too hot leaves as gas, and takes the heat along.
+    if (!gas && w.boil > 0.0 && t > l.boil) {
+        int goes = near(float(o.mass) * ((t - l.boil) * exact_rcp(w.boil)));
+        if (goes > o.mass) goes = o.mass;
+        t = l.boil;
+        o.mass -= goes;
+        if (goes >= PUFF && room && chance < 0.125) { goes -= PUFF; give_off(o, level, recipe, PUFF, t + 20.0, slope); }
+        if (goes > 0) atomicAdd(work[account(level, recipe)], uint(goes));
+        if (o.mass < 256) { atomicAdd(work[account(level, recipe)], uint(o.mass)); o.mass = 0; }
+    }
+    if (burns > 0.0) {
+        if (w.gas >= 0 && room && o.mass > 4096 && chance < burns * 0.0625) {
+            o.mass -= PUFF;
+            give_off(o, level, w.gas, PUFF, t + 300.0, slope);
+        }
+        if (second < w.burn * burns) {                  // burned out. What it leaves stays as it is, for good
+            int stays = w.into < 0 ? 0 : near(float(o.mass) * w.keep);
+            atomicAdd(work[account(level, w.gas < 0 ? recipe : w.gas)], uint(o.mass - stays));
+            o.mass = stays;
+            if (stays > 0) { o.kind = kind_of(w.into, region); o.wear = o.wear & 0xffff0000; }
+        }
+    }
+    // Gas that is like the air around it is air again. A trace of liquid dries.
+    bool dries = gas ? (t - air < 40.0 && chance < 0.01) || age_of(o.wear) > 900 : o.mass < 64 && l.shape == 0.0;
+    if (gas && l.boil > 0.0 && t < l.boil) dries = true;
+    if (dries) { atomicAdd(work[account(level, recipe)], uint(o.mass)); o.mass = 0; }
+    o.heat = t;
+}
+#endif
+
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= int(work[W_COUNT])) return;
+    uvec4 place = at[i];
+    if ((place.w & IS_ALIVE) == 0u) return;
+    int level = int(place.w & IS_LEVEL);
+    Level here = level_of(level);
+    if (step_ % here.every != 0) return;
+    // First everything from the grid, then the particle itself: so the chip has to hold only one of them at a time.
+    float a = real(place.z);
+    bool shared_ = (place.w & IS_SHARED) != 0u, up_acts = shared_ && step_ % level_of(level + 1).every == 0;
+    int cell = int(place.x);
+    ivec3 from = state[(i + base_) * 7].xyz, half_ = ivec3(0);
+    vec3 f = part(from);
+    Near g, g2;
+    if (a < 1.0) g = gather(cell, f, corner_of(cell >> 9, cell_local(cell)));
+    if (shared_) {
+        half_ = region_half(region_of(state[(i + base_) * 7 + 6].y)) * 268435456;
+        if (up_acts) {
+            ivec3 p = from + half_;
+            vec3 f2 = vec3(float(p.x & 2097151), float(p.y & 2097151), float(p.z & 2097151)) * 0.000000476837158203125;
+            g2 = gather(int(place.y), f2, corner_of(int(place.y) >> 9, cell_local(int(place.y))));
+        }
+    }
+    Bit o = bit_load(i);
+    Law l = law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16);
+    vec3 v = o.v;
+    Mat G = o.G;
+    float fill = -1.0, warm = 0.0, low = 1.0;
+    vec4 slope = vec4(0.0, 0.0, 0.0, 1.0);
+    if (a < 1.0) { v = g.v; G = g.G; fill = g.fill; warm = g.warm; low = g.low; slope = g.slope; }
+    if (shared_) {
+        // Near a coarser level the motion comes from both grids, each with its share. Between the steps of the coarser
+        // level that share simply keeps its motion.
+        vec3 v2 = o.v;
+        Mat G2 = o.G;
+        if (up_acts) {
+            v2 = exact_rcp(here.to_up) * g2.v; G2 = scaled(g2.G, exact_rcp(here.to_up_grad));
+            float w = a < 0.4 ? 0.0 : a > 0.6 ? 1.0 : (a - 0.4) * 5.0;
+            fill = fill < 0.0 ? g2.fill : fill + w * (g2.fill - fill);
+            warm = warm + a * (g2.warm - warm);
+            if (a >= 1.0) { slope = g2.slope; low = g2.low; }
+        }
+        v = v + a * (v2 - v);
+        G.a = G.a + a * (G2.a - G.a); G.b = G.b + a * (G2.b - G.b); G.c = G.c + a * (G2.c - G.c);
+    }
+    if (l.drag > 0.0) {
+        // Gas beside heavy matter: the grid only knows how the heavy moves. There gas keeps its own motion, and what is
+        // full pushes it out. The still air that it moves through slows it.
+        float own = 2.0 * slope.w;
+        if (own > 1.0) own = 1.0;
+        vec3 mine = o.v - (0.2 * slope.w) * slope.xyz;
+        v = (1.0 - l.drag) * (v + own * (mine - v));
+    }
+    if (held(o.wear)) v = vec3(0.0);
+    else if (brick_has_walls(cell)) {
+        Planes w = walls_of(cell);
+        float push = l.slip > 0.0 ? l.press * (exact_rcp(o.J) - 1.0) : 0.0;
+        for (int k = 0; k < 3; k++) { Wall one = wall_in(w, k); float dist = wall_far(one, f); if (dist < 1.5) wall_stop(v, G, o.v, one, dist, l.slip, push); }
+    }
+    ivec3 move = near(vec3(within(v.x, 0.9), within(v.y, 0.9), within(v.z, 0.9)) * 16777216.0);
+    v = vec3(move) * P24;
+    ivec3 pos = o.pos + ((move + 8) >> 4), by = (pos >> 20) - (o.pos >> 20);
+    if (by != ivec3(0)) {
+        int to = moved_to(cell, by);
+        if (to < 0) pos = o.pos; else place.x = uint(to);
+    }
+    if (shared_) {
+        ivec3 by2 = ((pos + half_) >> 21) - ((o.pos + half_) >> 21);
+        if (by2 != ivec3(0)) {
+            int to = moved_to(int(place.y), by2);
+            if (to < 0) { pos = o.pos; place.x = uint(cell); } else place.y = uint(to);
+        }
+    }
+    o.pos = pos;
+    vec3 fibre = vec3(1.0, 0.0, 0.0);
+    if (l.split > 0.0) { fibre = law_fibre(G, fibre_of(o.extra)); o.extra = fibre_bits(fibre); }
+    if (held(o.wear)) { o.v = vec3(0.0); o.G.a = vec3(0.0); o.G.b = vec3(0.0); o.G.c = vec3(0.0); }     // keeps its shape
+    else {
+        Kept k = law_keep(G, Kept(o.b, o.J, damage_of(o.wear)), fill, fibre, l);
+        o.b = k.b; o.J = k.J; o.G = G; o.wear = wear_of(k.damage, o.wear);
+        o.v = vec3(v.x, v.y - here.weight * law_weight(l, o.J), v.z);
+    }
+#if HEAT == 1
+    warm_up(i, o, level, l, warm, low, slope);
+    if (o.mass <= 0) { bit_store(i, o); at[i].w = 0u; return; }
+    l = law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16);
+#endif
+    bit_store(i, o);
+    at[i] = place;
+    int next = step_ + here.every;
+    if (next < 6) announce(i, o, place, l, level, here, next);
+}
+#endif

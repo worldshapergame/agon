@@ -1,0 +1,164 @@
+// shaders/render/world.glsl (WS6): the door to the world. All light rays reach the world through this file and nothing else.
+//
+// STAND-IN. WS3's shaders/world/trace.glsl does not exist yet. Until it does, a few bodies are behind this door, given as
+// distances like WS3's pages: balls, boxes, prisms, cut gems, a pool with waves (src/render/stand_in.goose). When WS3 lands,
+// the functions keep their names and what is inside them goes. What they need from WS3: the plan, §2.
+#ifndef AGON_RENDER_WORLD
+#define AGON_RENDER_WORLD
+#include "common.glsl"
+
+const int NOTHING = -1;
+
+struct Body { vec4 ball; ivec4 parts; };       // a ball around it, its radius below 0 if it has no end; first part, how many, its look, and 1: waves on its first part, 2: light goes through
+struct Part { vec4 at; vec4 way; };            // 0 half space: way, at.w how far along it; 1 ball: at, radius; 2 round bar: at, radius, way; which of them is in way.w
+layout(std430, binding = AT_STAND_IN) readonly buffer StandIn { ivec4 many; Body bodies[32]; Part parts[]; };
+
+struct Met { float far; int what; float left; };       // how far along the ray; what is there, or NOTHING; how far that still is from there
+
+// Waves on water: how high, and how steep towards x and z. Six long-crested ones that run as deep water's do.
+vec3 waves(vec2 p) {
+    const vec4 WAVE[6] = vec4[6](vec4(0.83, 0.56, 1.30, 0.0100), vec4(-0.38, 0.92, 0.86, 0.0066), vec4(0.98, -0.21, 0.57, 0.0044),   // way, length in metres, height
+                                 vec4(0.24, 0.97, 0.41, 0.0026), vec4(-0.77, -0.64, 0.29, 0.0015), vec4(0.66, -0.75, 0.21, 0.0009));
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 6; ++i) {
+        float k = 6.2831853 / WAVE[i].z, turn = k * dot(WAVE[i].xy, p) - sqrt(9.81 * k) * frame.right.w + float(i) * 1.7;
+        sum += vec3(sin(turn), k * cos(turn) * WAVE[i].xy) * WAVE[i].w;
+    }
+    return sum;
+}
+
+float part_distance(int i, vec3 p) {
+    vec4 at = parts[i].at, way = parts[i].way;
+    if (way.w < 0.5) return dot(way.xyz, p) - at.w;
+    vec3 v = p - at.xyz;
+    if (way.w > 1.5) v -= way.xyz * dot(way.xyz, v);
+    return length(v) - at.w;
+}
+// How far to the surface of a body, below 0 inside it; `most`: which of its parts that is
+float body_distance(int b, vec3 p, out int most) {
+    ivec4 k = bodies[b].parts;
+    float d = part_distance(k.x, p);
+    most = k.x;
+    if ((k.w & 1) != 0 && d < 0.2) d = (d - waves(p.xz).x) * 0.94;          // (as steep as these waves get, the way to them is no shorter)
+    for (int i = 1; i < k.y; ++i) {
+        float e = part_distance(k.x + i, p);
+        if (e > d) { d = e; most = k.x + i; }
+    }
+    return d;
+}
+
+// The bodies a ray can come near to, a bit for each, and how far away the first of them begins. `wide`: how far beside the ray, for each metre
+uint near_ray(vec3 from, vec3 along, float begin, float end, float wide, out float first) {
+    uint near = 0u;
+    first = end;
+    for (int i = 0; i < many.x; ++i) {
+        vec4 ball = bodies[i].ball;
+        if (ball.w < 0.0) continue;
+        vec3 v = ball.xyz - from;
+        float t = clamp(dot(v, along), begin, end), reach = ball.w + wide * t;
+        vec3 off = v - along * t;
+        float left = reach * reach - dot(off, off);
+        if (left > 0.0) { near |= 1u << i; first = min(first, max(begin, t - sqrt(left))); }
+    }
+    return end > begin ? near : 0u;
+}
+
+// Rays are traced outside of `if`, with an `end` of 0 where none is wanted: lavapipe, the software driver of the tests, crashes
+// on such loops in a branch that no pixel of a group takes. Real chips skip an empty ray just as quickly.
+//
+// How far to the next surface along the ray, between `begin` and `end` metres. `wide`: how wide the ray is at a metre; it
+// may stop where the distance is less than that. `inside`: the clear body the ray goes through, or NOTHING.
+bool find(vec3 from, vec3 along, float begin, float end, float wide, int inside, out Met met) {
+    met = Met(end, NOTHING, 0.0);
+    for (int i = 0; i < many.x; ++i) {           // half spaces without an end, as the ground, are met at once
+        if (bodies[i].ball.w >= 0.0) continue;
+        Part k = parts[bodies[i].parts.x];
+        float steep = dot(k.way.xyz, along), t = (k.at.w - dot(k.way.xyz, from)) / steep;
+        if (steep < 0.0 && t > begin && t < met.far) met = Met(t, i, 0.0);
+    }
+    float t;
+    uint near = near_ray(from, along, begin, met.far, wide, t);
+    for (int step = 0; step < 160 && t < met.far && near != 0u; ++step) {
+        vec3 p = from + along * t;
+        float d = FAR;
+        int what = NOTHING, most;
+        for (uint left = near; left != 0u; left &= left - 1u) {
+            int b = findLSB(left);
+            float e = body_distance(b, p, most);
+            if (b == inside) e = -e;
+            if (e < d) { d = e; what = b; }
+        }
+        if (d < max(wide * t * 0.25, 2.0e-6 * (1.0 + t))) { met = Met(t, what, d); return true; }
+        t += d;
+    }
+    return met.what != NOTHING;
+}
+
+// How far a whole beam goes before anything can be in it: `begin` or more
+float clear_way(vec3 from, vec3 along, float begin, float end, float wide) {
+    for (int i = 0; i < many.x; ++i) {
+        if (bodies[i].ball.w >= 0.0) continue;
+        Part k = parts[bodies[i].parts.x];
+        float close = wide - dot(k.way.xyz, along), d = dot(k.way.xyz, from) - k.at.w;
+        if (close > 0.0) end = min(end, max(begin, d / close));
+    }
+    float t;
+    uint near = near_ray(from, along, begin, end, wide, t);
+    for (int step = 0; step < 48 && t < end && near != 0u; ++step) {
+        float d = FAR;
+        int most;
+        for (uint left = near; left != 0u; left &= left - 1u) d = min(d, body_distance(findLSB(left), from + along * t, most));
+        float free = d - wide * t;
+        if (free < 0.02 * wide * t + 1.0e-3) return t;
+        t += free / (1.0 + wide);
+    }
+    return min(t, end);
+}
+
+// Out of the matter, at a place on its surface
+vec3 normal_of(Met met, vec3 p) {
+    int most;
+    body_distance(met.what, p, most);
+    vec4 at = parts[most].at, way = parts[most].way;
+    if (way.w < 0.5) {
+        if ((bodies[met.what].parts.w & 1) != 0 && most == bodies[met.what].parts.x) { vec3 w = waves(p.xz); return normalize(vec3(-w.y, 1.0, -w.z)); }
+        return way.xyz;
+    }
+    vec3 v = p - at.xyz;
+    if (way.w > 1.5) v -= way.xyz * dot(way.xyz, v);
+    return normalize(v);
+}
+uint look_at(Met met) { return uint(bodies[met.what].parts.z); }
+bool looks_clear(int what) { return (bodies[what].parts.w & 2) != 0; }
+bool moves(Met met) { return (bodies[met.what].parts.w & 1) != 0; }          // its surface changes from frame to frame
+
+// Which share of a round light is seen from here, whose middle lies along `along` and whose radius is the angle `disc`. One
+// ray, without luck: on its way to the middle it keeps how near anything comes, beside how wide the light's cone is there.
+// Distances go on inside matter, so the darker half of a soft edge comes out too. `through`: clear things do not stand in the way.
+float open_to(vec3 from, vec3 along, float begin, float end, float disc, bool through) {
+    float t;
+    uint near = near_ray(from, along, begin, end, disc, t);
+    if (through) for (int i = 0; i < many.x; ++i) if (looks_clear(i)) near &= ~(1u << i);
+    float lowest = 1.0, d_before = -1.0, t_before = t;
+    for (int step = 0; step < 96 && t < end && near != 0u; ++step) {
+        float d = FAR;
+        int most;
+        for (uint left = near; left != 0u; left &= left - 1u) d = min(d, body_distance(findLSB(left), from + along * t, most));
+        float wide = t * disc, m = d / wide;
+        // Between two places that were looked at, an edge can be nearer than from both: where two circles around them meet
+        float s = t - t_before;
+        if (d > 0.0 && d_before > 0.0 && s > 0.0) {
+            float y = 0.5 * (s + (d_before * d_before - d * d) / s), q = d_before * d_before - y * y;
+            if (y > 0.0 && y < s && q > 0.0) m = min(m, sqrt(q) / ((t_before + y) * disc));
+        }
+        lowest = min(lowest, m);
+        if (lowest <= -0.98) return 0.0;
+        d_before = d;
+        t_before = t;
+        t += max(d + wide, 0.3 * wide + 1.0e-4);
+    }
+    float m = clamp(lowest, -1.0, 1.0);
+    return 0.5 + (m * sqrt(1.0 - m * m) + asin(m)) / PI;                 // how much of a disc is on this side of a straight edge
+}
+
+#endif

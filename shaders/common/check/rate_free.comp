@@ -1,0 +1,6 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// picture only
+// shaders/common/check/rate_free.comp (WS1): the arithmetic of rate.comp, but the chip may round as it likes: what exactness costs
+#define KIND 0
+#include "rate.glsl"

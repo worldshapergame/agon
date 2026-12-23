@@ -295,6 +295,14 @@ int64_t host_storage_time(Bytes name) {
     return info.modify_time ? info.modify_time : 1;
 }
 
+bool host_storage_path(Bytes name, Out out) {                   // the folder it lies in is there afterwards
+    char path[PATH];
+    if (!path_to_write(name, path, sizeof path) || !make_folder_of(path)) return false;
+    settle(path);
+    out_text(out, path);
+    return true;
+}
+
 static bool remove_all(const char *path, int depth) {
     SDL_PathInfo info;
     if (depth > 32 || !SDL_GetPathInfo(path, &info)) return false;
@@ -319,6 +327,16 @@ bool host_storage_remove(Bytes name) {
     if (len && path[len - 1] == '/') path[len - 1] = 0;
     settle(path);
     return remove_all(path, 0);
+}
+
+bool host_storage_move(Bytes from, Bytes to) {
+    char old[PATH], fresh[PATH];
+    SDL_PathInfo info;
+    if (!files_path(from, true, old, sizeof old) || !files_path(to, true, fresh, sizeof fresh)) return false;
+    settle(old);
+    settle(fresh);
+    if (SDL_GetPathInfo(fresh, &info)) { host_logf(2, "%s is there already, so nothing was moved", fresh); return false; }
+    return make_folder_of(fresh) && SDL_RenamePath(old, fresh);
 }
 
 // ── Zip ─────────────────────────────────────────────────────────────────────────────────

@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -26,6 +27,7 @@ import tempfile
 import time
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -129,6 +131,50 @@ def inside(name, strip, only, never):
     return path
 
 
+def qcow2(source, size, out):
+    """Writes a disk image as QEMU's compressed kind (qcow2), while it is being read: half the space, and it starts as fast."""
+    cluster, entries = 1 << 16, 1 << 13
+    count = (size + cluster - 1) // cluster
+    tables = [[0] * entries for _ in range((count + entries - 1) // entries)]
+    at = cluster * (2 + len(tables))                         # head, list of tables, tables; then the pieces, one after the other
+    uses = {}
+
+    def squeeze(block):
+        if block.count(0) == len(block):
+            return b''
+        press = zlib.compressobj(6, zlib.DEFLATED, -12)
+        return press.compress(block.ljust(cluster, b'\0')) + press.flush()
+
+    out.seek(at)
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 2) as pool:
+        number = 0
+        while blocks := [b for b in (source.read(cluster) for _ in range(256)) if b]:
+            for data in pool.map(squeeze, blocks):
+                if data:
+                    sectors = (at + len(data) - 1) // 512 - at // 512
+                    tables[number // entries][number % entries] = 1 << 62 | sectors << 54 | at
+                    for c in range((at & ~511) // cluster, ((at & ~511) + (sectors + 1) * 512 - 1) // cluster + 1):
+                        uses[c] = uses.get(c, 0) + 1
+                    out.write(data)
+                    at += len(data)
+                number += 1
+    counts = (at + cluster - 1) // cluster * cluster         # how often each part of the file is used
+    parts = counts // cluster + 1
+    lists = (parts + 1 + cluster // 2 - 1) // (cluster // 2)
+    for c in [*range(2 + len(tables)), *range(counts // cluster, counts // cluster + 1 + lists)]:
+        uses[c] = 1
+    out.seek(counts)
+    out.write(b''.join((counts + cluster * (1 + i)).to_bytes(8, 'big') for i in range(lists)).ljust(cluster, b'\0'))
+    out.write(b''.join(uses.get(c, 0).to_bytes(2, 'big') for c in range(lists * cluster // 2)))
+    out.seek(0)
+    out.write(struct.pack('>4sIQIIQIIQQIIQ', b'QFI\xfb', 2, 0, 0, 16, size, 0, len(tables), cluster, counts, 1, 0, 0))
+    out.seek(cluster)
+    out.write(b''.join((1 << 63 | cluster * (2 + i)).to_bytes(8, 'big') for i in range(len(tables))))
+    for i, table in enumerate(tables):
+        out.seek(cluster * (2 + i))
+        out.write(b''.join(e.to_bytes(8, 'big') for e in table))
+
+
 def unpack(archive, name, target, p):
     strip, only, never = p.get('strip', 0), p.get('only', []), p.get('never', [])
     if name.endswith(('.zip', '.whl', '.aar')):
@@ -143,6 +189,9 @@ def unpack(archive, name, target, p):
                     os.symlink(z.read(entry).decode(), to)
                     continue
                 with z.open(entry) as source, open(to, 'wb') as out:
+                    if path in p.get('disks', []):
+                        qcow2(source, entry.file_size, out)
+                        continue
                     while block := source.read(1 << 16):
                         if block.count(0) == len(block):       # disk images are half empty: leave holes
                             out.seek(len(block), 1)
@@ -183,7 +232,7 @@ def path(name):
     """The folder of a part; fetches it on first use."""
     p = pin(name)
     files = p.get('files') or [p]
-    key = hashlib.sha256(json.dumps([name, files, p.get('strip'), p.get('only'), p.get('never')], sort_keys=True).encode()).hexdigest()[:8]
+    key = hashlib.sha256(json.dumps([name, files, p.get('strip'), p.get('only'), p.get('never'), *([p['disks']] if 'disks' in p else [])], sort_keys=True).encode()).hexdigest()[:8]
     part = BASE / 'parts' / f'{name}-{p["version"]}-{key}'
     if not part.exists():
         umask = os.umask(0o022)

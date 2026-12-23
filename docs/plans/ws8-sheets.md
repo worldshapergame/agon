@@ -1,0 +1,57 @@
+# WS8: the sheets Play together and Join (`src/net/sheets.goose`)
+
+Owner: WS8. What the player sees: `docs/MULTIPLAYER.md` §14. Drawn with the widgets of `ui` (`docs/ARCHITECTURE.md` §10.5), like the pages of
+the shell (`docs/plans/ws1-shell.md` §2). State: **built** (`src/net/sheets.goose`, `tests/net/sheets_test.goose`).
+Two things came out differently than planned, see §2a.
+
+## 1. One page, five faces
+
+`app` has one page for both, `Page.Together`: *Play together* in the quick menu and *Join* on the start screen open the same one. What it shows follows from
+`net::status(n).state` alone, so it is right again after a lost connection, too.
+
+| State | Title | From top to bottom |
+| --- | --- | --- |
+| `Off`, `Lost` | Play together | what went wrong the last time, if anything; **Open this world** (only if one is open); a field *Address of a world*; the worlds nearby, a tap joins; "No world nearby is open yet." |
+| `Looking`, `Joining`, `AskMods`, `Loading` | Joining | what happens now: *Looking for it*, *Waiting for the host's yes*, *Comparing the mods*, *Loading the world, 45 %*; **Cancel** |
+| `Hosting` | Playing together | *Address 192.168.1.20* (a tap copies it); switches *People nearby can see this world*, *Ask me before someone joins*; *New people may: build* (a tap changes it); everybody with role and delay; **Stop sharing** |
+| `In` | name of the world | everybody with role and delay; **Leave** |
+| `Hosting`, a name was tapped | that name | role (a tap changes it), *Give the world to Ana*, *Remove* |
+
+- While the first face is open, `look_around` runs: that is what fills *Nearby*.
+- **At the door:** if the host wants to be asked, a small card stands at the top of the screen, also when no page is open: "Ana wants to join", the number that both
+  screens show, *Let in*, *Not now*. So it needs a function of its own that the root program calls in every frame.
+- A code and a link are not shown: they need the meeting server (open decision). The field says so when somebody types a code.
+
+## 2. What is missing for it
+
+| What | Where | Note |
+| --- | --- | --- |
+| The page must be able to close | `net::closed(n) -> bool`: true once after the cross was tapped; the root program then calls `app::back(g)` | request to WS1, one line |
+| The card at the door | `net::door(n, s, u)`, in every frame | request to WS1, one line |
+| Own name | `core::Profile` (kind `profile`, item `player`), read in `session::reload`; without one the name of the device (`host::device_name`) | today `Net.name` is set only by tests |
+| The host's name for the others | the host's `Person` has an empty name since the world was begun. `Join` for somebody who is there already takes away the list of own actions, so undo would be gone. `Join` of the person who hosts must only change name and colour | `src/session/act.goose`, `join`; with a test that undo still works afterwards |
+| Name of the world | from the file: `worlds/Dunes.agon` is *Dunes* | today `Net.world` is set only by tests |
+| *Others may continue without me* | a switch on the page of the host, only for the owner; it changes the rule `goes_on` of this world | see §2a |
+| The rows in the menus | `HAS_NET = true` in `src/app/app.goose` | WS1 has said that whoever lands the page may set it |
+
+## 2a. What came out differently
+
+1. **`goes_on` does not follow `Profile.keep_open`.** `docs/MULTIPLAYER.md` §9 says: chosen once per world, starts at no, because with yes the guests learn each other's addresses.
+   `Profile.keep_open` starts at yes, so every shared world would have told them without anybody choosing it. Now it is a switch on the page itself. The switch in WS1's
+   settings does nothing; WS1 is asked to take it away.
+2. **Whoever was let in is not asked for again.** The test showed it: Philomena gave her world to Ana, and then Ana was asked whether Philomena may come in. `net` knows the keys of
+   those who were let in (`family`), and a key cannot be copied. *Send away* forgets the key.
+
+Found by the same test: **a host whose disk is full** let guests wait at "Loading the world, 0 %" for ever, because the world for guests goes through the save file. Now the host tries
+ten times, then the guest reads "The host cannot save its world right now, so nobody can come in."
+
+## 3. How it is checked
+
+1. `tests/net/sheets_test.goose`: the real page on the small `ui`, taps at the places that `ui` writes down; two devices in one program (`tests/net/pair`): open, be asked,
+   let in, change a role, give the world away, remove, stop. And: undo of the host still works after the world was opened to others.
+2. Two real windows on one computer: one opens its world, the other one finds it under *Nearby* and joins. Pictures of every face, upright and wide, looked at one by one.
+3. Every text is a key for `ui::tr`, in English.
+
+## 4. Not in this piece
+
+*Played before*, *Block for this world*, *Undo everything by this player*, *Jump to them*, the badge on the status pill (WS7), codes and links (open decision).

@@ -1,0 +1,98 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// Ported from Specter (MIT, Copyright (c) 2026 Specter contributors) — shaders/temporal.slang: the idea, not the lines
+//
+// shaders/render/filter.comp (WS6): the light of the bounce rays, one for each 2 x 2 pixels, becomes calm. It is averaged
+// among 4 x 4 of them on the same surface, which together have looked everywhere once, and over the last frames. How many
+// frames are in it is kept with it; the more there are, the fewer neighbours are needed, and small shadows stay sharp.
+// Where a place comes into sight for the first time, what it remembers (memory.glsl) helps out.
+#include "quads.glsl"
+#include "memory.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = AT_IMAGE + 0) uniform usampler2D quad_image;                // the words of quads.glsl
+layout(binding = AT_IMAGE + 1) uniform sampler2D motion_image;
+layout(binding = AT_IMAGE + 3) uniform sampler2D bounce_image;
+layout(binding = AT_IMAGE + 4) uniform sampler2D old_light;
+layout(binding = AT_IMAGE + 5) uniform usampler2D old_facts;                 // how far (as in the word of a quad), way out of the surface (10), how many frames (6)
+layout(binding = AT_IMAGE + 6, r11f_g11f_b10f) uniform writeonly image2D new_light;
+layout(binding = AT_IMAGE + 7, r32ui) uniform writeonly uimage2D new_facts;
+
+// For four that lie side by side the chips hand over the texels in this order: left below, right below, right above, left above
+const vec4 ORDER_X = vec4(0.0, 1.0, 1.0, 0.0), ORDER_Y = vec4(1.0, 1.0, 0.0, 0.0);
+
+void main() {
+    ivec2 quad = ivec2(gl_GlobalInvocationID.xy);
+    if (outside(quad)) return;
+    uint mine = texelFetch(quad_image, quad, 0).x;
+    float ahead = unpackHalf2x16(mine).x;
+    if (ahead == 0.0) { imageStore(new_facts, quad, uvec4(0u)); imageStore(new_light, quad, vec4(0.0)); return; }
+    ivec2 pixel = pixel_of(quad);
+    bool gloss = (mine & QUAD_GLOSS) != 0u;
+    float rough = gloss ? rough_of(facts_at(pixel)) : -1.0;
+    vec3 n = unpack_way((mine >> 16) & 16383u, 7u), straight = way_through(ray_place(pixel)) * abs(ahead), seen_at = frame.eye.xyz + straight;
+    vec2 count = vec2(frame.size.xy >> 1);
+
+    // The last frames, where this place was then: four quads around it, if they showed this surface
+    vec2 at = (ahead > 0.0 ? old_place(seen_at) : ray_place(pixel) / vec2(frame.size.xy) + texelFetch(motion_image, pixel, 0).xy / vec2(frame.size.zw)) * count - 0.5;
+    ivec2 base = ivec2(floor(at));
+    vec2 part = at - vec2(base);
+    vec4 old = vec4(0.0);                                                  // light, frames
+    if (frame.count.y > 0u && all(greaterThan(at, vec2(-1.0))) && all(lessThan(at, count))) {
+        uvec4 words = textureGather(old_facts, (vec2(base) + 1.0) / count, 0);
+        vec3 across = vec3(dot(n, frame.old_right.xyz), dot(n, frame.old_down.xyz), dot(n, frame.old_ahead.xyz));
+        vec2 each_ = across.xy * 2.0 / count;
+        vec4 places = across.z - across.x - across.y + dot(each_, vec2(base) + 0.5 * (vec2(turn_of(frame.count.x - 1u)) + 0.5 + frame.jitter.zw)) + each_.x * ORDER_X + each_.y * ORDER_Y;
+        vec4 z = vec4(unpackHalf2x16(words.x).x, unpackHalf2x16(words.y).x, unpackHalf2x16(words.z).x, unpackHalf2x16(words.w).x);
+        vec4 off = ahead < 0.0 ? 30.0 * abs(z / ahead - 1.0) : (0.3 / (frame.eye.w * ahead)) * abs(z * places + dot(n, frame.old_eye.xyz - seen_at));
+        vec4 x = vec4((words >> 16u) & 31u) * (2.0 / 30.0) - 1.0, y = vec4((words >> 21u) & 31u) * (2.0 / 30.0) - 1.0, up = 1.0 - abs(x) - abs(y), fold = max(-up, 0.0);
+        vec3 way = n / (abs(n.x) + abs(n.y) + abs(n.z));
+        x -= sign(x) * fold + way.x; y -= sign(y) * fold + way.y; up -= way.z;
+        vec4 w = mix(vec4(1.0 - part.x), vec4(part.x), ORDER_X) * mix(vec4(1.0 - part.y), vec4(part.y), ORDER_Y)
+               * vec4(lessThan(off, vec4(1.0))) * vec4(lessThan(x * x + y * y + up * up, vec4(0.2))) * vec4(notEqual(z, vec4(0.0)));
+        old = vec4(dot(textureGather(old_light, (vec2(base) + 1.0) / count, 0), w), dot(textureGather(old_light, (vec2(base) + 1.0) / count, 1), w),
+                   dot(textureGather(old_light, (vec2(base) + 1.0) / count, 2), w), dot(vec4(words >> 26u), w) * 0.5);
+        float counted = dot(w, vec4(1.0));
+        old = counted > 0.02 ? old / counted : vec4(0.0);
+        old.rgb *= frame.down.w / frame.ahead.w;
+    }
+    float most = min(frame.keeps.z, 31.5);                                   // (the image has six bits for it, in halves)
+    if (gloss) {                                                             // what is mirrored moves on its own when the eye does
+        vec3 moved = frame.eye.xyz - frame.old_eye.xyz;
+        float turned_by = length(cross(moved, straight)) / dot(straight, straight);
+        most = clamp(0.5 * rough * rough / max(turned_by, 1.0e-6), 2.0, most);
+    }
+    old.a = min(old.a, most);
+    if (old.a < 4.0) {                                                       // rare: something that comes into sight
+        vec3 p = seen_at;
+        if (ahead < 0.0) { Turned t = turned_pixels[pixel.y * frame.size.x + pixel.x]; p = vec3(t.x, t.y, t.z); }
+        Remembered r = remembered(p, n, uvec3(quad, frame.count.z + 1u), false, -1);
+        if (r.known) {
+            float w = 0.5 * (4.0 - old.a);
+            old = vec4(old.rgb * old.a + color_of(r.light) * frame.down.w * w, old.a + w);
+            old.rgb /= old.a;
+        }
+    }
+
+    // This frame: 4 x 4 quads around, four at a time
+    Near k = near_of(n, ahead, pixel, rough);
+    float narrow = -0.5 * clamp((old.a - 4.0) / 16.0, 0.0, 1.0);
+    ivec2 first = quad - 1 - ivec2(frame.count.x & 1u, (frame.count.x >> 1) & 1u);
+    vec2 d = vec2(first - quad);
+    vec4 wx = exp2(narrow * square4(d.x + vec4(0.0, 1.0, 2.0, 3.0))), wy = exp2(narrow * square4(d.y + vec4(0.0, 1.0, 2.0, 3.0)));
+    // (the word's two highest bits have to be as here, and those with rays of the other kind are left out)
+    uint other = is_other(first) ? 1u : 0u, kind = gloss ? 2u : 0u;
+    uvec4 others = uvec4(1u - other, other, 1u - other, other);
+    vec4 sum = vec4(0.0), places = dot(k.plane.xy, vec2(first)) + k.plane.z + k.plane.x * ORDER_X + k.plane.y * ORDER_Y;
+    for (int i = 0; i < 4; ++i) {
+        ivec2 o = ivec2(i & 1, i >> 1) * 2;
+        vec2 from = (vec2(first + o) + 1.0) / count;                         // (reads beyond the picture's edge give what is at the edge)
+        uvec4 words = textureGather(quad_image, from, 0);
+        vec4 w = max(1.0 - apart(k, words, places + dot(k.plane.xy, vec2(o))), 0.0);
+        w *= w * mix(vec4(wx[o.x]), vec4(wx[o.x + 1]), ORDER_X) * mix(vec4(wy[o.y]), vec4(wy[o.y + 1]), ORDER_Y) * vec4(equal(((words >> 30u) ^ kind) & (2u | others), uvec4(0u)));
+        sum += vec4(dot(textureGather(bounce_image, from, 0), w), dot(textureGather(bounce_image, from, 1), w), dot(textureGather(bounce_image, from, 2), w), dot(w, vec4(1.0)));
+    }
+    float whole = dot(wx, vec4(1.0)) * dot(wy, vec4(1.0)), now = sum.a / whole;         // as a share of a whole window
+    vec3 light = (old.rgb * old.a + sum.rgb / whole) / max(old.a + now, 1.0e-6);
+    imageStore(new_light, quad, vec4(dithered(light, even_luck(quad)), 0.0));
+    imageStore(new_facts, quad, uvec4((mine & 0xFFFFu) | (pack_way(n, 5u) << 16) | (uint(clamp((old.a + now) * 2.0, 0.0, 63.0)) << 26)));
+}

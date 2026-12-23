@@ -1,0 +1,21 @@
+// The air and the sun of the base game: a clear day on the Earth.
+{
+  "add": {
+    "sky": {
+      "haze": 1.0,                  // 0: none. 10: thin fog
+      "haze_height": "1200 m",      // so high up it is thinner by two thirds
+      "haze_forward": 0.7,          // how much brighter it is around the sun: 0 not at all
+      "haze_keeps": 0.9,            // the share of light it sends on
+      "ozone": 1.0,                 // makes evenings blue
+      "air": 1.0,                   // makes the sky blue. 0: black, as on the moon
+      "ground": 0.3,                // light that the land far around gives back
+      "sun_size": "0.5331 deg",     // how large the sun looks: larger ones make softer shadows
+    },
+    "sun": {
+      "up": "38 deg",               // where it stands while no day passes
+      "around": "215 deg",          // from +x towards +z
+      "strength": 1.0,
+      "color": [1.0, 1.0, 1.0],     // beside the real sun's: red, green, blue
+    },
+  },
+}

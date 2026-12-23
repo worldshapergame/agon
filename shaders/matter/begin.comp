@@ -1,0 +1,46 @@
+#version 450
+// shaders/matter/begin.comp (WS4): counters and sizes. One thread.
+// 0 at the beginning of a tick; step_: how many new particles came in     1 after what was born in this tick was added
+// 2 before gaps are closed     3 after that
+// build: PASS=0,1,2,3
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x = 1) in;
+#include "layout.glsl"
+
+void size_of_pass(int at_, uint groups) { work[at_] = groups; work[at_ + 1] = 1u; work[at_ + 2] = 1u; }
+void main() {
+    uint n = work[W_COUNT];
+#if PASS == 0
+    work[W_FIRST] = n;
+    n += uint(step_);
+    if (n > uint(MOST)) { atomicOr(work[W_FAULT], FAULT_FULL); n = uint(MOST); }
+    work[W_BEGAN] = n;
+    work[W_WISH] = 0u;
+    work[W_BORN] = 0u;
+    work[W_ROOM] = n < uint(MOST - 16384) ? 1u : 0u;    // gas for all or for none: who comes first must not matter
+    work[W_LIVE + side()] = 0u;
+    for (int s = 0; s < 6; s++) {
+        work[W_USED + s] = 0u; work[W_POOL + s] = 0u; work[W_BLOCK + s] = 0u;
+        size_of_pass(W_ARGS_CELLS + s * 3, 0u);
+        size_of_pass(W_ARGS_NODES + s * 3, 0u);
+    }
+    size_of_pass(W_ARGS_SPREAD, 0u);
+    size_of_pass(W_ARGS_BORN, 0u);
+    size_of_pass(W_ARGS_READY, work[W_LIVE + 1 - side()]);      // it also gives back the bricks of the last tick
+    for (int i = 0; i < F_WORDS; i++) found[i] = 0u;
+#endif
+#if PASS == 1
+    n += min(work[W_BORN], uint(BORN));
+    if (n > uint(MOST)) { atomicOr(work[W_FAULT], FAULT_FULL); n = uint(MOST); }
+    work[W_ALIVE] = 0u;
+#endif
+#if PASS == 2
+    work[W_HOLES] = 0u; work[W_MOVES] = 0u;
+    size_of_pass(W_ARGS_MOVES, 0u);
+#endif
+#if PASS == 3
+    n = work[W_ALIVE];
+#endif
+    work[W_COUNT] = n;
+    size_of_pass(W_ARGS, (n + 63u) >> 6);
+}

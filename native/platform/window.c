@@ -13,6 +13,8 @@ static bool in_front = true, closing, caught;
 static uint32_t surface_age, message_event;
 static uint64_t last_poll;
 static float frame_time = 1.0f / 60.0f;
+static float wished = 60, display_hz = 60;             // pictures per second: what the player wants, and what the display shows
+static uint64_t due;                                   // SDL_GetTicksNS when the next picture may begin
 
 SDL_Window *window_get(void) { return window; }
 bool window_in_front(void) { return window && in_front; }
@@ -63,7 +65,9 @@ static void measure(void) {
     info.insets[3] = (float)(h - safe.y - safe.h) * to_points;
     for (int i = 0; i < 4; i++) if (info.insets[i] < 0) info.insets[i] = 0;
     const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
-    info.hz = mode && mode->refresh_rate > 1 ? mode->refresh_rate : 60;
+    display_hz = mode && mode->refresh_rate > 1 ? mode->refresh_rate : 60;
+    int each = (int)(display_hz / wished + 0.1f);          // every picture stays for so many of the display's own; never fewer pictures than wished
+    info.hz = display_hz / (float)(each > 1 ? each : 1);
 #if defined(__ANDROID__)
     info.pc = false;
 #else
@@ -73,6 +77,27 @@ static void measure(void) {
 static float points(float window_units) { return window_units * SDL_GetWindowPixelDensity(window) / info.scale; }
 
 void host_window(WindowInfo *out) { *out = info; }
+
+// ── Rhythm ──────────────────────────────────────────────────────────────────────────────
+// Sixty even pictures look calmer than 120 of which some are late, and a phone stays cool. The wait is before the input is read, so the
+// input is fresh.
+float host_display_hz(void) { return display_hz; }
+void window_tell_rate(void) {
+    if (window && in_front) android_rate(SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, NULL), wished);
+}
+void host_wish_hz(float hz) {
+    if (!(hz >= 20 && hz <= 1000) || hz == wished) return;
+    wished = hz;
+    due = 0;
+    window_tell_rate();
+}
+static void keep_rhythm(void) {
+    if (info.hz > display_hz * 0.9f) { due = 0; return; }  // the display itself sets the pace
+    uint64_t step = (uint64_t)(0.997e9 / info.hz), now = SDL_GetTicksNS();      // a little early: then a display that has slowed down to this rate sets the pace too
+    if (!due || now >= due + step) due = now;              // too late for this one: the rhythm begins again here
+    else if (now < due) SDL_DelayNS(due - now);
+    due += step;
+}
 
 // ── Fingers, pen, mouse ─────────────────────────────────────────────────────────────────
 
@@ -283,6 +308,22 @@ static void sensor(Out out, const SDL_SensorEvent *s) {
 
 // ── Start, events, end ──────────────────────────────────────────────────────────────────
 
+#ifndef __ANDROID__
+static void last_size(int *w, int *h) {                 // of the window, in points: src/app/ keeps it in device.txt
+    char path[1100];
+    size_t bytes = 0;
+    int width = 0, height = 0;
+    if (!files_path((Bytes){ (const uint8_t *)"device.txt", 10 }, false, path, sizeof path)) return;
+    char *text = files_load(path, &bytes);
+    char *line = text ? strstr(text, "window ") : NULL;
+    if (line && (line == text || line[-1] == '\n') && SDL_sscanf(line, "window %d %d", &width, &height) == 2 && width >= 320 && height >= 320 && width <= 16384 && height <= 16384) {
+        *w = width;
+        *h = height;
+    }
+    SDL_free(text);
+}
+#endif
+
 bool host_init(void) {
     if (window) return true;
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight Portrait PortraitUpsideDown");
@@ -317,6 +358,7 @@ bool host_init(void) {
     const char *size = SDL_getenv("AGON_WINDOW");         // "1080x2400": tests, and looking at the phone's layout on a PC
     SDL_DisplayID display = SDL_GetPrimaryDisplay();
     float scale = SDL_GetDisplayContentScale(display);
+    last_size(&w, &h);
     if (scale > 0) { w = (int)((float)w * scale); h = (int)((float)h * scale); }
     if (size) SDL_sscanf(size, "%dx%d", &w, &h);
 #endif
@@ -336,6 +378,7 @@ bool host_init(void) {
     host_logf(1, "window %d x %d pixels, %.2f pixels per point, %.0f Hz, video %s, files in %s", info.pixel_w, info.pixel_h, info.scale, info.hz,
               SDL_GetCurrentVideoDriver(), files_folder());
     window_message(MESSAGE_NETWORK, -1, NULL);
+    desktop_register();
     return true;
 }
 
@@ -346,10 +389,12 @@ static int SDLCALL ask_network(void *nothing) {          // may take some millis
 }
 
 void host_poll(Out out) {
+    if (in_front) keep_rhythm();
     for (int i = 0; i < texts.count; i++) SDL_free(texts.text[i]);
     texts.count = 0;
     for (int i = 0; i < opened_count; i++) { add_text(out, opened[i]); SDL_free(opened[i]); }
     opened_count = 0;
+    desktop_look();
     static int network = -1;
     static uint64_t asked;
     if (!info.pc) { if (network < 0) { network = android_network(); add(out, (RawEvent){ .kind = RAW_NETWORK, .bits = (uint32_t)network }); } }
@@ -514,22 +559,17 @@ void host_share_file(Bytes name, Bytes mime) {
     }
 #if defined(__ANDROID__)
     android_share(file, kind);
-#elif defined(_WIN32)
-    char choose[1100];
-    for (char *c = path; *c; c++) if (*c == '/') *c = '\\';
-    SDL_snprintf(choose, sizeof choose, "/select,%s", path);
-    const char *args[] = { "explorer", choose, NULL };
-    SDL_DestroyProcess(SDL_CreateProcess(args, false));
 #else
-    char *slash = strrchr(path, '/');
-    if (slash) *slash = 0;
-    char address[1100];
-    SDL_snprintf(address, sizeof address, "file://%s", path);
-    SDL_OpenURL(address);
+    desktop_show(path);
 #endif
 }
 
 void host_close_app(void) { closing = true; }            // the main loop ends the program after this frame
+void host_leave(void) {
+#ifdef __ANDROID__
+    android_leave();
+#endif
+}
 
 void window_quit(void) {
     if (pad) SDL_CloseGamepad(pad);

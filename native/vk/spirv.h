@@ -10,6 +10,7 @@ typedef enum { USE_NOTHING, USE_BUFFER, USE_TEXTURE, USE_IMAGE } Use;      // st
 typedef struct {
     uint32_t stage;
     uint8_t use[128];              // Use of every number of bindings.glsl; only what the shader really touches
+    uint8_t writes[128];           // 1: it may change this buffer or image (it is not `readonly`)
     uint8_t is_3d[128];            // textures and images: three dimensions
     uint8_t format[128];           // storage images: the format written in the shader, as SPIR-V counts them
     uint32_t buffers, textures, images;

@@ -331,6 +331,13 @@
   "android-16": {
     "version": "36-r02", "group": "try", "strip": 1,
     "url": "https://dl.google.com/android/repository/sys-img/android/x86_64-36_r02.zip",
-    "sha256": "e1b9d9fb665001ef27b16e57d8762a2d54aec6bff617e17506edb8676667b9da"
+    "sha256": "e1b9d9fb665001ef27b16e57d8762a2d54aec6bff617e17506edb8676667b9da",
+    "disks": ["system.img"], "never": ["vendor.img"]
+  },
+  "android-11": {
+    "version": "30-r16", "group": "try", "strip": 1,
+    "url": "https://dl.google.com/android/repository/sys-img/google_apis/x86_64-30_r16.zip",
+    "sha256": "daae27654be74ae83a484daea4db2c0c77b4f4ad661a645bd5f36d96ce03e4d5",
+    "disks": ["system.img", "vendor.img"]
   }
 }

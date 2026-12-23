@@ -7,8 +7,18 @@ made of meshes. It is a signed distance field (SDF) of one unified matter, built
 charged and lit by the player, and drawn by a spectral path tracer. It has no edge and no largest or
 smallest thing. Everything in it can be changed by mods, and phones and PCs play in the same world.
 
-This repository is at the **planning stage**. The plan is complete and eight implementation chats can
-start from it. No game code and no APK exist yet.
+**Where it stands:** the plan is complete, and the first milestone (M0) is reached. Agon starts on Android, Windows and
+Linux, with a start screen, a list of worlds, settings, and the page *Check this phone*. **The game itself does not exist
+yet:** in place of a world runs a test scene of the matter solver. What works and what does not stands in
+[docs/STATUS.md](docs/STATUS.md).
+
+## Try it
+
+- **Phone (Android 10 or newer, 64 bit):** install `Agon-v0.0.17.apk` from this folder. *Check this phone* tells in a minute
+  whether your phone calculates exactly and fast enough, and *Share* sends the report.
+- **PC:** `python3 scripts/build_pc.py all` makes the Windows and the Linux package. It fetches every tool it needs by
+  itself, into the folder for temporary files.
+- **Build the APK:** `python3 scripts/build_android.py --no-bump`. **Tests:** `python3 scripts/test.py`.
 
 ## What Philipi asked for, and the decisions taken
 
@@ -73,17 +83,17 @@ The docs are updated on every turn, so the APK always describes the exact build 
 
 | Stage | State |
 | --- | --- |
-| Planning (this repo state, `version.txt` 0.0.3) | Complete. Third version: the engine simplified, matter at any size, solids that break. |
-| Implementation (8 chats, WS1–WS8) | Not started. See `docs/WORKSTREAMS.md` §2 for the launch order. |
-| APK | None yet. The first one is milestone M0, `Agon-v0.0.3.apk`. Every later APK follows `Agon-v<version>.apk`, with the version from `version.txt`. |
+| Planning | Complete, third version: the engine simplified, matter at any size, solids that break. |
+| Implementation (8 chats, WS1–WS8) | WS1 has built the ground: program start, graphics, start screen, build and tests. WS2 to WS8 build on it. See `docs/WORKSTREAMS.md` §2 for the order and `docs/STATUS.md` for the state. |
+| APK | `Agon-v0.0.17.apk` in this folder. Every later one is called `Agon-v<version>.apk`, with the version from `version.txt`. |
 
-## Build (once implementation starts)
+## Build
 
-The build runs on Linux, macOS or Windows with Python 3, Java 17, the Android SDK (build-tools 36, platform
-36) and NDK r29, which also brings the shader compiler `glslc`. `scripts/fetch_toolchain.py` brings
-everything else (Goose, zig, SDL3, the C libraries) in pinned versions. No Gradle is needed: the APK is
-packaged with `aapt2`, `d8`, `zipalign` and `apksigner`, the same way the proven Goose-on-Android app
-`kaitk/draughts` does it. Exact commands and the version rule are in `docs/ARCHITECTURE.md` §9.
+You need Python 3 and nothing else: `scripts/fetch_toolchain.py` brings the rest in pinned versions the first time it is
+needed (Goose, zig, SDL3, the C libraries, Java, the Android build tools, platform 36, and NDK r29 with the shader compiler).
+No Gradle is needed: the APK is packaged with `aapt2`, `d8`, `zipalign` and `apksigner`, the same way the proven
+Goose-on-Android app `kaitk/draughts` does it. Exact commands and the version rule are in `docs/ARCHITECTURE.md` §9. So far
+everything was built on Linux only; macOS and Windows as building computers were not tried.
 
 ## Working rules for every implementation turn
 

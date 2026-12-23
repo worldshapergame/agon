@@ -1,0 +1,85 @@
+// tests/render/spectral_test.goose (WS6): wavelengths, metals, glass, gloss and the eye against what Specter's own code says
+// (golden/specter.goose, written by golden/specter.rs).
+import core from "../../src/core";     import host from "../../src/host";       import gfx from "../../src/gfx";
+import data from "../../src/data";     import world from "../../src/world";     import solid from "../../src/solid";
+import matter from "../../src/matter"; import logic from "../../src/logic";     import render from "../../src/render";
+import .golden.specter;
+import vec;
+import std;
+import math;
+
+fn near(what: const u8[:], got: f64, wanted: f64, within: f64) {
+    if abs(got - wanted) > within { print("BAD ", what, ": ", got, ", Specter says ", wanted); wrong += 1; }
+    worst = max(worst, abs(got - wanted) / within);
+    count += 1;
+}
+var wrong = 0;
+var count = 0;
+var worst = 0.0;
+fn done(what: const u8[:]) { print(what, ": ", count, " numbers, worst off by ", worst, " of what is allowed"); count = 0; worst = 0.0; }
+
+fn main() {
+    for row in specter::SURFACE {
+        let got = render::surface_bands(float3 { row[0], row[1], row[2] });
+        for v, i in got { near("surface", v, row[3 + i], 0.004); }          // Specter reads it between the entries of a table
+    }
+    done("colours of surfaces");
+    for row in specter::LIGHT {
+        let got = render::light_bands(float3 { row[0], row[1], row[2] });
+        for v, i in got { near("light", v / (2.0 * max(row[0..3])), row[3 + i] / (2.0 * max(row[0..3])), 0.004); }
+    }
+    done("colours of light");
+    for row in specter::COLOR {
+        var b = render::NONE;
+        for i in 0..8 { b[i] = row[i]; }
+        let c = render::color_of(b);
+        near("red", c.x, row[8], 1.0e-6);
+        near("green", c.y, row[9], 1.0e-6);
+        near("blue", c.z, row[10], 1.0e-6);
+    }
+    done("wavelengths to colours");
+    for row in specter::METAL {
+        let color = float3 { row[0], row[1], row[2] };
+        let all = color.x + color.y + color.z;
+        for v, i in render::metal_like(color) { near("metal", v, row[3 + i], 0.004); }
+        // Specter reads the drop between four brightnesses; the game works it out for the very one
+        let place = clamp(all / 0.75 - 1.0, 0.0, 3.0);
+        let first = min(floor(place), 2.0);
+        let low = render::metal_like_drop(color / all, 0.75 * (first + 1.0));
+        let high = render::metal_like_drop(color / all, 0.75 * (first + 2.0));
+        for i in 0..8 { near("metal's drop", low[i] + (high[i] - low[i]) * (place - first), row[11 + i], 1.0e-4); }
+    }
+    done("metal in any colour");
+    let measured = [render::SILVER, render::GOLD, render::COPPER, render::ALUMINIUM, render::IRON, render::CHROME, render::TITANIUM, render::BRASS];
+    for row in specter::BARE { for v, i in render::metal_back(measured[row[0] as i64], row[1]) { near("measured metal", v, row[2 + i], 2.0e-6); } }
+    for row in specter::DROP { for v, i in render::metal_drop(measured[row[0] as i64]) { near("measured metal's drop", v, row[1 + i], 2.0e-5); } }
+    done("measured metals");
+    for row in specter::FACE {
+        near("face", render::dielectric(row[0], row[1]), row[2], 1.0e-6);
+        near("face by curves", render::clear_back(row[0], render::straight_of(row[1])), row[3], 1.0e-6);
+    }
+    for row in specter::INSIDE { near("face from inside", render::dielectric(row[0], 1.0 / row[1]), row[2], 1.0e-6); }
+    for row in specter::THROUGH { for v, i in render::WATER.takes { near("through water", exp(-v * row[0]), row[1 + i], 1.0e-6); } }
+    for row in specter::PARTED { for i in 0..8 { near("index", render::parted(row[0], 1.0, i), row[1 + i], 1.0e-5); } }
+    done("clear things");
+    for row in specter::GLOSS { for v, i in render::gloss_entry(row[0] as i64, row[1] as i64) { near("gloss", v, row[2 + i], 0.004); } }
+    done("rough faces");
+    // An eye that comes from the sun into the shade, then into a dark room
+    var e = render::Eye { .. };
+    let speeds = render::Sight { .. };
+    let each = (render::METER_BRIGHTEST - render::METER_DARKEST) / (render::METER_STEPS - 2.0);
+    fn step(cd: f32, each: f32) -> i64 { return clamp(floor((log2(cd) - render::METER_DARKEST) / each + 1.0) as i64, 0, 127); }
+    for row in specter::EYE {
+        var counts: u32[1024] = [0; 1024];
+        let shares: f32[3] = [0.18, 0.5, 0.05];
+        let many: u32[3] = [500, 300, 200];
+        for share, i in shares { counts[step(row[0] * share, each)] += many[i]; }
+        counts[128 + step(row[0], each)] = 800;
+        counts[128 + step(row[0] * 0.1, each)] = 200;
+        for i in 0..60 { render::see(e, counts, 1.0 / 60.0, speeds); }
+        near("eye", render::exposure(e) / row[1], 1.0, 0.001);
+        near("eye wants", render::exposure_wanted(e) / row[2], 1.0, 0.001);
+    }
+    done("the eye");
+    assert(wrong == 0);
+}
