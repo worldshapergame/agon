@@ -1,8 +1,8 @@
 // tests/render/picture.goose (WS6): draws one scene with the game's renderer, without a window, and keeps the picture:
-//     picture <file.scene> <width> <height> <frames> <exposure per cd/m2, or 0> <name> [pass <pass> <file.spv>] [walk] [last <n>]
+//     picture <file.scene> <width> <height> <frames> <exposure per cd/m2, or 0> <name> [pass <pass> <file.spv>] [walk] [moves] [last <n>]
 // <name>.pfm holds the light (XYZ in candela per square metre), <name>.rgba what the screen shows. picture.py builds and runs it.
 // pass: this compiled shader takes the pass's place, as a mod's would. walk: 1.5 m/s ahead, turning by 20 degrees per second,
-// and ending where the scene begins. last: of the last n frames the light is kept, as <name>-0.pfm and so on.
+// and ending where the scene begins. moves: time goes on, 60 frames a second. last: of the last n frames the light is kept, as <name>-0.pfm and so on.
 import core from "../../src/core";     import host from "../../src/host";       import gfx from "../../src/gfx";
 import data from "../../src/data";     import world from "../../src/world";     import solid from "../../src/solid";
 import matter from "../../src/matter"; import logic from "../../src/logic";     import render from "../../src/render";
@@ -30,8 +30,10 @@ fn main() {
     r.fixed_exposure = number(a[5]) as f32;
     var walks = false;
     var last = 1;
+    var step: f32 = 0.0;
     for i in 7..a.len {
         if a[i] == "walk" { walks = true; }
+        if a[i] == "moves" { step = 1.0 / 60.0; }
         if a[i] == "last" { last = number(a[i + 1]) as i64; }
         if a[i] == "pass" {
             var code: u8[>..] = [];
@@ -54,7 +56,7 @@ fn main() {
         gfx::frame_begin();
         if i == 3 { made = clock(); }
         let from = if walks { walked(view, i - frames + 1) } else { view };
-        render::frame(r, w, m, c, from, 0.0);
+        render::frame(r, w, m, c, from, step);
         let keep = i >= frames - last;
         if keep { numbers::ask(reader, r.picture[1 - (r.frame & 1)]); }
         if i == frames - 1 { shot = gfx::screenshot(); for b, k in [r.memory, r.tiles, r.cells] { patches[k] = gfx::read_later(b, 0, 16); } }

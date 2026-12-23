@@ -14,6 +14,7 @@ struct Surface {
     uint facts;
     vec3 tint;
     bool turned;         // seen through glass or in a mirror
+    int inside;          // the clear thing in front of it, as water over the floor of a pool, or NOTHING (-1)
     float off;           // how far off the surface a ray has to start, for not meeting it at once
 };
 Surface surface_of(ivec2 pixel) {
@@ -34,8 +35,10 @@ Surface surface_of(ivec2 pixel) {
         Turned t = turned_pixels[pixel.y * frame.size.x + pixel.x];
         s.p = vec3(t.x, t.y, t.z);
         s.along = unpack_way(t.way, 16u);
+        s.inside = int(t.first_look >> 12) - 1;
     } else {
         s.along = way / longer;
+        s.inside = -1;
         s.p = frame.eye.xyz + way * far;
     }
     s.off = 1.0e-3 + 0.5 * frame.eye.w * min(s.far, 1.0e4);

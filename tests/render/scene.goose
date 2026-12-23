@@ -1,4 +1,5 @@
-// tests/render/scene.goose (WS6): reads a scene that tests/render/truth/truth.goose wrote down into the renderer's stand-in.
+// tests/render/scene.goose (WS6): reads a scene that tests/render/truth/truth.goose wrote down into the renderer's stand-in. Two words more
+// than that writes: `water` is a look; a sixth number of a `body` means waves on its first part.
 namespace scene;
 import vec;
 import std;
@@ -39,10 +40,11 @@ fn load(r: render::Renderer&, path: const u8[:]) -> core::View {
             r.look_list.push(render::look_clear(clear));
             clear_looks.push(true);
         }
+        else if what == "water" { r.look_list.push(render::look_clear(render::WATER)); clear_looks.push(true); }
         else if what == "half" { render::stand_in_half(r.stand_in, at(v, 0), at(v, 3)); }
         else if what == "ball" { render::stand_in_ball(r.stand_in, at(v, 0), v[3]); }
         else if what == "bar" { render::stand_in_bar(r.stand_in, at(v, 0), at(v, 3), v[6]); }
-        else if what == "body" { let look = v[0] as! i32; render::stand_in_body(r.stand_in, look, at(v, 1), v[4], if clear_looks[look] { render::CLEAR } else { 0 }); }
+        else if what == "body" { let look = v[0] as! i32; let waves = if v.len > 5 { render::WAVES } else { 0 }; render::stand_in_body(r.stand_in, look, at(v, 1), v[4], (if clear_looks[look] { render::CLEAR } else { 0 }) | waves); }
         else { print("not known: ", line); assert(false); }
     }
     r.looks_changed = true;

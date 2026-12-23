@@ -45,7 +45,7 @@ vec3 normal_of(Met met, vec3 p) { return normalize(answer(p, p).xyz); }
 uint look_at(Met met) { return uint(met.what); }
 bool looks_clear(int what) { return what > 7; }
 bool moves(Met met) { return met.what > 9; }
-float open_to(vec3 from, vec3 along, float begin, float end, float disc, out bool turned) { vec4 a = answer(from, along); turned = a.y > 0.0; return a.x; }
+float open_to(vec3 from, vec3 along, float begin, float end, float disc, bool through) { return answer(from, along)[through ? 0 : 1]; }
 #endif
 '''
 
@@ -70,8 +70,13 @@ PASSES = [
         ('varnish', 'if (needs == NEEDS_BOTH) {', 'if (false) {', 0.1),
         ('behind glass', 'if (glass) {', 'if (false) {', 0.2),
         ('air on the way', 'if (!sky && hazy > 0.0) {', 'if (false) {', 0.5),
+        ('sunlight by way of glass or mirrors', '@caustics.glsl if (whole == NO_CELL) return vec3(0.0);', 'return vec3(0.0);', 0.3),
+        ('makes a cell for it', '@caustics.glsl if (slot != NO_CELL) return slot;', 'return slot;', 0.02),
         ('sky', 'if (sky) {', 'if (false) {', 0.2)]),
-    ('gather', 'gather.comp', FOURS, []),
+    ('caustics 0', 'caustics.comp PASS=0', 384, []),
+    ('caustics 1', 'caustics.comp PASS=1', 10240, []),
+    ('caustics 2', 'caustics.comp PASS=2', 131072, [('a cell in use', 'if (cell_keys[i >> 2][i & 3u] == 0u) return;', 'return;', 0.5)]),
+    ('gather', 'gather.comp', FOURS, [('something that comes into sight', 'if (few) {', 'if (false) {', 0.15)]),
     ('final', 'final.frag', OUTER[0] * OUTER[1], []),
 ]
 RAY_STEPS, STEP = (23, 34), 0.93
@@ -132,7 +137,7 @@ def main():
         a, b, t = r['cycles']
         best, worst = max(a, b / 16, t) * r['threads'] / milli, max(a, b, t) * r['threads'] / milli
         low, high = low + best, high + worst
-        print(f'{r["name"]:9}{r["threads"]:10.0f}  {a:20.2f} ({r["usual"][0]:5.2f}) {b:12.2f} {t:8.2f} {r["registers"]:15} {r["spilled"]:6} {r["half"]:5.0f} %   {best:6.2f} ... {worst:.2f}')
+        print(f'{r["name"]:11}{r["threads"]:8.0f}  {a:20.2f} ({r["usual"][0]:5.2f}) {b:12.2f} {t:8.2f} {r["registers"]:15} {r["spilled"]:6} {r["half"]:5.0f} %   {best:6.2f} ... {worst:.2f}')
         if '--parts' in sys.argv:
             for what, share, e in r['extra']:
                 print(f'{"":21}{e[0]:18.2f}   {share * 100:3.0f} % of them: {what}')

@@ -14,7 +14,6 @@
 #define AT_SKY (AT_IMAGE + 7)
 #include "ray.glsl"
 #include "quads.glsl"
-#include "caustics.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 
 // How much of the light such a ray looks for goes on to the eye
@@ -53,7 +52,7 @@ void main() {
         along = reflect(straight, n);
         from = frame.eye.xyz + straight * g.first + n * 1.0e-3;
         float on;
-        weight = bands(dielectric(-dot(straight, n), looks[g.first_look].body.x, on));
+        weight = bands(dielectric(-dot(straight, n), looks[g.first_look & 4095u].body.x, on));
     } else if (how == RAY_GLOSS) {
         mat3 a = axes(s.n);
         v = v * a;
@@ -73,7 +72,7 @@ void main() {
     float far;
     // (16 rays that run together ask for remembered light in one of four frames: those of the next frames mostly need the same)
     bool asks = ((hashed(uint(quad.x >> 2) + uint(quad.y >> 2) * 4096u) + frame.count.x) & 3u) == 0u;
-    Bands light = light_along(from, along, 1.0e-3, how == RAY_MATT ? 0.03 : 0.002, wanted, exact, how == RAY_GLASS, asks, seed, far);
+    Bands light = light_along(from, along, 1.0e-3, how == RAY_MATT ? 0.03 : 0.002, wanted, exact, how == RAY_GLASS, asks, how == RAY_GLASS ? NOTHING : s.inside, seed, far);
     vec3 color = color_of(times(light, weight)) / sent_on(how, k, cosine);
     imageStore(bounce_image, quad, vec4(dithered(color * frame.down.w, even_luck(quad)), 0.0));
     imageStore(quad_image, quad, uvec4(pack_quad(s.ahead, s.n, s.facts)));
@@ -90,10 +89,10 @@ void main() {
     if (any(greaterThanEqual(pixel, frame.size.xy))) return;
     Surface s = surface_of(pixel);
     Look k = looks[min(s.look, frame.count.w - 1u)];
-    bool sky = s.look == NO_LOOK, turned;
+    bool sky = s.look == NO_LOOK;
     float up = dot(s.n, frame.sun.xyz), cosine = -dot(s.n, s.along);
     bool lit = !sky && up > 0.0 && frame.sunlight[1].x > 0.0;
-    float seen = open_to(s.p + s.n * s.off, frame.sun.xyz, 1.0e-3, lit ? FAR : 0.0, frame.sun.w, turned);
+    float seen = open_to(s.p + s.n * s.off, frame.sun.xyz, 1.0e-3, lit ? FAR : 0.0, frame.sun.w, false);
     ivec2 quad = pixel >> 1, side = (pixel & 1) * 2 - 1;                    // the quad it is in, and towards which others it lies
     uint needs = needs_of(s.facts), luck = even_luck(pixel);
     bool glass = (s.facts & BEHIND_GLASS) != 0u;
@@ -123,7 +122,7 @@ void main() {
             found = true;
         }
         if (!found) {                                                       // rare: an edge or something thin: what the place remembers
-            Remembered r = remembered(s.p, s.n, uvec3(pixel, frame.count.z), false);
+            Remembered r = remembered(s.p, s.n, uvec3(pixel, frame.count.z), false, NOTHING);
             around = color_of(r.light) * frame.down.w;
         }
         if (!gloss) around += caustic_light(s.p, s.n, uint(pixel.y * frame.size.x + pixel.x)) * (frame.down.w / PI);

@@ -5,6 +5,7 @@
 #include "faces.glsl"
 #include "sky.glsl"
 #include "memory.glsl"
+#include "caustics.glsl"
 
 // A way for a matt surface to look for light; gives back what the light from there counts. Where haze sends the sun's light is
 // looked at more often than matt surfaces need it, and counts less, so that the glow around the sun leaves no bright spots.
@@ -25,12 +26,12 @@ float aim(vec3 n, uint part, vec2 luck, out vec3 way) {
     return glow ? matt / (0.75 * matt + 0.25 * haze_phase(dot(way, frame.sun.xyz))) : 1.0;
 }
 
-// `exact`: the sun on what is met by a ray of its own, instead of as remembered: for reflections in which one sees shadows.
+// `exact`: the sun on what is met by a ray of its own, instead of as remembered, and what comes by way of glass or mirrors from its
+// cells: for reflections in which one sees shadows.
 // `disc`: the sun's own disc counts too. `far`: how far to what is met.
-// `asks`: remembered light that this ray reads is kept, and made where there is none.
-Bands light_along(vec3 from, vec3 along, float begin, float wide, bool wanted, bool exact, bool disc, bool asks, uvec3 seed, out float far) {
+// `asks`: remembered light that this ray reads is kept, and made where there is none. `inside`: the clear thing it starts in, or NOTHING.
+Bands light_along(vec3 from, vec3 along, float begin, float wide, bool wanted, bool exact, bool disc, bool asks, int inside, uvec3 seed, out float far) {
     Bands took = bands(1.0), light = bands(0.0);
-    int inside = NOTHING;
     Met met;
     vec3 p = from, n = vec3(0.0, 1.0, 0.0);
     bool landed = false, open_ = false;
@@ -51,15 +52,16 @@ Bands light_along(vec3 from, vec3 along, float begin, float wide, bool wanted, b
         begin = off_face(along, n, far);
     }
     float up = dot(n, frame.sun.xyz);
-    bool lit = landed && up > 0.0, turned;
+    bool lit = landed && up > 0.0, sharp = exact;
     Remembered r = Remembered(bands(0.0), 0.0, true);
-    if (landed) r = remembered(p, n, seed, asks);
+    if (landed) r = remembered(p, n, seed, asks, inside);
     exact = exact || !r.known;                                            // (nothing remembered there yet: the ray looks itself)
-    float seen = open_to(p + n * 2.0e-3, frame.sun.xyz, 1.0e-3, lit && exact ? FAR : 0.0, frame.sun.w, turned);
+    float seen = open_to(p + n * 2.0e-3, frame.sun.xyz, 1.0e-3, lit && exact ? FAR : 0.0, frame.sun.w, !sharp);
     if (landed) {
         if (!exact) seen = r.sun;
         float c = -dot(n, along);
         Bands sun = lit ? frame.sunlight * (seen * up) : bands(0.0);
+        if (sharp) sun += frame.sunlight * (brightness(caustic_light(p, n, seed.x + seed.y * 4099u)) / max(brightness(color_of(frame.sunlight)), 1.0e-9));
         Bands matt = matt_of(k, c), gloss = given_back_all(k, c);
         light = times(matt, r.light + sun * (1.0 / PI)) + times(gloss, r.light) + k.glow;
         light += exact ? times(gloss_from(k, n, -along, frame.sun.xyz, frame.sun.w), sun) : times(gloss, sun) * (1.0 / PI);

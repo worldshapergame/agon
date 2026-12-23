@@ -134,20 +134,16 @@ bool moves(Met met) { return (bodies[met.what].parts.w & 1) != 0; }          // 
 
 // Which share of a round light is seen from here, whose middle lies along `along` and whose radius is the angle `disc`. One
 // ray, without luck: on its way to the middle it keeps how near anything comes, beside how wide the light's cone is there.
-// Distances go on inside matter, so the darker half of a soft edge comes out too. `turned`: something clear stands in the way.
-float open_to(vec3 from, vec3 along, float begin, float end, float disc, out bool turned) {
-    turned = false;
+// Distances go on inside matter, so the darker half of a soft edge comes out too. `through`: clear things do not stand in the way.
+float open_to(vec3 from, vec3 along, float begin, float end, float disc, bool through) {
     float t;
     uint near = near_ray(from, along, begin, end, disc, t);
+    if (through) for (int i = 0; i < many.x; ++i) if (looks_clear(i)) near &= ~(1u << i);
     float lowest = 1.0, d_before = -1.0, t_before = t;
     for (int step = 0; step < 96 && t < end && near != 0u; ++step) {
         float d = FAR;
-        int what = NOTHING, most;
-        for (uint left = near; left != 0u; left &= left - 1u) {
-            int b = findLSB(left);
-            float e = body_distance(b, from + along * t, most);
-            if (e < d) { d = e; what = b; }
-        }
+        int most;
+        for (uint left = near; left != 0u; left &= left - 1u) d = min(d, body_distance(findLSB(left), from + along * t, most));
         float wide = t * disc, m = d / wide;
         // Between two places that were looked at, an edge can be nearer than from both: where two circles around them meet
         float s = t - t_before;
@@ -155,7 +151,7 @@ float open_to(vec3 from, vec3 along, float begin, float end, float disc, out boo
             float y = 0.5 * (s + (d_before * d_before - d * d) / s), q = d_before * d_before - y * y;
             if (y > 0.0 && y < s && q > 0.0) m = min(m, sqrt(q) / ((t_before + y) * disc));
         }
-        if (m < lowest) { lowest = m; turned = looks_clear(what); }
+        lowest = min(lowest, m);
         if (lowest <= -0.98) return 0.0;
         d_before = d;
         t_before = t;

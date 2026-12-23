@@ -55,7 +55,7 @@ void main() {
         t.way = pack_way(along, 16u);
         t.first = first;
         t.first_way = pack_way(first_out, 16u);
-        t.first_look = first_look;
+        t.first_look = first_look | (uint(inside + 1) << 12);
         turned_pixels[pixel.y * frame.size.x + pixel.x] = t;
     }
     if (!sky && dot(n, along) > 0.0) n = -n;

@@ -82,9 +82,17 @@ void main() {
     vec3 most_off = 1.0 / (mix(1.25, 2.0, stood) * spread + 0.02 * mean.x + 1.0e-4);
     uint luck = even_luck(at);
     float kept = known;
+    bool few = known < 3.3;
     for (int k = 0; k < 4; ++k) {
         ivec2 o = ivec2(k & 1, k >> 1);
         vec3 new = here[k], result = new;
+        float count = counts[k];
+        if (few) {                                                          // rare: little is known here: softer, not in steps
+            vec3 soft = looks_like(textureLod(joined_image, ((vec2(at + o) + 0.5) / larger - frame.jitter.xy) / vec2(frame.size.xy), 0.0).rgb);
+            float sharp = clamp(known * 0.3, 0.0, 1.0);
+            result = new = mix(soft, new, sharp);
+            count = mix(0.7, count, sharp);
+        }
         if (found) {
             vec2 to = vec2(o) * one;
             vec3 light = textureLod(old_picture, t + to, 0.0).rgb * straight + textureLod(old_picture, vec2(t.x, t0.y) + to, 0.0).rgb * share.x
@@ -94,7 +102,7 @@ void main() {
             vec3 off = looks_like(max(light, 0.0)) - mean, far = abs(off) * most_off;
             float in_reach = 1.0 / max(max(max(far.x, far.y), far.z), 1.0), k_known = known * (0.4 * in_reach + 0.6);
             // The nearer this frame's ray went to here, the more it counts
-            result = mix(mean + off * in_reach, new, counts[k] / (k_known + counts[k]));
+            result = mix(mean + off * in_reach, new, count / (k_known + count));
             kept = min(kept, k_known);
         }
         imageStore(picture, at + o, vec4(dithered(light_like(result), luck + uint(k) * 0x5bd1e995u), 0.0));

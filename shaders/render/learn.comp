@@ -51,9 +51,10 @@ void main() {
     // 16 looks in a row go to all parts of what is above, as those of 4 x 4 quads do
     vec3 along;
     float far, counts = aim(n, (looks_ * 7u) & 15u, fract(spread(looks_ >> 4) + random3(uvec3(at, a, b)).xy), along);
-    Bands light = light_along(p, along, 1.0e-3, 0.02, wanted && counts > 0.0, false, false, true, seed, far) * counts;
-    bool turned, faces = dot(n, frame.sun.xyz) > 0.0;
-    float sun = open_to(p, frame.sun.xyz, 1.0e-3, wanted && faces ? FAR : 0.0, frame.sun.w, turned);
+    Bands light = light_along(p, along, 1.0e-3, 0.02, wanted && counts > 0.0, false, false, true, int(home_.w) - 1, seed, far) * counts;
+    // (what lies under water or behind glass has its sun as if that were not there: the rays that read this see much of it at once)
+    bool faces = dot(n, frame.sun.xyz) > 0.0;
+    float sun = open_to(p, frame.sun.xyz, 1.0e-3, wanted && faces ? FAR : 0.0, frame.sun.w, true);
     if (!wanted) return;
     if (!faces) sun = 0.0;
     float part = 1.0 / float(min(looks_ + 1u, COUNTS));

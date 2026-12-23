@@ -20,7 +20,7 @@ layout(std430, binding = AT_MEMORY) buffer Memory {
     Bands open_sky;                            // the light of the whole sky on level ground, over pi: stands in where nothing is remembered yet
     uvec4 patch_keys[PATCHES / 4u];            // two of these are a bucket; 0: free
     uvec4 patch_light[PATCHES];                // light in three; sun, looks so far, last asked
-    uvec4 patch_place[PATCHES];                // cube xy; cube z, level, side; place and normal; unused
+    uvec4 patch_place[PATCHES];                // cube xy; cube z, level, side; place and normal; the clear thing in front of it, plus one
 };
 
 struct Patch { ivec3 cube; int level; uint side; };
@@ -74,8 +74,9 @@ Bands in_the_open(vec3 n) {
     return open_sky * (0.5 + 0.5 * n.y) + ground * (0.5 - 0.5 * n.y);
 }
 
-// The light that falls on a surface where a ray ends. `asks`: makes the patch there if there is none, and says that it is still needed.
-Remembered remembered(vec3 p, vec3 n, uvec3 seed, bool asks) {
+// The light that falls on a surface where a ray ends. `asks`: makes the patch there if there is none, and says that it is still
+// needed; then `inside` says which clear thing is in front of the surface, if any (else -1).
+Remembered remembered(vec3 p, vec3 n, uvec3 seed, bool asks, int inside) {
     uvec3 luck_bits = mixed(seed);
     vec3 luck = vec3(luck_bits >> 16) * (1.0 / 65536.0), luck2 = vec3(luck_bits & 0xFFFFu) * (1.0 / 65536.0) - 0.5;
     Patch k = patch_of(p, n, luck);
@@ -109,7 +110,7 @@ Remembered remembered(vec3 p, vec3 n, uvec3 seed, bool asks) {
         if (slot != NO_PATCH) {
             uint state = patch_light[first * 4u + slot].w;
             vec3 low = vec3((k.cube << (2 + k.level)) - frame.anchor.xyz) / 16.0;
-            patch_place[first * 4u + slot].z = pack_place((p - low) / size, n);              // (from now on it looks around from here)
+            patch_place[first * 4u + slot].zw = uvec2(pack_place((p - low) / size, n), uint(inside + 1));      // (from now on it looks around from here)
             patch_light[first * 4u + slot].w = (state & 0x3FFFFu) | ((frame.count.x & 16383u) << 18);
         }
     }
