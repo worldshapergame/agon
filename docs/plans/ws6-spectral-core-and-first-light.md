@@ -1,6 +1,7 @@
 # WS6 plan: spectral core and first light
 
-Owner: WS6 (Prism). Written before the code, 2026-12-23. The design is `docs/ARCHITECTURE.md` §7; this file only says
+Owner: WS6 (Prism). Written before the code, 2026-12-23; brought up to date with it the same day: §3 to §8 say what is
+there now. The design is `docs/ARCHITECTURE.md` §7; this file only says
 how WS6 builds its part, in which order, and how each piece is checked. The yardstick is a second plan:
 `ws6-truth-pictures.md`.
 
@@ -25,14 +26,14 @@ control on a real phone. Their places are kept.
 and bars, as distances, in one buffer (`src/render/stand_in.goose`). When WS3 lands, only this file changes and the
 stand-in goes.
 
-What the picture needs from `trace.glsl`:
+What the picture needs from `trace.glsl` (names as in `world.glsl`):
 
 | Function | Gives |
 | --- | --- |
-| `find(from, along, begin, end, wide, inside)` | how far to the next surface. `wide`: how wide the ray is at a metre; it may stop when the distance is smaller. `inside`: the clear recipe it goes through, or none |
-| `normal_at(p, wide)` | from the distances, no finer than the ray is wide |
-| `recipe_at(p)` | what is there |
-| `open_to(from, along, end, disc)` | which share of a round light of this size is seen, **and** whether something clear stands in the way |
+| `find(from, along, begin, end, wide, inside, met)` | the next surface: how far, what, how much the place is off it. `wide`: how wide the ray is at a metre; it may stop when the distance is smaller. `inside`: the clear thing it goes through, or `NOTHING` |
+| `normal_of(met, p)`, `look_at(met)`, `moves(met)` | the way out of the surface there; the recipe; whether it moved lately (caustics then keep few frames) |
+| `open_to(from, along, begin, end, disc, through)` | which share of a round light of this size is seen; `through`: clear things count as open |
+| `clear_way(from, along, begin, end, wide)` | how far a wide bundle of eye rays may jump (`start.comp`) |
 
 **One thing WS3 has to know now:** a ray that enters water must find the stone in it, and a ray inside glass the air
 behind it. So inside clear matter the distance has to be that to the next *other* recipe, not only to the next air. One
@@ -52,70 +53,91 @@ each takes another sixteenth of it, and every frame they swap. The filter then a
 surface. Wherever that window lies, it holds every sixteenth once. So what is left of the noise is small before the first
 frame is added to the next. The ray ends by reading remembered light, or in the sky.
 
-**Reflections.** Smooth surfaces take the quad's ray before rough ones. What is polished keeps its reflection apart
-from its matt light; the filter leaves mirrors sharp and averages as wide as the gloss is.
+**Reflections.** What is shiny sends the quad's ray where its tiny mirrors send light. What is coated (varnish, wet stone)
+lets half of the quads look for its reflection and half for its matt light, like the squares of a chess board. The filter
+leaves mirrors sharp and averages as wide as the gloss is. Metal smoother than 0.1 is a mirror: the eye ray goes on.
 
 **Glass and water.** The eye ray goes through, bends, and what is behind becomes the pixel's surface, with what the glass took
 in its colour. The quad's ray goes the way the first face mirrors.
 
 **Remembered light** (`memory.glsl`). A patch is a cube of space (0.25 m near the eye, doubling with distance) and one of 6
-sides. It holds the light that arrives there in 8 wavelengths. Patches are made where a ray asks for one, look around with
-one ray per turn (about 4,000 per frame, new ones first), and are forgotten when nobody asks. 131,072 places of 32
-bytes, 4 MB. Until WS3's pages exist they lie in a hash table of their own; the 6 sides and 8 wavelengths are those of §7.1.
+sides. It holds the light that arrives there in 8 wavelengths, the sun's share by itself, so that a moving sun does not wait for
+it. Patches are made where a ray asks for one, look around with one ray per turn (about 4,000 per frame, new ones
+first), and are forgotten when nobody asks. 131,072 places of 36 bytes, 4.7 MB. Until WS3's pages exist they lie in a hash
+table of their own.
 
 **Caustics** (`caustics.comp`). `ARCHITECTURE.md` §7.1 has no pass for them and §7.2 does not name Specter's files for
 them; the job of WS6 does. It is one more row in the table of passes, built after Specter's way with less of
 everything:
 
-1. A plane that faces the sun is divided into tiles around the eye, small near it and twice as wide with each level. A few
-   paths look into every tile in turn; where one meets something clear or mirroring, the tile is marked.
-2. Marked tiles share a fixed number of paths. A path carries the sun's light on its share of the tile, and two neighbours
-   that say how that share is stretched on the way. Where it lands, its light is spread over just that area. So few paths
-   give a smooth picture, and a focus is as bright as it has to be.
-3. Glass parts the wavelengths: a path that is bent by something that disperses goes on with one of four groups.
-4. The light lands on patches of the surface about two pixels wide and is averaged over up to 32 frames, over few where
-   something moves.
+1. A plane that faces the sun is divided into squares: 6 sizes of 8 × 8 tiles around the eye, 1 m wide to 32 m, each of
+   8 × 8 squares. 2,048 rays look into every square in turn (12 frames for all); where one meets something clear or smooth,
+   the square and its neighbours are listed.
+2. The listed squares share 8,192 paths. A path knows how far its neighbours are off and how they turn away (ray
+   differentials), so where it lands, its light is spread over just the area it stands for. So few paths give a smooth
+   picture, and a focus is as bright as it has to be.
+3. Glass parts the wavelengths: the same differentials for the neighbour in wavelength say how far apart the colours land.
+   The light lands in 4 groups of 2 wavelengths along that line.
+4. It lands in cells that lie on the surfaces, in the world and not in the picture: so caustics are seen through water and in
+   mirrors too. A cell is a column along the axis the surface faces most. Three sizes (1, 4 and 16 times one to two pixels)
+   for narrow and wide paths, and one kind that holds all light, for places whose small cells are new. 131,072 cells in two
+   possible places each, 4.7 MB. They average 96 frames, and 4 where something moves or the light changed.
 5. A matt surface that sees the sun only through something clear takes this light instead of the sun's.
 
 **Sky.** For each way in the sky the table holds 8 values without the light that haze scattered once, and 8 of that
 light before its direction counts, so that the glow around the sun stays sharp. The light scattered more than once is
 **not** taken from Hillaire's shortcut: measured against exact light it is up to 28 % off for this air. It is worked out
-by orders of scattering for the plain layered air, in the background, when the air changes.
+by six orders of scattering for the plain layered air when the air changes; when only the sun moves, one short pass is enough.
 
-**The eye.** Lux and candela as they are outside, a meter, an eye that adapts, a tone curve, dither.
+**The eye.** Lux and candela as they are outside. A meter counts how bright the picture is and how brightly it is lit; a few frames
+later the eye gets used to that: pupil and nerves, each at its own pace, and slowly the colour of the light. Then CAM16
+(CIE 248:2022) with the rods of the night shift: what a viewer in the scene would see, shown to a viewer at the screen. That
+is Specter's `appearance`; here it is worked out once for a cube of 32³ colours when the eye has changed, and
+`final.frag` only looks up. So all of it costs 0.3 ms.
 
 ## 4. Passes and images
 
-Inner size half the output on a phone. Every pass is a row of a table (name, shader, `after`).
+Inner size half the output on a phone. In this order; milliseconds are Arm's count for the Mali-G715 with 7 cores (the slowest
+phone), if neighbours read the same memory … if each reads elsewhere (`python3 tests/render/budget.py`).
 
-| # | Shader | Threads on the phone | Does |
+| Shader | Threads on the phone | Does | ms |
 | --- | --- | --- | --- |
-| 0 | `sky.comp` | 48 × 32, only when sun or air change | the sky's table |
-| 1 | `start.comp` | 68 × 150 | how far eye rays may jump |
-| 2 | `primary.comp` | 540 × 1200 | eye rays, through glass and water |
-| 3 | `light.comp PASS=0` | 540 × 1200 | sun or lamp on the pixel's surface, sky, glow |
-| 4 | `light.comp PASS=1` | 270 × 600 | bounce and reflection |
-| 5 | `learn.comp PASS=0,1` | 131,072 short, 4,096 long | remembered light |
-| 6 | `caustics.comp PASS=0…3` | 2,048 looks, 8,192 paths | caustics |
-| 7 | `filter.comp` | 540 × 1200 | bounce light on one surface, joined with colour and haze |
-| 8 | `gather.comp` | 1080 × 2400 | the last frames, at output size |
-| 9 | `final.vert/.frag` | 1080 × 2400 | exposure, tone, dither |
+| `sky.comp PASS=0,1` | 32 × 16, only when the air changes | how light goes about in the air | – |
+| `sky.comp PASS=2` | 24 × 48, only when the sun moves | the sky's table | – |
+| `start.comp` | 68 × 150 | how far eye rays may jump | 0.0 |
+| `primary.comp` | 540 × 1200 | eye rays, through glass and water | 0.4 … 1.3 |
+| `light.comp PASS=0` (bounce) | 270 × 600 | bounce and reflection | 0.4 … 1.3 |
+| `learn.comp PASS=0,1` | 131,072 short, 4,096 long | remembered light | 0.0 … 0.2 |
+| `filter.comp` | 270 × 600 | bounce light on one surface, and over time | 0.2 |
+| `caustics.comp PASS=0,1,2` | 384; 10,240; 131,072 short | squares, paths, cells | 0.1 … 0.3 |
+| `light.comp PASS=1` (light) | 540 × 1200 | sun on the pixel's surface, bounce, caustics, sky, glow, haze | 0.7 … 2.5 |
+| `gather.comp` | 540 × 1200, each 2 × 2 | the last frames, at output size | 0.8 … 1.0 |
+| `tone.comp PASS=1` (meter) | 135 × 300 | how bright it is | 0.0 … 0.1 |
+| `tone.comp PASS=0` (tone) | 32³, only when the eye changes | the cube of colours | 0.0 |
+| `final.vert/.frag` | 1080 × 2400 | the colour from the cube, dither | 0.3 |
+| rays | 23 to 34 steps for each inner pixel, as `PLAN.md` §5 counts | steps through WS3's pages, and of caustics | 2.4 … 3.4 |
+| **together** | | | **5.3 … 10.7** |
+
+`PLAN.md` §5 gives the picture 5.8 ms by the count and 8.2 ms with cache misses.
 
 A bounce ray is a thread of its own and not one pixel in four of `light.comp`: a chip works on 16 pixels at once and would
 wait for the four that trace.
 
 | Image | Format | Bytes per inner pixel |
 | --- | --- | --- |
-| distance along the eye ray | `R32f` | 4 |
-| normal, gloss, kind | `R32ui` | 4 |
-| surface colour (with what glass took) | `Rgba8` | 4 |
-| motion | `Rg16f` | 4 |
-| direct light, before the filter | `Rg11b10f` | 4 |
-| bounce, matt and glossy | 2 × `Rg11b10f` at half size | 2 |
-| joined picture | `Rg11b10f` | 4 |
-| how many frames are known here | 2 × `R16f` | 4 |
+| `far`: distance along the middle of the view; below 0: seen through glass or in a mirror | `R32f` | 4 |
+| `surface`: way out of the surface (20 bits), look (12) | `R32ui` | 4 |
+| `tint`: surface colour with what glass took; roughness and kind | `Rgba8` | 4 |
+| `motion` | `Rg16f` | 4 |
+| `quads`: distance, way and kind in one word for each 2 × 2 | `R32ui` at half size | 1 |
+| `bounce`, before the filter | `Rg11b10f` at half size | 1 |
+| `settled`, after it, with facts: this frame and the last | 2 × (`Rg11b10f` + `R32ui`) at half size | 4 |
+| `joined` picture | `Rg11b10f` | 4 |
+| `known`: how many frames are known here | 2 × `R16f` | 4 |
 
-30 bytes per inner pixel (limit 32) and 2 × 4 per output pixel for the history.
+30 bytes per inner pixel (limit 32) and 2 × 4 per output pixel for the history. **Besides:** 28 bytes per inner pixel for what is
+seen through glass and in mirrors (`turned.glsl`, 18 MB on a phone, written only there). It can become a list with a
+fixed length if memory gets short.
 
 ## 5. Files
 
@@ -124,12 +146,13 @@ wait for the four that trace.
 | `src/render/render.goose` | The contract of §10.4: images, table of passes, one frame |
 | `src/render/spectral.goose`, `shaders/render/spectral.glsl` | 8 wavelengths, colours and spectra |
 | `src/render/sky.goose`, `shaders/render/sky.glsl`, `sky.comp` | air, sun, sky |
-| `src/render/looks.goose`, `shaders/render/optics.glsl` | recipes as light sees them: metals, glass, water, gloss |
-| `src/render/display.goose`, `shaders/render/final.*` | the eye |
-| `src/render/light.goose`, `mods/agon.base/light/*.json` | the kind `light`: `sky`, `sun`, `eye`, `look`, `quality` |
+| `src/render/optics.goose`, `looks.goose`, `shaders/render/{optics,surface,faces}.glsl` | recipes as light sees them: metals, glass, water, gloss |
+| `src/render/display.goose`, `shaders/render/{appearance.glsl,tone.comp,final.*}` | the eye and the screen |
+| `src/render/light.goose`, `mods/agon.base/light/*.json` | the kind `light`: `sky`, `sun`, `eye`, `look`, `quality`, with words for every field |
 | `src/render/stand_in.goose`, `shaders/render/world.glsl` | the stand-in and the door |
-| `shaders/render/{memory,caustics,random,common}.glsl`, `hooks.glsl` | shared parts; the mods' hook points, empty |
-| `tests/render/` | see §7 |
+| `shaders/render/{common,random,ray,quads,memory,caustics,turned}.glsl` | shared parts |
+| `shaders/render/{start,primary,light,learn,filter,caustics,gather}.comp` | the passes |
+| `tests/render/` | see §7; `picture.py` draws a scene, `budget.py` counts milliseconds |
 
 ## 6. Order of work
 
@@ -145,10 +168,13 @@ wait for the four that trace.
 
 | Test | Must be |
 | --- | --- |
-| `spectral` | equal to Specter's own numbers (its Rust code was run once, the numbers are kept): colours, spectra, metals, gloss |
+| `spectral` | equal to Specter's own numbers (its Rust code was run once, the numbers are kept): colours, spectra, metals, gloss, the eye |
+| `display` | what the screen shows of 165 lights, by day and by night, beside Specter's own answers: under 0.004 of the screen's white off |
+| `light` | the files of the base game are read without a problem and say what the code says; every field has its words; a mod's change arrives; other numbers of `quality` still give a picture |
+| `optics` | Goose and the shaders agree on metals, glass and gloss |
 | `sky` | the sky's light beside the exact sky, high and low sun: within 5 %. Sun and sky in lux beside the truth |
-| `golden` | still scenes beside their truth pictures: colour difference CIEDE2000 with a median under 1.5; mean light within 3 %; the light in a caustic within 10 % |
-| `calm` | noise in the finished picture, standing and walking: change from frame to frame against the picture that thousands of frames give |
+| `golden` (not written yet; until then by hand) | still scenes beside their truth pictures: colour difference CIEDE2000 with a median under 1.5; mean light within 3 %; the light in a caustic within 10 % |
+| `calm` | noise in the finished picture, in steps of lightness (1 can just be seen). Standing: 95 of 100 pixels go up and down by less than 0.5. After a second of walking: half are less than 0.5 off what the same view shows at rest, 95 of 100 less than 3.5 |
 | `budget` | every pass through Arm's offline compiler, if it is installed: cycles times threads against the table below |
 | by eye | screenshots of every step at phone size, looked at closely, next to the truth |
 
@@ -166,3 +192,24 @@ Rays through the stand-in cost another amount than rays through WS3's pages. So 
 one step is taken as the 0.93 cycles measured for pages.
 
 **No phone is here.** Everything about speed in this plan is an estimate until someone runs it on one.
+
+## 8. Where it stands
+
+Measured on 2026-12-23 with the stand-in, on a processor that plays graphics chip (llvmpipe).
+
+| Scene | Colour difference, median | Light beside the truth |
+| --- | --- | --- |
+| `noon`: pillars, a mirror ball, sun 38° high | 0.51 | 1.000 |
+| `evening`: the same, sun 6° high | 1.71 | 0.951 |
+| `optics`: gold, copper, glass ball, prism, gem | 0.44 | 0.990 |
+
+**What is not right yet**
+
+- The evening sky lacks 4 to 9 % of its red and green: eight wavelengths and flat layers of air are not enough so near the horizon.
+- Glass as the eye sees it: no parted colours and no light that goes back and forth inside; prism and gem look too dark.
+  The sparkle below the gem has 67 to 85 % of its light. An eye under water is not handled.
+- What a curved mirror shows moves in another way than the mirror; there the picture is only as fine as the inner size while the
+  eye moves.
+- Shadows of things that nearly touch are too light within a few pixels of the contact.
+- Beyond 256 m no sunlight comes by way of glass, water and mirrors.
+- `add_pass`, `lamp`, `hooks.glsl` and the speed control (inner size by the chip's time) are not built.

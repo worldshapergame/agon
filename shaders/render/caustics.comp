@@ -87,14 +87,18 @@ void add(uint slot, vec3 light, float luck, uint kinds) {
 }
 // Light onto the cells of a surface at this place, for each axis it faces enough; `make`: also where there is none yet
 void land(vec3 p, vec3 n, vec3 light, int kind, float luck, uint kinds, bool make) {
-    int power = cell_power(distance(p, frame.eye.xyz)), up = kind == ALL_LIGHT ? 4 : kind_power(kind);
-    ivec3 at = cell_at(p, power + up);
-    float each_ = exp2(-2.0 * float(power + up));
-    for (int axis = 0; axis < 3; ++axis) {
-        if (n[axis] * n[axis] < 0.25) continue;
-        for (int higher = -2; higher <= 2; higher += 4) {                     // (a cell's two halves in height: who reads needs to look at one only)
-            uint key = cell_key(at, axis, n[axis] < 0.0, kind, power, higher), slot = make ? make_cell(key) : find_cell(key);
-            if (slot != NO_CELL) add(slot, light * (abs(n[axis]) * each_), luck, kinds);
+    int up = kind == ALL_LIGHT ? 4 : kind_power(kind);
+    float far = distance(p, frame.eye.xyz), reach = exp2(float(cell_power(far) + up));
+    // (cells double in size with distance: where they do, light goes into both sizes, as those who read look up to a cell across that border)
+    for (int power = cell_power(far - reach), last = cell_power(far + reach); power <= last; ++power) {
+        ivec3 at = cell_at(p, power + up);
+        float each_ = exp2(-2.0 * float(power + up));
+        for (int axis = 0; axis < 3; ++axis) {
+            if (n[axis] * n[axis] < 0.25) continue;
+            for (int higher = -2; higher <= 2; higher += 4) {                 // (a cell's two halves in height: who reads needs to look at one only)
+                uint key = cell_key(at, axis, n[axis] < 0.0, kind, power, higher), slot = make ? make_cell(key) : find_cell(key);
+                if (slot != NO_CELL) add(slot, light * (abs(n[axis]) * each_), luck, kinds);
+            }
         }
     }
 }
