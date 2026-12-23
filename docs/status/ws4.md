@@ -19,6 +19,9 @@ Updated: 2026-12-23 19:31 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
   the fire burns hotter before (849 instead of 761 K). The scene "as much as surely fits on a phone" has 3,800 particles instead of 4,000
 - **Known limits:** over a step at its mouth water runs into a narrow channel only half as fast as in nature with cells of 50 cm (two thirds with 25 cm);
   without a step it is right. In the bay the surface sinks up to 30 cm for some seconds while a large ditch fills
+- **Known flaw, not fixed:** once deep water has moved, the drops that belong into the lowest cell above the ground lie together in its lowest quarter, with
+  an almost empty strip above them (400 of 512 drops in 12 cm, x = 10 to 18 m in the bay). Amount, pressure and level are right. It will show when WS6 draws
+  water from the side. `GAP` alone does not explain it; look at the pressure of the lowest layer in `gather` and `law_keep`
 - **Not done:** a picture of the sea in the game (WS6 does not draw particles yet); a real phone; an ARM processor
 
 **Next, in this order**
