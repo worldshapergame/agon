@@ -1,6 +1,6 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-23, 23:30 UTC.
+Updated: 2026-12-23, 23:26 UTC.
 
 ## Start here
 
@@ -57,7 +57,7 @@ On this branch alone `whole_test.py`, `whole_together_test.py` and `whole_phone_
 | The whole game still starts, now with the real `mods::boot` and `mods::poll` | `python3 scripts/test.py app` (alone: see below) | passed, 46 s |
 | Contracts | `python3 scripts/contracts.py check` | passed: 8 packages, 10 stand-ins |
 
-`python3 scripts/test.py data mods` runs the contracts and all of these tests together: 15 tests, all passed at 23:29 UTC; 99 to 173 s, as busy as the computer is.
+`python3 scripts/test.py data mods` runs the contracts and all of these tests together: 15 tests, all passed at 23:25 UTC; 99 to 173 s, as busy as the computer is.
 
 `scripts/test.py app` failed once ("the window stays empty after it was hidden") while two other heavy tests ran on the same four
 processors, and passed alone, with and without my change. It waits a fixed 1.5 s for the window. Run it alone.
