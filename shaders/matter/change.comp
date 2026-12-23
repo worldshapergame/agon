@@ -3,8 +3,8 @@
 // 0 come: new matter from the processor     1 lists of what wants to join, per fine cell
 // 2 join: all of one recipe in a fine cell become one coarse particle; split: a coarse one becomes eight fine ones
 // Joined values are sums of rounded whole numbers, so the order of a list never shows. Mass is kept to the last unit.
-// 3 born: gas that fires and boiling gave off becomes particles     4 and 5: gaps are closed
-// build: PASS=0,1,2,3,4,5
+// 3 born: gas that fires and boiling gave off becomes particles     4 to 6: sorted by cell
+// build: PASS=0,1,2,3,4,5,6
 #extension GL_GOOGLE_include_directive : require
 layout(local_size_x = 64) in;
 #include "particle.glsl"
@@ -13,9 +13,9 @@ layout(local_size_x = 64) in;
 void main() {
     int i = int(gl_GlobalInvocationID.x);
     if (i >= step_) return;
-    int to = (int(work[W_FIRST]) + i) * 7;
-    if (int(work[W_FIRST]) + i >= MOST) return;
-    for (int k = 0; k < 7; k++) state[to + k] = link[i * 7 + k];
+    int to = int(work[W_FIRST]) + i;
+    if (to >= MOST) return;
+    for (int k = 0; k < 7; k++) state[value_of(to, k)] = link[i * 7 + k];
 }
 #endif
 
@@ -23,28 +23,57 @@ void main() {
 void main() {
     int i = int(gl_GlobalInvocationID.x), to = int(work[W_COUNT]) + i;
     if (i >= min(int(work[W_BORN]), BORN) || to >= MOST) return;
-    for (int k = 0; k < 7; k++) state[to * 7 + k] = link[(BORN + i) * 7 + k];
+    for (int k = 0; k < 7; k++) state[value_of(to, k)] = link[(BORN + i) * 7 + k];
 }
 #endif
 
-// Closing gaps: with n living particles, every one beyond place n goes to a free place before n. Which one goes where does
-// not matter: nothing depends on places.
+// Sorting (every 16th tick): particles of one cell lie next to each other afterwards, cells of one brick too, and the gaps are gone. A graphics chip
+// works on 16 or more particles at once; when they stand together they need the same nodes, and it fetches those only once. Nothing depends on places,
+// so this changes no result. It comes when every particle knows its brick, in a tick in which nobody joins.
 #if PASS == 4
 void main() {
-    int i = int(gl_GlobalInvocationID.x), n = int(work[W_ALIVE]);
-    if (i >= int(work[W_COUNT])) return;
-    bool lives = state[i * 7 + 6].x > 0;
-    if (i < n && !lives) at[int(atomicAdd(work[W_HOLES], 1u))].x = uint(i);
-    if (i >= n && lives) { int q = int(atomicAdd(work[W_MOVES], 1u)); at[q].y = uint(i); atomicMax(work[W_ARGS_MOVES], uint(q >> 6) + 1u); }
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= int(work[W_COUNT]) || (at[i].w & IS_ALIVE) == 0u) return;
+    uint stamp = stamp_of(run_, JOINING), old = atomicExchange(list[cell_in(int(at[i].x), state[value_of(i, 0)].xyz >> 20)].x, stamp | uint(i));
+    entry[entry_of(i, 2)].w = (old & ~INDEX) == stamp ? old & INDEX : INDEX;
 }
 #endif
+const int SORTS = MOST * 5;     // in entry[], where the images of the last tick were: eight values per particle
 #if PASS == 5
+shared uint count[64], first;
+void main() {                                           // one group per brick, one thread per row of eight cells
+    int g = int(gl_WorkGroupID.x), t = int(gl_LocalInvocationIndex);
+    bool used = g < int(work[W_LIVE + side()]);
+    int row = used ? int(work[W_LIVES + side() * BRICKS + g]) * 512 + t * 8 : 0;
+    uint stamp = stamp_of(run_, JOINING), n = 0u;
+    if (used) for (int k = 0; k < 8; k++) {
+        uint j = list[row + k].x;
+        if ((j & ~INDEX) == stamp) for (j = j & INDEX; j != INDEX; j = entry[entry_of(int(j), 2)].w) n++;
+    }
+    count[t] = n;
+    barrier();
+    uint before = 0u;
+    for (int k = 0; k < t; k++) before += count[k];
+    if (t == 63) first = atomicAdd(work[W_SORTED], before + n);
+    barrier();
+    if (n == 0u) return;
+    int to = SORTS + int(first + before) * 8;
+    for (int k = 0; k < 8; k++) {
+        uint j = list[row + k].x;
+        if ((j & ~INDEX) == stamp) for (j = j & INDEX; j != INDEX; j = entry[entry_of(int(j), 2)].w) {
+            for (int v = 0; v < 7; v++) entry[to + v] = uvec4(state[value_of(int(j), v)]);
+            entry[to + 7] = at[int(j)];
+            to += 8;
+        }
+    }
+}
+#endif
+#if PASS == 6
 void main() {
-    int i = int(gl_GlobalInvocationID.x);
-    if (i >= int(work[W_MOVES])) return;
-    int from = int(at[i].y) * 7, to = int(at[i].x) * 7;
-    for (int k = 0; k < 7; k++) state[to + k] = state[from + k];
-    state[from + 6].x = 0;
+    int i = int(gl_GlobalInvocationID.x), from = SORTS + i * 8;
+    if (i >= int(work[W_SORTED])) return;
+    for (int v = 0; v < 7; v++) state[value_of(i, v)] = ivec4(entry[from + v]);
+    at[i] = entry[from + 7];
 }
 #endif
 
@@ -54,11 +83,11 @@ void main() {
     if (i >= int(work[W_BEGAN])) return;
     uvec4 place = at[i];
     if ((place.w & IS_UP) == 0u) return;
-    int cell = cell_in(int(place.x), state[i * 7].xyz >> 20);
+    int cell = cell_in(int(place.x), state[value_of(i, 0)].xyz >> 20);
     uint stamp = stamp_of(run_, JOINING), old = atomicExchange(list[cell].x, stamp | uint(i));
-    entry[i * 5 + 2].w = (old & ~INDEX) == stamp ? old & INDEX : INDEX;
+    entry[entry_of(i, 2)].w = (old & ~INDEX) == stamp ? old & INDEX : INDEX;
     // Does the account of its recipe and level hold mass? Then the next one that joins rounds up. Nobody writes it now.
-    int account = W_REST + (recipe_of(state[i * 7 + 6].y) & (RESTS - 1)) * LEVELS + int(place.w & IS_LEVEL);
+    int account = W_REST + (recipe_of(state[value_of(i, 6)].y) & (RESTS - 1)) * LEVELS + int(place.w & IS_LEVEL);
     at[i].z = int(work[account]) >= 0 ? 1u : 0u;
 }
 #endif
@@ -66,20 +95,20 @@ void main() {
 #if PASS == 2
 const float S28 = 268435456.0, P28 = 0.0000000037252902984619140625, S26 = 67108864.0, P26 = 0.00000001490116119384765625;
 void join(int i, uvec4 place) {
-    int recipe = recipe_of(state[i * 7 + 6].y);
-    int cell = cell_in(int(place.x), state[i * 7].xyz >> 20), total = 0, charge = 0;
+    int recipe = recipe_of(state[value_of(i, 6)].y);
+    int cell = cell_in(int(place.x), state[value_of(i, 0)].xyz >> 20), total = 0, charge = 0;
     uint first = list[cell].x & INDEX;
     // The smallest slot carries the result. Which one that is decides only where it is stored.
-    for (uint j = first; j != INDEX; j = entry[int(j) * 5 + 2].w) {
-        ivec4 g = state[int(j) * 7 + 6];
+    for (uint j = first; j != INDEX; j = entry[entry_of(int(j), 2)].w) {
+        ivec4 g = state[value_of(int(j), 6)];
         if (recipe_of(g.y) != recipe) continue;
         if (int(j) < i) { at[i].w = IS_GONE; return; }
-        total += g.x; charge += state[int(j) * 7 + 5].w;
+        total += g.x; charge += state[value_of(int(j), 5)].w;
     }
     float per = exact_rcp(float(total));
     ivec3 f = ivec3(0), v = ivec3(0), ga = ivec3(0), gb = ivec3(0), gc = ivec3(0), d = ivec3(0), o = ivec3(0), t = ivec3(0);
     ivec2 r = ivec2(0);
-    for (uint j = first; j != INDEX; j = entry[int(j) * 5 + 2].w) {
+    for (uint j = first; j != INDEX; j = entry[entry_of(int(j), 2)].w) {
         Bit b = bit_load(int(j));
         if (recipe_of(b.kind) != recipe) continue;
         float w = float(b.mass) * per;
@@ -121,6 +150,7 @@ void split(int i, uvec4 place) {
     ivec3 middle = (b.pos - half_ * 134217728) * 2;
     int n = int(atomicAdd(work[W_COUNT], 7u));
     atomicMax(work[W_ARGS], uint(n + 70) >> 6);
+    if (a > 0.0) atomicMax(work[W_ARGS_EDGE], uint(n + 70) >> 6);
     b.G = G; b.wear = b.wear & 0xffff;
     for (int k = 0; k < 8; k++) {
         vec3 e = vec3(float(k >> 2) - 0.5, float(k >> 1 & 1) - 0.5, float(k & 1) - 0.5) * 0.5;

@@ -29,6 +29,7 @@ fn main() {
         let count = matter::place_box(m, 0, [64, high[i], i * 36], [size[i], size[i], size[i]], kind[i], 293.0);
         all.push(Thing { name: names[i], first: first, count: count });
     }
+    matter::births_mark(m);
     let start = host::now_ms();
     var bits: matter::Bit[>..] = [];
     var words: i32[>..] = [];
@@ -38,6 +39,8 @@ fn main() {
         if work.faults != 0 { print("FAULTS ", work.faults, " in tick ", t); assert(false); }
         if t % 3 != 2 { continue; }
         matter::look(m, bits, words);
+        sort(bits) { a, b => a.mark < b.mark };
+        assert(bits.len == all[4].first + all[4].count && bits[bits.len - 1].mark == bits.len - 1);
         for &b in all {
             b.low = 100.0;  b.high = 0.0;  b.middle = 0.0;  b.broken = 0;  b.wide = 0.0;  b.part = 0.0;
             var x: f64 = 0.0;

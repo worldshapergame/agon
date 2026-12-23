@@ -55,6 +55,7 @@ fn main() {
     beam(m, all, "half molten", r, 550.0);
     r = base();  r.damage_threshold = 0.05;  r.toughness = 10.0;  r.anisotropy = 0.6;
     beam(m, all, "splinters", r, 293.0);
+    matter::births_mark(m);
     let start = host::now_ms();
     var bits: matter::Bit[>..] = [];
     var words: i32[>..] = [];
@@ -68,7 +69,7 @@ fn main() {
             for &b in all {
                 var top: f64 = 0.0;  var n = 0;  var broken: i32 = 0;  var far: f64 = 0.0;
                 for bit in bits {
-                    let i = bit.slot - b.first;
+                    let i = bit.mark - b.first;
                     if i < 0 || i >= b.count { continue; }
                     if i >= b.count - THICK * THICK { top += bit.at[1]; n += 1; }
                     if bit.damage > 0.99 { broken += 1; }
@@ -81,7 +82,7 @@ fn main() {
                 if b.tip < -0.5 && b.off_at < 0 {              // it came off: where is the crack, and how long is it?
                     b.off_at = t as i32;  b.cracked = broken;  b.from = 100.0;  b.to = 0.0;
                     for bit in bits {
-                        let i = bit.slot - b.first;
+                        let i = bit.mark - b.first;
                         if i < 0 || i >= b.count || bit.damage <= 0.99 { continue; }
                         let x = i / (THICK * THICK) / 32.0;    // where it was when the beam was whole
                         b.from = matter::least(b.from, x);  b.to = matter::most(b.to, x);

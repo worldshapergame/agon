@@ -11,8 +11,8 @@ struct Bit {
     int charge;
 };
 Bit bit_load(int i) {
-    int s = i * 7;
-    ivec4 a = state[s], b = state[s + 1], c = state[s + 2], d = state[s + 3], e = state[s + 4], f = state[s + 5], g = state[s + 6];
+    int s = value_of(i, 0);
+    ivec4 a = state[s], b = state[s + 16], c = state[s + 32], d = state[s + 48], e = state[s + 64], f = state[s + 80], g = state[s + 96];
     Bit o;
     o.pos = a.xyz; o.J = float(a.w) * P22; o.v = vec3(b.xyz) * P24; o.heat = float(b.w) * P8;
     o.G.a = vec3(c.xyz) * P23; o.G.b = vec3(d.xyz) * P23; o.G.c = vec3(e.xyz) * P23;
@@ -24,14 +24,14 @@ float within(float x, float most) { return x < -most ? -most : x > most ? most :
 int whole(float x, float most, float unit) { return near(within(x, most) * unit); }
 ivec3 whole(vec3 v, float most, float unit) { return ivec3(whole(v.x, most, unit), whole(v.y, most, unit), whole(v.z, most, unit)); }
 void bit_store(int i, Bit o) {
-    int s = i * 7;
+    int s = value_of(i, 0);
     state[s] = ivec4(o.pos, whole(o.J, 3.9, 4194304.0));
-    state[s + 1] = ivec4(whole(o.v, 0.99, 16777216.0), whole(o.heat, 65535.0, 256.0));
-    state[s + 2] = ivec4(whole(o.G.a, 1.9, 8388608.0), whole(o.b.o.x, 3.9, 4194304.0));
-    state[s + 3] = ivec4(whole(o.G.b, 1.9, 8388608.0), whole(o.b.o.y, 3.9, 4194304.0));
-    state[s + 4] = ivec4(whole(o.G.c, 1.9, 8388608.0), whole(o.b.o.z, 3.9, 4194304.0));
-    state[s + 5] = ivec4(whole(o.b.d, 3.9, 4194304.0), o.charge);
-    state[s + 6] = ivec4(o.mass, o.kind, o.wear, o.extra);
+    state[s + 16] = ivec4(whole(o.v, 0.99, 16777216.0), whole(o.heat, 65535.0, 256.0));
+    state[s + 32] = ivec4(whole(o.G.a, 1.9, 8388608.0), whole(o.b.o.x, 3.9, 4194304.0));
+    state[s + 48] = ivec4(whole(o.G.b, 1.9, 8388608.0), whole(o.b.o.y, 3.9, 4194304.0));
+    state[s + 64] = ivec4(whole(o.G.c, 1.9, 8388608.0), whole(o.b.o.z, 3.9, 4194304.0));
+    state[s + 80] = ivec4(whole(o.b.d, 3.9, 4194304.0), o.charge);
+    state[s + 96] = ivec4(o.mass, o.kind, o.wear, o.extra);
 }
 float damage_of(int wear) { return float(wear & 0xffff) * P16; }
 int wear_of(float damage, int before) { return whole(damage, 0.99999, 65536.0) | (before & 0xffff0000); }
@@ -121,6 +121,9 @@ void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float sl
 }
 
 #ifdef ENTERS
+#ifndef EDGE
+#define EDGE 0
+#endif
 // ---- into the grid -------------------------------------------------------------------------------------------------------
 struct Seen { vec3 p, v; Mat D; float mass, room, warm, conduct; };     // p: counted from the first cell of the brick
 
@@ -142,16 +145,16 @@ void put(int j, Seen s, Corner c, int target) {
         list[i].y = stamp | uint(q < USED ? q : 0);
     }
     vec3 f = s.p - vec3(cell);
-    j = j * 5;
+    j = entry_of(j, 0);
     entry[j] = floatBitsToUint(vec4(f, s.mass));
-    entry[j + 1] = floatBitsToUint(vec4(s.v, s.room));
-    entry[j + 2] = uvec4(floatBitsToUint(s.D.a), next);
-    entry[j + 3] = floatBitsToUint(vec4(s.D.b, s.warm));
-    entry[j + 4] = floatBitsToUint(vec4(s.D.c, s.conduct));
+    entry[j + 16] = floatBitsToUint(vec4(s.v, s.room));
+    entry[j + 32] = uvec4(floatBitsToUint(s.D.a), next);
+    entry[j + 48] = floatBitsToUint(vec4(s.D.b, s.warm));
+    entry[j + 64] = floatBitsToUint(vec4(s.D.c, s.conduct));
 }
 Seen entry_load(int j, vec3 cell) {
-    j = j * 5;
-    vec4 p = real(entry[j]), v = real(entry[j + 1]), a = real(entry[j + 2]), b = real(entry[j + 3]), c = real(entry[j + 4]);
+    j = entry_of(j, 0);
+    vec4 p = real(entry[j]), v = real(entry[j + 16]), a = real(entry[j + 32]), b = real(entry[j + 48]), c = real(entry[j + 64]);
     Seen s;
     s.p = cell + p.xyz; s.mass = p.w; s.v = v.xyz; s.room = v.w;
     s.D.a = a.xyz; s.D.b = b.xyz; s.D.c = c.xyz; s.warm = b.w; s.conduct = c.w;
@@ -221,10 +224,10 @@ void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, f
 // Tells the grid about a particle for the step `target`: on its own grid and, near a coarser level, also on that one.
 // Its share grows from 0 to 1 across the band; the pressure is the same on both grids (plan §5).
 void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int target) {
-    float mass = float(o.mass) * P16, slow = exact_dot(o.v, o.v), damage = damage_of(o.wear), a = real(place.z);
+    float mass = float(o.mass) * P16, slow = exact_dot(o.v, o.v), damage = damage_of(o.wear), a = EDGE == 1 ? real(place.z) : 0.0;
     float room = mass * l.room, weight = here.weight * law_weight(l, o.J), conduct = 0.0;
     if (l.shape > 0.0) weight = 0.0;                    // only a liquid gets heavier toward the wall; a solid would be lifted by it
-    bool shared_ = (place.w & IS_SHARED) != 0u;
+    const bool shared_ = EDGE == 1;
     bool still = held(o.wear);
     float lets = l.shape > 0.0 ? 0.0 : 0.01;
     if (still) room = HOLDS;

@@ -18,7 +18,7 @@ let ONE: i32 = 4194304;                        // a shape or volume of 1
 let CELL_UNITS: i32 = 1048576;
 
 let W_COUNT: i32 = 0;   let W_FAULT: i32 = 2;   let W_BORN: i32 = 11;   let W_FREE: i32 = 6;   let W_WISH: i32 = 8;   let W_USED: i32 = 16;   let W_POOL: i32 = 24;   let W_BLOCK: i32 = 32;
-let W_ARGS: u64 = 48;   let W_ARGS_SPREAD: u64 = 51;   let W_ARGS_READY: u64 = 54;   let W_ARGS_BORN: u64 = 57;   let W_ARGS_MOVES: u64 = 60;   let W_ARGS_CELLS: u64 = 64;   let W_ARGS_NODES: u64 = 84;
+let W_ARGS: u64 = 48;   let W_ARGS_SPREAD: u64 = 51;   let W_ARGS_READY: u64 = 54;   let W_ARGS_BORN: u64 = 57;   let W_ARGS_EDGE: u64 = 60;   let W_ARGS_CELLS: u64 = 64;   let W_ARGS_NODES: u64 = 84;
 let W_BLOCKS: i32 = 128 + 3 * 32768;
 let W_LIVES: i32 = W_BLOCKS + 16 * 2048;
 let W_FREES: i32 = W_LIVES + 2 * 2048;
@@ -50,8 +50,8 @@ struct Solver {                                // handles; all other state of a 
     walls: gfx::Handle = gfx::Handle { .. }, work: gfx::Handle = gfx::Handle { .. }, rules: gfx::Handle = gfx::Handle { .. },
     places: gfx::Handle = gfx::Handle { .. }, links: gfx::Handle = gfx::Handle { .. }, found: gfx::Handle = gfx::Handle { .. },
     begin: gfx::Handle[4] = [gfx::Handle { .. }; 4], finish: gfx::Handle = gfx::Handle { .. },
-    brick: gfx::Handle[5] = [gfx::Handle { .. }; 5], rest: gfx::Handle[4] = [gfx::Handle { .. }; 4], change: gfx::Handle[6] = [gfx::Handle { .. }; 6],
-    step: gfx::Handle[10] = [gfx::Handle { .. }; 10],              // 2 x pass + 1 when it carries heat; 8 and 9: pass 3 near the sea
+    brick: gfx::Handle[5] = [gfx::Handle { .. }; 5], rest: gfx::Handle[4] = [gfx::Handle { .. }; 4], change: gfx::Handle[7] = [gfx::Handle { .. }; 7],
+    step: gfx::Handle[15] = [gfx::Handle { .. }; 15],              // 2 x pass + 1 when it carries heat; 8 and 9: pass 3 near the sea; 10: pass 0, 11 to 14: 6 to 9, for particles near a coarser level
     sea: gfx::Handle[3] = [gfx::Handle { .. }; 3],
     recipes_most: i32 = 0,
 }
@@ -101,15 +101,21 @@ fn solver_open(m: Matter&) {
     g.change[3] = gfx::compute("matter/change.comp PASS=3", push);
     g.change[4] = gfx::compute("matter/change.comp PASS=4", push);
     g.change[5] = gfx::compute("matter/change.comp PASS=5", push);
-    g.step[1] = gfx::compute("matter/step.comp PASS=0 HEAT=1 SEA=0", push);
-    g.step[2] = gfx::compute("matter/step.comp PASS=1 HEAT=0 SEA=0", push);
-    g.step[3] = gfx::compute("matter/step.comp PASS=1 HEAT=1 SEA=0", push);
-    g.step[4] = gfx::compute("matter/step.comp PASS=2 HEAT=0 SEA=0", push);
-    g.step[5] = gfx::compute("matter/step.comp PASS=2 HEAT=1 SEA=0", push);
-    g.step[6] = gfx::compute("matter/step.comp PASS=3 HEAT=0 SEA=0", push);
-    g.step[7] = gfx::compute("matter/step.comp PASS=3 HEAT=1 SEA=0", push);
-    g.step[8] = gfx::compute("matter/step.comp PASS=3 HEAT=0 SEA=1", push);
-    g.step[9] = gfx::compute("matter/step.comp PASS=3 HEAT=1 SEA=1", push);
+    g.change[6] = gfx::compute("matter/change.comp PASS=6", push);
+    g.step[1] = gfx::compute("matter/step.comp PASS=0 HEAT=1 SEA=0 EDGE=0", push);
+    g.step[2] = gfx::compute("matter/step.comp PASS=1 HEAT=0 SEA=0 EDGE=0", push);
+    g.step[3] = gfx::compute("matter/step.comp PASS=1 HEAT=1 SEA=0 EDGE=0", push);
+    g.step[4] = gfx::compute("matter/step.comp PASS=2 HEAT=0 SEA=0 EDGE=0", push);
+    g.step[5] = gfx::compute("matter/step.comp PASS=2 HEAT=1 SEA=0 EDGE=0", push);
+    g.step[6] = gfx::compute("matter/step.comp PASS=3 HEAT=0 SEA=0 EDGE=0", push);
+    g.step[7] = gfx::compute("matter/step.comp PASS=3 HEAT=1 SEA=0 EDGE=0", push);
+    g.step[8] = gfx::compute("matter/step.comp PASS=3 HEAT=0 SEA=1 EDGE=0", push);
+    g.step[9] = gfx::compute("matter/step.comp PASS=3 HEAT=1 SEA=1 EDGE=0", push);
+    g.step[10] = gfx::compute("matter/step.comp PASS=0 HEAT=1 SEA=0 EDGE=1", push);
+    g.step[11] = gfx::compute("matter/step.comp PASS=3 HEAT=0 SEA=0 EDGE=1", push);
+    g.step[12] = gfx::compute("matter/step.comp PASS=3 HEAT=1 SEA=0 EDGE=1", push);
+    g.step[13] = gfx::compute("matter/step.comp PASS=3 HEAT=0 SEA=1 EDGE=1", push);
+    g.step[14] = gfx::compute("matter/step.comp PASS=3 HEAT=1 SEA=1 EDGE=1", push);
     g.sea[0] = gfx::compute("matter/sea.comp PASS=0", push);
     g.sea[1] = gfx::compute("matter/sea.comp PASS=1", push);
     g.sea[2] = gfx::compute("matter/sea.comp PASS=2", push);
@@ -149,7 +155,7 @@ fn solver_close(m: Matter&) {
     for h in g.begin { gfx::destroy(h); }
     for h in g.rest { gfx::destroy(h); }
     for h in g.sea { gfx::destroy(h); }
-    for i in 1..10 { gfx::destroy(g.step[i]); }
+    for i in 1..15 { gfx::destroy(g.step[i]); }
     m.gpu = Solver { .. };
 }
 fn solver_use(m: const Matter&) {              // the numbers shaders find the buffers under: AT_MATTER + 0 to 11
@@ -377,16 +383,6 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     m.runs += 1;
     var push = Push { tick: tick as i32, step: came, run: m.runs, flag: flag };
     gfx::pass("matter: ready");
-    if tick % 32 == 31 {                       // close the gaps
-        gfx::run(g.begin[2], gfx::flat(push), 1);
-        gfx::barrier();
-        gfx::run_indirect(g.change[4], gfx::flat(push), g.work, W_ARGS * 4);
-        gfx::barrier();
-        gfx::run_indirect(g.change[5], gfx::flat(push), g.work, W_ARGS_MOVES * 4);
-        gfx::barrier();
-        gfx::run(g.begin[3], gfx::flat(push), 1);
-        gfx::barrier();
-    }
     gfx::run(g.begin[0], gfx::flat(push), 1);
     gfx::barrier();
     if came > 0 { gfx::run(g.change[0], gfx::flat(push), groups_of(came)); gfx::barrier(); }
@@ -414,6 +410,18 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     gfx::run_indirect(g.brick[2], gfx::flat(push), g.work, W_ARGS_READY * 4);
     gfx::run(g.brick[3], gfx::flat(push), TABLE as u32 * 3 / 256);
     gfx::barrier();
+    if tick % 16 == 15 {                       // sort by cell, and close the gaps
+        gfx::run(g.begin[2], gfx::flat(push), 1);
+        gfx::barrier();
+        gfx::run_indirect(g.change[4], gfx::flat(push), g.work, W_ARGS * 4);
+        gfx::barrier();
+        gfx::run_indirect(g.change[5], gfx::flat(push), g.work, W_ARGS_READY * 4);
+        gfx::barrier();
+        gfx::run_indirect(g.change[6], gfx::flat(push), g.work, W_ARGS * 4);
+        gfx::barrier();
+        gfx::run(g.begin[3], gfx::flat(push), 1);
+        gfx::barrier();
+    }
     if tick % 4 == 0 {
         gfx::run_indirect(g.change[1], gfx::flat(push), g.work, W_ARGS * 4);
         gfx::barrier();
@@ -423,6 +431,7 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     if m.windows.len > 0 { sea_measure(m, push);  gfx::barrier(); }
     gfx::pass("matter: steps");
     gfx::run_indirect(g.step[1], gfx::flat(push), g.work, W_ARGS * 4);
+    gfx::run_indirect(g.step[10], gfx::flat(push), g.work, W_ARGS_EDGE * 4);
     sea_beside(m, push, 0);
     gfx::barrier();
     let last: i64 = if m.windows.len > 0 { 8 } else { 6 };         // the pass for particles
@@ -434,6 +443,7 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
         gfx::run_indirect(g.step[4 + heat], gfx::flat(push), g.work, (W_ARGS_NODES + s as u64 * 3) * 4);
         gfx::barrier();
         gfx::run_indirect(g.step[last + heat], gfx::flat(push), g.work, W_ARGS * 4);
+        gfx::run_indirect(g.step[last + heat + 5], gfx::flat(push), g.work, W_ARGS_EDGE * 4);
         if s < 5 { sea_beside(m, push, s + 1); }
         gfx::barrier();
     }

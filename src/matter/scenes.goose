@@ -7,6 +7,7 @@ namespace matter;
 struct Bit {                                   // one particle as decimals in SI units, for tests and pictures
     at: f64[3] = [0.0; 3], speed: f64[3] = [0.0; 3], level: i32 = 0, recipe: u32 = 0, kelvin: f64 = 0.0, mass: i32 = 0,
     volume: f64 = 1.0, damage: f64 = 0.0, shape: f64[6] = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0], slot: i32 = 0,
+    mark: i32 = 0,                             // births_mark: the only way to know a particle again. Its slot changes whenever they are sorted
 }
 
 // A box full of matter at rest. `at` and `count` in half cells of the level: one particle each.
@@ -69,8 +70,8 @@ fn look(m: Matter&, out: Bit[>..]&, words: i32[>..]&) {
         let some = word(bytes, 0) as i32;
         if some == 0 { continue; }
         bytes.clear();
-        assert(gfx::read(gfx::read_later(m.gpu.state, part as u64 * MOST as u64 * 112, some as u64 * 112), bytes, true));
-        for i in 0..some as i64 * WORDS { words.push(word(bytes, i) as! i32); }
+        assert(gfx::read(gfx::read_later(m.gpu.state, part as u64 * MOST as u64 * 112, (some as u64 + 15) / 16 * 1792), bytes, true));
+        for i in 0..some as i64 { for k in 0..7 { for c in 0..4 { words.push(word(bytes, ((i >> 4) * 112 + k * 16 + (i & 15)) * 4 + c) as! i32); } } }   // layout.glsl: value_of
         count += some;
     }
     for i in 0..count {
@@ -86,6 +87,7 @@ fn look(m: Matter&, out: Bit[>..]&, words: i32[>..]&) {
             b.speed[a] = words[s + 4 + a] / 16777216.0 * speed_of(b.level);
             b.shape[a] = words[s + 20 + a] / 4194304.0;
         }
+        b.mark = words[s + 23];
         b.shape[3] = words[s + 11] / 4194304.0;
         b.shape[4] = words[s + 15] / 4194304.0;
         b.shape[5] = words[s + 19] / 4194304.0;
@@ -184,6 +186,9 @@ fn scene_build(m: Matter&, scene: i32) {
         m.eyes.push(Eye { at: core::CellPos { x: -20, y: 5, z: 4 }, look: [1.0, 0.0, 0.0] });
         place_box(m, 0, [0, 0, 0], [40, 24, 16], 0, 293.0);
     }
+}
+fn births_mark(m: Matter&) {                   // numbers everything that waits to be born, from 0 on. The number lies in the charge, which nothing calculates with yet
+    for i in 0..m.births.len / WORDS { m.births[i * WORDS + 23] = i as! i32; }
 }
 fn births_mix(m: Matter&) {                    // the same particles in another order
     var all: i32[>..] = [];

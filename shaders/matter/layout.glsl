@@ -28,10 +28,13 @@ ivec3 near(vec3 v) { return ivec3(near(v.x), near(v.y), near(v.z)); }
 // 0: seven per particle: first MOST particles that this tick calculates, then MOST that sleep (rest.glsl).
 //    One particle: place, volume | motion, heat | gradient row, shape xy | row, shape xz | row, shape yz |
 //    shape xx yy zz, charge | mass, kind, wear, fibre or links
+//    The same value of 16 particles lies side by side: a graphics chip works on that many at once, and fetches 64 bytes at a time
 layout(std430, binding = AT_MATTER + 0) buffer States { ivec4 state[]; };
+int value_of(int i, int k) { return (i >> 4) * 112 + k * 16 + (i & 15); }              // where value k of particle i lies
 // 1: what the grid sees: MOST particles, then three pools of images and shares. Five per entry, decimals as bits:
 //    place in the cell, mass | motion, volume | wish row, next entry | row, heat | row, weight of the heat
 layout(std430, binding = AT_MATTER + 1) buffer Entries { uvec4 entry[]; };
+int entry_of(int j, int k) { return (j >> 4) * 80 + k * 16 + (j & 15); }                // also side by side
 // 2: per cell: newest entry, number of the used cell. Both carry the number of their step in the upper bits
 layout(std430, binding = AT_MATTER + 2) buffer Lists { uvec2 list[]; };
 // 3: per used cell and node: motion xyz, mass, volume (and heat, its weight in the first step)
@@ -67,12 +70,13 @@ const int W_WISH = 8;         // particles that want to split in this tick
 const int W_BEGAN = 9;        // W_COUNT at the beginning of this tick
 const int W_FIRST = 10;       // where the matter that comes in this tick begins
 const int W_BORN = 11;        // gas that fires and boiling gave off in this tick; it becomes particles at the end of the tick
-const int W_HOLES = 12, W_MOVES = 13;                   // closing gaps: free slots, particles that go there
+const int W_SORTED = 12;      // particles that have their new place already
 const int W_USED = 16;        // per step: used cells
 const int W_POOL = 24;        // per step: images and shares
 const int W_BLOCK = 32;       // per step: blocks of nodes
 const int W_ARGS = 48;        // sizes: per particle
-const int W_ARGS_SPREAD = 51, W_ARGS_READY = 54, W_ARGS_BORN = 57, W_ARGS_MOVES = 60;
+const int W_ARGS_SPREAD = 51, W_ARGS_READY = 54, W_ARGS_BORN = 57;
+const int W_ARGS_EDGE = 60;   // particles near a coarser level: step.comp EDGE=1
 const int W_ARGS_CELLS = 64;  // per step
 const int W_ARGS_NODES = 84;  // per step
 const int W_ARGS_LOAD = 104, W_ARGS_BACK = 107, W_ARGS_AGAIN = 110, W_ARGS_BEDS = 113, W_ARGS_KEYS = 116;      // rest.glsl

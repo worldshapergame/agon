@@ -94,11 +94,11 @@ uint regions_near(ivec3 pos) {
 uint costs_split(int level) { return uint(6 / level_of(level - 1).every) * 4096u; }     // eight particles of the finer level
 // The part of one particle in the hash of everything. It names regions by their place in the world, not by their number.
 uvec2 hash_of(int place) {
-    int s = place * 7;
-    ivec4 g = state[s + 6];
+    int s = value_of(place, 0);
+    ivec4 g = state[s + 96];
     int region = region_of(g.y);
     uint a = 7u, b = 77u, level = uint(region_level(region));
-    for (int k = 0; k < 6; k++) for (int c = 0; c < 4; c++) { uint w = uint(state[s + k][c]); a = exact_stir(a, w); b = exact_stir(b, w ^ 0x9e3779b9u); }
+    for (int k = 0; k < 6; k++) for (int c = 0; c < 4; c++) { uint w = uint(state[s + k * 16][c]); a = exact_stir(a, w); b = exact_stir(b, w ^ 0x9e3779b9u); }
     for (int c = 0; c < 3; c++) { uvec2 w = region_key(region, c); a = exact_stir(exact_stir(a, w.x), w.y); b = exact_stir(exact_stir(b, w.y), w.x); }
     uvec4 rest = uvec4(uint(g.x), uint(recipe_of(g.y)), uint(g.z), uint(g.w));
     for (int c = 0; c < 4; c++) { a = exact_stir(a, rest[c]); b = exact_stir(b, rest[c] ^ 0x9e3779b9u); }

@@ -167,7 +167,7 @@ bool sea_took(ivec3 pos, ivec4 g, int region, int level, float cell, bool rests,
     return true;
 }
 // Its true speed: the weight of the next step is in its motion already.
-vec3 speed_now(int s, Level here, float share) { vec3 v = vec3(state[s + 1].xyz) * P24; v.y = v.y + here.weight * share; return v; }
+vec3 speed_now(int s, Level here, float share) { vec3 v = vec3(state[s + 16].xyz) * P24; v.y = v.y + here.weight * share; return v; }
 float larger(vec3 v) { v = abs(v); return v.x > v.y ? (v.x > v.z ? v.x : v.z) : v.y > v.z ? v.y : v.z; }
 bool moves(int s, ivec4 g, int level, Level here) {
     float most = MOVES_ALONE * 0.0027777778 * float(here.every);                       // cells per step
@@ -190,8 +190,8 @@ void main() {
     int i = int(gl_GlobalInvocationID.x);
     if ((flag_ & CALLED) != 0) i += int(work[W_BEGAN]);                                // those that were just called back
     if (i >= int(work[W_COUNT])) return;
-    int s = i * 7;
-    ivec4 g = state[s + 6];
+    int s = value_of(i, 0);
+    ivec4 g = state[s + 96];
     at[i] = uvec4(0u);
     if (g.x <= 0) return;
     ivec3 pos = state[s].xyz, cell = pos >> 20;
@@ -206,12 +206,12 @@ void main() {
     bool rests = calm_of(g.z) == CALM_FULL;
     if (rests && (flag_ & HAS_STIRS) != 0 && brick_stirs(region, pos >> 23)) { g.z = with_calm(g.z, 0); rests = false; }
     if (!rests && age < AGE_MOST) g.z += 65536;         // who rests does not get older: nobody would count it while it sleeps
-    state[s + 6] = g;
+    state[s + 96] = g;
     Level here = level_of(level);
     float size = here.cell * 16.0, wish = wanted(region_origin(region) + size * (vec3(pos) * P20));
-    if ((flag_ & HAS_SEA) != 0 && sea_took(pos, g, region, level, size, rests, wish)) { state[s + 6].x = 0; return; }
+    if ((flag_ & HAS_SEA) != 0 && sea_took(pos, g, region, level, size, rests, wish)) { state[s + 96].x = 0; return; }
     float ratio = wish * exact_rcp(size);
-    float reach = fastest_of(state[s + 1].xyz) * float(6 / here.every) + 2.5, a = (ratio - 1.875) * 8.0;
+    float reach = fastest_of(state[s + 16].xyz) * float(6 / here.every) + 2.5, a = (ratio - 1.875) * 8.0;
     if (reach > 7.9) reach = 7.9;
     uint flags = uint(level) | IS_ALIVE, does = rests ? 0u : AWAKE_HERE | (moves(s, g, level, here) ? MOVES_HERE : 0u);
     // What it will cost once it has joined or split as far as is wanted here. The budget number follows this, not what is
@@ -234,6 +234,7 @@ void main() {
     if (a > 0.0 && up >= 0 && age >= 6) {
         if (a > 1.0) a = 1.0;
         flags |= IS_SHARED;
+        atomicMax(work[W_ARGS_EDGE], uint(i >> 6) + 1u);
         if (ratio > 2.12 && (age >= 30 || (age >= 8 && ratio > 3.0)) && !held(g.z) && !rests) flags |= IS_UP;     // much too fine: soon
         int h = ask(up, (pos + region_half(region) * 268435456) >> 1, reach * 0.5 + 1.5, does);
         place.y = uint(max(h, 0));

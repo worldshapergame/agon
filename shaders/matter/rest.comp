@@ -10,14 +10,14 @@ layout(local_size_x = 64) in;
 #if PASS < 2
 // Its part in the numbers about all sleepers. sign: 1 it falls asleep, -1 it comes back
 void counts(int place, int sign_) {
-    ivec4 g = state[place * 7 + 6];
+    ivec4 g = state[value_of(place, 6)];
     int region = region_of(g.y), level = region_level(region), up = region_up(region);
     uint one = uint(sign_);
     uvec2 h = hash_of(place);
     atomicAdd(work[S_LEVELS + level], one);
     atomicAdd(work[S_HASH], one * h.x); atomicAdd(work[S_HASH + 1], one * h.y);
     // As long as somebody sleeps in a region, it and what is around it stays, on the next coarser level too.
-    ivec3 pos = state[place * 7].xyz;
+    ivec3 pos = state[value_of(place, 0)].xyz;
     atomicAdd(work[W_REGION + region * 2 + 1], one);
     if (up >= 0) atomicAdd(work[W_REGION + up * 2 + 1], one);
     if (sign_ < 0) return;
@@ -38,8 +38,8 @@ void main() {
     int n = int(atomicAdd(work[W_COUNT], 1u));
     if (n >= MOST) { atomicAdd(work[W_COUNT], 0xffffffffu); atomicOr(work[W_FAULT], FAULT_FULL); return; }     // it sleeps on
     counts(MOST + s, -1);
-    for (int k = 0; k < 7; k++) state[n * 7 + k] = state[(MOST + s) * 7 + k];
-    state[(MOST + s) * 7 + 6].x = 0;
+    for (int k = 0; k < 7; k++) state[value_of(n, k)] = state[value_of(MOST + s, k)];
+    state[value_of(MOST + s, 6)].x = 0;
     work[W_BED_OF + s] = 0u;
     work[W_SLOTS + int(atomicAdd(work[S_FREE], 1u))] = uint(s);
     if (atomicAdd(work[W_BEDS + bed * BED + 1], 0xffffffffu) == 1u) {                    // the last one tidies up
@@ -65,8 +65,8 @@ void main() {
     int bed = int(brick[int(place.x >> 9) * BRICK + 1].y) - 1;                         // bricks.comp made it, for all particles of the brick or for none
     if (bed < 0) return;
     int s = int(work[W_SLOTS + int(atomicAdd(work[S_FREE], 0xffffffffu)) - 1]);
-    for (int k = 0; k < 7; k++) state[(MOST + s) * 7 + k] = state[i * 7 + k];
-    state[i * 7 + 6].x = 0;
+    for (int k = 0; k < 7; k++) state[value_of(MOST + s, k)] = state[value_of(i, k)];
+    state[value_of(i, 6)].x = 0;
     work[W_BED_OF + s] = uint(bed) + 1u;
     atomicMax(work[S_TOP], uint(s) + 1u);
     atomicAdd(work[W_BEDS + bed * BED + 1], 1u);

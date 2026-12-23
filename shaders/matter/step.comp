@@ -4,7 +4,9 @@
 // 2 nodes: every node adds up the 27 cells around it   3 particles: gather, law, walls, move, enter the lists of the next step
 // The first step of a tick also carries heat. Coarse levels act in every second step, or only in the first.
 // SEA=1: there are windows of the sea (sea.glsl); near their open sides the water follows the sea
-// build: PASS=0,1,2,3 HEAT=0,1 SEA=0,1
+// EDGE, for the passes per particle: 1 only those near a coarser level, which act on both grids; 0 all others. In one shader a phone would run
+// out of registers and keep twice as much in slow memory, for all particles, although few of them lie there
+// build: PASS=0,1,2,3 HEAT=0,1 SEA=0,1 EDGE=0,1
 #extension GL_GOOGLE_include_directive : require
 #if PASS == 2
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
@@ -34,31 +36,33 @@ void main() {
     int i = int(gl_GlobalInvocationID.x);
     if (i >= int(work[W_COUNT])) return;
     uvec4 place = at[i];
-    if ((place.w & IS_GONE) != 0u) state[i * 7 + 6].x = 0;    // joined another one; its place is free now
-    if ((place.w & IS_ALIVE) == 0u) return;
-    if ((place.w & IS_SHARED) == 0u) place.z = 0u;
+    if ((place.w & IS_GONE) != 0u) state[value_of(i, 6)].x = 0;    // joined another one; its place is free now
+    if ((place.w & (IS_ALIVE | IS_SHARED)) != (EDGE == 1 ? IS_ALIVE | IS_SHARED : IS_ALIVE)) return;
+#if EDGE == 0
+    place.z = 0u;
+#endif
     Bit o = bit_load(i);
     place.x = uint(cell_in(int(place.x), o.pos >> 20));
     uint around = brick[int(place.x >> 9) * BRICK + 1].x;
-    if ((place.w & IS_SHARED) != 0u) {
-        place.y = uint(cell_in(int(place.y), (o.pos + region_half(region_of(o.kind)) * 268435456) >> 21));
-        around |= brick[int(place.y >> 9) * BRICK + 1].x;
-    }
+#if EDGE == 1
+    place.y = uint(cell_in(int(place.y), (o.pos + region_half(region_of(o.kind)) * 268435456) >> 21));
+    around |= brick[int(place.y >> 9) * BRICK + 1].x;
+#endif
     at[i] = place;
-    int level = int(place.w & IS_LEVEL), s = i * 7;
+    int level = int(place.w & IS_LEVEL), s = value_of(i, 0);
     Level here = level_of(level);
     Law l = law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16);
     if ((flag_ & RESTS_ON) != 0) {                      // how long has it been calm here? (rest.glsl) It counts from the next tick on
         int calm = (around & AROUND_MOVES) != 0u ? 1 : min(calm_of(o.wear) + (tick_ & 1), CALM_FULL);
         o.wear = with_calm(o.wear, calm);
-        if (o.wear != state[s + 6].z) state[s + 6].z = o.wear;
+        if (o.wear != state[s + 96].z) state[s + 96].z = o.wear;
     }
     if ((place.w & IS_STILL) != 0u) {                   // it stands still, with nothing but the weight of the next step in its motion
         o.v = vec3(0.0, -here.weight * law_weight(l, o.J), 0.0);
         o.G.a = vec3(0.0); o.G.b = vec3(0.0); o.G.c = vec3(0.0);
         ivec3 v = whole(o.v, 0.99, 16777216.0);
-        if (state[s + 1].xyz != v || state[s + 2].xyz != ivec3(0) || state[s + 3].xyz != ivec3(0) || state[s + 4].xyz != ivec3(0)) {
-            state[s + 1].xyz = v; state[s + 2].xyz = ivec3(0); state[s + 3].xyz = ivec3(0); state[s + 4].xyz = ivec3(0);
+        if (state[s + 16].xyz != v || state[s + 32].xyz != ivec3(0) || state[s + 48].xyz != ivec3(0) || state[s + 64].xyz != ivec3(0)) {
+            state[s + 16].xyz = v; state[s + 32].xyz = ivec3(0); state[s + 48].xyz = ivec3(0); state[s + 64].xyz = ivec3(0);
         }
     }
     announce(i, o, place, l, level, here, 0);
@@ -93,10 +97,10 @@ void main() {
     int held_ = 0;
     uint j = list[cell].x & INDEX;
     for (int n = 0; j != INDEX && n < 8192; n++) {
-        int e = int(j) * 5;
-        vec4 p = real(entry[e]), v = real(entry[e + 1]);
-        uvec4 row = entry[e + 2];
-        vec4 da = real(row), db = real(entry[e + 3]), dc = real(entry[e + 4]);
+        int e = entry_of(int(j), 0);
+        vec4 p = real(entry[e]), v = real(entry[e + 16]);
+        uvec4 row = entry[e + 32];
+        vec4 da = real(row), db = real(entry[e + 48]), dc = real(entry[e + 64]);
         j = row.w;
         float w = pick(weights(p.x), a) * pick(weights(p.y), b), x = ox - p.x, y = oy - p.y, z = -0.5 - p.z;
         vec3 wz = weights(p.z), dz = vec3(da.z, db.z, dc.z);
@@ -334,7 +338,7 @@ void main() {
     int i = int(gl_GlobalInvocationID.x);
     if (i >= int(work[W_COUNT])) return;
     uvec4 place = at[i];
-    if ((place.w & IS_ALIVE) == 0u) return;
+    if ((place.w & (IS_ALIVE | IS_SHARED)) != (EDGE == 1 ? IS_ALIVE | IS_SHARED : IS_ALIVE)) return;
     int level = int(place.w & IS_LEVEL);
     Level here = level_of(level);
     if (step_ % here.every != 0) return;
@@ -346,15 +350,16 @@ void main() {
         return;
     }
     // First everything from the grid, then the particle itself: so the chip has to hold only one of them at a time.
-    float a = real(place.z);
-    bool shared_ = (place.w & IS_SHARED) != 0u, up_acts = shared_ && step_ % level_of(level + 1).every == 0;
+    const bool shared_ = EDGE == 1;
+    float a = shared_ ? real(place.z) : 0.0;
+    bool up_acts = shared_ && step_ % level_of(level + 1).every == 0;
     int cell = int(place.x);
-    ivec3 from = state[i * 7].xyz, half_ = ivec3(0);
+    ivec3 from = state[value_of(i, 0)].xyz, half_ = ivec3(0);
     vec3 f = part(from);
     Near g, g2;
     if (a < 1.0) g = gather(cell, f, corner_of(cell >> 9, cell_local(cell)));
     if (shared_) {
-        half_ = region_half(region_of(state[i * 7 + 6].y)) * 268435456;
+        half_ = region_half(region_of(state[value_of(i, 6)].y)) * 268435456;
         if (up_acts) {
             ivec3 p = from + half_;
             vec3 f2 = vec3(float(p.x & 2097151), float(p.y & 2097151), float(p.z & 2097151)) * 0.000000476837158203125;
