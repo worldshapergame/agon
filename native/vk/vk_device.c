@@ -244,9 +244,15 @@ static uint32_t renewals;
 uint32_t gfx_renewals(void) { return renewals; }
 
 bool device_gone(void) {
-    static int pretend = -1, frames;                    // tests: AGON_LOSE=40 loses it with every 40th frame
-    if (pretend < 0) { const char *text = SDL_getenv("AGON_LOSE"); pretend = text ? SDL_atoi(text) : 0; }
+    static int pretend = -1, frames;                    // tests: AGON_LOSE=40 loses it with every 40th frame, AGON_LOSE=name each time that this file appears
+    static const char *file;
+    if (pretend < 0) {
+        const char *text = SDL_getenv("AGON_LOSE");
+        pretend = text ? SDL_atoi(text) : 0;
+        if (text && *text && !pretend) file = text;
+    }
     if (pretend > 0 && ++frames % pretend == 0) vk.lost = true;
+    if (file && SDL_GetPathInfo(file, NULL) && SDL_RemovePath(file)) vk.lost = true;
     return vk.lost;
 }
 

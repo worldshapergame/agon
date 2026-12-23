@@ -68,7 +68,7 @@ Updated: 2026-12-23 (milestone M0 reached: phone, Windows and Linux start; the s
 - **Sound:** the mixer (`native/audio/mixer.c`) makes the samples of 64 voices and passed its test without a loudspeaker. Nothing
   uses it yet: `audio::play` and `audio::frame` have neutral bodies, and Agon is silent
 - **When a graphics driver gives up** (§5.1), `gfx` opens the chip again within a moment, and Agon goes on. Run only with a
-  pretended loss (`AGON_LOSE=90`: with every 90th picture), never with a driver that really broke
+  pretended loss (`AGON_LOSE=90`: with every 90th picture; `AGON_LOSE=file`: each time that file appears), never with a driver that really broke
 - **Not in the shell yet:** pictures and the number of edits in the list of worlds, a choice of the language
 - **Next:** a new report from the real phone (*Check this phone*, *Share*); then sound (`docs/plans/ws1-sound.md`, step 2)
 - **Stand-in that works:** `scripts/standin/ui.goose` replaces the neutral text of `ui` as long as `src/ui` is empty. It vanishes by itself
