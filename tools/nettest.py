@@ -7,6 +7,7 @@
   nettest.py --spoil    the control: one guest changes its own world by hand. It must be noticed and repaired
   nettest.py --away     the host's process is killed after twelve seconds (kill -9). One of the three guests must go on with the same world. Then
                         the host's device comes back, is player 0 again and takes its world back
+  nettest.py --pieces   everybody places a saved piece that only this device has, while they play; one line breaks in the middle of it
   nettest.py --wild     with any of these: everybody does anything at random, many times more than a player can
   nettest.py --fast     with any of these: compiled like the game that is given to players; without it, with every check of the debug mode
 
@@ -37,6 +38,7 @@ import steps
 import test as runner
 
 PEER = ROOT / 'tests/net/peer.goose'
+PIECE = 100000                                               # bytes of a saved piece
 #        ms each way, spread, lost, doubled
 LINES = {'none': (0, 0, 0.0, 0.0), 'cable': (1, 1, 0.0, 0.0), 'Wi-Fi': (3, 8, 0.01, 0.0), 'mobile': (35, 25, 0.02, 0.01), 'far': (90, 20, 0.01, 0.0), 'bad': (60, 80, 0.10, 0.05)}
 SHORT = [   # name, line, begins, seconds of its own time when it leaves and comes back, when its line breaks
@@ -152,13 +154,17 @@ def middle(values, part=0.5):
 
 def main():
     args = sys.argv[1:]
-    if any(a not in ('--short', '--spoil', '--away', '--wild', '--fast') for a in args):
+    if any(a not in ('--short', '--spoil', '--away', '--pieces', '--wild', '--fast') for a in args):
         sys.exit(__doc__)
     guests = [dict(g) for g in (SHORT if '--short' in args or '--spoil' in args else LONG)]
     seconds = 25 if '--short' in args or '--spoil' in args else 45
     if '--spoil' in args:
         guests = [dict(name='Ana', line='Wi-Fi', begins=1), dict(name='Ben', line='mobile', begins=3, spoil=6)]
         seconds = 20
+    pieces = '--pieces' in args
+    if pieces:                                               # Ben's line breaks a second after he has placed his
+        guests = [dict(name='Ana', line='Wi-Fi', begins=1, piece_at=5), dict(name='Ben', line='mobile', begins=3, piece_at=8, broken=(12, 17)), dict(name='Cleo', line='bad', begins=5, piece_at=5)]
+        seconds = 40
     away = '--away' in args
     if away:                                                 # the last one is the host's own device, when it comes back
         guests = [dict(name='Ana', line='Wi-Fi', begins=1), dict(name='Ben', line='mobile', begins=3), dict(name='Cleo', line='bad', begins=5), dict(name='Host', line='Wi-Fi', begins=24)]
@@ -178,7 +184,7 @@ def main():
             run.mkdir(parents=True)
         return subprocess.Popen([str(peer), f'name={name}', f'play={how}', f'file={run / "ticks"}', *(f'{k}={v}' for k, v in options.items())],
                                 cwd=run, env=runner.environment(run), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    host = start('Host', dict(host=1, seconds=seconds + 1, seed=1, edits=600, **(dict(goes_on=1) if away else {})))
+    host = start('Host', dict(host=1, seconds=seconds + 1, seed=1, edits=600, **(dict(goes_on=1) if away else dict(piece=PIECE, piece_at=20) if pieces else {})))
     first = host.stdout.readline().split()
     if len(first) != 2 or first[0] != 'port':
         sys.exit('the host did not start: ' + ' '.join(first) + host.stdout.read())
@@ -190,7 +196,9 @@ def main():
     running = []
     killed = 0.0
     for i, guest in enumerate(guests):
-        options = {k: guest[k] for k in ('leave', 'back', 'spoil') if k in guest}
+        options = {k: guest[k] for k in ('leave', 'back', 'spoil', 'piece_at') if k in guest}
+        if pieces:
+            options['piece'] = PIECE
         if away:
             options['gives'] = 1
         if guest['name'] == 'Host':
@@ -267,6 +275,11 @@ def main():
                 failed.append(f'{g["name"]} {"leads" if r.get("leads") else "does not lead"} at the end')
         if h.get('slot') != 0:
             failed.append(f'the host came back as player {h.get("slot")}, not 0')
+    if pieces:
+        print(f'pieces of {PIECE // 1000} KB, from the tap until it stands in the own world: ' + ', '.join(f'{r.get("name")} {r.get("piece_ms", -1) / 1000:.1f} s' for r in results))
+        for r in results:
+            if r.get('files') != len(results) or r.get('piece_ms', -1) < 0:
+                failed.append(f'{r.get("name")} has {r.get("files")} of {len(results)} files, its own took {r.get("piece_ms")} ms')
     print('all equal' if not failed else 'FAILED\n  ' + '\n  '.join(failed))
     sys.exit(1 if failed else 0)
 

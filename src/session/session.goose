@@ -2,7 +2,7 @@
 // Contract: docs/ARCHITECTURE.md §10.10. How it works: §12 there, docs/plans/ws8-session-core-and-replay.md.
 //
 // Files of this package: act.goose (rights and what each command does), undo.goose, stroke.goose, pick.goose, pack.goose (orders as bytes), frame.goose (exact places),
-// rules.goose, piece.goose (.agonpiece), past.goose (the orders of the last minutes), store.goose, save.goose and far.goose (world files), recording.goose, join.goose (for net).
+// rules.goose, piece.goose (.agonpiece), past.goose (the orders of the last minutes), store.goose, save.goose and far.goose (world files), recording.goose, join.goose and fetch.goose (for net).
 import std;
 import core;
 import data;
@@ -27,6 +27,7 @@ import .save;
 import .far;
 import .recording;
 import .join;
+import .fetch;
 namespace session;
 
 enum Role { Alone, Host, Guest }
@@ -133,6 +134,7 @@ root struct Session {
 
     // files of pieces
     pieces: Known[>..<] = [], contents: u8[>..] = [],
+    fetches: Fetch[16] = [Fetch { .. }; 16], fetched: u8[>..] = [], errands: Errand[>..<] = [], hinted: u64[>..<] = [],      // files on their way: fetch.goose
 
     // the clock
     due: i32 = 0, last_ms: f64 = -1.0, over: f64 = 0.0, delay: f32 = 0.0, uneven: f32 = 0.0, reserve: f64 = 2.0, since: i32 = 0, even: bool = true,
@@ -293,7 +295,7 @@ fn beside(s: const Session&, slot: u8) -> core::FinePos {                      /
     return at;
 }
 fn gone(s: Session&, who: core::PlayerId) {                                    // host: gives Leave
-    if who.slot < 16 { s.guests[who.slot] = Guest { .. }; }
+    if who.slot < 16 { s.guests[who.slot] = Guest { .. };  fetch_forget(s, who.slot); }
     s.inbox.retain() { match it.command { Join y => y.person.who.slot != who.slot, _ => true } };
     if person(s, who) == null { return; }
     s.inbox.retain() { it.from.slot != who.slot };
@@ -355,7 +357,7 @@ fn open_tick(s: Session&, w: world::World&, m: matter::Matter&) -> bool {
     if s.arrived && !s.open { return true; }                                    // a world from a host: run_tick opens it
     if !s.ready || s.open || s.due <= 0 { return false; }
     let t = s.tick + 1;
-    if s.role == Role.Guest && s.ahead_to < t { return false; }
+    if s.role == Role.Guest && (s.ahead_to < t || lacks_piece(s, t)) { return false; }
     if s.begun < t {
         bring_near(s, w);                                                       // regions that lie in the file
         if !world::begin_tick(w, t) { return false; }
@@ -404,14 +406,14 @@ fn take_inbox(s: Session&, t: i64) {
         var n = 0;
         for &o in s.inbox {
             if o.from.slot != slot || is_about_people(o.command) { continue; }
-            if n < 64 { s.now.push(copy(o)); } else { kept.push(copy(o)); }
+            if n < 64 && !waits_for_piece(s, o, t) { s.now.push(copy(o)); } else { kept.push(copy(o)); }
             n += 1;
         }
     }
     s.players = s.now.len;
     for &o in s.inbox {
         if o.from.slot <= 15 || is_about_people(o.command) { continue; }
-        if s.now.len - s.players < 1024 { s.now.push(copy(o)); } else { kept.push(copy(o)); }
+        if s.now.len - s.players < 1024 && !waits_for_piece(s, o, t) { s.now.push(copy(o)); } else { kept.push(copy(o)); }
     }
     s.inbox.clear();
     for &o in kept { s.inbox.push(copy(o)); }
@@ -422,6 +424,7 @@ fn take_ahead(s: Session&, t: i64) {
     s.ahead.retain() { it.tick > t };
     s.players = s.now.len;
 }
+fn answered(s: const Session&, own: u32) -> bool { for &o in s.now { if o.from.slot == s.me.slot && o.seq == own { return true; } }  return false; }
 fn orders(s: Session&) -> Order[:] { return if s.open { s.now[..] } else { s.now[0..0] }; }   // of the open tick; the host's mods may change them or set refused
 
 fn run_tick(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&, signals: logic::Signal[>..]&) {
@@ -451,7 +454,9 @@ fn run_tick(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit
         }
     }
     let mine = s.seats[s.me.slot].last;
-    s.waiting.retain() { it.seq > mine };
+    let other = s.host.slot != led;                                             // a waiting piece is overtaken by later commands. A new host does not know of it: then the answer is no
+    for &o in s.waiting { if other && o.seq <= mine && piece_of(o.command) != 0 && !answered(s, o.seq) { s.turned_down.push(Refusal { own: o.seq, why: Why.Gone }); } }
+    s.waiting.retain() { it.seq > mine || (!other && piece_of(it.command) != 0 && !answered(s, it.seq)) };
     acts.brushes.clear();
     acts.joints.clear();
     let runs = s.run != Running.Off;
@@ -550,6 +555,7 @@ fn forget(s: Session&) {                                                        
     s.newest = -1;  s.chain = 0;  s.was_old = false;  s.opened = seconds();  s.lost = 0;
     s.saving = false;  s.raw.clear();  s.pending.clear();  s.saved_ms = -1.0;  s.touched = false;
     s.wish_point.clear();  s.back_to = -1;  s.pieces.clear();  s.contents.clear();
+    s.fetched.clear();  s.errands.clear();  s.hinted.clear();  for &f in s.fetches { f = Fetch { .. }; }
     for &g in s.guests { g = Guest { .. }; }  s.wish_image = false;  s.image_comes = false;  s.image.clear();
     s.arrived = false;  s.says = 0;  s.again = false;  s.host_checks.clear();  s.compared = 0;  s.differed.clear();  s.worlds = 0;
 }

@@ -61,6 +61,7 @@ fn expect(s: Session&, name: const u8[:], right: Right) -> core::PlayerId, bool 
         let who = core::PlayerId { slot: slot };
         if person(s, who) != null || is_coming(s, who) || s.guests[slot].how != Coming.No { continue; }
         s.heard[slot] = 0;
+        fetch_forget(s, slot);
         s.guests[slot] = Guest { how: Coming.Waits, name: fitted_name(name), right: right, .. };
         s.wish_image = true;
         return who, true;
@@ -109,7 +110,7 @@ fn make_image(s: Session&, w: const world::World&, m: matter::Matter&, c: const 
 }
 
 // ── Parcels ─────────────────────────────────────────────────────────────────────────────
-// Host → guest: 1 a part of a snapshot, 2 a check value. Guest → host: 3 I can follow now, 4 I have another check value, send it again.
+// Host → guest: 1 a part of a snapshot, 2 a check value. Guest → host: 3 I can follow now, 4 I have another check value, send it again. Both: 5 to 8, files of pieces: fetch.goose.
 fn parcel_id(slot: u8, round: u32, number: i64) -> u32 { return (slot as u32 << 24) | (round & 15) << 20 | (number & 0xfffff) as! u32; }
 fn is_wanted(s: const Session&, id: u32) -> bool {                                     // does this parcel on its way still count?
     return if s.role == Role.Guest { s.says == id } else { (id >> 20) & 15 == s.guests[(id >> 24) & 15].round & 15 };
@@ -181,6 +182,7 @@ fn take_parcel(s: Session&, from: core::PlayerId, bytes: const u8[:]) -> bool { 
             send_again(s, from);
             return true;
         },
+        5, 6, 7, 8 => { return take_piece_parcel(s, from, kind, r); },
         _ => { return false; },
     }
 }
@@ -226,6 +228,8 @@ fn follow(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&)
     }
     var differed: Verdict[>..] = [];
     if again { differed.append(s.differed); }
+    var files: Known[>..] = [];  var bytes: u8[>..] = [];  var errands: Errand[>..] = [];  // own pieces that the host does not have yet
+    if again { for &p in s.pieces { files.push(copy(p)); }  bytes.append(s.contents);  for &e in s.errands { errands.push(e); } }
     let worlds = if again { s.worlds } else { 0 };
     forget(s);
     s.held.append(s.arriving);
@@ -251,6 +255,8 @@ fn follow(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&)
         s.ahead_trail = trail;
     }
     s.differed.append(differed);
+    for &p in files { if known_at(s, p.hash) < 0 { let known = learn(s, bytes[p.at..p.at + p.size]); } }
+    for &e in errands { s.errands.push(e); }
     s.worlds = worlds + 1;
     s.says = 3;
 }
@@ -313,6 +319,7 @@ fn welcome_back(s: Session&, who: core::PlayerId, name: const u8[:], right: Righ
     if !there && (who.slot >= s.rules[PLAYERS] || is_coming(s, who) || s.guests[who.slot].how != Coming.No) { return false; }
     s.inbox.retain() { match it.command { Leave y => y.who.slot != who.slot, _ => true } };      // not gone after all
     let round = s.guests[who.slot].round + 1;
+    fetch_forget(s, who.slot);
     s.guests[who.slot] = Guest { how: Coming.Waits, name: fitted_name(name), right: right, joined: there, round: round, .. };
     if same_past(s, x) { s.guests[who.slot].how = Coming.Follows;  s.guests[who.slot].first = x.upto + 1; } else { s.wish_image = true; }
     s.heard[who.slot] = if there { s.seats[who.slot].last } else { 0 };
@@ -323,6 +330,7 @@ fn going_on(s: Session&, who: core::PlayerId, same_world: bool) {               
     if s.role != Role.Guest || s.worlds == 0 { return; }
     if !same_world { s.worlds = 0;  s.says = 0;  s.host_checks.clear();  return; }        // the next state is taken as if this were the first one
     s.me = who;
+    fetch_forget_all(s);
     s.says = 3;
     s.host_checks.clear();
 }
@@ -349,6 +357,7 @@ fn lead(s: Session&) {
     set_role(s, Role.Host);
     s.says = 0;  s.again = false;  s.host_checks.clear();
     for &g in s.guests { g = Guest { .. }; }
+    fetch_forget_all(s);
     if old.slot == s.me.slot { return; }                                                // the old host has ordered it itself
     s.inbox.push(Order { from: core::PlayerId { slot: 255 }, command: Command.NewHost { who: s.me }, .. });
     if person(s, old) != null { s.inbox.push(Order { from: core::PlayerId { slot: 255 }, command: Command.Leave { who: old }, .. }); }

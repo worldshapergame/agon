@@ -144,7 +144,7 @@ fn file_in(n: Net&, s: session::Session&, bytes: const u8[:]) -> bool {     // g
     if !get_key(r, hash) { return false; }
     let size, a = session::get_whole(r);
     let place, b = session::get_whole(r);
-    if !a || !b || size > MOST_FILE as! u64 { return false; }
+    if !a || !b || size > MOST_FILE { return false; }
     let i = n.kept.find_index() { same(it.hash, hash) && it.asked && it.have != it.size };
     if i < 0 { return true; }                                               // not wanted any more
     let f .= n.kept[i];
