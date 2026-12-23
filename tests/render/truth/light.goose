@@ -1,5 +1,6 @@
-// Follows light through the bodies. The sun's light that a clear or shiny body has turned is followed from the sun and
-// kept where it lands on something matt (photons); all other light is followed back from the eye. No light is in both.
+// Follows light through the bodies. The sun's light that a clear or mirroring body has turned is followed from the sun and
+// kept where it lands on something matt or on rough metal (photons); all other light is followed back from the eye. No
+// light is in both: each path from the sun is cut at the first of those surfaces.
 namespace light;
 
 import std;
@@ -13,7 +14,7 @@ import ways;
 
 type Four = f64[4];
 
-struct Photon { p: double3, power: f64, nm: f64, part: i32, next: i32 }
+struct Photon { p: double3, power: f64, nm: f64, part: i32, next: i32, way: float3 }
 
 let SLOTS = 1048576;
 let LONGEST = 730.0;
@@ -43,11 +44,12 @@ fn slot_of(x: i64, y: i64, z: i64) -> i64 {
 
 fn cell(v: f64) -> i64 { floor(v / (2.0 * reach)) as i64 }
 
-fn keep(p: double3, part: i32, power: f64, nm: f64) {
+fn keep(p: double3, part: i32, power: f64, nm: f64, way: double3) {
     let slot = slot_of(cell(p.x), cell(p.y), cell(p.z));
     let next = slots[slot];
     slots[slot] = photons.len as i32;
-    photons.push(Photon { p, power, nm, part, next });
+    let along = float3 { way.x as f32, way.y as f32, way.z as f32 };
+    photons.push(Photon { p, power, nm, part, next, along });
 }
 
 // A rough metal's facet for light seen along `v`, in the surface's own axes
@@ -63,7 +65,10 @@ fn off_facets(r: rng&, n: double3, d: double3, rough: f64) -> Bounce {
     return Bounce { normalize(a * l.x + b * l.y + n * l.z), facet, matter::seen_both(v, l, rough) / matter::seen_one(v, rough) };
 }
 
-// Follows one photon of this much light until it lands on something matt, where it is kept. `first`: the body it must
+// Whether light that comes here is kept and seen from the eye, instead of being followed on: all but clear and mirroring
+fn lands(m: matter::Matter) -> bool { m.kind == matter::MATT || (m.kind == matter::METAL && m.rough >= matter::SMOOTH) }
+
+// Follows one photon of this much light until it lands, where it is kept. `first`: the body it must
 // meet first, else it is not flown at all (below 0: any).
 fn fly(r: rng&, start: double3, way: double3, nm: f64, sent: f64, first: i64) {
     var o = start;
@@ -82,8 +87,8 @@ fn fly(r: rng&, start: double3, way: double3, nm: f64, sent: f64, first: i64) {
         let n = if hit.inside { -out } else { out };
         let cosine = clamp(-dot(d, n), 0.0, 1.0);
         o = p;
-        if m.kind == matter::MATT {
-            keep(p, hit.part, power, nm);
+        if lands(m) {
+            keep(p, hit.part, power, nm, d);
             told[1] += power;
             return;
         }
@@ -97,13 +102,9 @@ fn fly(r: rng&, start: double3, way: double3, nm: f64, sent: f64, first: i64) {
             let back, other = matter::boundary(cosine, from, into);
             if rand_flt(r) < back { d = normalize(d + n * (2.0 * cosine)); }
             else { d = normalize(d * (from / into) + n * (from / into * cosine - other)); }
-        } else if m.rough < matter::SMOOTH {
+        } else {
             power *= matter::metal_back(cosine, index, second);
             d = normalize(d + n * (2.0 * cosine));
-        } else {
-            let to = off_facets(r, n, d, m.rough);
-            power *= to.share * matter::metal_back(to.facet, index, second);
-            d = to.way;
         }
         told[3] += before - power;
         if power < sent * 1.0e-4 { told[3] += power; return; }
@@ -111,7 +112,7 @@ fn fly(r: rng&, start: double3, way: double3, nm: f64, sent: f64, first: i64) {
     told[3] += power;
 }
 
-fn turns_light(b: shapes::Body) -> bool { b.reach > 0.0 && matter::matters[b.matter].kind != matter::MATT }
+fn turns_light(b: shapes::Body) -> bool { b.reach > 0.0 && !lands(matter::matters[b.matter]) }
 
 fn forget() {
     photons.clear();
@@ -146,8 +147,18 @@ fn send(r: rng&, count: i64) {
     }
 }
 
-// The turned sunlight that lands here, at each of the wavelengths, per square metre
-fn gather(p: double3, part: i32, nm: Four, many: i64) -> Four {
+// How much of the light from `l` rough metal sends to `v`, per steradian (both in the surface's own axes)
+fn lobe(v: double3, l: double3, m: matter::Matter, nm: f64) -> f64 {
+    let h = normalize(v + l);
+    return matter::facets(h.z, m.rough) * matter::seen_both(v, l, m.rough) / (4.0 * v.z * max(l.z, 1.0e-6))
+        * matter::metal_back(dot(v, h), matter::row(m.first, nm), matter::row(m.first + 1, nm));
+}
+fn in_axes(d: double3, a: double3, b: double3, n: double3) -> double3 { double3 { dot(d, a), dot(d, b), max(dot(d, n), 1.0e-6) } }
+
+// The turned sunlight that lands here and goes on to where the ray along `d` came from, at each of the wavelengths
+fn gather(p: double3, part: i32, nm: Four, many: i64, m: matter::Matter, n: double3, d: double3) -> Four {
+    let a, b = ways::across(n);
+    let v = in_axes(-d, a, b, n);
     var sum: Four = [0.0; 4];
     let size = 2.0 * reach;
     let x0 = floor(p.x / size - 0.5) as i64;
@@ -165,9 +176,10 @@ fn gather(p: double3, part: i32, nm: Four, many: i64) -> Four {
             if far >= 1.0 || it.part != part || cell(it.p.x) != x || cell(it.p.y) != y || cell(it.p.z) != z { continue; }
             let share = 2.0 * (1.0 - far) / (PI * reach * reach) * it.power;
             for j in many {
-                if abs(it.nm - nm[j]) < ALIKE {
-                    sum[j] += share / (min(nm[j] + ALIKE, LONGEST) - max(nm[j] - ALIKE, tables::FIRST));
-                }
+                guard abs(it.nm - nm[j]) < ALIKE else { continue; }
+                let from = double3 { -it.way.x, -it.way.y, -it.way.z };
+                let on = if m.kind == matter::MATT { matter::row(m.first, nm[j]) / PI } else { lobe(v, in_axes(from, a, b, n), m, nm[j]) };
+                sum[j] += on * share / (min(nm[j] + ALIKE, LONGEST) - max(nm[j] - ALIKE, tables::FIRST));
             }
         }
     }
@@ -181,7 +193,7 @@ fn follow(r: rng&, start: double3, way: double3, nm: Four) -> Four {
     var many = 4;                     // how many of the four still go the same way
     var o = start;
     var d = way;
-    var sees_sun = true;              // not after a matt or rough surface: the sun's light on those is counted there
+    var sees_sun = true;              // not after a surface where light lands: the sun's light on those is counted there
     for step in 400 {
         let hit, met = shapes::nearest(o, d);
         if !met {
@@ -225,35 +237,29 @@ fn follow(r: rng&, start: double3, way: double3, nm: Four) -> Four {
         } else if m.kind == matter::METAL && m.rough < matter::SMOOTH {
             for i in many { share[i] *= matter::metal_back(cosine, matter::row(m.first, nm[i]), matter::row(m.first + 1, nm[i])); }
             d = normalize(d + n * (2.0 * cosine));
-        } else if m.kind == matter::METAL {
-            let s, part = toward_sun(r);
-            if air::even < 0.0 && dot(n, s) > 0.0 && !shapes::blocked(p, s) {
-                let a, b = ways::across(n);
-                let v = double3 { -dot(d, a), -dot(d, b), max(cosine, 1.0e-6) };
-                let l = double3 { dot(s, a), dot(s, b), dot(s, n) };
-                let h = normalize(v + l);
-                let lobe = matter::facets(h.z, m.rough) * matter::seen_both(v, l, m.rough) / (4.0 * v.z);
-                for i in many {
-                    sum[i] += share[i] * lobe * matter::metal_back(dot(v, h), matter::row(m.first, nm[i]), matter::row(m.first + 1, nm[i]))
-                        * air::at(air::sun_here, nm[i]) * air::edge(part, nm[i]);
-                }
-            }
-            let to = off_facets(r, n, d, m.rough);
-            for i in many { share[i] *= to.share * matter::metal_back(to.facet, matter::row(m.first, nm[i]), matter::row(m.first + 1, nm[i])); }
-            d = to.way;
-            sees_sun = false;
         } else {
-            for i in many { share[i] *= matter::row(m.first, nm[i]); }
+            let matt = m.kind == matter::MATT;
             if air::even < 0.0 {
                 let s, part = toward_sun(r);
                 let c = dot(n, s);
                 if c > 0.0 && !shapes::blocked(p, s) {
-                    for i in many { sum[i] += share[i] * c / PI * air::at(air::sun_here, nm[i]) * air::edge(part, nm[i]); }
+                    let a, b = ways::across(n);
+                    for i in many {
+                        let on = if matt { matter::row(m.first, nm[i]) / PI } else { lobe(in_axes(-d, a, b, n), in_axes(s, a, b, n), m, nm[i]) };
+                        sum[i] += share[i] * c * on * air::at(air::sun_here, nm[i]) * air::edge(part, nm[i]);
+                    }
                 }
-                let landed = gather(p, hit.part, nm, many);
-                for i in many { sum[i] += share[i] / PI * landed[i]; }
+                let landed = gather(p, hit.part, nm, many, m, n, d);
+                for i in many { sum[i] += share[i] * landed[i]; }
             }
-            d = ways::onward(r, n);
+            if matt {
+                for i in many { share[i] *= matter::row(m.first, nm[i]); }
+                d = ways::onward(r, n);
+            } else {
+                let to = off_facets(r, n, d, m.rough);
+                for i in many { share[i] *= to.share * matter::metal_back(to.facet, matter::row(m.first, nm[i]), matter::row(m.first + 1, nm[i])); }
+                d = to.way;
+            }
             sees_sun = false;
         }
         var most = 0.0;

@@ -294,8 +294,9 @@ fn fill_sky(often: bool) {
     }
 }
 
-// Sets the sun, by its way in the sky, and works out the light of the sky it makes
-fn prepare(toward_sun: double3) {
+// Sets the sun, by its way in the sky, and works out the light of the sky it makes; without what is scattered more than
+// once if not `often`
+fn prepare(toward_sun: double3, often: bool) {
     sun_way = normalize(toward_sun);
     for w in WAVES { takes[w] = takes_at(wave(w)); }
     let behind, lit = to_sun(0.0, sun_way.y, 400);
@@ -303,8 +304,8 @@ fn prepare(toward_sun: double3) {
         let nm = tables::FIRST + tables::STEP * i;
         sun_here[i] = tables::SUN[i] * exp(-depth(behind, takes_at(nm)));
     }
-    fill_more();
-    fill_sky(true);
+    if often { fill_more(); }
+    fill_sky(often);
 }
 
 // The light that comes from this way in the sky, without the sun itself, per steradian

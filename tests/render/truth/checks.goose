@@ -196,12 +196,71 @@ fn pane(r: rng&) {
     let nm: light::Four = [420.0, 500.0, 587.56, 660.0];
     for i in 200 {
         let p = double3 { 0.3 * rand_flt(r) - 0.25, 0.0, 0.4 * rand_flt(r) - 0.2 };
-        for v in light::gather(p, 0, nm, 4) { sum += v / 800.0; }
+        for v in light::gather(p, 0, nm, 4, matter::matters[0], double3 { 0.0, 1.0, 0.0 }, double3 { 0.0, -1.0, 0.0 }) { sum += v * PI / 800.0; }
     }
     let back, other = matter::boundary(sin(up), 1.0, 1.5168);
     near("sun through a pane, on level ground", sum, sin(up) * (1.0 - back) / (1.0 + back), 0.008);
     near("  all light is accounted for", (light::told[1] + light::told[2] + light::told[3]) / light::told[0], 1.0, 0.000001);
     light::reach = 0.004;
+}
+
+// Suns that stand everywhere in the sky, one after the other, must add up to the light of an even sky. The even sky is
+// found from the eye alone, a sun's light partly from the sun: so light that is counted twice, or never, shows.
+struct Suns { sums: f64[] }
+
+let LOOKS = [double3 { 0.35, 0.0, 0.5 }, double3 { 0.3, 0.0, 1.35 }, double3 { -0.05, 0.25, 1.35 }, double3 { -0.65, 0.7, -1.1 },
+             double3 { 1.75, 0.3, -0.9 }, double3 { -0.25, 0.0, 0.95 }];
+let BATCHES = 10;
+
+thread_fn suns(seed: u64, count: i64) {
+    var r = rng { seed };
+    var sums: f64[>..] = [];
+    for b in BATCHES {
+        var sum = [0.0; 6];
+        for i in count {
+            let up = (i + rand_flt(r)) / count;
+            let turn = TAU * rand_flt(r);
+            bare_sun(double3 { sqrt(1.0 - up * up) * cos(turn), up, sqrt(1.0 - up * up) * sin(turn) });
+            light::send(r, 12000);
+            for to, k in LOOKS {
+                let way = normalize(to - scenes::eye.at);
+                for n in 24 {
+                    for v in light::follow(r, scenes::eye.at, way, light::four(rand_flt(r))) { sum[k] += v * TAU / (4.0 * 24.0 * count); }
+                }
+            }
+        }
+        for v in sum { sums.push(v); }
+    }
+    qput(Suns { sums: copy(sums) });
+}
+
+fn suns_everywhere(r: rng&) {
+    empty();
+    bare_sun(double3 { 0.7, 0.5, 0.4 });
+    for &c in air::plain { c = 0.0; }
+    for &c in air::hazy { c = 0.0; }
+    scenes::things();
+    light::reach = 0.012;
+    for i in 4 { thread_spawn(suns, 7777 * (i as u64 + 1), 150); }
+    var found: f64[>..] = [];
+    for i in 4 { let got = qget<Suns>(); for v in got.sums { found.push(v); } }
+    light::reach = 0.004;
+    air::even = 1.0;
+    let names = ["stone beside the glass ball", "stone beside the copper ball", "copper ball", "red box", "blue box", "stone beside the gem"];
+    for to, k in LOOKS {
+        var even = 0.0;
+        let N = 60000;
+        for n in N {
+            for v in light::follow(r, scenes::eye.at, normalize(to - scenes::eye.at), light::four(rand_flt(r))) { even += v / (4.0 * N); }
+        }
+        var sum = 0.0;
+        var squares = 0.0;
+        let all = 4 * BATCHES;
+        for b in all { let v = found[b * 6 + k] / even; sum += v / all; squares += v * v / all; }
+        let doubt = sqrt(max(0.0, squares - sum * sum) / all);
+        near(str("suns everywhere beside an even sky, ", names[k], " (+- ", doubt, ")"), sum, 1.0, 0.012 + 2.5 * doubt);
+    }
+    air::even = -1.0;
 }
 
 fn colors() {
@@ -290,41 +349,69 @@ fn wander(r: rng&, way: double3, nm: f64, times: i64) -> f64 {
 
 // The sky's table beside light that wanders, for a high and a low sun. First without what is scattered more than once,
 // where both must be the same: that tests the wandering itself.
-fn sky_by_wandering(r: rng&, times: i64, within: f64) {
+struct Met { job: i64, mean: f64, doubt: f64 }
+
+let WAYS = [[80.0, 90.0], [45.0, 180.0], [30.0, 60.0], [8.0, 120.0], [2.0, 90.0]];
+let WAVES = [430.0, 550.0, 650.0];
+
+fn looking(ways: f64[2]) -> double3 {
+    let e = radians(ways[0]);
+    let a = radians(ways[1]);
+    return double3 { cos(e) * cos(a), sin(e), cos(e) * sin(a) };
+}
+
+// Every fourth of 30 jobs: a way, a wavelength, and whether light is scattered once or at will
+thread_fn meet_light(seed: u64, first: i64, paths: i64) {
+    var r = rng { seed };
+    for k in 30 {
+        if k % 4 != first { continue; }
+        var sum = 0.0;
+        var squares = 0.0;
+        for i in paths {
+            let v = wander(r, looking(WAYS[k / 6]), WAVES[k / 2 % 3], if k % 2 == 0 { 1 } else { 1000 });
+            sum += v;
+            squares += v * v;
+        }
+        let mean = sum / paths;
+        qput(Met { k, mean, sqrt(max(0.0, squares / paths - mean * mean) / paths) / mean });
+    }
+}
+
+fn sky_by_wandering() {
     for up in [50.0, 10.0] {
-        scenes::sun_at(up, 0.0);
-        if times == 1 { air::fill_sky(false); }
-        for ways in [[80.0, 90.0], [45.0, 180.0], [30.0, 60.0], [8.0, 120.0], [2.0, 90.0]] {
-            let e = radians(ways[0]);
-            let a = radians(ways[1]);
-            let way = double3 { cos(e) * cos(a), sin(e), cos(e) * sin(a) };
-            var line: u8[>..] = [];
-            var off = 0.0;
-            for nm in [430.0, 550.0, 650.0] {
-                var sum = 0.0;
-                var squares = 0.0;
-                let N = 30000;
-                for i in N { let v = wander(r, way, nm, times); sum += v; squares += v * v; }
-                let mean = sum / N;
-                let ratio = air::sky(way, nm) / mean;
-                format(line, " ", nm as i64, " nm ");
-                format_flt(line, ratio, 3);
-                format(line, " (+-");
-                format_flt(line, sqrt(max(0.0, squares / N - mean * mean) / N) / mean, 3);
-                format(line, ")");
-                off = max(off, abs(ratio - 1.0));
+        let e = radians(up);
+        let sun = double3 { cos(e), sin(e), 0.0 };
+        air::prepare(sun, false);
+        for i in 4 { thread_spawn(meet_light, 424242 * (i as u64 + 1), i, 40000); }
+        var met = [Met { 0, 0.0, 0.0 }; 30];
+        for i in 30 { let m = qget<Met>(); met[m.job] = m; }
+        for often in 2 {
+            if often == 1 { air::prepare(sun, true); }
+            for ways, w in WAYS {
+                var line: u8[>..] = [];
+                var off = 0.0;
+                for nm, n in WAVES {
+                    let m = met[w * 6 + n * 2 + often];
+                    let ratio = air::sky(looking(ways), nm) / m.mean;
+                    format(line, " ", nm as i64, " nm ");
+                    format_flt(line, ratio, 3);
+                    format(line, " (+-");
+                    format_flt(line, m.doubt, 3);
+                    format(line, ")");
+                    off = max(off, abs(ratio - 1.0) - 2.5 * m.doubt);
+                }
+                let ok = off < 0.02;
+                if !ok { good = false; }
+                print(if ok { "ok   " } else { "BAD  " }, if often == 0 { "scattered once" } else { "scattered at will" }, ", sky beside wandering light, sun ", up, " up, looking ", ways[0], " up and ", ways[1], " around:", line);
             }
-            let ok = off < within;
-            if !ok { good = false; }
-            print(if ok { "ok   " } else { "BAD  " }, if times == 1 { "scattered once" } else { "scattered at will" }, ", sky beside wandering light, sun ", up, " up, looking ", ways[0], " up and ", ways[1], " around:", line);
         }
     }
 }
 
 fn run() -> bool {
     var r = rng { 12345 };
-    sky_by_wandering(r, 1, 0.035);
-    sky_by_wandering(r, 1000, 0.045);
+    suns_everywhere(r);
+    sky_by_wandering();
     colors();
     prism(r);
     ball_lens(r);

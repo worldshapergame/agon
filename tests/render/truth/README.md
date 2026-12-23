@@ -6,7 +6,7 @@ never part of the game.
 
 ```bash
 goose build -o /tmp/truth tests/render/truth/truth.goose
-/tmp/truth check                                           # 5 seconds: against numbers known without a renderer
+/tmp/truth check                                           # 40 seconds: against numbers known without this renderer
 /tmp/truth picture optics 960 540 60 /tmp/optics.pfm       # 60 seconds, every core
 python3 tests/render/truth/look.py /tmp/optics.pfm         # /tmp/optics.png, to look at
 python3 tests/render/truth/compare.py /tmp/optics.pfm frame.pfm
@@ -20,9 +20,10 @@ measured tables out again, also needs scipy and pyyaml.
 | `truth.goose` | The program: one worker per core draws the whole picture again and again. |
 | `light.goose` | Follows light: from the eye, and from the sun through all that is clear or shiny. |
 | `air.goose` | Sun and sky by wavelength. |
+| `ways.goose` | Directions, and ways about them. |
 | `matter.goose` | Glass, metal and matt surfaces by wavelength. |
 | `shapes.goose` | Bodies with exact hits. |
-| `scenes.goose` | The scenes. |
+| `scenes.goose` | The scenes: `optics`, `noon`, `evening`. |
 | `checks.goose` | What must come out where the answer is known. |
 | `tables.goose` | Measured numbers, written by `tables.py`, which names each source and licence. |
 | `look.py`, `compare.py` | A picture to look at; how far a frame is from the truth. |

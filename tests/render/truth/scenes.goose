@@ -17,7 +17,7 @@ var eye = Eye { double3 { 0.0, 1.6, 5.0 }, double3 { 0.0, 0.5, 0.0 }, 40.0 };
 fn sun_at(degrees_up: f64, degrees_around: f64) {
     let up = radians(degrees_up);
     let turn = radians(degrees_around);
-    air::prepare(double3 { cos(up) * cos(turn), sin(up), cos(up) * sin(turn) });
+    air::prepare(double3 { cos(up) * cos(turn), sin(up), cos(up) * sin(turn) }, true);
 }
 
 fn ground(matter: i32) {
@@ -57,10 +57,8 @@ fn add_gem(matter: i32, at: double3, wide: f64) -> i32 {
     return shapes::body(matter, at - up * (wide * 0.13), wide * 0.62);
 }
 
-// Everything first light is about, in one place: clear glass, a prism, a gem, metals and matt things in a clear morning's
-// sun on pale stone
-fn optics() {
-    sun_at(33.0, 215.0);
+// Everything first light is about, in one place: clear glass, a prism, a gem, metals and matt things on pale stone
+fn things() {
     ground(matter::matt(0.46, 0.43, 0.38));
     let crown = matter::clear(tables::CROWN_N, tables::CROWN_TAKES);
     let flint = matter::clear(tables::FLINT_N, tables::FLINT_TAKES);
@@ -74,6 +72,12 @@ fn optics() {
     shapes::add_box(matter::matt(0.05, 0.16, 0.50), double3 { 1.9, 0.3, -1.2 }, double3 { 0.6, 0.6, 0.6 }, radians(-25.0));
     shapes::add_ball(matter::matt(0.80, 0.80, 0.78), double3 { -1.5, 0.16, 0.8 }, 0.16);
     eye = Eye { double3 { 0.55, 1.75, 4.6 }, double3 { 0.12, 0.32, 0.0 }, 33.0 };
+}
+
+// The same in a clear morning's sun
+fn optics() {
+    sun_at(33.0, 215.0);
+    things();
 }
 
 // The sky over open ground, with pillars and a ball to throw shadows, looking `away` degrees from the sun
