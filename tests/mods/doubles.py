@@ -144,8 +144,18 @@ def end_of(text, at, pair):
     raise AssertionError(f'no end of {pair}')
 
 
-def with_doubles(package, text):
+def without_prints(text):
+    """For measuring: writing a line costs more than the mods themselves."""
+    while m := re.search(r'\bprint\(', text):
+        end = end_of(text, m.end() - 1, '()')
+        text = text[:m.start()] + '{}' + text[end + text[end:].index(';') + 1:]
+    return text
+
+
+def with_doubles(package, text, silent=False):
     extra, bodies = DOUBLES[package]
+    if silent:
+        extra, bodies = without_prints(extra), {name: without_prints(body) for name, body in bodies.items()}
     for name, body in bodies.items():
         start = re.search(rf'\bfn {name}\(', text)
         assert start, f'{package} has no function {name} any more'

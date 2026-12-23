@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """The bridge between running mods and the game (WS2): the real src/mods, src/data, native/mod, agonc and libagonmod in the frame order of the
 game, with doubles for the packages behind it (doubles.py). Every one of the 52 functions has to become the right command or question, every handler
-has to be called with the right values, and State has to follow the world. Run it alone or through scripts/test.py mods/bridge."""
+has to be called with the right values, and State has to follow the world. Run it alone or through scripts/test.py mods/bridge.
+
+  bridge_test.py --time     measures what 20 mods cost, with the C text made fast (-O2) and doubles that print nothing; it checks nothing"""
 import concurrent.futures
 import re
 import shutil
@@ -20,7 +22,8 @@ import mods
 import steps
 import test as runner
 
-OUT = steps.BUILD / 'mod/test/bridge'
+TIME = '--time' in sys.argv
+OUT = steps.BUILD / f'mod/test/bridge{"-time" if TIME else ""}'
 
 
 # ── the program ─────────────────────────────────────────────────────────────────────────
@@ -32,7 +35,7 @@ def program():
         package = file.relative_to(runner.contracts.TREE / 'src').parts[0]
         text = file.read_text()
         if package in doubles.DOUBLES and file.stem == package:
-            text = doubles.with_doubles(package, text)
+            text = doubles.with_doubles(package, text, TIME)
         steps.write(OUT / file.relative_to(runner.contracts.TREE), text)
     steps.write(OUT / 'tests/mods/bridge.goose', (HERE / 'bridge.goose').read_bytes())
     game = OUT / 'build/gen/game.c'
@@ -47,7 +50,7 @@ def program():
     steps.write(OUT / 'native/test/bridge.c', (HERE / 'bridge.c').read_bytes())
     sources = [game, OUT / 'native/mod/mod.c', OUT / 'native/test/bridge.c']
     target = OUT / 'bridge'
-    speed = '-O2' if '--time' in sys.argv else '-O0'
+    speed = '-O2' if TIME else '-O0'
     whole = [*command, '-std=gnu11', speed, '-ffp-contract=off', '-w', '-DAGON_MODS', *runner.program.headers(), '-o', target, *sources, archive, libraries / 'libSDL3.so.0', libraries / 'libiconv.so.2',
              '-lm', '-lpthread', '-ldl', f'-Wl,-rpath,{libraries}']
     inputs = [*sources, game.with_suffix('.h'), OUT / 'native/mod/unit.h', archive]
@@ -361,11 +364,36 @@ def examples():
     return 'the six example mods and somebody\'s fish for 1850 ticks: eruptions 1800 ticks apart as its page says, and other times as soon as the player sets them'
 
 
+def cost():
+    """20 mods: the six examples and 14 more. Against the same frames without any mod."""
+    folder = ROOT / 'mods/examples'
+    six = ['philipi.fireworks', 'philipi.geyser', 'philipi.guard', 'philipi.honey', 'philipi.pond', 'philipi.thermometer']
+    six = {i: {f.relative_to(folder / i).as_posix(): f.read_bytes() for f in sorted((folder / i).rglob('*')) if f.is_file()} for i in six}
+    small = {'world.goose': 'struct State { n: i32 = 0 }\nstruct Shared { n: i32 = 0 }\nfn on_tick(s: State&, shared: Shared&) { s.n += 1; shared.n = s.n; }\n',
+             'screen.goose': 'fn on_ui(ui: agon::Ui&, shared: const Shared&) { ui.label("Count: ", shared.n); }\n'}
+    # 1500 names of 16 letters in its State from the start, and a number that changes in every tick
+    large = {**small, 'world.goose': small['world.goose'].replace('{ n: i32 = 0 }\nstruct Shared', '{ n: i32 = 0, names: u8[..16][>..] = [] }\nstruct Shared')
+             .replace('s.n += 1;', 's.n += 1; if s.names.len == 0 { for _ in 1500 { s.names.push("a name of 16 let"); } }')}
+    out = []
+    for title, more in (('20 mods', small), ('20 mods, 14 of them remember 25 KB each', large)):
+        many = {**six, **{f'time.m{i}': more for i in range(14)}}
+        script = 'frame 100\ntime\nframe 3000\ntime\n' + ''.join(f'on {i}\n' for i in many) + 'wait\nframe 100\ntime\nframe 3000\ntime\norders all\nevents\nframe 1\ntime\n'
+        lines, _ = play('cost', script, many)
+        told = [line.split(' ') for line in lines if line.startswith('time ')]
+        rounds = [{name: (float(mean), float(most)) for _, name, mean, _, most in told[i:i + 5]} for i in range(0, len(told), 5)]
+        for what, r in (('no mods', rounds[1]), (title, rounds[3]), (f'{title}, a tick with 29 orders and 4 events', rounds[4])):
+            out.append(f'{what}: ' + ', '.join(f'{name} {r[name][0]:.4f}' for name in ('input', 'tick', 'screen', 'poll', 'frame')) + f' ms; longest frame {r["frame"][1]:.3f} ms')
+    return '\n'.join(out)
+
+
 ALL = [everything, players, happenings, remembers, goes_on, names, examples]
 
 if __name__ == '__main__':
     try:
         program()
+        if TIME:
+            print(cost())
+            sys.exit()
         with concurrent.futures.ThreadPoolExecutor(3) as pool:       # each one plays in its own folder
             for done in [pool.submit(check) for check in ALL]:
                 print('ok     ', done.result(), flush=True)

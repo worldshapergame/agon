@@ -149,7 +149,7 @@ fn fill_world(all: Reach&) {
     if anybody(ON_TICK) { ask(ON_TICK, EVERYONE, 0, now); }
     for i in coded.len {
         let m .= coded[i];
-        if m.keeps[STATE] && (m.state_len <= LARGE || tick_number % 64 == 0) { ask(NEWS, i, STATE); }
+        if m.keeps[STATE] && (m.state_len <= LARGE || (tick_number + i * 13) % 64 == 0) { ask(NEWS, i, STATE); }      // large ones take turns, not all in one tick
     }
 }
 

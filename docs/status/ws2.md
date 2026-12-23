@@ -1,41 +1,32 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-23, 18:16 UTC. Saved in the middle of the piece "bridge".
+Updated: 2026-12-23, 18:45 UTC.
 
 ## Start here
 
-**Done and checked:** the data layer, compiling mods on the device, the library, packs and load order, search, and mods that arrive and
-change while the game runs. Commands and numbers are in the table below.
+**Done and checked:** the data layer, compiling mods on the device, the library, packs and load order, search, mods that arrive and
+change while the game runs, and the bridge between running mods and the game. Commands and numbers are in the table below.
 
-**In the middle of:** the bridge between running mods and the game (`src/mods/turns.goose`, `bridge.goose`, `memory.goose`,
-`tests/mods/bridge_test.py`). It is written and type-checks, but it is **not confirmed**. In its last complete run 4 of 7 checks passed (all 52
-functions, actions of players, events, `State`). The fifth found a real mistake: a mod heard `on_stop` twice when it was turned off
-while newer code was still compiling. That is fixed, but nothing was run since then. The checks for wrong names and for the six
-examples have never shown a result.
+**In the middle of:** `src/mods/pages.goose` (manager, packs, settings) with `tests/mods/pages_test.py`.
 
-**Next, in this order:**
+**Next, in this order:** `pages.goose`, then `together.goose` (`sync`, `manifest`, `Shared` for guests), then
+`scripts/check_moddable.py` with JSON schemas and templates, then the whole game with real mods.
 
-1. `python3 tests/mods/bridge_test.py` until all 7 checks pass. The first run compiles the game: about 40 s, then about 8 s.
-2. Then the older tests again, because `native/mod/mod.c` and `src/data/data.goose` changed with the bridge:
-   `python3 scripts/test.py data mods`, `python3 tests/mods/unit_test.py`, the same with `windows` and with `android`, and alone
-   `python3 scripts/test.py app`.
-3. Move the bridge into the table below with its numbers, commit, push.
-4. Measure what the bridge costs per tick and frame with 20 mods. `bridge_test.py --time` only compiles with `-O2`; it measures nothing yet.
-5. `pages.goose` (manager, packs, settings), then `together.goose` (`sync`, `manifest`, `Shared` for guests), then
-   `scripts/check_moddable.py` with JSON schemas and templates, then the whole game with real mods.
+**To go on in another chat:** check out `freebuff/6d31ffee3ac72679abf98ae5`. Then:
 
-**To go on in another chat:** check out `freebuff/2bb7d87818c7409148ab1168`. Set `ZIG_GLOBAL_CACHE_DIR` to a folder of your own first, or
-compiling fails with a permission error. `freebuff git push` needs a GitHub repository connected to the chat. This chat has none, so it
-pushed through the connected GitHub account, which takes at most about 49,000 characters per file.
+- Set `ZIG_GLOBAL_CACHE_DIR` to a folder of your own, or compiling fails with a permission error.
+- Git has no name here. Give it one only in your shell: `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME`, `GIT_COMMITTER_EMAIL`.
+- `python3 scripts/fetch_toolchain.py build test`. Zig comes slowly from its own site (140 KB/s here); its official mirrors have the same file.
+- For Android as emulated code: `qemu-aarch64-static` from Ubuntu's package `qemu-user-static`, then `QEMU=<path> python3 tests/mods/unit_test.py android`.
 
-- **State:** running. Branch `freebuff/2bb7d87818c7409148ab1168`
+- **State:** running. Branch `freebuff/6d31ffee3ac72679abf98ae5` (before: `freebuff/2bb7d87818c7409148ab1168`)
 - **Plans:** `docs/plans/ws2-data-layer-and-on-device-compile.md`, `docs/plans/ws2-manager-packs-and-bridge.md`
 
 ## Done, and checked by a run
 
 | Piece | Command that checks it | Last result |
 | --- | --- | --- |
-| Data layer `src/data/`: JSON with comments, units, formulas, merging, conflicts, saving | `python3 scripts/test.py data` | 3 tests passed, 21 s. 200 materials with 20 mods: read 6.8 ms, table 6.6 ms |
+| Data layer `src/data/`: JSON with comments, units, formulas, merging, conflicts, saving | `python3 scripts/test.py data` | 3 tests passed. 200 materials with 20 mods: read 6.8 ms, table 6.6 ms |
 | Mods compile on the device: `native/mod/`, `mods/sdk/agon.goose` | `python3 tests/mods/unit_test.py` | 8 of 8, 3.7 s. 20 mods: `agonc` 188 ms, TinyCC and start 19 ms, one frame 0.045 ms |
 | The same as Windows code (Wine) | `python3 tests/mods/unit_test.py windows` | 10 of 10. Recursion without end stopped after 5 to 15 ms, about 157,000 calls deep; stack 16 MB, 64 KB kept free |
 | The same as arm64 Android code (emulated processor) | `QEMU=<path>/qemu-aarch64-static python3 tests/mods/unit_test.py android` | 10 of 10, about a minute |
@@ -43,7 +34,9 @@ pushed through the connected GitHub account, which takes at most about 49,000 ch
 | Packs and load order, `src/mods/packs.goose`, `order.goose`: turning on with needs, circles, clashes, moving, sorting, settings and conflict choices that reach the data, two versions of one mod, update with undo, a pack as one file, labels | `python3 scripts/test.py mods/packs` | passed. A pack taken to a second device gives the same order and the same world hash. 200 mods (fast compile without optimising): load order 5 ms, the whole start 31 to 45 ms |
 | Finding mods, `src/mods/search.goose`: every filter with its opposite, sorting, chips | `python3 scripts/test.py mods/search` | passed. A search among 519 mods: 2.3 ms |
 | Mods arrive, change and break while the game runs, `src/mods/code.goose`, `live.goose`: compiling in the background with a cache, a saved file takes effect, a mistake is told and the last good version keeps running, a mod with a fault is left out, a start without mods after a crash | `python3 scripts/test.py mods/live` | passed, 27.8 s. A data mod is on after 1.1 ms, a saved data file after 301 ms; new code after 256 ms, a saved code file after 552 ms, a mistake told after 566 ms; the next start takes the C text from the cache: 2.2 ms |
-| The whole game still starts, now with the real `mods::boot` and `mods::poll` | `python3 scripts/test.py app` (alone: see below) | passed, 23 s; without my change 28 s |
+| The bridge, `src/mods/turns.goose`, `bridge.goose`, `memory.goose`: all 52 functions, 24 kinds of actions, events, `State` in the world, faults, wrong names, the six examples, settings | `python3 tests/mods/bridge_test.py` | 7 of 7, 3.6 s. In the test it runs with doubles for the packages that do not exist yet |
+| What mods cost in the running game | `python3 tests/mods/bridge_test.py --time` | 20 mods: 0.015 to 0.023 ms per frame on average, 0.066 to 0.096 ms in a tick with 29 orders. Without mods 0.0003 ms |
+| The whole game still starts, now with the real `mods::boot` and `mods::poll` | `python3 scripts/test.py app` (alone: see below) | passed, 38 s |
 | Contracts | `python3 scripts/contracts.py check` | passed: 8 packages, 10 stand-ins |
 
 `python3 scripts/test.py data mods` runs the contracts and all of these tests together: under a minute.
@@ -57,8 +50,8 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 
 ## Half done
 
-- The bridge, see above. In the test it runs with doubles for the packages that do not exist yet (`tests/mods/doubles.py`). The game itself
-  does not call it before WS1 builds `native/mod` in (request 1).
+- The game itself does not call the bridge before WS1 builds `native/mod` in (request 1). The test uses doubles for the packages that do
+  not exist yet (`tests/mods/doubles.py`).
 - `src/mods/mods.goose`: `boot` and `poll` are real. `frame` (pages), `sync` and `manifest` (playing together) are still empty.
 - `Shared` reaches the screens of the host, not yet those of guests.
 

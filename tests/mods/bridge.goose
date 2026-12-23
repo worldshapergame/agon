@@ -25,7 +25,7 @@ export "bridge_boot" fn boot() -> bool {
     mods::base_dir = "base";
     return mods::boot(all);
 }
-// 0: the end, 1: a frame, 2: the mods stop as at the end of the game
+// 0: the end, 1: a frame, 2: the mods stop as at the end of the game, 3: what the frames since the last 3 cost
 export "bridge_step" fn step() -> i32 {
     if frames > 0 { frames -= 1; return 1; }
     if waits {
@@ -43,6 +43,7 @@ export "bridge_step" fn step() -> i32 {
         if word == "frame" { frames = number(rest) - 1; return 1; }
         if word == "wait" { waits = true; began = host::now_ms(); return 1; }        // for the next unit
         if word == "stop" { return 2; }
+        if word == "time" { return 3; }
         if word == "say" { print(rest); }
         if word == "on" { before = mods::units_begun; let i = mods::find_mod(rest, ""); if i < 0 { print("BAD: no mod ", rest); } else { mods::turn_on(i); } }
         if word == "off" { before = mods::units_begun; mods::turn_off(rest); }
