@@ -149,9 +149,18 @@ of a tick at the 15.6 GB in a second that the phone reported. Nothing else can b
 A quarter less. The goal of a tick is 3.8 ms, so before this it was out of reach whatever the chip can calculate. The arithmetic stays the same (the pass over the
 particles has 4 % more instructions, 2,226 instead of 2,144, of which most waves of water skip a part).
 
-Measured in the window, 0.0.12 and 0.0.13 in turns: a tick 79 to 114 ms and 76 to 92, picture to picture on the start page 18.0 to 20.7 and 18.5, on the page 98.7 to 110.7
-and 103.3. **That is no difference:** the arrangement that did not change swung between 60 and 104 ms meanwhile. A processor has large caches and hardly waits for
-this memory. What the phone gains, only the phone can tell; what is certain is the quarter less that it has to move.
+Measured without a window, software graphics, 0.0.12 and 0.0.13 in turns, three times each, the mean of ten ticks:
+
+| | nine nodes | three nodes | not sorted |
+| --- | --- | --- | --- |
+| 0.0.12 | 160.5 ms (135 to 177) | 136.0 (123 to 149) | 135.7 (123 to 145) |
+| 0.0.13 | 146.5 ms (135 to 158) | 133.5 (115 to 159) | 128.7 (121 to 138) |
+
+2 to 9 % less, but the runs differ more than that, so this only says: not slower. A processor has large caches and hardly waits for this memory. What the phone
+gains, only the phone can tell; what is certain is the quarter less that it has to move.
+
+**Reading a report since 0.0.13:** the row *first arrangement* takes over the particles as they lie, and now they lie sorted. That makes it about 9 % faster than it was (96 instead
+of 105 ms here, the same particles sorted and shuffled). On a processor it can even win. Compare the three ways with older reports, not with this row.
 
 **Tried and not taken: no stored mirror images** (`tools/ws1/solver-b.patch`). 36 % of the entries in the cells are mirror images behind straight walls. They
 can be worked out from the particle on the other side, and all 25,536 particles stay the same bit for bit up to tick 180. That takes another 0.2 to 0.8 ms of memory

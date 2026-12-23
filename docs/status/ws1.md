@@ -2,12 +2,14 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-23 21:00 UTC.
+Last update: 2026-12-23 21:45 UTC. Stopped between two pieces: everything is committed and pushed, nothing runs.
 
 - **Where:** branch `freebuff/90148461568de874739c2f9f` (folder `/workspace/chats/90148461568de874739c2f9f`). It goes on from
   `freebuff/a5ef43ab8d5a74a400a2e6cd`. `freebuff git push <branch>` works now, so everything is on GitHub: sources, APK, pictures. The shared base is the
   branch `freebuff-base` **on GitHub**; `scripts/land.py` fetches it, and moves it there. The one in `/workspace/repo.git` is an empty old one
-- **0.0.13, landed when you read this in `freebuff-base`:**
+- **0.0.13 is landed** (`0dcd6ed`, all 50 tests). **Exactly this APK** (sha256 `0eeafa9e…`) ran on the virtual Android 11: first start, the whole check with all nine sums right, and three times left
+  in the first seconds of a first start, which Android notes as normal ends. On Android 16 the whole test passed (same sources, built for a PC chip). Both PC packages were unpacked and
+  played to the end of their check, Windows in Wine. Pictures: `images/`. On no real phone yet. In it:
   - **a quarter less memory traffic in each step of the solver scene**, same numbers bit for bit (`docs/plans/ws1-speed.md` §3): 13.5 MB for a step, now 10.3.
     At the speed of the phone's memory this alone took 5.2 ms of a tick and takes 4.0 now; the goal is 3.8. Counted, not measured: no real phone had it yet
   - **a mistake that players could meet is gone:** who closed Agon while it was still making a shader (the first seconds of a new version), or lost the driver then, let that
@@ -24,20 +26,20 @@ Last update: 2026-12-23 21:00 UTC.
   - `app/desktop` failed because of the same gap. It and `app/shell`, `app/lost` no longer depend on how busy the computer is. `AGON_LOSE=<file>`: the
     driver is lost each time that file appears
   - `scripts/land.py` works with the base on GitHub, and `scripts/build_android.py --next` in a copy that is fresh from there and has no APK
-- **`session/crash` fails by luck** in about every second run (6 of 10), also when nothing is wrong: see the request to WS8 below. Every world file
+- **`session/crash` fails by luck** in about every second run (8 of 15), also when nothing is wrong: see the request to WS8 below. Every world file
   opened as it should. When only this test fails, land again: what failed the last time runs first now, and a landing stops at the first failure
   (`test.py --stop`), so bad luck costs one minute
 
 **Next, in this order**
 
-1. Look at exactly the APK 0.0.13 on both virtual phones: the real one on Android 11 (`python3 tools/phone.py on android-11`,
-   `python3 tools/ws1/phonecheck11.py Agon-v0.0.13.apk`, `python3 tools/phone.py off`), the whole test on Android 16 (`python3 scripts/test.py --device`).
-   **On this computer a virtual phone takes 5 to 6 minutes to start:** each step out of a virtual machine costs 425 microseconds here (measured), far more than usual. `phone.py`
-   waits 20 minutes now and takes two processor cores (`AGON_PHONE_CORES`), for fewer cores cost fewer such steps
-2. Speed, still the top job, needs the phone's word first: a new report (*Check this phone*, *Share*). Its line *What the chip can do in a second* says what the slow part is.
-   Is it memory: `git apply tools/ws1/solver-b.patch` (another 0.2 to 0.8 ms less). Is it arithmetic: only another law helps (request to WS4 below)
-3. PC packages (`python3 scripts/build_pc.py all`, `tools/ws1/pkg3.py linux`, `… windows`), new pictures into `images/`
-4. Sound step 2 (`docs/plans/ws1-sound.md`)
+1. **A report of the real phone from 0.0.13** (*Check this phone*, *Share*): only the owner can make it. Everything about speed waits for its line *What the chip can do in a second*
+2. Speed, the top job, with that report. Is memory the slow part: `git apply tools/ws1/solver-b.patch` (another 0.2 to 0.8 ms less). Is it arithmetic: only another law helps (request to WS4 below)
+3. Sound step 2 (`docs/plans/ws1-sound.md`)
+
+After the next landing look at that APK again, one after the other, never two at once: `python3 tools/phone.py on android-11`, `python3 tools/ws1/phonecheck11.py Agon-v….apk`,
+`python3 tools/ws1/early.py`, `python3 tools/phone.py off`; `python3 tools/phone.py on android-16`, `python3 tests/app/phone.py`, `… off`; `python3 scripts/build_pc.py all`, `python3 tools/ws1/pkg3.py linux`,
+`… windows`. **A virtual phone takes 5 to 8 minutes to start on this computer:** each step out of a virtual machine costs 425 microseconds here (measured), far more than usual. `phone.py`
+waits 20 minutes and takes two processor cores (`AGON_PHONE_CORES`). With other work beside it Android says "System UI isn't responding", and that box takes the taps
 
 **To go on:** `cd /workspace/chats/90148461568de874739c2f9f && git status --short && git log --oneline -3 && python3 scripts/test.py gfx/check app/desktop`.
 A landing takes 5 to 11 minutes: `nohup setsid python3 scripts/land.py -m "…" > /tmp/ws1/land.log 2>&1 &`. Do not change files while it runs
@@ -83,7 +85,7 @@ Updated: 2026-12-23 (milestone M0 reached: phone, Windows and Linux start; the s
   with your first file. The one for `session` is gone: WS8's session opens and saves the worlds now
 - **Requests to other workstreams:**
   - **WS8, `tests/session/crash`:** it asks that at least 4 of its 40 kills hit a save in the middle (line 86, `middle > 3`). How many do is luck: 1 to 6 here,
-    so it failed in 6 of 10 runs without anything wrong, and stopped a landing. Go on until it was hit often enough:
+    so it failed in 8 of 15 runs without anything wrong, and stopped a landing. Go on until it was hit often enough:
     `for round: u64 in 1..401 { if round > 40 && middle > 3 { break; } …` and count the rounds for the text. Tried in a copy: 16 of 16 runs passed, after 40 to 65 kills
   - **WS8, `session::open`:** a file with only its head of 16 bytes is a world that was never saved. The root program looks for that itself now
     (`never_saved` in `src/main/game.goose`); better `open` says so
