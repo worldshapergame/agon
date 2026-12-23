@@ -160,9 +160,35 @@ fn ::main() {
     lh.page = true;  lg.page = true;
     frames(30);
 
+    // The guest closes its page while it waits. If the host says no, a short line tells it; if the host says yes, the page can be opened later as usual.
+    lg.page = true;
+    frames(3);
+    tap(lg, eg, "Leave");
+    pair::g.has_own = false;                                            // somebody new, so the host is asked
+    for says in [false, true] {
+        lg.news = "";
+        frames(60);
+        lh.page = true;
+        knocks();
+        wait_for(lh, "Let in Ana", 200);
+        frames(5);
+        tap(lg, eg, "x");
+        must(lg.closed && !lg.page, "the guest has closed the page");
+        tap(lh, eh, if says { "Let in" } else { "Not now" });
+        if says { net_in(); }
+        frames(30);
+        must(says || has(lg.news, "The host said not now."), "a no is told without the page, too");
+    }
+    lg.closed = false;  lg.page = true;
+    frames(10);
+    must(!lg.closed && sees(lg, "Leave"), "the page opens and stays open");
+
     // The person page: another right, then away.
     tap(lh, eh, "Ana");
     must(sees(lh, "May build") && !sees(lh, "Let lead Ana") && sees(lh, "Send away"), "the page of a person");
+    pair::now += 900.0;                                                 // a picture that takes almost a second: the page of this person stays
+    frames(1);
+    must(sees(lh, "May build"), "a slow picture closes no page");
     tap(lh, eh, "May build");
     frames(20);
     let ana = session::person(pair::s2, pair::s2.me);
@@ -174,7 +200,7 @@ fn ::main() {
     must(sees(lh, "May build"), "once around");
     tap(lh, eh, "Send away");
     frames(60);
-    must(pair::g.state == net::State.Lost && session::people(pair::s).len == 1 && lg.home == 2, "sent away, and back to the own world");
+    must(pair::g.state == net::State.Lost && session::people(pair::s).len == 1 && lg.home == 3, "sent away, and back to the own world");
     print("sent away: the guest reads \"", pair::g.problem, "\"");
 
     // Ana comes again and gets the world. Philomena stays in it as a guest; then Ana stops.
@@ -196,7 +222,7 @@ fn ::main() {
     must(pair::h.state == net::State.Off && lh.home == 1 && sees(lh, "Address"), "Philomena has left and opens the own world again");
     tap(lg, eg, "Stop sharing");
     frames(30);
-    must(pair::g.state == net::State.Off && lg.home == 3, "Ana has stopped");
+    must(pair::g.state == net::State.Off && lg.home == 4, "Ana has stopped");
     print("given away: Ana led, Philomena left, both are back in their own worlds");
 
     // One world with two addresses is one line. Two worlds with the same name are two.

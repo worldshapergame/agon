@@ -14,9 +14,8 @@ let TITLE: f32 = 56.0;
 let FIELD: f32 = 70.0;
 let END: f32 = 8.0;                     // below the last button
 let LINE: f32 = 24.0;                   // of a text to read
-let AWAY = 500.0;                       // milliseconds without being drawn: the page was closed
 struct Sheet {
-    typed: u8[..120] = "", person: i64 = -1, drawn: f64 = -1.0e9, closes: bool = false, waits: bool = false,       // person: whose page is open; waits: this device is on its way into a world
+    typed: u8[..120] = "", person: i64 = -1, drawn: i64 = -9, closes: bool = false, waits: bool = false,       // person: whose page is open; drawn: at which `poll` it was drawn last, counted, because on a slow device a picture may take half a second; waits: this device is on its way into a world
     address: u8[..64] = "", looked: f64 = -1.0e9, copied: bool = false,         // the own address, for others to type
     here: u32 = 0, names: u8[..24][16] = [""; 16], counts: bool = false, led: bool = false,      // who was here in the frame before; counts: this has been filled once; led: this device was the host
     news: u8[..120] = "", abroad: bool = false, home: bool = false,             // abroad: the open world came from somebody else; home: it is over, the own world can be opened again
@@ -59,8 +58,11 @@ fn name_world(n: Net&, s: const session::Session&) {                        // w
 fn mind_the_sheet(n: Net&, s: session::Session&) {
     name_me(n, s);
     let p .= n.sheet;
-    if n.call >= 0 && !n.hosting && n.now - p.drawn > AWAY && n.now - n.looks > 3000.0 { c_close(n.call);  n.call = -1;  n.found.clear(); }
+    if n.call >= 0 && !n.hosting && n.now - n.looks > 3000.0 { c_close(n.call);  n.call = -1;  n.found.clear(); }
+    let shown = n.polls - p.drawn <= 1;                                     // the page was there in the picture before
     if n.state == State.In && s.worlds > 0 { p.abroad = true; }
+    if n.state == State.In && !shown { p.waits = false; }                   // the player had closed it before the world was there
+    if n.state == State.Lost && p.waits && !shown { p.waits = false;  tell(n, n.problem); }      // the page would have said it
     if p.abroad && s.worlds == 0 && session::role(s) != session::Role.Guest && !n.hosting { p.abroad = false; }      // another world was opened meanwhile
     if p.abroad && (n.state == State.Off || n.state == State.Lost) { p.abroad = false;  p.home = true; }
     if n.hosting && !n.gathering && session::role(s) == session::Role.Host {
@@ -157,8 +159,8 @@ fn find_address(n: Net&) {                                                  // t
 
 fn frame(n: Net&, s: session::Session&, u: ui::Ui&) {                       // while the root program shows the page Together
     let p .= n.sheet;
-    let new = n.now - p.drawn > AWAY;
-    p.drawn = n.now;
+    let new = n.polls - p.drawn > 1;                                       // it was not there in the picture before
+    p.drawn = n.polls;
     if new { p.person = -1;  p.copied = false;  return; }                   // opened just now: the tap that did it must not also press what stands at the same place here
     if n.state == State.In && p.waits { p.waits = false;  p.closes = true;  return; }     // the world is there: nothing should lie in front of it
     match n.state {
@@ -298,7 +300,7 @@ fn one_person(n: Net&, s: session::Session&, u: ui::Ui&) {                  // t
     let owner = x.right == session::Right.Owner;
     let gives = session::rule(s, "goes_on") > 0.0 && n.family[who.slot & 15].can;
     var t: u8[>..] = [];
-    if !ui::card(u, stand(TITLE + 3.0 * (ROW + 8.0) + ROW + END), shown_name(x)) { p.person = -1; }
+    if !ui::card(u, stand(TITLE + (if owner { 40.0 } else { 2.0 * ROW }) + (if gives { ROW } else { 0.0 }) + ROW + END + 8.0), shown_name(x)) { p.person = -1; }
     var step = 0;
     if owner { ui::label(u, ui::tr(u, "This is the owner of the world.")); }
     else {
@@ -337,7 +339,7 @@ fn as_guest(n: Net&, s: session::Session&, u: ui::Ui&) {
 
 // In every frame, also while no page is open: somebody wants to come in, and the host wants to be asked. The page itself shows it, too.
 fn door(n: Net&, s: session::Session&, u: ui::Ui&) {
-    if !n.hosting || (n.sheet.drawn == n.now && n.sheet.person < 0) { return; }
+    if !n.hosting || (n.sheet.drawn == n.polls && n.sheet.person < 0) { return; }
     var asks: Question[>..] = [];
     questions(n, asks);
     if asks.len == 0 { return; }

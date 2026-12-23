@@ -66,7 +66,7 @@ root struct Net {
     // Nearby
     call: i32 = -1, called: f64 = -10000.0, looks: f64 = -10000.0, mark: u64 = 0, found: Nearby[>..<] = [],      // mark: a number made up for this sharing, so that a host with two addresses is one world in the list
     sheet: Sheet = Sheet { .. },        // the page Play together, with "Open this world" and "Join this address": sheets.goose
-    since: f64 = 0.0, in_before: i64 = 0, out_before: i64 = 0, down: f32 = 0.0, up: f32 = 0.0, worst_ms: f64 = 0.0, data_ms: f64 = -1.0,
+    since: f64 = 0.0, in_before: i64 = 0, out_before: i64 = 0, down: f32 = 0.0, up: f32 = 0.0, worst_ms: f64 = 0.0, data_ms: f64 = -1.0, polls: i64 = 0,
 }
 
 // ── Opening and closing ─────────────────────────────────────────────────────────────────
@@ -360,6 +360,7 @@ fn flush_peer(n: Net&, s: session::Session&, i: i64) {
 // ── Packets in ──────────────────────────────────────────────────────────────────────────
 
 fn poll(n: Net&, s: session::Session&, now_ms: f64) {
+    n.polls += 1;
     if n.call >= 0 { listen(n); }
     if n.open && !n.gathering && s.worlds == 0 && (if n.hosting { session::role(s) == session::Role.Alone } else { n.state == State.In }) { end(n, s); }      // another world was opened: this one is not shared any more
     if !n.open { n.now = now_ms;  mind_the_sheet(n, s);  return; }
