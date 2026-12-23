@@ -1,6 +1,6 @@
 """pages16b.py file.apk seconds picture: this APK on the running virtual phone: the start page, how long its pictures took, and what it told the display."""
 import sys, time
-sys.path[:0] = ['/workspace/chats/a5ef43ab8d5a74a400a2e6cd/tools', '/workspace/chats/a5ef43ab8d5a74a400a2e6cd/scripts']
+sys.path[:0] = [str(__import__('pathlib').Path(__file__).resolve().parents[2] / d) for d in ('tools', 'scripts')]
 import phone, screenshot
 p = phone.Phone(install=False, start=False)
 p.stop()

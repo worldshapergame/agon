@@ -1,6 +1,6 @@
 """startnow.py w h scale seconds name: the start page as it is now: a picture, and the lines of the log about speed."""
 import sys, time, os
-sys.path[:0] = ['/workspace/chats/a5ef43ab8d5a74a400a2e6cd/tools', '/workspace/chats/a5ef43ab8d5a74a400a2e6cd/scripts']
+sys.path[:0] = [str(__import__('pathlib').Path(__file__).resolve().parents[2] / d) for d in ('tools', 'scripts')]
 os.environ['AGON_DETAILS'] = '1'
 import screenshot as S
 from pathlib import Path

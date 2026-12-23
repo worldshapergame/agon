@@ -1,6 +1,6 @@
 """checkpage.py name w h scale: the page Check this phone from the start page to its end, in a window; pictures and report in /tmp/ws1."""
 import sys, time
-sys.path[:0] = ['/workspace/chats/a5ef43ab8d5a74a400a2e6cd/tools', '/workspace/chats/a5ef43ab8d5a74a400a2e6cd/scripts']
+sys.path[:0] = [str(__import__('pathlib').Path(__file__).resolve().parents[2] / d) for d in ('tools', 'scripts')]
 import screenshot as S
 from pathlib import Path
 name, w, h, scale = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), float(sys.argv[4])

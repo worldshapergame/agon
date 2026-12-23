@@ -1,6 +1,6 @@
 # puts the text of src/main/game.goose into its block in ARCHITECTURE.md §10.7
 from pathlib import Path
-R=Path('/workspace/chats/a5ef43ab8d5a74a400a2e6cd')
+R=Path(__file__).resolve().parents[2]
 d=R/'docs/ARCHITECTURE.md'; s=d.read_text()
 i=s.index('```goose\n// src/main/game.goose\n'); j=s.index('\n```', i)
 g=(R/'src/main/game.goose').read_text().rstrip('\n').split('\n')

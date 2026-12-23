@@ -1,7 +1,7 @@
 """pkg3.py linux|windows: unpacks this package into an empty folder and starts what is inside, like a player would: a new world, the list of worlds, the check to its end."""
 import shutil, sys, tarfile, time, zipfile
 from pathlib import Path
-R = Path('/workspace/chats/a5ef43ab8d5a74a400a2e6cd'); sys.path[:0] = [str(R / 'tools'), str(R / 'scripts')]
+R = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(R / 'tools'), str(R / 'scripts')]
 import screenshot
 kind = sys.argv[1]; T = time.time()
 box = Path(f'/tmp/ws1/unpacked-{kind}'); shutil.rmtree(box, ignore_errors=True); box.mkdir(); to = box / 'package'

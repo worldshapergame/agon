@@ -1,7 +1,7 @@
 """phonecheck11.py: the real arm64 APK of this folder on the running virtual Android 11: which file it is, first start, speed of the start page, the check to its end, afterwards."""
 import sys, time, hashlib, glob
 from pathlib import Path
-R = Path('/workspace/chats/a5ef43ab8d5a74a400a2e6cd'); sys.path[:0] = [str(R / 'tools'), str(R / 'scripts')]
+R = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(R / 'tools'), str(R / 'scripts')]
 import phone
 T = time.time(); out = Path('/tmp/ws1/p11'); out.mkdir(exist_ok=True)
 def shot(name):

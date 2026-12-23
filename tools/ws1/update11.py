@@ -1,7 +1,7 @@
 """update11.py file.apk: this APK as an update over the version before it on the running virtual Android 11: the start page offers the check again, the check runs to its end, and then the offer is gone."""
 import sys, time, hashlib
 from pathlib import Path
-R = Path('/workspace/chats/a5ef43ab8d5a74a400a2e6cd'); sys.path[:0] = [str(R / 'tools'), str(R / 'scripts')]
+R = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(R / 'tools'), str(R / 'scripts')]
 import phone
 T = time.time(); apk = Path(sys.argv[1])
 p = phone.Phone(install=False, start=False); p.stop()

@@ -27,6 +27,12 @@ def until(what, text, seconds=10):
         time.sleep(0.05)
 
 
+def saved(world):
+    """A save is whole once its last 16 bytes say so (src/session/store.goose, LAST). Before that the file is only a head: the
+    world is saved after its first tick, and a computer with much to do takes a while to get there."""
+    return world.exists() and world.read_bytes()[-16:-8] == b'AGONLAST'
+
+
 def again(game, *opened):
     """Starts Agon a second time on the same folder: it has to end by itself, without a window."""
     env = screenshot.steps_environment(FILES)
@@ -45,7 +51,7 @@ def well(game):
 
 with screenshot.Game((640, 480), 1.0, FILES, program=PROGRAM, validate=True) as game:
     game.find('Start', 20)
-    until((FILES / 'worlds/World 1.agon').exists, 'there is no first world')
+    until(lambda: saved(FILES / 'worlds/World 1.agon'), 'the first world was not saved')
     (HERE / 'gift of a friend.agon').write_bytes((FILES / 'worlds/World 1.agon').read_bytes())
     again(game, 'gift of a friend.agon')                 # a name without its folder: another program has another current folder
     until((FILES / 'worlds/gift of a friend.agon').exists, 'the world of the second start was not opened')

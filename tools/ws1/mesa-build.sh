@@ -1,6 +1,6 @@
 #!/bin/bash
 set -e
-B=/workspace/chats/a5ef43ab8d5a74a400a2e6cd/build/mesa; cd $B
+B=$(cd "$(dirname "$0")/../.." && pwd)/build/mesa; mkdir -p $B; cd $B
 C=$B/conda
 for f in $(grep -rlI --include=*.pc . $C 2>/dev/null) $(find $C -name '*.pc'); do sed -i -E "s#^prefix=.*#prefix=$C#; s#/home/conda/feedstock_root[^ ]*(placehold|_env)[^/ ]*#$C#g" "$f"; done
 export PYTHONPATH=$B/py PATH=$B/py/bin:$C/bin:$PATH PKG_CONFIG_PATH=$C/lib/pkgconfig:$C/share/pkgconfig LD_LIBRARY_PATH=$C/lib

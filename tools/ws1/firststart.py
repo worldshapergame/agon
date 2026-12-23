@@ -1,6 +1,6 @@
 """firststart.py: a first start of the program in a window without a screen: what lies in its folder after some seconds, and the log."""
 import sys, time, os, shutil
-sys.path[:0] = ['/workspace/chats/a5ef43ab8d5a74a400a2e6cd/tools', '/workspace/chats/a5ef43ab8d5a74a400a2e6cd/scripts']
+sys.path[:0] = [str(__import__('pathlib').Path(__file__).resolve().parents[2] / d) for d in ('tools', 'scripts')]
 import screenshot as S
 from pathlib import Path
 files = Path('/tmp/ws1/files-first'); shutil.rmtree(files, ignore_errors=True); files.mkdir()

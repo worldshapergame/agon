@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""The only way into the common base branch. Owner: WS1. Rule: docs/WORKSTREAMS.md §1 number 12.
+"""The only way into the common base branch, `freebuff-base` on GitHub. Owner: WS1. Rule: docs/WORKSTREAMS.md §1 number 12.
 
   land.py -m "what changed"   commits everything that is changed in this folder, then lands it
   land.py                     lands what is committed
   land.py --check             the same without the last step: nothing leaves your branch
+  land.py --here              everything, but the base moves only on this machine: without a connection to GitHub
 
 It merges the base into your branch, runs all tests, builds the APK, commits it and moves the base forward. If another
 chat was faster, it starts again. When something fails, the base stays as it was and your commits stay on your branch.
@@ -18,8 +19,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fetch_toolchain
 
 ROOT = Path(__file__).resolve().parent.parent
-REPO = '/workspace/repo.git'
 BASE = 'freebuff-base'
+GITHUB = 'https://github.com/worldshapergame/agon'
+THERE = 'refs/agon/base'                                       # what GitHub's base was when we looked last
 # True: the version stays as it is. It did until 2026-12-23, when Philipi asked for the next one; since then every landing adds 1 to the build.
 HOLD_VERSION = False
 MADE = re.compile(r'^(Agon-v[\d.]+\.apk|version\.txt|images/INDEX\.md)$')  # files that tools make; in a conflict they are made again
@@ -38,13 +40,45 @@ def head():
     return git('rev-parse', 'HEAD').stdout.strip()
 
 
-def base():
-    return git('rev-parse', f'refs/heads/{BASE}').stdout.strip()
+def local():
+    """This machine's branch of that name. A new machine comes with an empty one that has nothing to do with the game: that counts as none."""
+    at = git('rev-parse', '--verify', '-q', f'refs/heads/{BASE}', ok=(0, 1)).stdout.strip()
+    return at if at and git('ls-tree', at).stdout.strip() else ''
+
+
+def base(here):
+    """The newest common base. Every chat has a machine of its own, so what all of them share is the branch on GitHub."""
+    if here and local():
+        return local()
+    git('fetch', '--no-tags', GITHUB, f'+refs/heads/{BASE}:{THERE}')
+    return git('rev-parse', THERE).stdout.strip()
+
+
+def is_in(old, new):
+    return git('merge-base', '--is-ancestor', old, new, ok=(0, 1)).returncode == 0
+
+
+def forward(target, here):
+    """Moves the base from `target` to our commit, never anywhere else. False: it is not where it was."""
+    mine, before = head(), git('rev-parse', '--verify', '-q', f'refs/heads/{BASE}', ok=(0, 1)).stdout.strip()
+    if local() and not is_in(local(), mine):
+        sys.exit(f'The branch {BASE} of this machine has commits that are not in yours: {local()[:7]}. Merge it first.')
+    git('update-ref', f'refs/heads/{BASE}', mine)
+    if here:
+        return True
+    run = subprocess.run(['freebuff', 'git', 'push', BASE], cwd=ROOT, capture_output=True, text=True)      # never forces
+    now = base(False)
+    if now == mine:
+        return True
+    git('update-ref', f'refs/heads/{BASE}', before) if before else git('update-ref', '-d', f'refs/heads/{BASE}')
+    if now == target:
+        sys.exit(f'the push failed, the base on GitHub is as before:\n{run.stdout}{run.stderr}')
+    return False
 
 
 def merge(target):
     """Brings the base into this branch. Files that the build makes never stop it."""
-    if git('merge-base', '--is-ancestor', target, 'HEAD', ok=(0, 1)).returncode == 0:
+    if is_in(target, 'HEAD'):
         return
     run = git('merge', '--no-edit', target, ok=(0, 1))
     if run.returncode == 0:
@@ -54,7 +88,7 @@ def merge(target):
     if mine or not open_files:
         git('merge', '--abort')
         sys.exit('The base changed the same places as you. Nothing was landed, your branch is as before.\n'
-                 f'Run `git merge {BASE}`, solve these files, commit, then run land.py again:\n  ' + '\n  '.join(mine or [run.stdout]))
+                 f'Run `git merge {target[:12]}`, solve these files, commit, then run land.py again:\n  ' + '\n  '.join(mine or [run.stdout]))
     for file in open_files:
         there = git('cat-file', '-e', f'{target}:{file}', ok=(0, 1, 128)).returncode == 0
         git('checkout', '--theirs', '--', file) if there else git('rm', '-q', '--cached', '--', file)
@@ -75,6 +109,7 @@ def main():
     options = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     options.add_argument('-m', dest='message')
     options.add_argument('--check', action='store_true')
+    options.add_argument('--here', action='store_true')
     args = options.parse_args()
     branch = git('branch', '--show-current').stdout.strip()
     if branch in ('', BASE):
@@ -86,7 +121,7 @@ def main():
         git('commit', '-m', args.message)
     with fetch_toolchain.heavy():
         for _ in range(6):
-            target = base()
+            target = base(args.here)
             merge(target)
             before = head()
             if before == target:
@@ -105,12 +140,9 @@ def main():
             if args.check:
                 print(f'would land {head()[:7]}; the base stays at {target[:7]}')
                 return
-            run = git('push', REPO, f'HEAD:refs/heads/{BASE}', ok=(0, 1))
-            if run.returncode == 0:
-                print(f'landed {head()[:7]} in {BASE}')
+            if forward(target, args.here):
+                print(f'landed {head()[:7]} in {BASE}{" of this machine only" if args.here else " on GitHub"}')
                 return
-            if base() == target:
-                sys.exit(f'the push failed:\n{run.stdout}{run.stderr}')
             print('another chat was faster; starting again', flush=True)
             git('reset', '--hard', before)
     sys.exit('six times another chat was faster; try again later')
