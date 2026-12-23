@@ -2,24 +2,58 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 17:20 UTC
+Updated: 2026-12-23 18:16 UTC. **This branch is in the middle of piece a) the sea. Do not merge it into `freebuff-base` yet.**
 
-- **Done and run:** the whole solver on the chip (`shaders/matter/*.comp`, driven by `src/matter/solver.goose`): water, rubber, sand,
-  wood, stone and gas in one box; bending, staying bent, cracking, breaking, tiring, softening; heat, fire with char, boiling; splitting
-  and joining over the size levels; one budget number; mass equal to the unit. Nine tests in `tests/matter/`, all with asserts.
-  21 base materials in `mods/agon.base/matter/`
-- **Where it is:** landed three times in the local `freebuff-base` (last `ba64124`: 23 tests of all chats passed, APK 1.81 MB);
-  on GitHub in `freebuff-base` too, without the APK (too large for the only way that works from this chat)
-- **Next, in this order:** 1. page "Check this phone" shows matter (WS1, see Requests): the proof on a real phone; 2. water runs over an
-  edge without standing a cell high (cause and first try: plan §0, known limit 1); rest and sleep, so that still matter costs nothing; 3. the sea below the sea line; 4. `law_bond` for WS5; 5. links (cloth, rope); 6. brushes,
-  `write`/`read`, readings, events; 7. materials from WS8's data layer (`matter::reload`)
-- **Resume:** `cd /workspace/chats/e03de48a209090c1c3fb042b && git log --oneline -3 && git status --short && python3 scripts/test.py --show matter`
-- **Bring work to GitHub:** `python3 /workspace/homes/e03de48a209090c1c3fb042b/ws4/push.py` after each commit (own branch
-  `freebuff/e03de48a209090c1c3fb042b`; `freebuff git push` says this chat has no connected repository)
+- **Done, tested and in the local `freebuff-base`** (`3de38c4`, 24 tests passed): the whole solver (`shaders/matter/*.comp`,
+  `src/matter/solver.goose`), nine tests with asserts, 21 base materials. The tables below are from that state
+- **Done and tested, only on this branch** (`01b4e2a`): heat 60 times faster is the value `world.heat_speed` in
+  `mods/agon.base/rules/matter.json`; line about cooling in `docs/MODDING.md`; `tests/matter/rules_test.goose`. The file itself is not read
+  yet: the data layer is a stand-in, so the same values stand in `matter::Rules`
+- **In work: the sea** (`src/matter/sea.goose`, `shaders/matter/sea.comp`, `sea.glsl`; plan `docs/plans/ws4-sea-and-rest.md`).
+  Seen in real runs of the bay (`tests/matter/bay.goose`, about 20,000 particles, 41 ms per tick on this machine):
+  - right: the window fills in one tick; the account is exact to the unit in every look; the still bay keeps its 19,648 particles for 360 ticks;
+    the current of 1 m/s up every slope is gone (mean speed of all water after 360 ticks 5 cm/s, 1 in 200 particles still above 40 cm/s); `water` passes (24.2 / 37.5 / 34.9 cm; right: 25 / 37.5 / 33.3)
+  - **wrong 1:** waves no longer run up the beach (farthest water stays at x = 26.6 m; at 17:48 it still came to 30.1 m)
+  - **wrong 2:** after the storm the bay keeps 5 % too much water, 32 cm too high, and it hardly runs out
+- **Not run since the walls changed:** `reference`, `cost`, `fire`, `wet`, `solids`, `falls`, `sizes`, `budget`. `reference` and `cost` must fail
+  at first: the nine known numbers have changed and are not written down yet
+- `sea_test` has no asserts yet for waves and level. `tests/matter/zzstill_test.goose` is a lab file: delete it before landing
+
+**Next, in this order**
+
+1. Sea, wrong 1: find the change that stops the waves. Run `matter/sea` once with `CLINGS = 0.0` (`particle.glsl`), once without the limit
+   to 1 in `gather` (`step.comp`: `if (o.fill > 1.0) o.fill = 1.0;`). Then suspect the skimming at the edge (`sea_took` in `bricks.comp`)
+2. Sea, wrong 2: the cells outside and `sea_leads` want the sea's own motion (0 when calm), so they hold back what wants to run out. Idea, not
+   tried: `sea.comp` PASS=1 sums how much the outermost layer has too much, one number per window; both then aim at
+   `move + outward * sqrt(weight / depth) * extra height` (cells and steps)
+3. Sea, the proof: asserts in `sea_test` (level and amount after the storm as before, run-up, splash, account), a second test with a hole dug
+   into the cliff that fills to the sea's level (`ground_box` with `EditOp.Remove`), a picture in `images/`
+4. All matter tests; new known numbers into `tests/matter/reference_test.goose`, `check_known` in `src/matter/scenes.goose` and the table below;
+   the same numbers on a second graphics driver; then land
+5. b) rest: a brick that is slow for about 60 ticks holds, and sleeps when all its neighbours hold; motion, pressure, heat and commands wake it. What it
+   remembers must lie in the particles, not in bricks. Real ms before and after on a big still scene
+6. c) speed: `cost_test` prints real ms per pass. First suspect: the mirror images at walls (more of them than particles in the bay)
+7. d) the 21 materials from their files, then `matter::write` / `read`
+
+**Commands**
+
+```
+git fetch https://github.com/worldshapergame/agon freebuff/e03de48a209090c1c3fb042b    # this work, from any chat
+python3 scripts/test.py --show matter/sea matter/water                                  # 40 s each
+python3 scripts/test.py --show matter                                                   # all of matter
+python3 scripts/land.py                                                                 # only when all of them pass
+```
+
+**Not on GitHub:** two files are too large for the way from this chat. `Agon-v0.0.3.apk` (the user brings it), and `docs/MODDING.md`: its change (4 lines
+added, 2 removed, about heat and cooling) lies in `docs/status/ws4-modding.patch`. In a copy from GitHub: `git apply docs/status/ws4-modding.patch`,
+then delete that file. In this chat's own folder it is applied already.
+
+Answered by the user on 2026-12-23: heat stays 60 times faster; the two rows on "Check this phone" go to WS1 through the user; the user puts
+the APK on GitHub from the new project.
 
 ## State
 
-- **State:** solver works, not in the game yet
+- **State:** solver works, not in the game yet; the sea is in work
 - **Plan:** `docs/plans/ws4-exact-solver-and-levels.md`; section 0 says what differs and what is missing
 - **Gives to others:** `matter` (`create`, `step`, `late`, `hash`, `find`, `recipe`, `new_recipe` work; the rest is still neutral),
   `law.glsl`, `layout.glsl`

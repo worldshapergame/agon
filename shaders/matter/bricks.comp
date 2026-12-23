@@ -7,6 +7,7 @@
 layout(local_size_x = 64) in;
 #include "particle.glsl"
 #include "walls.glsl"
+#include "sea.glsl"
 
 #if PASS < 2
 // A place in the table of this tick. Who comes first with a new key brings the brick: the one it had, or a free one.
@@ -96,6 +97,48 @@ void need(int region, ivec3 pos, bool finer) {
     }
     if ((found[F_NEED + region] & near_) != near_) atomicOr(found[F_NEED + region], near_);
 }
+// Windows of the sea. What flowed out through an open side, below the surface, belongs to the sea again. What lies at the edge is
+// counted, so that the sea can fill what is missing there (sea.comp). Near the edge matter has the size of the window's cells.
+// Answers true when the sea took it. size: the wanted size, in cells of level 0
+bool sea_took(ivec3 pos, ivec4 g, int region, int level, float cell, inout float size) {
+    vec3 at_ = region_origin(region) + cell * (vec3(pos) * P20);
+    int n = windows(), recipe = recipe_of(g.y), taker = -1;
+    bool inside = false;
+    for (int k = 0; k < n; k++) {
+        int w = window_at(k);
+        uvec4 a = rule[w], b = rule[w + 1], z = rule[w + 2];
+        vec3 p = window_place(w, at_), most = vec3(ivec3(z.xyz));
+        int sides = int(a.z & 255u);
+        uint now = a.z >> 8;
+        float edge = window_depth(sides, most, p), big = exact_rcp(real(rule[w + 3]).w);
+        bool mine = recipe == int(b.w), below = (sides & SIDE_BELOW) != 0 && p.y < 0.0;
+        if (!window_holds(most, p)) {
+            if (mine && ((edge < 0.0 && edge > -8.0) || below) && p.y > -8.0 && p.y < most.y && p.y < sea_at(w, p, 0.0).high) taker = k;
+            if (edge < -8.0 || edge > 0.0) continue;
+        } else {
+            // Closing: all of it goes back. At the very edge the sea also takes what stands higher than its own surface.
+            if (mine && ((now & WINDOW_CLOSES) != 0u || (edge < 1.0 && p.y > sea_at(w, p, 0.0).high + 0.15))) { sea_account(W_SEA + int(a.y) * 4 + 2, uint(g.x)); return true; }
+            inside = true;
+            ivec3 c = ivec3(p);
+            bool counts = (now & WINDOW_OPENS) != 0u || edge < 1.0 || ((sides & SIDE_BELOW) != 0 && c.y == 0);
+            if (counts && c.y < int(z.y)) {
+                vec3 f = p - vec3(c);
+                int i = W_WINDOW + int(a.w) + (c.x * int(z.y) + c.y) * int(z.z) + c.z, finer = int(a.y) - level;
+                uint fills = mine ? uint(g.x) >> 4 : 4096u;
+                if (finer > 0) fills = fills >> min(3 * finer, 31);
+                atomicOr(work[i], 1u << ((f.x >= 0.5 ? 2 : 0) + (f.y >= 0.5 ? 4 : 0) + (f.z >= 0.5 ? 1 : 0)));
+                atomicAdd(work[i], fills << 8);
+            }
+        }
+        // Coarse enough at the edge, finer inside by 1/32 per cell; never coarser than the window
+        float in_ = (edge > 1.0e5 ? 1.0e5 : edge) - real(rule[w + 7]).y, least = 1.5 * big - (in_ > 0.0 ? in_ * big * 0.03125 : 0.0);
+        if (size < least) size = least;
+        if (size > 1.5 * big) size = 1.5 * big;
+    }
+    if (taker < 0 || inside) return false;
+    sea_account(W_SEA + int(rule[window_at(taker)].y) * 4 + 2, uint(g.x));
+    return true;
+}
 float fastest_of(ivec3 move) { ivec3 a = abs(move); return float(max(a.x, max(a.y, a.z))) * P24; }
 
 void main() {
@@ -116,7 +159,9 @@ void main() {
     if (age < 32767) g.z += 65536;
     state[s + 6] = g;
     Level here = level_of(level);
-    float size = here.cell * 16.0, ratio = wanted(region_origin(region) + size * (vec3(pos) * P20)) * exact_rcp(size);
+    float size = here.cell * 16.0, wish = wanted(region_origin(region) + size * (vec3(pos) * P20));
+    if ((flag_ & HAS_SEA) != 0 && sea_took(pos, g, region, level, size, wish)) { state[s + 6].x = 0; return; }
+    float ratio = wish * exact_rcp(size);
     float reach = fastest_of(state[s + 1].xyz) * float(6 / here.every) + 2.5, a = (ratio - 1.875) * 8.0;
     if (reach > 7.9) reach = 7.9;
     uint flags = uint(level) | IS_ALIVE;
@@ -177,15 +222,27 @@ void main() {
 #endif
 
 #if PASS == 2
+const int EDGES = 1;
 shared uint beside[27];
+// Is the nearest point an edge or a corner that stands out, with nothing solid beside it? A plane through it would bar the way
+// straight over the edge: water would have to stand a cell high before it runs over. The faces beside it have planes of their own.
+bool stands_out(vec3 q, vec3 n, int first, int count, float size) {
+    vec3 t = abs(n.x) < 0.6 ? vec3(0.0, n.z, -n.y) : vec3(-n.z, 0.0, n.x);
+    t = (0.5 * size * exact_rsq(exact_dot(t, t))) * t;
+    vec3 u = vec3(n.y * t.z - n.z * t.y, n.z * t.x - n.x * t.z, n.x * t.y - n.y * t.x);
+    float most = 0.2 * size;
+    return (ground_at(q + t, first, count).d > most && ground_at(q - t, first, count).d > most)
+        || (ground_at(q + u, first, count).d > most && ground_at(q - u, first, count).d > most);
+}
 // Three planes around the middle of one cell. The first comes from the distance and its slope. The second and third are
 // found by stepping away from the walls already known and looking again: that finds both sides of a corner.
 void look_for_walls(int slot, int region, ivec3 b, int cell, int first, int count, float size) {
-    vec3 middle = region_origin(region) + size * (vec3(b * 8 + cell_local(cell)) + 0.5), from = middle;
+    vec3 middle = region_origin(region) + size * (vec3(b * 8 + cell_local(cell)) + 0.5);
+    vec3 from = middle + size * vec3(0.0, 0.12, 0.24);      // a little beside the middle: there two walls of a corner are never equally far
     uvec4 lo = uvec4(0u, 32767u, 0u, 32767u), hi = uvec4(0u, 32767u, 0u, 0u);
     vec3 found_[3];
     int have = 0, recipe = 0;
-    for (int look = 0; look < 6 && have < 3; look++) {
+    for (int look = 0; look < 9 && have < 3; look++) {
         Ground g = ground_at(from, first, count);
         float d = g.d, e = 0.05 * size;
         if (d > 4.0 * size) break;
@@ -194,10 +251,12 @@ void look_for_walls(int slot, int region, ivec3 b, int cell, int first, int coun
                       ground_at(from + vec3(0.0, 0.0, e), first, count).d - ground_at(from - vec3(0.0, 0.0, e), first, count).d);
         float n2 = exact_dot(n, n);
         if (n2 < 1.0e-9) break;
+        // Shorter than for one flat wall: from here two walls are equally far, and this would be neither of them. Look from beside it.
+        if (n2 < 3.98 * e * e) { from = from + size * vec3(0.24, 0.12, 0.0); continue; }
         n = exact_rsq(n2) * n;
         float at_middle = (d + exact_dot(n, middle - from)) * exact_rcp(size);
-        bool known = false;
-        for (int k = 0; k < have; k++) if (exact_dot(found_[k], n) > 0.7) known = true;
+        bool known = d > 0.0 && EDGES != 0 && stands_out(from - d * n, n, first, count, size);
+        for (int k = 0; k < have; k++) if (exact_dot(found_[k], n) > 0.995) known = true;
         if (!known && at_middle < 2.6) {
             uvec2 plane;
             plane.x = uint(near(n.x * 16384.0)) << 16 | (uint(near(n.y * 16384.0)) & 0xffffu);
