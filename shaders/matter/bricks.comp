@@ -376,7 +376,7 @@ void main() {
     float size = level_of(region_level(region)).cell * 16.0;
     for (int k = 0; k < 8; k++) {
         int cell = t * 8 + k;
-        if (is_new != 0u || sweep == 0u) list[slot * 512 + cell] = uvec2(stamp_of(run_, EMPTIED));
+        if (is_new != 0u || sweep == 0u) list[slot * 512 + cell] = list[CELLS + slot * 512 + cell] = stamp_of(run_, EMPTIED);
         if (is_new != 0u || ground) look_for_walls(slot, region, b, cell, first, shapes, size);
     }
     barrier();

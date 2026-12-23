@@ -23,6 +23,7 @@ layout(local_size_x = 64) in;
 
 // Per used cell: motion and mass for its 27 nodes, then for each line of three nodes how full, how warm, how well it conducts.
 const int SUM = 54;
+int sum_of(int q, int k) { return (q >> 4) * (SUM * 16) + k * 16 + (q & 15); }      // the same value of 16 cells lies side by side
 // Heat in whole numbers. Both sums have room for water that a wave has packed 14 times as close as it belongs, at 3000 K, and 40 times at
 // room temperature. With less room they ran over where a wave hit a wall, and cold water boiled there.
 const float HEAT_UNIT = 524288.0, CONDUCT_UNIT = 536870912.0, HEAT_BACK = 1024.0;      // the last: CONDUCT_UNIT / HEAT_UNIT
@@ -95,7 +96,7 @@ void main() {
     ivec4 s0 = ivec4(0), s1 = ivec4(0), s2 = ivec4(0);
     ivec3 room = ivec3(0), warm = ivec3(0), conduct = ivec3(0);
     int held_ = 0;
-    uint j = list[cell].x & INDEX;
+    uint j = list[cell] & INDEX;
     for (int n = 0; j != INDEX && n < 8192; n++) {
         int e = entry_of(int(j), 0);
         vec4 p = real(entry[e]), v = real(entry[e + 16]);
@@ -116,16 +117,37 @@ void main() {
         conduct += near(c * CONDUCT_UNIT); warm += near((db.w * c) * HEAT_UNIT);
 #endif
     }
-    int s = q * SUM + k * 3;
-    sum[s] = s0; sum[s + 1] = s1; sum[s + 2] = s2;
-    sum[s + 27] = ivec4(room, held_);
+    int s = sum_of(q, k * 3), line = sum_of(q, 27 + k * 3);
+    sum[s] = s0; sum[s + 16] = s1; sum[s + 32] = s2;
+    sum[line] = ivec4(room, held_);
 #if HEAT == 1
-    sum[s + 28] = ivec4(warm, 0); sum[s + 29] = ivec4(conduct, 0);
+    sum[line + 16] = ivec4(warm, 0); sum[line + 32] = ivec4(conduct, 0);
 #endif
 }
 #endif
 
 #if PASS == 2
+ivec4 m = ivec4(0);
+ivec3 r = ivec3(0);
+bool still_ = false;
+// All 27 cells lie in the eight bricks around this corner. at_: which of these bricks (upper half), and the cell in it, added up from three axes
+void take(uvec4 near_, int at_, uint now, int k) {      // what this cell counts for its node k
+    int b = at_ >> 16;
+    uint slot = (b < 4 ? (b < 2 ? near_.x : near_.y) : b < 6 ? near_.z : near_.w) >> ((b & 1) * 16) & 0xffffu;
+    if (slot == 0u) return;
+    uint used = list[CELLS + int(slot) * 512 + (at_ & 0xffff)];
+    if ((used & ~INDEX) != now) return;
+    int q = int(used & INDEX), line = sum_of(q, 27 + k / 3 * 3), z = k % 3;
+    m += sum[sum_of(q, k)];
+    ivec4 full = sum[line];
+    r.x += full[z]; still_ = still_ || (full.w >> z & 1) != 0;
+#if HEAT == 1
+    r.y += sum[line + 16][z]; r.z += sum[line + 32][z];
+#endif
+}
+// Written out, not a loop: with fixed numbers a phone needs less than half of the arithmetic, and its compiler does not see that by itself.
+#define TAKE(k) take(c.near, x[(k) / 9] + y[(k) / 3 % 3] + z[(k) % 3], now, k);
+#define TAKE9(k) TAKE(k) TAKE(k + 1) TAKE(k + 2) TAKE(k + 3) TAKE(k + 4) TAKE(k + 5) TAKE(k + 6) TAKE(k + 7) TAKE(k + 8)
 void main() {
     int g = int(gl_WorkGroupID.x);
     if (g >= int(work[W_BLOCK + step_])) return;
@@ -133,22 +155,13 @@ void main() {
     ivec3 l = ivec3(block >> 2 & 1, block >> 1 & 1, block & 1) * 4 + ivec3(gl_LocalInvocationID.zyx);      // z runs fastest in memory
     Corner c = corner_of(slot, l);
     uint now = stamp_of(run_, step_);
-    ivec4 m = ivec4(0);
-    ivec3 r = ivec3(0);
-    bool still_ = false;
-    for (int k = 0; k < 27; k++) {
-        int i = cell_at(c, l + 1 - ivec3(k / 9, k / 3 % 3, k % 3));
-        if (i < 0) continue;
-        uint used = list[i].y;
-        if ((used & ~INDEX) != now) continue;
-        int s = int(used & INDEX) * SUM, line = s + 27 + k / 3 * 3, at_ = k % 3;
-        m += sum[s + k];
-        ivec4 full = sum[line];
-        r.x += full[at_]; still_ = still_ || (full.w >> at_ & 1) != 0;
-#if HEAT == 1
-        r.y += sum[line + 1][at_]; r.z += sum[line + 2][at_];
-#endif
+    ivec3 x, y, z;                                      // the cell behind the node, at it and before it
+    for (int k = 0; k < 3; k++) {
+        ivec3 p = l + 1 - k, b = (p >> 3) + 1 - c.upper;
+        p = p & 7;
+        x[k] = b.x << 18 | p.x << 6; y[k] = b.y << 17 | p.y << 3; z[k] = b.z << 16 | p.z;
     }
+    TAKE9(0) TAKE9(9) TAKE9(18)
     int n = slot * 512 + l.x * 64 + l.y * 8 + l.z;
     float per = real(rule[R_HEAD + 2].x);
     // Something is held here: the place stands still; a large weight alone would creep.

@@ -34,7 +34,7 @@ void main() {
 void main() {
     int i = int(gl_GlobalInvocationID.x);
     if (i >= int(work[W_COUNT]) || (at[i].w & IS_ALIVE) == 0u) return;
-    uint stamp = stamp_of(run_, JOINING), old = atomicExchange(list[cell_in(int(at[i].x), state[value_of(i, 0)].xyz >> 20)].x, stamp | uint(i));
+    uint stamp = stamp_of(run_, JOINING), old = atomicExchange(list[cell_in(int(at[i].x), state[value_of(i, 0)].xyz >> 20)], stamp | uint(i));
     entry[entry_of(i, 2)].w = (old & ~INDEX) == stamp ? old & INDEX : INDEX;
 }
 #endif
@@ -47,7 +47,7 @@ void main() {                                           // one group per brick, 
     int row = used ? int(work[W_LIVES + side() * BRICKS + g]) * 512 + t * 8 : 0;
     uint stamp = stamp_of(run_, JOINING), n = 0u;
     if (used) for (int k = 0; k < 8; k++) {
-        uint j = list[row + k].x;
+        uint j = list[row + k];
         if ((j & ~INDEX) == stamp) for (j = j & INDEX; j != INDEX; j = entry[entry_of(int(j), 2)].w) n++;
     }
     count[t] = n;
@@ -59,7 +59,7 @@ void main() {                                           // one group per brick, 
     if (n == 0u) return;
     int to = SORTS + int(first + before) * 8;
     for (int k = 0; k < 8; k++) {
-        uint j = list[row + k].x;
+        uint j = list[row + k];
         if ((j & ~INDEX) == stamp) for (j = j & INDEX; j != INDEX; j = entry[entry_of(int(j), 2)].w) {
             for (int v = 0; v < 7; v++) entry[to + v] = uvec4(state[value_of(int(j), v)]);
             entry[to + 7] = at[int(j)];
@@ -84,7 +84,7 @@ void main() {
     uvec4 place = at[i];
     if ((place.w & IS_UP) == 0u) return;
     int cell = cell_in(int(place.x), state[value_of(i, 0)].xyz >> 20);
-    uint stamp = stamp_of(run_, JOINING), old = atomicExchange(list[cell].x, stamp | uint(i));
+    uint stamp = stamp_of(run_, JOINING), old = atomicExchange(list[cell], stamp | uint(i));
     entry[entry_of(i, 2)].w = (old & ~INDEX) == stamp ? old & INDEX : INDEX;
     // Does the account of its recipe and level hold mass? Then the next one that joins rounds up. Nobody writes it now.
     int account = W_REST + (recipe_of(state[value_of(i, 6)].y) & (RESTS - 1)) * LEVELS + int(place.w & IS_LEVEL);
@@ -97,7 +97,7 @@ const float S28 = 268435456.0, P28 = 0.0000000037252902984619140625, S26 = 67108
 void join(int i, uvec4 place) {
     int recipe = recipe_of(state[value_of(i, 6)].y);
     int cell = cell_in(int(place.x), state[value_of(i, 0)].xyz >> 20), total = 0, charge = 0;
-    uint first = list[cell].x & INDEX;
+    uint first = list[cell] & INDEX;
     // The smallest slot carries the result. Which one that is decides only where it is stored.
     for (uint j = first; j != INDEX; j = entry[entry_of(int(j), 2)].w) {
         ivec4 g = state[value_of(int(j), 6)];

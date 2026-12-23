@@ -187,8 +187,9 @@ All tests run the real shaders on a software graphics chip. None may take longer
 (emulated); the Vulkan driver of the Android emulator (another program than lavapipe). A real phone chip can only be
 checked on the phone: `matter::check` is made for that page.
 
-**Cost.** Work is counted in the running solver, cycles per thread come from Arm's offline compiler for Mali-G715, 7 cores
-at 890 MHz. Product must stay below 1.5 ms per tick. This is a calculation and is always called one.
+**Cost.** Work is counted in the running solver. Per pass the slower of two counts: arithmetic from Arm's offline compiler for
+Mali-G715 (7 cores at 890 MHz), and the lines of memory that 16 neighbours touch, counted by the running solver. Slow memory and
+0.3 ms for waits come on top. The sum must stay below 1.5 ms per tick. This is a calculation and is always called one.
 
 **Pictures.** A small `// picture only` shader shows particles in colour of their recipe and heat, for judging motion. It
 is a tool of the tests, not the picture of the game.

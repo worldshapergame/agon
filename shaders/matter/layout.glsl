@@ -35,8 +35,9 @@ int value_of(int i, int k) { return (i >> 4) * 112 + k * 16 + (i & 15); }       
 //    place in the cell, mass | motion, volume | wish row, next entry | row, heat | row, weight of the heat
 layout(std430, binding = AT_MATTER + 1) buffer Entries { uvec4 entry[]; };
 int entry_of(int j, int k) { return (j >> 4) * 80 + k * 16 + (j & 15); }                // also side by side
-// 2: per cell: newest entry, number of the used cell. Both carry the number of their step in the upper bits
-layout(std430, binding = AT_MATTER + 2) buffer Lists { uvec2 list[]; };
+// 2: per cell: newest entry; and behind all of these, from CELLS on: number of the used cell. Both carry the number of their step in the upper bits
+layout(std430, binding = AT_MATTER + 2) buffer Lists { uint list[]; };
+const int CELLS = BRICKS * 512;
 // 3: per used cell and node: motion xyz, mass, volume (and heat, its weight in the first step)
 layout(std430, binding = AT_MATTER + 3) buffer Sums { ivec4 sum[]; };
 // 4: per node: motion, share of the cell that is filled. Behind them four temperatures per value

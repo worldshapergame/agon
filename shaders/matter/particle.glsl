@@ -134,7 +134,7 @@ void put(int j, Seen s, Corner c, int target) {
     ivec3 cell = ivec3(floor_of(s.p.x), floor_of(s.p.y), floor_of(s.p.z));
     int i = cell_at(c, cell);
     if (i < 0) return;
-    uint stamp = stamp_of(run_, target), old = atomicExchange(list[i].x, stamp | uint(j)), next = INDEX;
+    uint stamp = stamp_of(run_, target), old = atomicExchange(list[i], stamp | uint(j)), next = INDEX;
     if ((old & ~INDEX) == stamp) next = old & INDEX;
     else {
         int q = int(atomicAdd(work[W_USED + target], 1u));
@@ -142,7 +142,7 @@ void put(int j, Seen s, Corner c, int target) {
             work[W_CELLS + (target % 3) * USED + q] = uint(i);
             atomicMax(work[W_ARGS_CELLS + target * 3], uint(q * 9 + 72) >> 6);
         } else atomicOr(work[W_FAULT], FAULT_USED);
-        list[i].y = stamp | uint(q < USED ? q : 0);
+        list[CELLS + i] = stamp | uint(q < USED ? q : 0);
     }
     vec3 f = s.p - vec3(cell);
     j = entry_of(j, 0);
