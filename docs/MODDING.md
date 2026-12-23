@@ -731,6 +731,14 @@ rows, the world stays visible behind it. The same screen on a phone and on a PC.
   the bin).
 - **Many at once:** hold a row to select several, then on, off, label, add to pack, share, delete.
 
+**How it looks today.** `ui` can only put things under each other so far. Until it can put them side by side (asked of WS7):
+
+- A mod takes two rows: its switch, and "More about Honey". The three pages stand as buttons at the bottom.
+- **Load order:** tap a mod, then *Earlier* or *Later*. **Many at once:** the button *Select several*.
+- **Filters** are a page of their own, *Show only*, with a switch for each word and how many mods have it. For "without", type a `-` in
+  front of the word in the search.
+- There are no pictures yet.
+
 ## 17. Packs
 
 A pack is a fixed list of mods with exact versions, their order, their settings and the conflict

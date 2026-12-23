@@ -1,16 +1,14 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-23, 18:45 UTC.
+Updated: 2026-12-23, 19:00 UTC.
 
 ## Start here
 
 **Done and checked:** the data layer, compiling mods on the device, the library, packs and load order, search, mods that arrive and
-change while the game runs, and the bridge between running mods and the game. Commands and numbers are in the table below.
+change while the game runs, the bridge between running mods and the game, and the pages (manager, packs, settings, sharing). Commands and
+numbers are in the table below.
 
-**In the middle of:** `src/mods/pages.goose` (manager, packs, settings) with `tests/mods/pages_test.py`.
-
-**Next, in this order:** `pages.goose`, then `together.goose` (`sync`, `manifest`, `Shared` for guests), then
-`scripts/check_moddable.py` with JSON schemas and templates, then the whole game with real mods.
+**Next, in this order:** `together.goose` (`manifest`, joining a host's mods, `Shared` for guests), then `scripts/check_moddable.py` with JSON schemas and templates, then the whole game with real mods.
 
 **To go on in another chat:** check out `freebuff/6d31ffee3ac72679abf98ae5`. Then:
 
@@ -35,11 +33,12 @@ change while the game runs, and the bridge between running mods and the game. Co
 | Finding mods, `src/mods/search.goose`: every filter with its opposite, sorting, chips | `python3 scripts/test.py mods/search` | passed. A search among 519 mods: 2.3 ms |
 | Mods arrive, change and break while the game runs, `src/mods/code.goose`, `live.goose`: compiling in the background with a cache, a saved file takes effect, a mistake is told and the last good version keeps running, a mod with a fault is left out, a start without mods after a crash | `python3 scripts/test.py mods/live` | passed, 27.8 s. A data mod is on after 1.1 ms, a saved data file after 301 ms; new code after 256 ms, a saved code file after 552 ms, a mistake told after 566 ms; the next start takes the C text from the cache: 2.2 ms |
 | The bridge, `src/mods/turns.goose`, `bridge.goose`, `memory.goose`: all 52 functions, 24 kinds of actions, events, `State` in the world, faults, wrong names, the six examples, settings | `python3 tests/mods/bridge_test.py` | 7 of 7, 3.6 s. In the test it runs with doubles for the packages that do not exist yet |
+| The pages, `src/mods/pages.goose`: mods, settings, questions before a change, conflicts, load order, packs, bin, sharing, files from others, the start after a crash | `python3 tests/mods/pages_test.py` (`--show` prints every page) | 14 checks passed, 53 s (almost all of it compiling). Two devices: a pack shared by the first gives the second the same world hash. With 516 mods an open page costs under 0.01 ms per frame; making it again 0.37 ms on average, 5.2 ms at most |
 | What mods cost in the running game | `python3 tests/mods/bridge_test.py --time` | 20 mods: 0.015 to 0.023 ms per frame on average, 0.066 to 0.096 ms in a tick with 29 orders. Without mods 0.0003 ms |
-| The whole game still starts, now with the real `mods::boot` and `mods::poll` | `python3 scripts/test.py app` (alone: see below) | passed, 38 s |
+| The whole game still starts, now with the real `mods::boot` and `mods::poll` | `python3 scripts/test.py app` (alone: see below) | passed, 46 s |
 | Contracts | `python3 scripts/contracts.py check` | passed: 8 packages, 10 stand-ins |
 
-`python3 scripts/test.py data mods` runs the contracts and all of these tests together: under a minute.
+`python3 scripts/test.py data mods` runs the contracts and all of these tests together: about two minutes.
 
 `scripts/test.py app` failed once ("the window stays empty after it was hidden") while two other heavy tests ran on the same four
 processors, and passed alone, with and without my change. It waits a fixed 1.5 s for the window. Run it alone.
@@ -52,7 +51,10 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 
 - The game itself does not call the bridge before WS1 builds `native/mod` in (request 1). The test uses doubles for the packages that do
   not exist yet (`tests/mods/doubles.py`).
-- `src/mods/mods.goose`: `boot` and `poll` are real. `frame` (pages), `sync` and `manifest` (playing together) are still empty.
+- `src/mods/mods.goose`: `boot`, `poll`, `frame` and `sync` are real. `manifest` (playing together) is still empty.
+- The pages were only seen as text, through a double for `ui`. Nobody has seen them drawn: `ui` does not exist yet.
+- The pages offer templates from `assets/sdk/templates/`. There are none yet.
+- A world does not remember its pack yet (`MODDING.md` §17).
 - `Shared` reaches the screens of the host, not yet those of guests.
 
 ## Not built
@@ -74,7 +76,12 @@ A real phone, a real Android system, a real Windows PC.
 4. **WS4, WS5, WS8:** `sin`, `cos`, `tan`, `atan2`, `cbrt`, `tanh`, and on Windows also `exp` and `pow`, give other bits on other
    systems. What every device calculates by itself needs `core::exact_…`.
 5. **WS6, WS7:** a colour is a `u32` `0xAARRGGBB`; without alpha it counts as opaque.
-6. **WS7:** `sends` of a page holds `<mod>:<name>`. A function of `mods` will take it; it is not defined yet.
+6. **WS7, pages:** a way to put two or three things side by side in one row (a mod takes two rows now: switch and "More about…"). Who draws
+   the ✕ that closes the page Mods? Long labels must wrap, lists must scroll. Texts of the pages are `mods.<key>` of `text/`; all of them have
+   English in the code, `text/en.json` may replace them.
+   **WS1:** `mods::sync()` must run in every frame, also while no page is open: it shows a file from others and the page after a crash. Files
+   ending in `.agonmod` and `.agonpack` belong to `mods`, worlds to `app`.
+   **WS7:** `sends` of a page holds `<mod>:<name>`. A function of `mods` will take it; it is not defined yet.
 7. **WS8, WS1:** mods must hear before a world closes (`on_stop`). `mod_detach` only runs at the end of the app.
 8. **Everyone:** `const for` may make 100,000 nodes in the whole game.
 9. **WS4:** units the bridge sends in `matter::Brush`, because the contract names none: `heat` 1/256 K, `charge` millivolts, `move`

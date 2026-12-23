@@ -52,6 +52,30 @@ fn choose(d: Store&, kind: const u8[:], item: const u8[:], field: const u8[:], v
     d.changes += 1;
 }
 
+// For the page of conflicts: what one source writes there, as in its file: "60 °C". source 0: what the item was made with. "": nothing.
+fn conflict_value(d: const Store&, c: const Conflict&, source: i32) -> u8[..80] {
+    var t: u8[..80] = [];
+    let k = doc_of(d);
+    let kind = find_kind(d, c.kind);
+    for i in d.items.len {
+        let item .= d.items[i];
+        if item.kind != kind || item.name != c.item { continue; }
+        var found = if item.source == source && item.node > 0 { member(k, item.node, c.field) } else { 0 };
+        for f in d.files.len {
+            let file .= d.files[f];
+            if source == 0 || file.source != source || file.kind != kind || file.root == 0 { continue; }
+            let own = desk(d, no_map, f as! i32, false);
+            each(k, member(k, file.root, "change")) { e =>
+                let name = key_of(k, e);
+                let meant = if starts_with(name, "tag:") { tag_in(k, tag_node(own, i as! i32), name[4..]) } else { changed_item(d, own, f as! i32, name) == i };
+                if meant { let v = member(k, e, c.field); if v > 0 { found = v; } }
+            };
+        }
+        if found > 0 { var all: u8[>..] = []; if d.nodes[found].is == Is.Text { all.append(text_of(k, found)); } else { put_node(all, k, found); } say(t, all); }
+    }
+    return t;
+}
+
 // ── JSON text ───────────────────────────────────────────────────────────────────────────
 
 fn js(out: u8[>..]&, text: const u8[:]) { for c in text { out.push(if c == 39 { QUOTE } else { c }); } }      // ' stands for a double quote

@@ -412,6 +412,7 @@ fn throw_away(i: i32) -> bool {
     let file = str("store/", m.hash, ".agonmod");
     let fine = if m.place == Place.Own { copy_files(m.dir, str(to, "/", m.dir)) } else { copy_file(file, str(to, "/", file)) };
     if !fine { host::storage_remove(to); return false; }
+    host::storage_write(str(to, "/name"), str(m.name, " ", m.version));                      // for the page of the bin
     if m.place == Place.Own { host::storage_remove(m.dir); } else { host::storage_remove(file); host::storage_remove(str("cache/mods/", m.hash)); }
     scan();
     return true;

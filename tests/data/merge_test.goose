@@ -128,6 +128,11 @@ fn order_and_conflicts() {
     assert(near(water(d).boil_start, 313.15) && near(water(d).viscosity, 1.002));             // the later one wins; × 2 and + 1 both count, in order
     assert(data::conflicts(d).len == 2 && data::conflicts(d)[0] == data::Conflict { kind: "matter", item: "water", field: "boil_start", first: 1, second: 2, wins: 2 });
     assert(data::conflicts(d)[1] == data::Conflict { kind: "matter", item: "iron", field: "conductivity", first: 1, second: 2, wins: 2 });   // through a tag
+    for i in 2 {                                                  // what each of them writes, also through a tag; and what the base wrote: nothing for water
+        let c = data::conflicts(d)[i];
+        let base = data::conflict_value(d, c, 0);   let first = data::conflict_value(d, c, 1);   let second = data::conflict_value(d, c, 2);
+        if i == 0 { assert(base == "" && first == "60 °C" && second == "40 °C"); } else { assert(base == "80 W/(m·K)" && first == "5" && second == "7"); }
+    }
     let one_way = data::world_hash(d);
     let version = data::version(d, "matter");
     data::open(d, [kinds::base(), b, a], "");

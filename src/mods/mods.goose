@@ -22,6 +22,7 @@ import .live;
 import .memory;
 import .turns;
 import .bridge;
+import .pages;
 namespace mods;
 
 root struct Lists { events: host::Event[>..] = [], signals: logic::Signal[>..] = [] }   // of this frame; one, owned by the main program
@@ -41,6 +42,14 @@ fn poll() -> bool {                                              // true: data c
     guard all else { return false; }
     return each_frame(all.d);
 }
-fn frame() { }                                                      // manager, packs and editor pages
-fn sync() { }                                                       // serve, ask, fetch, switch (MULTIPLAYER.md §12)
+fn frame() {                                                     // manager, packs and editor pages, while the page Mods is open
+    let all = reach;
+    guard all else { return; }
+    pages_frame(all);
+}
+fn sync() {                                                      // in every frame: files from others, questions; serve, ask, fetch, switch (MULTIPLAYER.md §12)
+    let all = reach;
+    guard all else { return; }
+    come_by_themselves(all);
+}
 fn manifest(out: u8[>..]&) { }                                      // ids, versions, hashes, order, shared settings, choices

@@ -135,6 +135,30 @@ DOUBLES = {
 }
 
 
+# For tests/mods/pages_test.py: a screen that writes down what is drawn, and a finger that finds things by the text on them.
+FINGER = '''
+struct Drawn { what: u8[..8] = "", text: u8[..240] = "", on: bool = false, value: f32 = 0.0, rect: core::Rect = core::Rect { .. } }
+var drawn: Drawn[>..] = [];
+var press: u8[..240] = "";            var enter: u8[..120] = "";      var number: f32 = 0.0;          // the first thing whose text starts like this is used
+var visible: i32 = 1000000;           var german = false;
+fn note(what: const u8[:], text: const u8[:], on: bool = false, value: f32 = 0.0) {
+    var d = Drawn { on: on, value: value };
+    for c in what { d.what.push(c); }
+    for c in text { if d.text.len < d.text.cap { d.text.push(c); } }
+    drawn.push(d);
+}
+fn hit(text: const u8[:]) -> bool { if press.len == 0 || !text.starts_with(press) { return false; } press.clear(); return true; }
+'''
+PAGES = {'ui': (FINGER, {
+    'card': 'note("card", title); drawn[drawn.len - 1].rect = rect; return true;', 'card_end': 'note("end", "");', 'label': 'note("label", text);',
+    'button': 'note("button", text); return hit(text);',
+    'toggle': 'note("toggle", text, on); if !hit(text) { return false; } on = !on; return true;',
+    'slider': 'note("slider", text, false, value); if !hit(text) { return false; } value = number; return true;',
+    'field': 'note("field", str(text, "|", value)); if !hit(text) { return false; } value.clear(); for c in enter { value.push(c); } return true;',
+    'list': 'return 0, min(rows, visible) - 1;', 'tr': 'return if german && key == "mods.packs" { "Pakete" } else { key };',
+})}
+
+
 def end_of(text, at, pair):
     depth = 0
     for i in range(at, len(text)):
@@ -152,8 +176,8 @@ def without_prints(text):
     return text
 
 
-def with_doubles(package, text, silent=False):
-    extra, bodies = DOUBLES[package]
+def with_doubles(package, text, silent=False, doubles=DOUBLES):
+    extra, bodies = doubles[package]
     if silent:
         extra, bodies = without_prints(extra), {name: without_prints(body) for name, body in bodies.items()}
     for name, body in bodies.items():

@@ -95,7 +95,7 @@ says so once per world.
 ### 2.6 `State` with the world
 
 `State` is saved by the engine through `session::keep(s, "mod:<id>", bytes)`: with every tick in which it changed, or every 64 ticks when it is larger than
-4 KB. A section `mods:at` holds the tick of the last save. When it is missing or another one at the next tick, the world is another one now (opened, gone back,
+4 KB. Large ones take turns, each in a tick of its own, so that no tick has to save them all. A section `mods:at` holds the tick of the last save. When it is missing or another one at the next tick, the world is another one now (opened, gone back,
 taken over from a host): every mod gets its `State` from there and `on_start` again.
 
 `Shared` reaches screens on the host directly. To guests it goes in pieces of 120 bytes as `Say` with `Talk.Note`, name `#shared`.
@@ -110,8 +110,18 @@ taken over from a host): every mod gets its `State` from there and `on_start` ag
 
 ### 2.8 Pages
 
-They are written against the `ui` contract (§10.5) alone: cards, rows, buttons, fields. What a page does is a function of its own in the other
-files, so the tests call the same functions as a finger does.
+`pages.goose`. They are written against the `ui` contract (`ARCHITECTURE.md` §10.5) alone: cards, buttons, switches, sliders, fields, lists.
+
+- **A page is a flat list of rows.** It is made again only when something changed, and once a second for costs. Only the rows on the
+  screen are drawn. So an open page costs almost nothing, with 5 mods or with 500.
+- **What a row does** is one line in `perform`. The work is done by functions of the other files, so tests call the same functions as a finger.
+- **Back** goes to the page before, also when that was the page of another mod or pack. A page whose mod is gone is skipped.
+- **Before a change that brings more with it** (needs another mod, stops another one, uses graphics code, changes the engine, deletes) the
+  page asks once, in plain sentences.
+- **Sliders and texts** wait 250 ms after the last touch. Then the value goes to the data and into the pack.
+- **By themselves** come: a file from others, and the page after a crash. `mods::sync` shows them, also while no page is open.
+- **Every text** is written `t(all, "key", "English")`. The item `mods.<key>` of `text/` replaces it, so every language and every mod can
+  change it.
 
 ## 3. How it is checked
 
@@ -122,7 +132,7 @@ files, so the tests call the same functions as a finger does.
 | `tests/mods/search_test.goose` | Every filter of §16 with its opposite |
 | `tests/mods/live_test.py` | The real `src/mods`, `src/data` and `agonc`, frame by frame: data and code arrive, change, break, are repaired; stopped mods; cache; the start after a crash; no compiler |
 | `tests/mods/bridge_test.py` | The real `src/mods`, `src/data`, `native/mod` and `agonc`, with doubles for `session`, `matter`, `world`, `logic`, `ui` that write down what arrives: all 52 functions become the commands of the contract, every handler is called with the right values, the six examples run, faults, hot reload, `State` in the world, going back, a guest |
-| `tests/mods/pages_test.py` | The pages with a double for `ui` that presses buttons by their text: make a mod, turn it on, change a setting, make a pack, share it, import it on a second device |
+| `tests/mods/pages_test.py` | The pages with a double for `ui` that presses buttons by their text. First device: make a mod, settings, questions, conflicts, packs, finding, the bin, sharing, the start after a crash, another language, 500 mods. Second device: a damaged file, a pack from the first one, the same world hash |
 | `scripts/check_moddable.py` | The 52 functions, structs and examples are the same everywhere; every field of every kind has a value in the base game |
 
 Then the whole game, built with everything the other packages have so far, with real mods in its folder.
