@@ -2,17 +2,24 @@
 // Plan: docs/plans/ws3-exact-edits-terrain-regions.md.
 //
 //   WorldFrame f = world_frame(cell_lo, cell_hi, sub, level);     // the frame of 8 x 8 x 8 cells of a level that holds a place
-//   world_find(f);                                                // once per frame: collects what lies near it
+//   world_find(f);                                                // once per frame: from now on it is about this one
 //   float d = world_distance(at, recipe);                         // at: from the corner of the frame, in cells of the level, 0 to 8
 //
 // The answer is in cells of the level: right up to 4, and 4 when it is farther. Negative inside of matter.
 //
 // If all invocations of a group work on the same frame, `#define WORLD_GROUP` before the include: then all of them call
-// world_find together, and world_distance as well. For several places each, it is faster to keep a WMix for every place:
+// world_distance together. For several places each, it is faster to keep a WMix for every place:
 //
-//   for (places) m[i] = world_start(at[i]);
-//   do { for (places) world_apply(m[i], at[i]); } while (world_more());      // the next part of a very long list of edits
+//   world_find(f);
+//   bool first = true;
+//   do {
+//       world_ready();                                            // collects what lies near the frame
+//       for (places) { if (first) m[i] = world_start(at[i]); world_apply(m[i], at[i]); }
+//       first = false;
+//   } while (world_more());                                       // the next part of a very long list of edits
 //   for (places) d = world_end(m[i], recipe);
+//
+// A chip copies a function to every place that calls it, and this one is large: call it from as few places as possible.
 //
 // The second half of src/world/index.goose, shape.goose and ask.goose, operation by operation; tests/world/halves compares the
 // bits. Any number of edits can touch a frame: W_MOST of them at a time, the oldest first.
@@ -560,18 +567,53 @@ W_STORE WItem w_items[W_ITEMS];
 W_STORE int w_item_count, w_range_most;
 W_STORE bool w_again;                          // the list is not the first part any more
 W_STORE WCursor w_more;                        // where the items go on that found no room
+WorldFrame w_wanted;
+const int W_NOTHING = 0, W_NEW = 1, W_FIRST = 2, W_NEXT = 3;
+int w_to_do = W_NOTHING;                       // before the next answer: a new frame, the list from its beginning, its next part
+WCursor w_end;                                 // where the items ended at the last place
 WColumn w_last;                                // places above each other share it
 vec2 w_last_at = vec2(-1.0);
 
 WorldFrame world_frame(uvec3 cell_lo, ivec3 cell_hi, ivec3 sub, int level) { return w_frame_of(Spot(cell_lo, cell_hi, sub), level, level); }
+void world_find(WorldFrame f) { w_wanted = f; w_to_do = W_NEW; w_last_at = vec2(-1.0); }
 
-// The part of the list that comes after w_after, and its first items.
-void w_part_of_list(int range) {
-    w_count = 0;
-    w_rest = false;
-    w_gather(w_frame, range);
-}
-void w_ready(WCursor c) {
+void w_work() {
+    WCursor c = WCursor(0, 0, 0u, 0u, ivec4(0));
+    bool later = w_to_do == W_NEXT;            // the list goes on after the part that is there
+    if (later) { c.first = w_end.first; c.order = w_end.order; }
+    w_asking = w_to_do == W_NEW;
+    if (w_asking) {                            // the first search only asks how far around the frame matter counts
+        w_frame = w_wanted;
+        w_even_out(w_frame);
+        w_needs = 0;
+        w_ranges[0] = int(W_REACH);
+        w_range_most = w_ranges[0];
+    }
+    w_after = 0u;
+    w_after_part = 0u;
+    while (true) {
+        if (later) {
+            w_after = w_key[w_count - 1];
+            w_after_part = w_part(w_list[w_count - 1]);
+        }
+        w_count = 0;
+        w_rest = false;
+        w_gather(w_frame, w_range_most);
+        if (!w_asking) break;
+        for (int i = 0; i < w_count; i++) {
+            int n = w_need_of(w_list[i] & ~7u, w_frame.level);
+            if (n > int(W_REACH)) w_needed(w_key[i], n);
+        }
+        if (w_rest) { later = true; continue; }
+        w_asking = false;
+        w_from_far = w_needs > 0;
+        for (int j = 1; j <= w_needs; j++) w_range_most = max(w_range_most, w_ranges[j]);
+        if (w_needs == 0 && !later) break;     // this list is the right one already
+        later = false;
+        w_after = 0u;
+        w_after_part = 0u;
+    }
+    w_again = later;
     w_seen_at = 0;
     int n = 0;
     WItem o;
@@ -579,63 +621,18 @@ void w_ready(WCursor c) {
     w_item_count = n;
     w_more = c;
 }
-void w_first_part() {
-    w_after = 0u;
-    w_after_part = 0u;
-    w_again = false;
-    w_part_of_list(w_range_most);
-    w_ready(WCursor(0, 0, 0u, 0u, ivec4(0)));
-}
-void w_go_on() {                               // everything up to the end of the list is done
-    w_after = w_key[w_count - 1];
-    w_after_part = w_part(w_list[w_count - 1]);
-}
-void w_next_part() {
-    WCursor c = w_more;                        // is a stroke going on at the end of this part?
-    WItem o;
-    w_seen_at = 0;
-    while (w_next(w_frame, c, o));
-    w_go_on();
-    w_again = true;
-    w_part_of_list(w_range_most);
-    c.i = 0;
-    c.j = 0;
-    w_ready(c);
-}
-void w_prepare(WorldFrame f) {
-    w_frame = f;
-    w_even_out(f);
-    // The first search only asks how far around the frame matter counts.
-    w_needs = 0;
-    w_ranges[0] = int(W_REACH);
-    w_range_most = w_ranges[0];
-    w_after = 0u;
-    w_after_part = 0u;
-    w_again = false;
-    w_asking = true;
-    do {
-        w_part_of_list(w_ranges[0]);
-        for (int i = 0; i < w_count; i++) {
-            int n = w_need_of(w_list[i] & ~7u, f.level);
-            if (n > int(W_REACH)) w_needed(w_key[i], n);
-        }
-        if (w_rest) { w_again = true; w_go_on(); }
-    } while (w_rest);
-    w_asking = false;
-    w_from_far = w_needs > 0;
-    for (int j = 1; j <= w_needs; j++) w_range_most = max(w_range_most, w_ranges[j]);
-    if (w_needs > 0 || w_again) w_first_part(); else w_ready(WCursor(0, 0, 0u, 0u, ivec4(0)));
-}
+void world_ready() {
+    if (w_to_do == W_NOTHING) return;
 #ifdef WORLD_GROUP
-#define W_TOGETHER(what) barrier(); if (gl_LocalInvocationIndex == 0u) { what; } memoryBarrierShared(); barrier();
+    barrier();
+    if (gl_LocalInvocationIndex == 0u) w_work();
+    memoryBarrierShared();
+    barrier();
 #else
-#define W_TOGETHER(what) what;
+    w_work();
 #endif
-void world_find(WorldFrame f) {
-    W_TOGETHER(w_prepare(f))
-    w_last_at = vec2(-1.0);
+    w_to_do = W_NOTHING;
 }
-
 WMix world_start(vec3 at) {                    // the landscape
     if (at.x != w_last_at.x || at.z != w_last_at.y) { w_last = w_column(w_frame, at.x, at.z); w_last_at = at.xz; }
     WMix m;
@@ -645,27 +642,34 @@ WMix world_start(vec3 at) {                    // the landscape
     return m;
 }
 void world_apply(inout WMix m, vec3 at) {      // the edits in the list, one after the other
-    for (int i = 0; i < w_item_count; i++) w_mix_in(m, w_items[i], at);
-    if (w_item_count == W_ITEMS) {
-        WCursor c = w_more;
+    WCursor c = w_more;
+    w_seen_at = 0;
+    for (int i = 0; ; i++) {
         WItem o;
-        w_seen_at = 0;
-        while (w_next(w_frame, c, o)) w_mix_in(m, o, at);
+        if (i < w_item_count) o = w_items[i];
+        else if (w_item_count < W_ITEMS || !w_next(w_frame, c, o)) break;
+        w_mix_in(m, o, at);
     }
+    w_end = c;
 }
-bool world_more() {                            // the next part of the list; false: that was all
-    if (!w_rest) return false;
-    W_TOGETHER(w_next_part())
-    return true;
+bool world_more() {                            // is there a next part of the list?
+    if (w_rest) w_to_do = W_NEXT;
+    else if (w_again) w_to_do = W_FIRST;       // for the next question in this frame
+    return w_rest;
 }
 float world_end(WMix m, out uint recipe) {
     recipe = m.d >= W_REACH ? 0u : m.recipe;
     return m.d > W_REACH ? W_REACH : m.d < -W_REACH ? -W_REACH : m.d;
 }
 float world_distance(vec3 at, out uint recipe) {
-    if (w_again) { W_TOGETHER(w_first_part()) }
-    WMix m = world_start(at);
-    do world_apply(m, at); while (world_more());
+    WMix m;
+    bool first = true;
+    do {
+        world_ready();
+        if (first) m = world_start(at);
+        first = false;
+        world_apply(m, at);
+    } while (world_more());
     return world_end(m, recipe);
 }
 #endif

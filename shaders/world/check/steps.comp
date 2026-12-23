@@ -10,6 +10,7 @@ layout(std430, binding = AT_WORLD + 13) writeonly buffer Answers { uint answer[]
 void main() {
     WorldFrame f = w_frame_of(Spot(uvec3(lo[0], lo[1], lo[2]), ivec3(hi[0], hi[1], hi[2]), ivec3(sub[0], sub[1], sub[2])), level, detail);
     world_find(f);
+    world_ready();
     vec3 p = vec3(at[0], at[1], at[2]);
     WMix m = world_start(p);
     WCursor c = WCursor(0, 0, 0u, 0u, ivec4(0));
