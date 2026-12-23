@@ -47,7 +47,7 @@
   5. On a line that loses one packet in ten a file goes with only about 35 KB/s. A better way to find the right speed there is not begun
   6. Open: nothing limits how many pieces one builder may send. Each is at most 16 MB, all of them stay in memory and in the world file, and everybody who joins gets them all
 - **Landed:** the player's body and the pieces are in `freebuff-base` as 0.0.14 (`a280fa5`), with `scripts/land.py`: 53 tests in one run, all passed, 830 s.
-  Four runs before that failed only because the build machine was slow: up to 65 % of its processor went to others (`steal` in `/proc/stat`), then tests hit their limits. Look there first
+  Three runs before that failed only because the build machine was slow: up to 65 % of its processor went to others (`steal` in `/proc/stat`), then tests hit their limits. Look there first
   when tests fail that have nothing to do with your change. With a quiet machine `matter/fire` takes 42 s, with a slow one more than 120
 - **For WS1, done:** `tests/session/crash` no longer passes or fails by luck. 20 of its 40 kills now come as soon as a part of a save is really in the file. 13 runs one after the
   other: all passed, 15 to 25 kills each time in the middle of a save (before 1 to 11), and it is faster
