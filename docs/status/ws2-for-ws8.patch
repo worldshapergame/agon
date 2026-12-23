@@ -1,5 +1,5 @@
 diff --git a/src/net/blobs.goose b/src/net/blobs.goose
-index 6101508..b68f60a 100644
+index cbf19f7..8631ee4 100644
 --- a/src/net/blobs.goose
 +++ b/src/net/blobs.goose
 @@ -2,6 +2,7 @@
@@ -19,7 +19,7 @@ index 6101508..b68f60a 100644
      let i = n.kept.find_index() { it.size >= 0 && it.have == it.size && same(it.hash, hash) };
      if n.hosting || i < 0 { return false; }
      let b = n.kept[i];
-@@ -153,12 +154,7 @@ fn file_in(n: Net&, s: session::Session&, bytes: const u8[:]) -> bool {     // g
+@@ -155,12 +156,7 @@ fn file_in(n: Net&, s: session::Session&, bytes: const u8[:]) -> bool {     // g
      n.blobs.append(part);
      f.have += part.len;
      if f.have < f.size { return true; }
@@ -33,7 +33,7 @@ index 6101508..b68f60a 100644
  }
  fn give_up(n: Net&, s: session::Session&, why: const u8[:]) {               // guest: leaves, and says why
      close_peer(n, 0, 1);
-@@ -205,6 +201,8 @@ fn asked_in(n: Net&, i: i64, bytes: const u8[:]) -> bool {                  // h
+@@ -206,6 +202,8 @@ fn asked_in(n: Net&, i: i64, bytes: const u8[:]) -> bool {                  // h
  fn count_repairs(n: Net&, s: session::Session&) {
      if s.differed.len <= n.differed { n.differed = s.differed.len;  return; }
      n.differed = s.differed.len;
@@ -43,10 +43,10 @@ index 6101508..b68f60a 100644
      n.repairs[4] = n.now;
      if n.repairs[0] > 0.0 && n.now - n.repairs[0] < 120000.0 { give_up(n, s, "This device calculates the world differently than the host. Please report this."); }
 diff --git a/src/net/net.goose b/src/net/net.goose
-index eaf918b..d6af342 100644
+index 48d80cb..d02df62 100644
 --- a/src/net/net.goose
 +++ b/src/net/net.goose
-@@ -751,4 +751,26 @@ fn count(n: Net&) {                                                         // b
+@@ -801,4 +801,26 @@ fn count(n: Net&) {                                                         // b
  
  // ── The sheets: with the toolkit of WS7 ─────────────────────────────────────────────────
  
@@ -88,10 +88,10 @@ index 802b21c..f255f7e 100644
      return Answer.Done;
  }
 diff --git a/src/session/session.goose b/src/session/session.goose
-index e50ee7f..92ab080 100644
+index ad5f841..6dc12e3 100644
 --- a/src/session/session.goose
 +++ b/src/session/session.goose
-@@ -106,6 +106,7 @@ root struct Session {
+@@ -107,6 +107,7 @@ root struct Session {
  
      // the exact state: equal on every device, part of every snapshot
      tick: i64 = 0,                                               // the newest tick that ran
@@ -99,16 +99,16 @@ index e50ee7f..92ab080 100644
      seed: u64 = 0, style: u32 = 0, mods: u64 = 0, host: core::PlayerId = core::PlayerId { .. }, run: Running = Running.On,
      next_id: u32 = 64, next_world: u32 = 0x80000000, start: core::FinePos = core::FinePos { .. },
      mix: u64 = 0,                                                // folds in every order and what became of it
-@@ -352,7 +353,7 @@ var acts = matter::Acts { .. };
+@@ -355,7 +356,7 @@ var acts = matter::Acts { .. };
  // Takes in what the chips found out LATE ticks ago and closes the list. False: nothing is due, or something is still on its way.
  fn open_tick(s: Session&, w: world::World&, m: matter::Matter&) -> bool {
      if s.arrived && !s.open { return true; }                                    // a world from a host: run_tick opens it
 -    if !s.ready || s.open || s.due <= 0 { return false; }
 +    if !s.ready || s.open || s.due <= 0 || (s.no_data && s.role != Role.Alone) { return false; }       // no tick runs with other data than on the other devices
      let t = s.tick + 1;
-     if s.role == Role.Guest && s.ahead_to < t { return false; }
+     if s.role == Role.Guest && (s.ahead_to < t || lacks_piece(s, t)) { return false; }
      if s.begun < t {
-@@ -566,6 +567,8 @@ fn forget_state(s: Session&) {
+@@ -576,6 +577,8 @@ fn forget_state(s: Session&) {
      forget_past(s);
  }
  fn reload(s: Session&, d: const data::Store&) {                                 // rules/, worlds/

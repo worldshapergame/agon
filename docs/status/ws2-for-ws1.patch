@@ -1,8 +1,8 @@
 diff --git a/scripts/build_android.py b/scripts/build_android.py
-index 97fbbf5..60561a1 100644
+index 4d1e943..ee8f5ed 100644
 --- a/scripts/build_android.py
 +++ b/scripts/build_android.py
-@@ -98,6 +98,8 @@ def libraries(abi):
+@@ -100,6 +100,8 @@ def libraries(abi):
              steps.run(strip, f'making {name} smaller')
              steps.made(small, [file], strip)
          out[name] = small

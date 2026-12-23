@@ -1,8 +1,8 @@
 diff --git a/src/matter/matter.goose b/src/matter/matter.goose
-index 3ef8936..63ccd57 100644
+index 66186e2..9c3f3e6 100644
 --- a/src/matter/matter.goose
 +++ b/src/matter/matter.goose
-@@ -109,6 +109,12 @@ struct Sample {
+@@ -111,6 +111,12 @@ struct Sample {
  
  fn create(m: Matter&, most_awake: i32) { if !m.gpu.open { solver_open(m); } }          // sizes the buffers for this device
  fn reload(m: Matter&, d: const data::Store&) {                      // matter/ recipes, and what rules/ says about matter

@@ -548,7 +548,7 @@ struct, so they cannot disagree (§21).
 | `matter/` | materials | everything in `ARCHITECTURE.md` §4.2, `like`, `tags`, `burns_to`, `reacts`; also how it bends and breaks: `toughness`, `fatigue`, `grain`, `fiber_dir` (`ARCHITECTURE.md` §4.8) | WS4 | everyone |
 | `parts/` | parts | `shape`, `pins`, `knobs`, `draws`, `does`, `senses` | WS5 | everyone |
 | `tools/` | tools | `like`, `radius`, `blend`, effect fields, `icon`, `color` | WS7 | everyone |
-| `rules/` | `world`, `player`, `avatar`, `roles`, `limits` | gravity, air, day, movement, who may do what, `sea_level`, `breaking`, `loose_falls`, how finely moving matter is calculated (`limits.awake_matter`) | WS8 | everyone |
+| `rules/` | `world`, `player`, `avatar`, `roles`, `limits` | gravity, air, day, movement, who may do what, `goes_on` (1: when the owner leaves, the others may play on; it starts at 0), `sea_level`, `breaking`, `loose_falls`, how finely moving matter is calculated (`limits.awake_matter`) | WS8 | everyone |
 | `terrain/` | terrain styles | `layers`, `covers`, `caves`, `water_level` | WS3 | everyone |
 | `builds/` | saved pieces (`.agonpiece`) | made in the game with **Save as piece** | WS7 | everyone |
 | `worlds/` | ready-made worlds (`.agon`) | made in the game | WS8 | everyone |

@@ -1,6 +1,6 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-23, 21:18 UTC.
+Updated: 2026-12-23, 22:05 UTC.
 
 ## Start here
 
@@ -81,8 +81,9 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
     git apply docs/status/ws2-for-ws1.patch docs/status/ws2-for-ws3.patch docs/status/ws2-for-ws4.patch docs/status/ws2-for-ws8.patch
     python3 scripts/build_pc.py linux, then: python3 tests/mods/whole_test.py --pictures and python3 tests/mods/whole_together_test.py --pictures
 
-The build takes a minute and a half. On 2026-12-23 at 20:12 the only conflict was in `docs/ARCHITECTURE.md` (WS1's text is the newer one). Joined were WS1 `9014846…`,
-WS3 `9ccea6b…`, WS4 `c1ef882…`, WS6 `d4560a5…` and `d4565e6…`, WS8 `fef9601…`.
+The build takes a minute and a half. On 2026-12-23 at 21:50 everybody's newest work fitted together without a conflict: WS1 `322043a`, WS3 `e0f95ef`, WS4 `f3aed06`,
+WS6 `d4565e6…`, WS8 `729c2b3`. The four patches are made for exactly these commits. In it 14 packages are real; `logic`, `ui`, `build` and `solid` are still stand-ins.
+Both tests of the whole game passed there after the merge: 18 of 18 and 11 of 11.
 
 ## What the checker says is missing (joined copy, 2026-12-23)
 
@@ -138,8 +139,7 @@ A real phone, a real Android system, a real Windows PC. Playing together over a 
       after unpacking, and asks again up to three times. One step of `tests/net/mods_test.goose` is changed for this.
     - A first page *Play together*: open this world, type an address, join, leave. Throw it away when yours is there.
     - A tick that differs from the host's stands in the log now.
-    - Your tests `net` and `session` with the patch: 14 of 15 pass. `session/rules` fails for another reason: WS4 added `heat_speed` to `rules/world.json`, and
-      `session` does not know this rule yet.
+    - Your tests `net` and `session` with the patch, before your version 0.0.14: 14 of 15 passed. Not run again with 0.0.14.
 
     The rest of what `mods` counts on:
     - `Say` orders with `mod` 65535 come from the game itself. From a guest (`Message`, names `#ready`, `#on`, `#shared?`) they have to be
