@@ -661,6 +661,10 @@ fn line(a, b, color)        fn ring(at, normal, radius, color)      fn text_at(a
 fn light(at, color, lumens) fn play(sound, at, volume = 1)          fn send(name, value, at, text)
 ```
 
+Your panels stand at the left edge, one below the other. The game does this, and it works on a phone and on a PC. The cross of a panel folds it to its title;
+tapped again, it opens. While a page like *Mods* or *Settings* is open, panels that would cover it wait until the page is closed: then `ui.card` is false, and what
+stands inside its braces does not run. So do not calculate anything important in there.
+
 `look` and `on_event` describe matter as it was four ticks (67 ms) ago, because it is computed on the GPU.
 `surface` and `ray` for terrain and shapes are up to date.
 

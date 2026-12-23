@@ -59,6 +59,8 @@ var waiting = Waiting { .. };
 var after_crash = true;                                           // the page after a crash was not answered yet
 var picking = false;                                              // the next file that arrives was picked on a page of ours
 var given_name: u8[..80] = "";                                    // of the file that is looked at
+var page_at = core::Rect { .. };                                  // where our page stands in this frame, nothing when none is open
+var closing = false;                                              // the cross of the first page was used: the page Mods closes
 
 // ── words ───────────────────────────────────────────────────────────────────────────────
 
@@ -129,15 +131,19 @@ fn typed(key: const u8[:]) -> const u8[:] { for &d in drafts { if d.key == key {
 fn forget_typed() { drafts.clear(); }
 fn end_of_list(at: i64) { foot = widgets.len - at; }              // what was put since then stands at the bottom
 
-fn sheet() -> core::Rect {                                        // one sheet at the bottom; the world stays visible behind it
+fn sheet() -> core::Rect {                                        // like the pages of `app`: at the bottom, in a wide window at the right edge
     let s = host::screen();
     let i = host::safe_insets();
-    let w = min(s.w - i.x - i.z - 24.0, 560.0);
-    let h = min(s.h - i.y - i.w - 24.0, max(s.h * 0.8, 360.0));
-    return core::Rect { x: i.x + (s.w - i.x - i.z - w) * 0.5, y: s.h - i.w - 12.0 - h, w: w, h: h };
+    let wide = s.w > s.h;
+    let room_w = s.w - i.x - i.z - 24.0;
+    let room_h = s.h - i.y - i.w - 24.0;
+    let w = min(room_w, if wide { 420.0 } else { 560.0 });
+    let h = min(room_h, if wide { room_h } else { max(s.h * 0.8, 360.0) });
+    return core::Rect { x: i.x + 12.0 + (room_w - w) * (if wide { 1.0 } else { 0.5 }), y: s.h - i.w - 12.0 - h, w: w, h: h };
 }
 fn draw(all: Reach&, title: const u8[:]) {
     let r = sheet();
+    page_at = r;
     let low: f32 = if foot > 0 { foot * LINE + 12.0 } else { 0.0 };
     let rows = widgets.len - foot;
     var hit: i64 = -1;
@@ -147,6 +153,9 @@ fn draw(all: Reach&, title: const u8[:]) {
             for i in max(first as i64, 0)..min(last as i64 + 1, rows) { if draw_row(all, widgets[i]) { hit = i; } }
         }
         ui::card_end(all.u);
+    } else {                                                      // once, when its cross was used
+        closing = !one_back(all);
+        return;
     }
     if foot > 0 && ui::card(all.u, core::Rect { x: r.x, y: r.y + r.h - low, w: r.w, h: low }, "") {
         for i in rows..widgets.len { if draw_row(all, widgets[i]) { hit = i; } }
@@ -157,6 +166,20 @@ fn draw(all: Reach&, title: const u8[:]) {
     if w.act != Act.Typed && w.act != Act.Setting { notice.clear(); }
     stale = true;
     perform(all, w);
+}
+// The cross, Back and Esc: they do what the page offers for it, or go one page back. false: this was the first page, there is nothing behind it.
+fn one_back(all: Reach&) -> bool {
+    var at: i64 = -1;
+    for i in widgets.len {
+        let w .= widgets[i];
+        if match w.act { Back => true, No => true, VisitNo => true, VisitOver => true, WorldPack => w.n == 0, _ => false } { at = i; }
+    }
+    stale = true;
+    if at >= 0 { let w = widgets[at]; notice.clear(); perform(all, w); return true; }
+    if somebody_asks() { return true; }                           // after a crash only an answer helps
+    if view == View.Mods { return false; }
+    go_back_one();
+    return true;
 }
 fn draw_row(all: Reach&, w: Widget&) -> bool {                    // true: the player used it
     match w.look {

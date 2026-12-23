@@ -20,6 +20,7 @@ fn frame() {                                                      // as src/main
     lists.events.clear();
     ui::drawn.clear();
     host::poll(lists.events);
+    mods::steps(lists.events, open);
     if open { mods::frame(); }
     mods::sync();
     mods::poll();
@@ -285,6 +286,34 @@ fn finding() {
     print("ok      finding, sorting, keeping a search, and many mods at once");
 }
 
+fn goes_back(e: host::Event) -> bool { var one: host::Event[>..] = []; one.push(e); mods::steps(one, open); frame(); return one.len == 0; }    // Back or Esc: did we use it up?
+fn stepping() {                                                   // the cross, Back and Esc go one step, and the first page closes
+    press("More about Jars");
+    press("Share it");
+    titled("Share");
+    press("x");
+    titled("Jars");
+    assert(goes_back(host::Event.Back));
+    titled("Mods");
+    press("Jars 1.0.0");
+    titled("One moment");
+    press("x");
+    titled("Mods");
+    assert(is_flipped("Jars 1.0.0") && !mods::closes());
+    press("Make a mod");
+    assert(goes_back(host::Event.Key { name: "esc", down: true, repeat: false, held: 0 }));
+    titled("Mods");
+    assert(!goes_back(host::Event.Key { name: "a", down: true, repeat: false, held: 0 }) && !goes_back(host::Event.Back) && !mods::closes());        // the shell closes the page then
+    press("x");
+    assert(mods::closes() && !mods::closes());
+    open = false;
+    assert(!goes_back(host::Event.Back));                          // no page of ours is there
+    open = true;
+    frame();
+    titled("Mods");
+    print("ok      the cross, Back and Esc: one page back, no to a question, and the first page closes");
+}
+
 fn bin() {
     press("More about Far");
     press("Add to a pack");
@@ -444,7 +473,7 @@ fn templates() {                                                  // those of mo
 fn ::main() {
     start();
     if args()[1] == "first" {
-        make(); settings(); questions(); conflicts(); packs(); finding(); bin(); sharing();
+        make(); settings(); questions(); conflicts(); packs(); finding(); stepping(); bin(); sharing();
     } else { second(); }
     frame();
     runs("ana.jars ana.lava-lamp ana.jam");

@@ -451,13 +451,20 @@ export "mx_go_back" fn api_go_back(name: const u8[:]) -> bool { let all .= engin
 
 // ── the screen ──────────────────────────────────────────────────────────────────────────
 
-struct Panel { key: u64 = 0, high: f32 = 0.0 }
+struct Panel { key: u64 = 0, high: f32 = 0.0, folded: bool = false }
 var panels: Panel[>..] = [];                                      // how high the rows of each card were in the last frame: a card needs this before its rows
 var open_card: u64 = 0;           var card_high: f32 = 0.0;       var card_loose = false;     // loose: made for rows that stand outside a card
 var cards_x: f32 = 0.0;           var cards_y: f32 = 0.0;         var cards_top: f32 = 0.0;
 let CARD: f32 = 260.0;                                            // how wide, in points
 let TITLE: f32 = 56.0;
 let ROW: f32 = 56.0;                                              // 48 points for a finger and 8 between two (docs/UI_SPEC.md §5)
+var beside = core::Rect { .. };    var beside_known = false;      // the part of the screen that no page hides, see room()
+fn is_free(c: core::Rect) -> bool {                               // a page that is open comes first: a panel that would cover it waits
+    let p = page_at;
+    if c.x < p.x + p.w && c.x + c.w > p.x && c.y < p.y + p.h && c.y + c.h > p.y { return false; }
+    let r = beside;
+    return !beside_known || c.x >= r.x && c.y >= r.y && c.x + c.w <= r.x + r.w && c.y + c.h <= r.y + r.h;
+}
 fn on_screen() -> bool { return turn >= 0 && phase == Phase.Screen; }
 fn begin_card(all: Reach&, title: const u8[:], loose: bool) -> bool {
     if !on_screen() { return false; }
@@ -466,26 +473,35 @@ fn begin_card(all: Reach&, title: const u8[:], loose: bool) -> bool {
     var key: u64 = 1;
     for i in 7 { key = key << 8 | h.bytes[i]; }
     let top = if title.len > 0 { TITLE } else { 8.0 as f32 };
-    var high = top + ROW;
-    for &p in panels { if p.key == key { high = top + p.high; } }
-    high += 8.0;
+    var high = top + ROW + 8.0;
+    var folded = false;
+    for &p in panels { if p.key == key { folded = p.folded; high = if folded { TITLE } else { top + p.high + 8.0 }; } }
     let area = host::screen();
     if cards_y > cards_top && cards_y + high > area.h { cards_x += CARD + 8.0; cards_y = cards_top; }          // the next column
     if cards_x + CARD > area.w { return false; }
     high = min(high, area.h - cards_y);                           // higher than the screen: its end is cut off
-    if !ui::card(all.u, core::Rect { x: cards_x, y: cards_y, w: CARD, h: high }, title) { return false; }
+    let place = core::Rect { x: cards_x, y: cards_y, w: CARD, h: high };
+    if !is_free(place) { return false; }
     cards_y += high + 8.0;
+    if !ui::card(all.u, place, title) { fold(key, !folded); return false; }                                  // its cross: only the title stays, or it opens again
+    if folded { ui::card_end(all.u); return false; }
     open_card = key;
     card_high = 0.0;
     card_loose = loose;
     return true;
 }
+fn panel(key: u64) -> i64 {
+    for i in panels.len { if panels[i].key == key { return i; } }
+    if panels.len > 200 { panels.clear(); }
+    panels.push(Panel { key: key, high: ROW });
+    return panels.len - 1;
+}
+fn fold(key: u64, folded: bool) { let at = panel(key); panels[at].folded = folded; }
 fn end_card(all: Reach&) {
     if open_card == 0 { return; }
     ui::card_end(all.u);
-    var known = false;
-    for &p in panels { if p.key == open_card { p.high = card_high; known = true; } }
-    if !known { if panels.len > 200 { panels.clear(); } panels.push(Panel { key: open_card, high: card_high }); }
+    let at = panel(open_card);
+    panels[at].high = card_high;
     open_card = 0;
 }
 fn row(all: Reach&, high: f32) -> bool {

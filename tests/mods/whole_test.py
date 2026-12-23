@@ -171,7 +171,7 @@ class Play:
         x, y = self.until(lambda: self.has(title), f'the mod "{title}"')
         time.sleep(0.3)
         x, y = self.has(title)
-        self.game.press(x + 200, y)
+        self.game.press(x + 150, y)
         time.sleep(0.2)
         begun, line = time.time(), len(self.game.lines)
         self.game.release()

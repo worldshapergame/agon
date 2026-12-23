@@ -44,6 +44,7 @@ fn poll() -> bool {                                              // true: data c
     guard all else { return false; }
     if switch_now { use_coming(all); }
     left(all.lists.events);
+    page_at = core::Rect { .. };
     let before = taken;
     let news = each_frame(all.d);
     if taken != before { if visiting { check_visit(all); } else { after_take(all); } }
@@ -55,6 +56,18 @@ fn frame() {                                                     // manager, pac
     guard all else { return; }
     pages_frame(all);
 }
+fn steps(events: host::Event[>..]&, open: bool) {                // Back and Esc go through our own pages first; those that are used up leave the list
+    let all = reach;
+    guard all else { return; }
+    var i: i64 = 0;
+    while i < events.len {
+        let e = events[i];
+        let back = match e { Back => true, Key k => k.down && !k.repeat && k.name == "esc", _ => false };
+        if back && (open || somebody_asks()) && one_back(all) { events.remove_at(i); } else { i += 1; }
+    }
+}
+fn closes() -> bool { let now = closing; closing = false; return now; }              // the cross of the first page: the page Mods is to be closed
+fn room(free: core::Rect) { beside = free; beside_known = true; }                     // in every frame: the part of the screen that no page of others hides; panels of mods stay inside it
 fn sync() {                                                      // in every frame: files from others, questions; serve, ask, fetch, switch (MULTIPLAYER.md §12)
     let all = reach;
     guard all else { return; }

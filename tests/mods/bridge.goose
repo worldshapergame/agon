@@ -56,6 +56,7 @@ export "bridge_step" fn step() -> i32 {
         if word == "part" { logic::feed_part(rest); }
         if word == "note" { session::feed_note(number(rest)); }
         if word == "press" { ui::pressed.clear(); data::say(ui::pressed, rest); }
+        if word == "room" { var r: f32[..4] = []; for x in split(rest, ' ') { r.push(number(x) as f32); } mods::room(core::Rect { x: r[0], y: r[1], w: r[2], h: r[3] }); }
         if word == "key" { build::feed_key(rest); }
         if word == "tool" { build::feed_tool(); }
         if word == "world" { session::other_world(rest); }

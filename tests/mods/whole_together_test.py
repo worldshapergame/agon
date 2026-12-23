@@ -115,6 +115,10 @@ def main():
         well('both see the same number, half a second apart at most:', abs(a - b) <= 60, a, b)
         ben.picture('guest')
 
+        well('while a page is open no panel of a mod lies over it', ben.has('Leave') and not ben.has('Say hello'))
+        while ben.has('Leave') or ben.has('Mods'):                 # back to the world: the page Play together, then the menu
+            ben.game.key('Escape')
+            time.sleep(0.4)
         at = ben.until(lambda: ben.has('Say hello'), 'the button of the mod')
         line = len(ana.game.lines)
         ben.game.tap(*at)

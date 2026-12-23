@@ -124,7 +124,7 @@ DOUBLES = {
         'knob': 'let i = number(KNOBS, name); return max(i, 0) as! u8, i >= 0;', 'knob_value': 'return number / 1000.0;', 'knob_number': 'return (value * 1000.0 + 0.5) as! i32;',
     }),
     'ui': (UI, {
-        'card': 'print("card ", rect, " ", title); return true;', 'card_end': 'print("card_end");', 'label': 'print("label ", text);', 'button': 'print("button ", text); return text == pressed;',
+        'card': 'print("card ", rect, " ", title); return title.len == 0 || pressed != str("x ", title);', 'card_end': 'print("card_end");', 'label': 'print("label ", text);', 'button': 'print("button ", text); return text == pressed;',
         'toggle': 'print("toggle ", text, " ", on); if text != pressed { return false; } on = !on; return true;',
         'slider': 'print("slider ", text, " ", value, " ", lo, " ", hi); value = hi; return true;',
         'line': 'print("line ", a, " ", b, " ", color);', 'ring': 'print("ring ", at, " ", normal, " ", radius, " ", color);', 'text_at': 'print("text_at ", at, " ", text);',
@@ -153,7 +153,7 @@ fn note(what: const u8[:], text: const u8[:], on: bool = false, value: f32 = 0.0
 fn hit(text: const u8[:]) -> bool { if press.len == 0 || !text.starts_with(press) { return false; } press.clear(); return true; }
 '''
 PAGES = {'ui': (FINGER, {
-    'card': 'note("card", title); drawn[drawn.len - 1].rect = rect; return true;', 'card_end': 'note("end", "");', 'label': 'note("label", text);',
+    'card': 'note("card", title); drawn[drawn.len - 1].rect = rect; if title.len > 0 && press == "x" { press.clear(); return false; } return true;', 'card_end': 'note("end", "");', 'label': 'note("label", text);',
     'button': 'note("button", text); return hit(text);',
     'toggle': 'note("toggle", text, on); if !hit(text) { return false; } on = !on; return true;',
     'slider': 'note("slider", text, false, value); if !hit(text) { return false; } value = number; return true;',

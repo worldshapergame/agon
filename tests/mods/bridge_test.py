@@ -421,7 +421,15 @@ def panels():
             assert x >= a + c or y >= b + d, cards
     columns = sorted({c[0] for c in cards})
     assert len(cards) >= 8 and len(columns) >= 2 and all(c[1] == 64.0 for c in cards if c == next(k for k in cards if k[0] == c[0])), cards
-    return f'{len(cards)} panels in {len(columns)} columns, none covers another one'
+    # The cross folds a panel to its title, and opens it again. Where a page is open there is no panel.
+    script = 'on test.all\nwait\nframe 4\nsay 1\nframe 1\npress x One\nframe 1\npress\nsay 2\nframe 1\npress x One\nframe 1\npress\nsay 3\nframe 1\nroom 0 0 400 300\nsay 4\nframe 1\nroom 0 0 200 300\nsay 5\nframe 1\n'
+    lines, _ = play('fold', script, {'test.all': {'screen.goose': screen}})
+    seen = {n: lines[lines.index(str(n)) + 1:lines.index(str(n + 1)) if n < 5 else len(lines)] for n in (1, 2, 3, 4, 5)}
+    high = {n: [[float(x) for x in re.findall(r'-?\d+\.\d+', line)][3] for line in seen[n] if line.startswith('card ') and line.endswith(' One')] for n in seen}
+    assert high[1][0] == 212.0 and high[2][0] == 56.0 and high[3][0] == 212.0 and 'button A' not in seen[2][:seen[2].index('card_end')] and 'button A' in seen[3], (high, seen[2][:8])
+    left = [line for line in seen[4] if line.startswith('card ')]
+    assert len(left) == 1 and left[0].endswith(' One') and not any(line.startswith('card ') for line in seen[5]), (left, seen[5])
+    return f'{len(cards)} panels in {len(columns)} columns, none covers another one or a page, and the cross folds one'
 
 
 def cost():

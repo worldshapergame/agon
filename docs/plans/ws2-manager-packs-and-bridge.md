@@ -118,6 +118,9 @@ state in one tick (§2.9).
   screen are drawn. So an open page costs almost nothing, with 5 mods or with 500.
 - **What a row does** is one line in `perform`. The work is done by functions of the other files, so tests call the same functions as a finger.
 - **Back** goes to the page before, also when that was the page of another mod or pack. A page whose mod is gone is skipped.
+- **The cross, Android's Back and Esc** do the same as the button that leads back: Back, Not now, OK. On the first page the page Mods closes. For this the main
+  program calls `mods::steps` before `app::events`, and `mods::closes` after `mods::frame`.
+- **Panels of mods and pages.** `mods::room` tells which part of the screen no page hides. A panel that does not fit in there is not drawn.
 - **Before a change that brings more with it** (needs another mod, stops another one, uses graphics code, changes the engine, deletes) the
   page asks once, in plain sentences.
 - **Sliders and texts** wait 250 ms after the last touch. Then the value goes to the data and into the pack.
@@ -180,6 +183,7 @@ sent. New screen code on a guest asks for everything once (`#shared?`).
 | `scripts/check_moddable.py`, with `tests/mods/moddable_test.py` | The 52 functions, structs and examples are the same everywhere. `reload` of every package reads the base game, then each template and each example: no mistake. Lists fields without a value in the base game. Makes the JSON schemas and the language template. The test makes 11 kinds of mistakes in a copy, and each is found |
 
 | `tests/mods/whole_test.py` | The whole game in a real window, no doubles, used like a player: the page Mods, turning on, code, rules, a material, building, a panel, a saved file, a mistake, closing, starting again. It needs the build of `docs/status/ws2-for-ws1.patch`; without it, it says "not tested" |
+| `tests/mods/whole_phone_test.py` | The whole game as an Android app on a virtual phone (WS1's `tools/phone.py`), used with a finger: the same as `whole_test.py`, and also leaving the game, coming back, Back, and swiping the game away. Without a virtual phone that is on, it says "not tested" |
 | `tests/mods/whole_together_test.py` | Two whole games in two windows on one computer, real `session` and `net`: a guest without mods joins, plays, taps a button of the mod, changes along, leaves. It needs `docs/status/ws2-for-ws8.patch` too |
 
 ## 4. What needs others
