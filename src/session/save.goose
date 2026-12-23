@@ -308,8 +308,9 @@ fn save_points(s: const Session&, out: u8[>..]&) -> i32 {                       
 // Every frame: starts a save when it is time, and does a part of the one under way.
 fn autosave(s: Session&, w: const world::World&, m: matter::Matter&, c: const logic::Circuit&, now_ms: f64) {
     if !s.ready || s.tick < 1 { return; }
-    if s.saving { save_some(s, m);  return; }
-    if s.open || s.begun > s.tick { return; }                                           // in the middle of a tick: the next frame
+    if s.saving && !s.image_comes { save_some(s, m);  return; }
+    if s.open || (s.begun > s.tick && !s.saving) { return; }                            // in the middle of a tick: the next frame
+    if make_image(s, w, m, c) { return; }
     if s.wish_point.len > 0 {
         let name = s.wish_point;
         s.wish_point.clear();
@@ -391,11 +392,11 @@ fn open(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&, d
         s.has_wish = false;
         s.file.append(path);
         s.end = 16;
+        if path.len == 0 { return true; }
+        s.held.clear();
         var head: u8[>..] = [];
         put_start(head);
-        if path.len == 0 { s.held.append(head); }
-        else if write_file_atomic(path, head) { know_tail(s); }
-        else { s.end = -1;  say_trouble(s, "This world cannot be saved: Agon may not write there."); }
+        if write_file_atomic(path, head) { know_tail(s); } else { s.end = -1;  say_trouble(s, "This world cannot be saved: Agon may not write there."); }
         return true;
     }
     if !open_state(s, w, m, c, d, path) {
@@ -534,17 +535,16 @@ fn back(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&) {
     for &p in s.crowd { here.push(copy(p)); }
     var points: Point[>..] = [];
     for &p in s.points { points.push(copy(p)); }
-    if !load_state(s, w, m, c, target) {
-        load_state(s, w, m, c, newest);
-        say_trouble(s, "That save point is damaged.");
-        return;
-    }
+    let good = load_state(s, w, m, c, target);
+    if !good { load_state(s, w, m, c, newest);  say_trouble(s, "That save point is damaged."); }        // the state of just now; guests need it, too: the lists of the last ticks are forgotten
     s.me = me;
     s.age = age;
     s.points.clear();
     for &p in points { s.points.push(copy(p)); }
     s.inbox.clear();
     set_people(s, me, here);
+    s.image_comes = false;
+    for slot: u8 in 0..16 { send_again(s, core::PlayerId { slot: slot }); }              // guests get this state as if they joined
 }
 
 // ── Tidying up ──────────────────────────────────────────────────────────────────────────

@@ -44,7 +44,7 @@ kind and version (1): version x 8 + kind      connection (8)      packet number,
 | --- | --- |
 | 1 `ORDERS` | place in the flow (whole), size (2), bytes |
 | 2 `STREAM` | the same for parcels |
-| 3 `ACK` | newest packet number that came (whole), how many ms ago (1), a list of bits for the ones before it (size 1, up to 64 bytes) |
+| 3 `ACK` | newest packet number that came (whole), how many ms ago (1), up to which place all orders are here (whole), a list of bits for the packets before the newest (size 1, then 2, 8 or 64 bytes) |
 
 A packet number is never used twice, so its number and the direction are the nonce. Old and repeated numbers are thrown away (a window of 1,024).
 The host finds a guest by its connection, not by its address: when a valid packet with a newer number comes from another address, the guest
@@ -70,8 +70,10 @@ has moved there.
 
 ## 5. How fast
 
-- Orders: after every second tick, on a fast line (round trip under 12 ms) after every tick. A guest sends commands in the frame they are made.
-- A piece counts as lost when a packet three numbers later was confirmed, or after 1.25 round trips and 20 ms.
+- Orders: after every second tick, on a fast line (round trip under 12 ms) after every tick. A guest sends a deed (a stroke begins, a shape, undo ...) in the
+  frame it is made; walking, drawing and carrying go every second frame.
+- A piece counts as lost when a packet three numbers later was confirmed, or after 1.25 round trips and 20 ms. An answer that comes later still counts:
+  the piece has arrived, and the round trip is measured with it. (Without that a line that becomes slower stays "lost" forever: found by `tests/net/wire`.)
 - Parcels: only so many bytes are on their way at once (the window). It grows while the round trip stays within 15 ms of the shortest one seen, and
   shrinks when it is 40 ms longer or more than one packet in 20 is lost. At most 64 packets per frame and guest.
 - `session::travel` gets the average delay and unevenness of the lists as they arrive; the clock of guests makes the reserve from it.
@@ -85,6 +87,16 @@ has moved there.
 4. Only then its `Join` is ordered: it appears when it can act. (It is not in the world before; the others see its name in the list with "is coming".)
 
 Guests that join at the same time share one snapshot.
+
+**Repair.** A guest whose check value differs from the host's says so (parcel 4). The host sends the state of now, the guest runs on meanwhile, takes the
+state when it is whole, and runs the lists after it once more. It ignores check values until then.
+
+**The host goes back to a save point.** In the flow of orders stands an empty entry and then one of 12 bytes: the tick of the next list and how often this
+world went back (`Session.age`). Every guest gets the state as if it joined. It reads no list of a world that it has not got yet, and leaves out
+lists that are older than its state.
+
+Parcels, first byte: 1 who I am (guest: key, proof, name), 2 wait, the host is asked, 3 come in (slot), 4 for the session, 5 no (why), 6 the tick of the
+first list and `age`. For the session, second byte: 1 a part of a snapshot (64 KB), 2 a check value, 3 I can follow now, 4 I have another check value.
 
 ## 7. Interfaces
 
