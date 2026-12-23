@@ -1,0 +1,88 @@
+#version 450
+// build: PASS=0,1,2,3,4
+// From docs/plans/ws4-solver-prototype.md, word for word: the reference scene of the self-test (docs/ARCHITECTURE.md §11.9).
+// Only the numbers of the buffers are its own, so that it can run beside the game (shaders/common/bindings.glsl).
+// solver.comp: one matter step in three passes: 1 cells, 2 nodes, 3 particles.
+// PASS 0 enters all particles once at the start, PASS 4 forgets the lists of the last step.
+#if PASS == 1
+layout(local_size_x = 32) in;  // one group per used cell, one thread per node around it
+#elif PASS == 2
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+#else
+layout(local_size_x = 64) in;
+#endif
+#extension GL_GOOGLE_include_directive : require
+#include "../bindings.glsl"
+struct Entry { vec4 f, v, a, b, c; };  // place in the cell and mass; motion and heat; gradient
+layout(std430, binding = AT_CHECK + 0) buffer States { ivec4 state[]; };  // 7 per particle: 25 whole numbers
+layout(std430, binding = AT_CHECK + 1) buffer Entries { Entry entry[]; }; // particles, then their mirror images
+layout(std430, binding = AT_CHECK + 2) buffer Nexts { int next[]; };      // next entry of the same cell
+layout(std430, binding = AT_CHECK + 3) buffer Heads { int head[]; };      // first entry of a cell, -1: none
+layout(std430, binding = AT_CHECK + 4) buffer Slots { int slot[]; };      // number of a used cell
+layout(std430, binding = AT_CHECK + 5) buffer Used { int cells, images, pad0, pad1; int used[]; };
+layout(std430, binding = AT_CHECK + 6) buffer Sums { ivec4 sum[]; };
+// per used cell and node: momentum, mass | fill, heat
+layout(std430, binding = AT_CHECK + 7) buffer Nodes { vec4 node[]; };     // motion, fill
+layout(std430, binding = AT_CHECK + 8) buffer Heats { float warm[]; };
+layout(push_constant) uniform Pc { int n; float gravity; };
+#include "common.glsl"
+#define NODE_V(i) node[i].xyz
+#define NODE_FILL(i) node[i].w
+#define NODE_HEAT(i) warm[i]
+#include "solver.glsl"
+
+State load(int i) {
+  ivec4 a = state[i * 7], b = state[i * 7 + 1], c = state[i * 7 + 2], d = state[i * 7 + 3];
+  ivec4 e = state[i * 7 + 4], f = state[i * 7 + 5], g = state[i * 7 + 6];
+  return State(a.xyz, b.xyz, c.xyz, d.xyz, e.xyz, f.xyz, ivec3(c.w, d.w, e.w), a.w, b.w, g.x, g.y);
+}
+void store(int i, State s) {                        // mass and kind never change here
+  state[i * 7] = ivec4(s.pos, s.volume); state[i * 7 + 1] = ivec4(s.move, s.heat);
+  state[i * 7 + 2] = ivec4(s.grad_a, s.stretch_o.x); state[i * 7 + 3] = ivec4(s.grad_b, s.stretch_o.y);
+  state[i * 7 + 4] = ivec4(s.grad_c, s.stretch_o.z); state[i * 7 + 5] = ivec4(s.stretch_d, 0);
+}
+// The only atomic operations of a step are here: one or two per entry.
+void enter(int j, Seen o) {
+  entry[j] = Entry(vec4(part(o.pos), o.mass), vec4(o.v, o.heat), vec4(o.D.a, 0.0), vec4(o.D.b, 0.0), vec4(o.D.c,
+      0.0));
+  int c = cell(o.pos), old = atomicExchange(head[c], j); next[j] = old;
+  if (old < 0) { int s = atomicAdd(cells, 1); used[s] = c; slot[c] = s; }
+}
+#define EMIT(o) enter(n + atomicAdd(images, 1), o);
+
+void main() {
+  int id = int(gl_GlobalInvocationID.x);
+#if PASS == 0
+  if (id < n) { State s = load(id); enter(id, seen(s)); IMAGES(s) }
+#elif PASS == 1  // cells: every thread adds up one node over the entries of its cell
+  int s = int(gl_WorkGroupID.x), k = int(gl_LocalInvocationIndex); if (s >= cells || k >= 27) return;
+  int a = k / 9, b = (k / 3) % 3, c = k % 3; vec3 at = vec3(float(a) - 0.5, float(b) - 0.5, float(c) - 0.5);
+  ivec4 m0 = ivec4(0), m1 = ivec4(0);
+  for (int j = head[used[s]]; j >= 0; j = next[j]) {
+    Entry e = entry[j]; vec3 f = e.f.xyz, o = at - f;
+    float w = pick(weights(f.x), a) * pick(weights(f.y), b) * pick(weights(f.z), c), m = w * e.f.w,
+        q = m * 1048576.0;
+    vec3 v = vec3(e.v.x + dot3(e.a.xyz, o), e.v.y + dot3(e.b.xyz, o), e.v.z + dot3(e.c.xyz, o));
+    m0 += ivec4(int(q * v.x), int(q * v.y), int(q * v.z), int(q));
+    m1.x += int(w * 131072.0); m1.y += int(m * e.v.w * 256.0);
+  }
+  sum[(s * 27 + k) * 2] = m0; sum[(s * 27 + k) * 2 + 1] = m1;
+#elif PASS == 2  // nodes: add up the 27 cells around, divide
+  ivec3 c = ivec3(gl_GlobalInvocationID); int i = (c.x * N + c.y) * N + c.z; ivec4 m0 = ivec4(0), m1 = ivec4(0);
+  for (int k = 0; k < 27; k++) {
+    ivec3 q = c + 1 - ivec3(k / 9, (k / 3) % 3, k % 3);
+    if (any(lessThan(q, ivec3(0))) || any(greaterThan(q, ivec3(N - 1)))) continue;
+    int s = slot[(q.x * N + q.y) * N + q.z]; if (s < 0) continue;
+    int j = (s * 27 + k) * 2; m0 += sum[j]; m1.xy += sum[j + 1].xy;
+  }
+  if (m0.w <= 0) { node[i] = vec4(0.0); warm[i] = 0.0; return; }
+  float r = exact_rcp(float(m0.w)); warm[i] = float(m1.y) * 4096.0 * r;
+  node[i] = vec4(float(m0.x) * r, float(m0.y) * r, float(m0.z) * r, float(m1.x) * P20);
+#elif PASS == 3  // particles: gather, law, move, enter the lists of the next step
+  if (id >= n) return;
+  Around g = gather(state[id * 7].xyz); State s = advance(load(id), g, gravity);
+  store(id, s); enter(id, seen(s)); IMAGES(s)
+#else  // forget the lists of the last step
+  if (id < cells) { int c = used[id]; head[c] = -1; slot[c] = -1; }
+#endif
+}

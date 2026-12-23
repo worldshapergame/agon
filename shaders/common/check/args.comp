@@ -1,0 +1,11 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// shaders/common/check/args.comp (WS1): how many groups the passes of the reference scene need, from the number of used cells.
+#include "../bindings.glsl"
+layout(local_size_x = 1) in;
+layout(std430, binding = AT_CHECK + 5) readonly buffer Used { int cells; };
+layout(std430, binding = AT_CHECK + 9) writeonly buffer Args { uint groups[6]; };
+void main() {
+    groups[0] = uint(cells);        groups[1] = 1u; groups[2] = 1u;          // one group per used cell
+    groups[3] = uint(cells + 63) / 64u; groups[4] = 1u; groups[5] = 1u;      // one thread per used cell
+}

@@ -1,0 +1,18 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// shaders/common/check/exact.comp (WS1): the functions of exact.glsl for many numbers. src/gfx/check.goose calculates the same
+// on the processor and compares every bit.
+#include "../bindings.glsl"
+#include "../exact.glsl"
+layout(local_size_x = 64) in;
+layout(std430, binding = AT_CHECK) writeonly buffer Results { uvec4 result[]; };
+layout(push_constant) uniform Push { uint count; };
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= count) return;
+    uint r = exact_rand(uvec2(42u, 7u), uvec2(i, 0u), uvec2(i * 3u, 0u), uvec2(0u), uvec2(0u), 1u);
+    float x = uintBitsToFloat((r & 0x7fffffu) | ((95u + (r >> 23) % 64u) << 23));       // 2^-32 to 2^32
+    float dot = exact_dot(vec3(x, 1.5, -x), vec3(0.3, x, x * 0.7));
+    result[i] = uvec4(r, floatBitsToUint(exact_rcp(x)), floatBitsToUint(exact_rsq(x)), floatBitsToUint(dot));
+}

@@ -1,0 +1,336 @@
+{
+  "goose": {
+    "version": "v2026.6", "group": "always", "strip": 1,
+    "linux": {
+      "url": "https://github.com/aardappel/goose/releases/download/v2026.6/goose-v2026.6-linux-x64.tar.gz",
+      "sha256": "76a4b32b72f8af6e2dbe117a7bcb39318a95781c1f0292e27bc946a83702640b"
+    },
+    "darwin": {
+      "url": "https://github.com/aardappel/goose/releases/download/v2026.6/goose-v2026.6-macos-arm64.tar.gz",
+      "sha256": "5630064dfe42fab06e43f198e3a37586cf7bdb66e75b3a0ba72c23c0ee1b0452"
+    },
+    "win32": {
+      "url": "https://github.com/aardappel/goose/releases/download/v2026.6/goose-v2026.6-windows-x64.zip",
+      "sha256": "dd1d8aa6020809e148a6b9161fa16e0d7cfce309e3859108908253b742d46d0d"
+    }
+  },
+  "ndk": {
+    "version": "r29", "group": "build", "strip": 1,
+    "url": "https://dl.google.com/android/repository/android-ndk-r29-linux.zip",
+    "sha256": "4abbbcdc842f3d4879206e9695d52709603e52dd68d3c1fff04b3b5e7a308ecf",
+    "only": [
+      "source.properties", "NOTICE*", "meta/*", "build/cmake/*", "shader-tools/linux-x86_64/glslc",
+      "shader-tools/linux-x86_64/spirv-as", "shader-tools/linux-x86_64/spirv-dis", "shader-tools/linux-x86_64/spirv-val",
+      "shader-tools/linux-x86_64/libc++.so", "toolchains/llvm/prebuilt/linux-x86_64/bin/clang",
+      "toolchains/llvm/prebuilt/linux-x86_64/bin/clang-21", "toolchains/llvm/prebuilt/linux-x86_64/bin/clang++",
+      "toolchains/llvm/prebuilt/linux-x86_64/bin/lld", "toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld",
+      "toolchains/llvm/prebuilt/linux-x86_64/bin/ld", "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar",
+      "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib", "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm",
+      "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip", "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy",
+      "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objdump", "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf",
+      "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readobj", "toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-symbolizer",
+      "toolchains/llvm/prebuilt/linux-x86_64/bin/*-linux-android29-clang*",
+      "toolchains/llvm/prebuilt/linux-x86_64/AndroidVersion.txt", "toolchains/llvm/prebuilt/linux-x86_64/lib/libc++*.so*",
+      "toolchains/llvm/prebuilt/linux-x86_64/lib/libunwind.so", "toolchains/llvm/prebuilt/linux-x86_64/lib/libxml2.so*",
+      "toolchains/llvm/prebuilt/linux-x86_64/lib/x86_64-unknown-linux-gnu/*.so*",
+      "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/include/*",
+      "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a",
+      "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/libclang_rt.builtins-x86_64-android.a",
+      "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64/libunwind.a",
+      "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/aarch64/libatomic.a",
+      "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/x86_64/libunwind.a",
+      "toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/x86_64/libatomic.a",
+      "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include/*",
+      "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/29/*",
+      "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/*.a",
+      "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/*.so",
+      "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/29/*",
+      "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/*.a",
+      "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/x86_64-linux-android/*.so"
+    ]
+  },
+  "zig": {
+    "version": "0.17.1", "group": "build", "strip": 1,
+    "url": "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz",
+    "sha256": "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a"
+  },
+  "android-build-tools": {
+    "version": "36.0.0", "group": "build", "strip": 1,
+    "url": "https://dl.google.com/android/repository/build-tools_r36_linux.zip",
+    "sha256": "5d9ac77fb6ff43d9da518a337b4fcf8f9097113df531d99ccefe80ef7ce8250b",
+    "only": [
+      "aapt2", "zipalign", "apksigner", "d8", "lib/apksigner.jar", "lib/d8.jar", "lib64/*", "NOTICE.txt", "source.properties"
+    ]
+  },
+  "android-platform": {
+    "version": "36-r02", "group": "build", "strip": 1,
+    "url": "https://dl.google.com/android/repository/platform-36_r02.zip",
+    "sha256": "37607369a28c5b640b3a7998868d45898ebcb777565a0e85f9acf36f29631d2e",
+    "only": [
+      "android.jar", "source.properties"
+    ]
+  },
+  "java": {
+    "version": "17.0.21.1+2", "group": "build", "strip": 1,
+    "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21.1%2B2/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21.1_2.tar.gz",
+    "sha256": "0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4",
+    "never": [
+      "lib/src.zip", "jmods/*", "man/*", "demo/*"
+    ]
+  },
+  "cmake": {
+    "version": "4.5.1", "group": "build",
+    "url": "https://files.pythonhosted.org/packages/5c/ca/22ec0453672516eea31f2fc245505b7aef435e5b4b9d76a08b846fafc0c9/cmake-4.5.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+    "sha256": "05f9049726eea26e73392069898c454035e0e27b81a0b17bbaab92250e38fe08",
+    "never": [
+      "cmake/data/doc/*", "cmake/data/bin/ccmake", "cmake/data/bin/ctest", "cmake/data/bin/cpack"
+    ]
+  },
+  "ninja": {
+    "version": "1.13.2", "group": "build",
+    "url": "https://files.pythonhosted.org/packages/6e/53/ebfed7b689c338dd8ebeec9c0730c8d56821292f14e2536e5f3ef1a05744/ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+    "sha256": "65a24341b5ac09fcadcc37082660be40a94174e51a937fabf6e2cae26225fa2c"
+  },
+  "sdl": {
+    "version": "3.4.22", "group": "build", "strip": 1,
+    "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz",
+    "sha256": "60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427",
+    "never": [
+      "test/*", "examples/*", "docs/*", "VisualC/*", "VisualC-GDK/*", "Xcode/*"
+    ]
+  },
+  "sdl-windows": {
+    "version": "3.4.22", "group": "build", "strip": 1,
+    "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-devel-3.4.22-mingw.tar.gz",
+    "sha256": "ae41d22d9ce52214e9d691415caaa1205d9e3eedd0a903a87b0202dba73975c0",
+    "only": [
+      "x86_64-w64-mingw32/bin/SDL3.dll", "x86_64-w64-mingw32/lib/libSDL3.dll.a", "LICENSE.txt"
+    ]
+  },
+  "sdl-linux": {
+    "version": "3.4.22", "group": "build",
+    "files": [
+      {"url": "https://conda.anaconda.org/conda-forge/linux-64/sdl3-3.4.22-h8e1bbd5_0.conda",
+       "sha256": "5470e866348ed792dd2e1e4b7f3c3c938005c67fbf423a6af54c34c53c5b62f7"}
+    ],
+    "only": [
+      "lib/libSDL3.so*", "info/licenses/*"
+    ]
+  },
+  "vulkan-headers": {
+    "version": "1.4.350.0", "group": "build", "strip": 1,
+    "url": "https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/vulkan-sdk-1.4.350.0.tar.gz",
+    "sha256": "70270d10bf2c1e074a06ee37a50b75d332993d1b80a1d9526eeed2da6d82ed22",
+    "only": [
+      "include/vulkan/*.h", "include/vk_video/*", "LICENSE*"
+    ]
+  },
+  "monocypher": {
+    "version": "4.0.3", "group": "third", "strip": 1,
+    "url": "https://github.com/LoupVaillant/Monocypher/releases/download/4.0.3/monocypher-4.0.3.tar.gz",
+    "sha256": "8cc9bc341a66249016db9bd70e9142d8d0aef9945973744b1ac05dbc55d8ee66",
+    "only": [
+      "src/monocypher.c", "src/monocypher.h", "LICENCE.md"
+    ]
+  },
+  "miniz": {
+    "version": "3.1.2", "group": "third",
+    "url": "https://github.com/richgel999/miniz/releases/download/3.1.2/miniz-3.1.2.zip",
+    "sha256": "f0446d863f9c19926ad9483c523fdc42e42b8d4a6a431d27e09d49c79a140d9a",
+    "only": [
+      "miniz.c", "miniz.h", "LICENSE"
+    ]
+  },
+  "stb": {
+    "version": "2186693", "group": "third",
+    "files": [
+      {"url": "https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_image.h",
+       "sha256": "dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020"},
+      {"url": "https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_image_write.h",
+       "sha256": "5d89edc8bffd848f3e138b2a1dbec67aadbed591894bde16ade7c83dc233af9b"},
+      {"url": "https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_vorbis.c",
+       "sha256": "97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764"}
+    ]
+  },
+  "lavapipe": {
+    "version": "25.2.8", "group": "test",
+    "files": [
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/m/mesa/mesa-vulkan-drivers_25.2.8-0ubuntu0.24.04.5_amd64.deb",
+       "sha256": "899f3708357e1cec871de41f34ab62303ea003f1fff2a41999b792af5e09e065"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/v/vulkan-loader/libvulkan1_1.3.275.0-1build1_amd64.deb",
+       "sha256": "ccf4fe8f4461442f27ea2494c7ae650b60bd396fec2688b0c44a27d66a222f74"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/universe/v/vulkan-validationlayers/vulkan-validationlayers_1.3.275.0-1_amd64.deb",
+       "sha256": "3f5e9b53fbaabe32d770d3608912c04a33b8683385df9a5472fe062c16850746"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/universe/x/xorg-server/xvfb_21.1.12-1ubuntu1.9_amd64.deb",
+       "sha256": "2011271eabcc2eb460e99995c5ef26e46633e87d04f570e305b62f178f7b452c"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libx11/libx11-6_1.8.7-1ubuntu0.1_amd64.deb",
+       "sha256": "9102f73477081a9a57994c80587ca9760341f644ed51bdfa46f2248083d418b3"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxext/libxext6_1.3.4-1build2_amd64.deb",
+       "sha256": "45783969a9ece9d7b7b733b8c60981584c53c6bc5ee3b42d295d2f80d1285679"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxcursor/libxcursor1_1.2.1-1build1_amd64.deb",
+       "sha256": "1a4beee621454e42fe0d2f4e1633611126e43d891f0aec28e4a06744f6e9f04d"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxi/libxi6_1.8.1-1ubuntu0.2_amd64.deb",
+       "sha256": "5820219e0392a945ca61fb9ba9ed404ea513b95f7141fd540decc88269dae54a"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxrandr/libxrandr2_1.5.2-2build1_amd64.deb",
+       "sha256": "f2955a5e594f5724b58ad241d9231ea191cb36574a0d5e5ca6b661cd41d6256d"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxfixes/libxfixes3_6.0.0-2build1_amd64.deb",
+       "sha256": "0ee1015cccd063249e01c0cd0bf45f513c8ac9a1e5e485070c12e69192455e4a"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxss/libxss1_1.2.3-1build3_amd64.deb",
+       "sha256": "0ac60a2cc034ccc4bf4e2f846f38110469d7ae43b47e808d67aafc538bc3695e"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxtst/libxtst6_1.2.3-1.1ubuntu0.1_amd64.deb",
+       "sha256": "2340688e034d5dd3f5ec180b1bed32407de16db1679ce85cec3e2d34625f50dd"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxkbcommon/libxkbcommon0_1.6.0-1build1_amd64.deb",
+       "sha256": "2b9caeb423efb540296a1cb20b872cc630c23908407ecb5c1c787a617622d664"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/f/freetype/libfreetype6_2.13.2+dfsg-1ubuntu0.2_amd64.deb",
+       "sha256": "8c6d3bac5a6197fa2f48b2d56f04f3ffecaa7082eeab91b0939f97a40adc88a6"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/f/fontconfig/libfontconfig1_2.15.0-1.1ubuntu2_amd64.deb",
+       "sha256": "a2bc05cfef021fdb84285036f98eda5ebec3c4b7a378f5aa2bdba5c4d3d8d586"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libd/libdrm/libdrm-amdgpu1_2.4.125-1ubuntu0.1~24.04.2_amd64.deb",
+       "sha256": "aa29b7898bae596bf07e55ba178cf8d5ea698fe83688e1b34520d86010251a7a"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libd/libdrm/libdrm2_2.4.125-1ubuntu0.1~24.04.2_amd64.deb",
+       "sha256": "4d3e858dd57be617c49d87c5ddcdb35df744a4f0a559981256ae2ba174718584"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/e/elfutils/libelf1t64_0.190-1.1ubuntu0.2_amd64.deb",
+       "sha256": "5c801e4dcaa377b8d122f55551d9a1b846c75f126608ab053636c1472b44a008"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/e/expat/libexpat1_2.6.1-2ubuntu0.9_amd64.deb",
+       "sha256": "a0e034d5f62655f7176c888da29ce30578513d8fdfebccad7d0bc3decae224c2"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/l/llvm-toolchain-20/libllvm20_20.1.2-0ubuntu1~24.04.3_amd64.deb",
+       "sha256": "f018e71c72c7a4742fb1aff9dc98b45586f42e6ea464d4918af7e3772b7f0658"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/w/wayland/libwayland-client0_1.22.0-2.1build1_amd64.deb",
+       "sha256": "6af0aed41d75149bea22fa468f01eb058ffe3e35ef07ff2f13fb88a90387881d"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libx11/libx11-xcb1_1.8.7-1ubuntu0.1_amd64.deb",
+       "sha256": "5ce7093e58aaaf753ed0904351a4e07f209e0c282ee8ef4f5f7988d0b40dccc1"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxcb/libxcb-dri3-0_1.15-1ubuntu2_amd64.deb",
+       "sha256": "3d3d0e95e56ae16010a84883196b8153cba62d6831f9aaee2a68c46f20c7c004"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxcb/libxcb-present0_1.15-1ubuntu2_amd64.deb",
+       "sha256": "2e36e6557e87dbfd64df3143cbf81a4f75c3447501a545b4730511d228b0dd17"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxcb/libxcb-randr0_1.15-1ubuntu2_amd64.deb",
+       "sha256": "b5cb519823a05a617b543dc9b6a9289b7648b20048244abe021caa706309835a"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxcb/libxcb-shm0_1.15-1ubuntu2_amd64.deb",
+       "sha256": "229d1280d459f1ba44c22939d3f9b61d9d20932d9a646b3fe4ce50be4cdf2325"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxcb/libxcb-sync1_1.15-1ubuntu2_amd64.deb",
+       "sha256": "14286795a258593259923619073e50c15345673befae2733f7b0577b07359aa8"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxcb/libxcb-xfixes0_1.15-1ubuntu2_amd64.deb",
+       "sha256": "0b2ab64af92a71e3d1a35e3c819880ee28d04bfac81360df68ae8d8e9663ebd2"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxcb/libxcb1_1.15-1ubuntu2_amd64.deb",
+       "sha256": "e1c6611d11ad7398326f1bf028afc34c3b14c51d917a3426b966ed4b9687fa58"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxshmfence/libxshmfence1_1.3-1build5_amd64.deb",
+       "sha256": "bc6de4bfaf9050a8ba83d4bcfb114131b081084a7972c03417f8523d52b5c742"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libz/libzstd/libzstd1_1.5.5+dfsg2-2ubuntu0.1_amd64.deb",
+       "sha256": "e1fde746dfc7e66f0606c2d4e2c55c8f1f430f37ac3a634680ba77e73c114bdb"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/x/xorg-server/xserver-common_21.1.12-1ubuntu1.9_all.deb",
+       "sha256": "ceeac76b9c94973c71e4e6566fa9ff5d3caae9716775d840810a4e1ad749a737"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libg/libglvnd/libgl1_1.7.0-1build1_amd64.deb",
+       "sha256": "e2b2fadeb883f073b566ad1d7874f6702397514d258473e96152a89d4d502a09"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/p/pixman/libpixman-1-0_0.42.2-1build1_amd64.deb",
+       "sha256": "d9c2931c4c424615eeab9dd5ae08bfc608b84e803c1d3ccddf319270db213421"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libu/libunwind/libunwind8_1.6.2-3build1.1_amd64.deb",
+       "sha256": "825cb8724bb6b3389587e30c03ab3381f56a2422cafe3b1945f37e055c65e942"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxau/libxau6_1.0.9-1build6_amd64.deb",
+       "sha256": "e40d29f1d1a62393bacaedebe0da3d9006084152a9f7e5e029293f08ce1c5c80"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxdmcp/libxdmcp6_1.1.3-0ubuntu6_amd64.deb",
+       "sha256": "bcd336fce11ce2a45f34d0f95e6980af22529f22147e8f98c156e5cee8ee42bb"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxfont/libxfont2_2.0.6-1+deb13u1build0.24.04.2_amd64.deb",
+       "sha256": "e2ed49a20ccff6ffa52719a6cd118538e24c434d9035acd7fb736e7e4f8d6485"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/x/xauth/xauth_1.1.2-1build1_amd64.deb",
+       "sha256": "037e70571f39384e28c4ad0db07b44de11f0911ee6c02445560979b417012650"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/x/x11-xkb-utils/x11-xkb-utils_7.7+8build2_amd64.deb",
+       "sha256": "69df4191e165f8b89d067f6234fcce89a4923d27d1e66dd92e6d63d6da93cdb0"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libx11/libx11-data_1.8.7-1ubuntu0.1_all.deb",
+       "sha256": "5cb70f7a8e7178e0bae4fd49eee49feaed623d2d821caf6ea5862b66f9e9630b"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxrender/libxrender1_0.9.10-1.1ubuntu0.1_amd64.deb",
+       "sha256": "6dfbda7f30bc5c77515622aed7b24e44e38a3c6a317d981894ab1eaafe55bd39"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/x/xkeyboard-config/xkb-data_2.41-2ubuntu1.1_all.deb",
+       "sha256": "e99f2a0b4c56cdf35dec489e56b6a8418826cab8ce6306ec6d0bd98e2cd0014a"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/b/brotli/libbrotli1_1.1.0-2ubuntu0.1_amd64.deb",
+       "sha256": "70b188a86d81f30d7510aab30e25d638ed5037dded6691af1533952b71ac61de"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libp/libpng1.6/libpng16-16t64_1.6.43-5ubuntu0.7_amd64.deb",
+       "sha256": "863d6abb089b2820ceba98e6b18f06eaacc55f9b05827001e7b4021a9a7b246c"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libd/libdrm/libdrm-common_2.4.125-1ubuntu0.1~24.04.2_all.deb",
+       "sha256": "0b60996bc18fa1545e60a47bb0fe1a7f360ec06fe62ba35fb8d8ba2a54e62166"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libe/libedit/libedit2_3.1-20230828-1build1_amd64.deb",
+       "sha256": "3afbc8ddf835049dd4d88275b9d13680e4c4cdd59e191cbd63424152cc08e00e"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libf/libffi/libffi8_3.4.6-1build1_amd64.deb",
+       "sha256": "637e6a7744de08cd331a41f4efd0d24e6ea9064843dea9d1c6ca87bdb5f038a2"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxml2/libxml2_2.9.14+dfsg-1.3ubuntu3.10_amd64.deb",
+       "sha256": "c5a065f85c1e6f605741e365e40cad71c3ceb0e85e2791400bd35b8896e12ad1"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libg/libglvnd/libglvnd0_1.7.0-1build1_amd64.deb",
+       "sha256": "33f5e07c74f73c2bfb44086ae0f9e6da52acd6c104d30ffe8fd768d8253d5e82"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libg/libglvnd/libglx0_1.7.0-1build1_amd64.deb",
+       "sha256": "aa4953182f30abde90cb5b072e83d7286b557b325769b8686196a7bd396d8795"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libb/libbsd/libbsd0_0.12.1-1build1.1_amd64.deb",
+       "sha256": "f3857b0863ac5cfd4263e9bf6cfb1d4be88d5321e4070d5bc2b62b0949e6c86f"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libf/libfontenc/libfontenc1_1.1.8-1build1_amd64.deb",
+       "sha256": "0c5d57211cac9659e7f4c856f5e1922c4a522fe8bcf5776e9707b2811f965702"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxmu/libxmuu1_1.1.3-3build2_amd64.deb",
+       "sha256": "27428f8d7b63c38424177d5b3b8b2b89d519956ccfe969927cd0a20cdec977c0"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxaw/libxaw7_1.0.14-1build2_amd64.deb",
+       "sha256": "2a9cdc82ecf566de76e05394efc604c9cced49e12c28b10e1ca101062b47bac0"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxkbfile/libxkbfile1_1.1.0-1build4_amd64.deb",
+       "sha256": "22ac5b7dca740e606261cebdfaf1a07738e92ad3d123570694374ddb4d5afea2"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxt/libxt6t64_1.2.1-1.2build1_amd64.deb",
+       "sha256": "2e4317d5ae1a45e517771ea0b8d93519b5f915ab08983facecd480d64dbd1489"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/i/icu/libicu74_74.2-1ubuntu3.3_amd64.deb",
+       "sha256": "8f7ffb2b03dbad52edd6244b80ea17a08c6ac72852a0755c799cfa0ad29548d0"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/m/mesa/libglx-mesa0_25.2.8-0ubuntu0.24.04.5_amd64.deb",
+       "sha256": "0bc964889cb24ecef3d241f8ee88540aea96b7dd1c811f6efcefdb04fc197129"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libm/libmd/libmd0_1.1.0-2build1.1_amd64.deb",
+       "sha256": "e5ba01d3c41f256aaf57ec59aa0554857162e3e7f97cdfbff1ed2c0e8d720ee7"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxmu/libxmu6_1.1.3-3build2_amd64.deb",
+       "sha256": "05c13bce0e9a80139dfa72cc8e7a695b4f7d58b1884423929eade62179d99853"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxpm/libxpm4_3.5.17-1ubuntu0.24.04.2_amd64.deb",
+       "sha256": "e14b1581dc675ded6519132f5fccb31b39d534117399d3153082e353b6fe2704"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libi/libice/libice6_1.0.10-1build3_amd64.deb",
+       "sha256": "ad1edb5303574fee154e487947177e5bd15363aa71b92f78f5a2a7145fdb81c5"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libs/libsm/libsm6_1.2.3-1build3_amd64.deb",
+       "sha256": "1d27ebc381b499075a28c504be4d7d424c63b6866354736ac7f8d25813860cdf"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxcb/libxcb-glx0_1.15-1ubuntu2_amd64.deb",
+       "sha256": "d07cde26c70fe92df7c327928371e495cc4570fed2d6518758a5db5715cb34c1"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libx/libxxf86vm/libxxf86vm1_1.1.4-1build4_amd64.deb",
+       "sha256": "48b2799f52b86505d2bc91dcb1bfa6536545635b9849cb693d274d934116a8da"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/m/mesa/mesa-libgallium_25.2.8-0ubuntu0.24.04.5_amd64.deb",
+       "sha256": "36a2813f4dc26c713a716a776fab407e49e831706960b19fd7007ef907da38eb"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/m/mesa/libgl1-mesa-dri_25.2.8-0ubuntu0.24.04.5_amd64.deb",
+       "sha256": "c7ed56ca57d9fd6bcc0f6d88ab98c00e22ffc55063bfcd5af726c8365c148e4c"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/u/util-linux/libuuid1_2.39.3-9ubuntu6.7_amd64.deb",
+       "sha256": "43c6f2ea80e8042f0635ba60e1d0aae78e83a07388ac6258befc938d492379a0"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libd/libdrm/libdrm-intel1_2.4.125-1ubuntu0.1~24.04.2_amd64.deb",
+       "sha256": "847195765b9ef7e7886677aeae9987aa54e496758b4e6e5a4ed2cb580b252244"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/l/lm-sensors/libsensors5_3.6.0-9build1_amd64.deb",
+       "sha256": "515ed1fbe2bc99926c44fe10b1beb9c3510068c344adda334303098d669ba1e5"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/m/mesa/libgbm1_25.2.8-0ubuntu0.24.04.5_amd64.deb",
+       "sha256": "e841e7d681bec57ffff70df1a9950e5ff42b0f6def7d1a98d7e8671b180bbbe8"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/libp/libpciaccess/libpciaccess0_0.17-3ubuntu0.24.04.3_amd64.deb",
+       "sha256": "87a3b1c2a09f54d229e5e1f5424adc806e8f99bbb8aa8c8dea114b727f7a5a96"},
+      {"url": "https://snapshot.ubuntu.com/ubuntu/20261223T000000Z/pool/main/l/lm-sensors/libsensors-config_3.6.0-9build1_all.deb",
+       "sha256": "148103a436fd273dabfe0fe41dc54873df46227b59b2c7ac7339d7e2ddfd033b"}
+    ],
+    "never": [
+      "usr/share/doc/*", "usr/share/man/*", "usr/share/lintian/*"
+    ]
+  },
+  "wine": {
+    "version": "11.23", "group": "try", "strip": 1,
+    "url": "https://github.com/Kron4ek/Wine-Builds/releases/download/11.23/wine-11.23-amd64-wow64.tar.xz",
+    "sha256": "9f5cda8a0f5f8ca0e08337fd133952ae49f0eddf9f63a6879ccec47cdfcc294d"
+  },
+  "emulator": {
+    "version": "37.3.10", "group": "try", "strip": 1,
+    "url": "https://dl.google.com/android/repository/emulator-linux_x64-16970787.zip",
+    "sha256": "a4405349d8a9c52136ab7861e5331dc40e85574bd91cb8889a298a2ff4c52e26",
+    "never": [
+      "lib64/qt/*", "qemu/*/qemu-system-aarch64*", "qemu/*/qemu-system-armel*", "qemu/*/qemu-system-i386*",
+      "qemu/*/qemu-system-x86_64", "netsimd*", "nimble_bridge", "resources/Toren*", "*.a", "lib64/vulkan/glslangValidator"
+    ]
+  },
+  "adb": {
+    "version": "37.0.4", "group": "try", "strip": 1,
+    "url": "https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip",
+    "sha256": "dc3b78d8707b2163a510bc6a4715315e7735df71282d5112544fceeb96ad9ec8",
+    "only": ["adb", "lib64/*", "NOTICE.txt"]
+  },
+  "android-16": {
+    "version": "36-r02", "group": "try", "strip": 1,
+    "url": "https://dl.google.com/android/repository/sys-img/android/x86_64-36_r02.zip",
+    "sha256": "e1b9d9fb665001ef27b16e57d8762a2d54aec6bff617e17506edb8676667b9da"
+  }
+}

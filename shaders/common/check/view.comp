@@ -1,0 +1,63 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// build: PART=0,1,2
+// picture only
+// shaders/common/check/view.comp (WS1): shows the reference scene, every particle as a shaded ball. PART 0 empties the picture,
+// 1 draws the balls, the nearest one wins, 2 gives them their colours.
+#include "../bindings.glsl"
+layout(push_constant) uniform Push { vec2 size; vec2 middle; float scale, turn; int count; };      // pixels; pixels per cell
+layout(r32ui, binding = AT_CHECK + 10) uniform uimage2D dots;     // depth 18 bits, light 6, speed 6, kind 2
+
+#if PART == 0
+layout(local_size_x = 8, local_size_y = 8) in;
+void main() { imageStore(dots, ivec2(gl_GlobalInvocationID.xy), uvec4(0)); }
+
+#elif PART == 1
+layout(local_size_x = 64) in;
+layout(std430, binding = AT_CHECK) readonly buffer States { ivec4 state[]; };
+void main() {
+    int id = int(gl_GlobalInvocationID.x);
+    if (id >= count) return;
+    vec3 p = vec3(state[id * 7].xyz) / 1048576.0 - vec3(16.0, 11.0, 16.0);     // cells from the middle of the box
+    float speed = length(vec3(state[id * 7 + 1].xyz)) / 16777216.0 * 360.0 / 16.0;                    // metres per second
+    uint kind = uint(state[id * 7 + 6].y) & 3u;
+    float c = cos(turn), s = sin(turn);
+    p = vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x);                       // around the upright axis, then from a little above
+    p = vec3(p.x, 0.91 * p.y - 0.41 * p.z, 0.91 * p.z + 0.41 * p.y);
+    vec2 at = middle + vec2(p.x, -p.y) * scale;
+    float r = 0.45 * scale;
+    ivec2 lo = max(ivec2(floor(at - r)), ivec2(0)), hi = min(ivec2(ceil(at + r)), ivec2(size) - 1);
+    for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++) {
+        vec2 o = (vec2(x, y) + 0.5 - at) / r;
+        float d = dot(o, o);
+        if (d > 1.0) continue;
+        vec3 n = vec3(o.x, -o.y, sqrt(1.0 - d));
+        float light = 0.25 + 0.75 * max(dot(n, vec3(-0.41, 0.74, 0.53)), 0.0);
+        uint depth = uint(clamp((p.z + n.z * 0.45) / 64.0 + 0.5, 0.0, 1.0) * 262143.0);
+        imageAtomicMax(dots, ivec2(x, y), depth << 14 | uint(light * 63.0) << 8 | uint(clamp(speed / 5.0, 0.0, 1.0) * 63.0) << 2 | kind);
+    }
+}
+
+#else
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(rgba8, binding = AT_CHECK + 11) writeonly uniform image2D picture;
+float depth_at(ivec2 p) { return float(imageLoad(dots, clamp(p, ivec2(0), ivec2(size) - 1)).x >> 14) / 262143.0 * 64.0; }
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(p, ivec2(size)))) return;
+    float down = (float(p.y) + 0.5) / size.y;
+    vec3 colour = mix(vec3(0.035, 0.05, 0.085), vec3(0.09, 0.12, 0.17), down);
+    uint v = imageLoad(dots, p).x;
+    if (v != 0u) {
+        float light = float(v >> 8 & 63u) / 63.0, speed = float(v >> 2 & 63u) / 63.0;
+        uint kind = v & 3u;
+        colour = kind == 0u ? mix(vec3(0.05, 0.28, 0.62), vec3(0.55, 0.85, 0.95), speed) : kind == 1u ? vec3(0.85, 0.26, 0.12) : vec3(0.80, 0.62, 0.32);
+        float here = float(v >> 14) / 262143.0 * 64.0, hidden = 0.0;           // what stands in front darkens the edges behind it
+        int far = max(int(scale * 0.25), 1);
+        for (int k = 0; k < 4; k++) hidden += clamp(depth_at(p + ivec2(k == 0 ? far : k == 1 ? -far : 0, k == 2 ? far : k == 3 ? -far : 0)) - here - 0.5, 0.0, 2.0);
+        colour *= light * exp(-0.35 * hidden);
+        colour = sqrt(colour);                                                 // about what a display expects
+    }
+    imageStore(picture, p, vec4(colour, 1.0));
+}
+#endif
