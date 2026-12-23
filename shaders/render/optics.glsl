@@ -18,6 +18,7 @@ layout(std430, binding = AT_LOOKS) readonly buffer Looks { Look looks[]; };
 
 bool is_clear(Look k) { return k.face.w > 0.5; }
 bool is_mirror(Look k) { return k.body.w > 0.5 && k.body.z < 0.1; }      // so smooth a metal that a rough face's spread is less than a pixel sees
+bool is_coated(Look k) { return k.face.x > 0.0 && k.body.w <= 0.5; }     // a clear face lies over the matt light
 
 // ── A smooth face ───────────────────────────────────────────────────────────────────────
 // What a face between two clear things gives back of light that comes to it at this cosine; `eta`: how many times slower
@@ -87,6 +88,13 @@ float not_caught(float v, float l, float rough) {
 Bands matt_of(Look k, float cosine) {
     if (k.body.w >= 1.0) return bands(0.0);
     return times(k.give, bands(1.0) - given_back_all(k, cosine)) * (1.0 - k.body.w);
+}
+
+// The facts of common.glsl about a surface
+uint facts_of(Look k, bool glass) {
+    // (the shine of a rough coat is so wide that the rays for its matt light do for both)
+    uint needs = k.body.w > 0.5 ? NEEDS_GLOSS : k.face.x > 0.0 && k.body.z < 0.5 ? NEEDS_BOTH : NEEDS_MATT;
+    return needs | (glass ? BEHIND_GLASS : 0u) | (uint(clamp(k.body.z, 0.0, 1.0) * 31.0 + 0.5) << 3);
 }
 
 #endif

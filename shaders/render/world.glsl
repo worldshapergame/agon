@@ -13,7 +13,7 @@ struct Body { vec4 ball; ivec4 parts; };       // a ball around it, its radius b
 struct Part { vec4 at; vec4 way; };            // 0 half space: way, at.w how far along it; 1 ball: at, radius; 2 round bar: at, radius, way; which of them is in way.w
 layout(std430, binding = AT_STAND_IN) readonly buffer StandIn { ivec4 many; Body bodies[32]; Part parts[]; };
 
-struct Met { float far; int what; };           // how far along the ray; what is there, or NOTHING
+struct Met { float far; int what; float left; };       // how far along the ray; what is there, or NOTHING; how far that still is from there
 
 // Waves on water: how high, and how steep towards x and z. Six long-crested ones that run as deep water's do.
 vec3 waves(vec2 p) {
@@ -69,12 +69,12 @@ uint near_ray(vec3 from, vec3 along, float begin, float end, float wide, out flo
 // How far to the next surface along the ray, between `begin` and `end` metres. `wide`: how wide the ray is at a metre; it
 // may stop where the distance is less than that. `inside`: the clear body the ray goes through, or NOTHING.
 bool find(vec3 from, vec3 along, float begin, float end, float wide, int inside, out Met met) {
-    met = Met(end, NOTHING);
+    met = Met(end, NOTHING, 0.0);
     for (int i = 0; i < many.x; ++i) {           // half spaces without an end, as the ground, are met at once
         if (bodies[i].ball.w >= 0.0) continue;
         Part k = parts[bodies[i].parts.x];
         float steep = dot(k.way.xyz, along), t = (k.at.w - dot(k.way.xyz, from)) / steep;
-        if (steep < 0.0 && t > begin && t < met.far) met = Met(t, i);
+        if (steep < 0.0 && t > begin && t < met.far) met = Met(t, i, 0.0);
     }
     float t;
     uint near = near_ray(from, along, begin, met.far, wide, t);
@@ -88,7 +88,7 @@ bool find(vec3 from, vec3 along, float begin, float end, float wide, int inside,
             if (b == inside) e = -e;
             if (e < d) { d = e; what = b; }
         }
-        if (d < max(wide * t * 0.25, 2.0e-6 * (1.0 + t))) { met = Met(t, what); return true; }
+        if (d < max(wide * t * 0.25, 2.0e-6 * (1.0 + t))) { met = Met(t, what, d); return true; }
         t += d;
     }
     return met.what != NOTHING;

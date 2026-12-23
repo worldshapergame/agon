@@ -44,6 +44,10 @@ vec3 way_through(vec2 pixel) {
     return frame.ahead.xyz + frame.right.xyz * p.x + frame.down.xyz * p.y;
 }
 vec2 ray_place(ivec2 pixel) { return vec2(pixel) + 0.5 + frame.jitter.xy; }
+vec3 old_way_through(vec2 pixel) {                      // the same in the last frame
+    vec2 p = pixel / vec2(frame.size.xy) * 2.0 - 1.0;
+    return frame.old_ahead.xyz + frame.old_right.xyz * p.x + frame.old_down.xyz * p.y;
+}
 // Where the last frame's picture had this place: 0 to 1 from its upper left corner
 vec2 old_place(vec3 p) {
     vec3 v = p - frame.old_eye.xyz;
@@ -60,16 +64,16 @@ mat3 axes(vec3 n) {
 }
 
 // ── Packing ─────────────────────────────────────────────────────────────────────────────
-// A way of length 1 in 2 x `bits` bits: on the faces of an octahedron
+// A way of length 1 in 2 x `bits` bits: on the faces of an octahedron. (Counted from 0 to an even number, so that ways along the axes, as floors and walls have, stay exact.)
 uint pack_way(vec3 n, uint bits) {
     n /= abs(n.x) + abs(n.y) + abs(n.z);
     vec2 p = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * mix(vec2(-1.0), vec2(1.0), greaterThanEqual(n.xy, vec2(0.0)));
-    float most = float((1u << bits) - 1u);
+    float most = float((1u << bits) - 2u);
     uvec2 q = uvec2(round((p * 0.5 + 0.5) * most));
     return q.x | (q.y << bits);
 }
 vec3 unpack_way(uint v, uint bits) {
-    float most = float((1u << bits) - 1u);
+    float most = float((1u << bits) - 2u);
     vec2 p = vec2(v & ((1u << bits) - 1u), (v >> bits) & ((1u << bits) - 1u)) / most * 2.0 - 1.0;
     vec3 n = vec3(p, 1.0 - abs(p.x) - abs(p.y));
     float t = max(-n.z, 0.0);
@@ -81,5 +85,10 @@ const uint NO_LOOK = 4095u;
 uint pack_surface(vec3 n, uint look) { return pack_way(n, 10u) | (look << 20); }
 vec3 surface_way(uint word) { return unpack_way(word & 0xFFFFFu, 10u); }
 uint surface_look(uint word) { return word >> 20; }
+// Facts of a pixel's surface in 8 bits, for passes that do without its look: which light it needs (matt; that and what a smooth
+// coat over it mirrors; only what rough metal mirrors; none), whether glass is in front of it, and in 5 bits how rough it is
+const uint NEEDS_MATT = 0u, NEEDS_BOTH = 1u, NEEDS_GLOSS = 2u, NEEDS_NONE = 3u, BEHIND_GLASS = 4u;
+uint needs_of(uint facts) { return facts & 3u; }
+float rough_of(uint facts) { return float(facts >> 3) / 31.0; }
 
 #endif

@@ -41,9 +41,10 @@ void main() {
     vec3 p = low + inside * size + n * (size / 64.0 + 2.0e-3);
     uint looks_ = (state >> 8) & 1023u;
     uvec3 seed = uvec3(at, frame.count.z, 9u);
-    vec2 u = fract(spread(looks_) + random3(uvec3(at, a, b)).xy);
-    float far;
-    Bands light = light_along(p, normalize(axes(n) * matt_way(u)), 1.0e-3, 0.02, wanted, false, false, seed, far);
+    // 16 looks in a row go to all parts of what is above, as those of 4 x 4 quads do
+    vec3 along;
+    float far, counts = aim(n, (looks_ * 7u) & 15u, fract(spread(looks_ >> 4) + random3(uvec3(at, a, b)).xy), along);
+    Bands light = light_along(p, along, 1.0e-3, 0.02, wanted && counts > 0.0, false, false, seed, far) * counts;
     bool turned, faces = dot(n, frame.sun.xyz) > 0.0;
     float sun = open_to(p, frame.sun.xyz, 1.0e-3, wanted && faces ? FAR : 0.0, frame.sun.w, turned);
     if (!wanted) return;
@@ -55,6 +56,6 @@ void main() {
     uvec3 packed = pack_bands(old + (light - old) * part, luck.x);
     patch_word[word + 3u] = packed.x; patch_word[word + 4u] = packed.y; patch_word[word + 5u] = packed.z;
     sun = mix(looks_ == 0u ? 0.0 : float(state & 255u) / 255.0, sun, part);
-    patch_word[word + 6u] = pack_state(sun + luck.y / 255.0, min(looks_ + 1u, COUNTS), state >> 18);
+    patch_word[word + 6u] = pack_state(sun + luck.y / 255.0, looks_ < 1023u ? looks_ + 1u : 512u, state >> 18);     // (goes on counting, so that all parts of what is above keep their turns)
 #endif
 }

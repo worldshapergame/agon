@@ -9,7 +9,7 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = AT_IMAGE + 0, r32f) uniform writeonly image2D far_image;          // how far; below 0: not straight; FAR: only sky
 layout(binding = AT_IMAGE + 1, r32ui) uniform writeonly uimage2D surface_image;
-layout(binding = AT_IMAGE + 2, rgba8) uniform writeonly image2D tint_image;        // the surface's colour, as square roots
+layout(binding = AT_IMAGE + 2, rgba8) uniform writeonly image2D tint_image;        // the surface's colour, as square roots; facts about it
 layout(binding = AT_IMAGE + 3, rg16f) uniform writeonly image2D motion_image;      // how far this was from here in the last picture, in output pixels
 layout(binding = AT_IMAGE + 7) uniform sampler2D start;
 
@@ -31,9 +31,10 @@ void main() {
         all += met.far;
         p = from + along * met.far;
         n = normal_of(met, p);
+        p -= (dot(n, along) > 0.0 ? -n : n) * met.left;           // (onto the surface itself: glass bends light by exactly where it is)
         uint here = look_at(met);
         Look k = looks[here];
-        if (inside != NOTHING) took = times(took, fading(looks[look_at(Met(0.0, inside))].more * met.far));
+        if (inside != NOTHING) took = times(took, fading(looks[look_at(Met(0.0, inside, 0.0))].more * met.far));
         bool clear = is_clear(k);
         if (!clear && !is_mirror(k)) { look = here; break; }
         if (face == 0 && clear) { first = met.far; first_out = n; first_look = here; }
@@ -60,7 +61,8 @@ void main() {
     if (!sky && dot(n, along) > 0.0) n = -n;
     imageStore(far_image, pixel, vec4(straight_on ? all : -all));
     imageStore(surface_image, pixel, uvec4(pack_surface(n, look)));
-    imageStore(tint_image, pixel, vec4(sqrt(clamp(tint, 0.0, 1.0)), 1.0));
+    uint facts = sky ? NEEDS_NONE | (first > 0.0 ? BEHIND_GLASS : 0u) : facts_of(looks[look], first > 0.0);
+    imageStore(tint_image, pixel, vec4(sqrt(clamp(tint, 0.0, 1.0)), float(facts) / 255.0));
     vec2 old = old_place(frame.eye.xyz + straight * min(all, 1.0e6));
     vec2 now = place / vec2(frame.size.xy);
     imageStore(motion_image, pixel, vec4((old - now) * vec2(frame.size.zw), 0.0, 0.0));

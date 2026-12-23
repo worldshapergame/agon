@@ -6,6 +6,25 @@
 #include "sky.glsl"
 #include "memory.glsl"
 
+// A way for a matt surface to look for light; gives back what the light from there counts. Where haze sends the sun's light is
+// looked at more often than matt surfaces need it, and counts less, so that the glow around the sun leaves no bright spots.
+// `part`: which of 16 shares of all ways; `luck`: where in it.
+float aim(vec3 n, uint part, vec2 luck, out vec3 way) {
+    bool glow = dot(n, frame.sun.xyz) > -0.2 && frame.sunlight[1].x > 0.0;
+    if (glow && part >= 12u) {
+        vec2 u = (vec2(part & 1u, (part >> 1) & 1u) + luck) * 0.5;
+        float g = max(frame.air_facts.x, 1.0e-3), s = (1.0 - g * g) / (1.0 - g + 2.0 * g * u.x), c = clamp((1.0 + g * g - s * s) / (2.0 * g), -1.0, 1.0);
+        float r = sqrt(1.0 - c * c), a = 2.0 * PI * u.y;
+        way = axes(frame.sun.xyz) * vec3(r * cos(a), r * sin(a), c);
+    } else {
+        vec2 u = glow ? vec2((float(part >> 2) + luck.x) / 3.0, (float(part & 3u) + luck.y) * 0.25) : (vec2(part & 3u, part >> 2) + luck) * 0.25;
+        way = axes(n) * matt_way(u);
+    }
+    way = normalize(way);
+    float matt = max(dot(n, way), 0.0) / PI;
+    return glow ? matt / (0.75 * matt + 0.25 * haze_phase(dot(way, frame.sun.xyz))) : 1.0;
+}
+
 // `exact`: the sun on what is met by a ray of its own, instead of as remembered: for reflections in which one sees shadows.
 // `disc`: the sun's own disc counts too. `far`: how far to what is met.
 Bands light_along(vec3 from, vec3 along, float begin, float wide, bool wanted, bool exact, bool disc, uvec3 seed, out float far) {
@@ -22,8 +41,9 @@ Bands light_along(vec3 from, vec3 along, float begin, float wide, bool wanted, b
         p = from + along * met.far;
         far += met.far;
         vec3 out_ = normal_of(met, p);
+        p -= (dot(out_, along) > 0.0 ? -out_ : out_) * met.left;
         k = looks[look_at(met)];
-        if (inside != NOTHING) took = times(took, fading(looks[look_at(Met(0.0, inside))].more * met.far));
+        if (inside != NOTHING) took = times(took, fading(looks[look_at(Met(0.0, inside, 0.0))].more * met.far));
         if (!is_clear(k) && !is_mirror(k)) { landed = true; n = dot(out_, along) > 0.0 ? -out_ : out_; break; }
         at_face(k, met.what, out_, random3(seed + uvec3(0u, 0u, 101u + uint(face))).x, along, inside, took, n);
         from = p;

@@ -1,68 +1,88 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// shaders/render/filter.comp (WS6): the light of the bounce rays, one for each 2 x 2 pixels, is averaged among 4 x 4 of
-// them on the same surface. Together these have looked everywhere once. Then it gets back the surface's own colour, joins the
-// sun's light, and goes through the air to the eye.
-#define AT_GLOSS (AT_IMAGE + 6)
-#define AT_SKY (AT_IMAGE + 7)
-#include "surface.glsl"
-#include "sky.glsl"
+// Ported from Specter (MIT, Copyright (c) 2026 Specter contributors) — shaders/temporal.slang: the idea, not the lines
+//
+// shaders/render/filter.comp (WS6): the light of the bounce rays, one for each 2 x 2 pixels, becomes calm. It is averaged
+// among 4 x 4 of them on the same surface, which together have looked everywhere once, and over the last frames. How many
+// frames are in it is kept with it; the more there are, the fewer neighbours are needed, and small shadows stay sharp.
+// Where a place comes into sight for the first time, what it remembers (memory.glsl) helps out.
 #include "quads.glsl"
+#include "memory.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
-layout(binding = AT_IMAGE + 3) uniform sampler2D direct_image;
-layout(binding = AT_IMAGE + 4) uniform sampler2D bounce_image;
-layout(binding = AT_IMAGE + 5, r11f_g11f_b10f) uniform writeonly image2D joined_image;
+layout(binding = AT_IMAGE + 3) uniform sampler2D bounce_image;
+layout(binding = AT_IMAGE + 4) uniform sampler2D old_light;
+layout(binding = AT_IMAGE + 5) uniform usampler2D old_facts;                 // how far (16 bits), way out of the surface (10), how many frames (6)
+layout(binding = AT_IMAGE + 6, r11f_g11f_b10f) uniform writeonly image2D new_light;
+layout(binding = AT_IMAGE + 7, r32ui) uniform writeonly uimage2D new_facts;
+const float MOST = 31.5;                       // so many frames count
+
+uint pack_facts(float far, vec3 n, float frames) {
+    return uint(clamp((log2(far) + 6.0) * 2730.0, 1.0, 65535.0)) | (pack_way(n, 5u) << 16) | (uint(clamp(frames * 2.0, 0.0, 63.0)) << 26);
+}
 
 void main() {
-    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
-    if (any(greaterThanEqual(pixel, frame.size.xy))) return;
+    ivec2 quad = ivec2(gl_GlobalInvocationID.xy), last = (frame.size.xy - 1) >> 1;
+    if (any(greaterThan(quad, last))) return;
+    ivec2 pixel = pixel_of(quad);
     Surface s = surface_of(pixel);
-    bool sky = s.look == NO_LOOK, glass = s.turned && turned_pixels[pixel.y * frame.size.x + pixel.x].first > 0.0;
-    Look k = looks[min(s.look, frame.count.w - 1u)];
-    vec3 light = texelFetch(direct_image, pixel, 0).rgb;
+    uint needs = needs_of(s.facts);
+    if (needs == NEEDS_NONE) { imageStore(new_facts, quad, uvec4(0u)); imageStore(new_light, quad, vec4(0.0)); return; }
+    bool gloss = needs == NEEDS_GLOSS;
 
-    vec4 matt = vec4(0.0), gloss = vec4(0.0), mirrored = vec4(0.0);         // light, and how much of it counts
-    ivec2 first = (pixel + ivec2(-3)) >> 1, most = (frame.size.xy - 1) >> 1;    // the 4 x 4 quads around this pixel
-    float rough = k.body.z, sharp = 1.0 / (0.3 + 40.0 * rough * rough);     // a smooth surface's reflection is not spread far
-    vec3 seen_from = s.turned ? s.p : s.p - frame.eye.xyz;
+    // The last frames, where this place was then
+    vec3 straight = s.turned ? normalize(way_through(ray_place(pixel))) : s.along, apparent = frame.eye.xyz + straight * s.far;
+    vec2 at = old_place(apparent) * vec2(frame.size.xy) * 0.5 - 0.5;
+    ivec2 base = ivec2(floor(at));
+    vec2 part = at - vec2(base);
+    vec4 old = vec4(0.0);                                                  // light, frames
+    float counted = 0.0;
+    if (frame.count.y > 0u) for (int i = 0; i < 4; ++i) {
+        ivec2 o = ivec2(i & 1, i >> 1), q = base + o;
+        if (any(lessThan(q, ivec2(0))) || any(greaterThan(q, last))) continue;
+        uint facts = texelFetch(old_facts, q, 0).x;
+        if (facts == 0u) continue;
+        float far = exp2(float(facts & 65535u) / 2730.0 - 6.0), off;
+        vec2 place = vec2(pixel_of(q, frame.count.x - 1u)) + 0.5 + frame.jitter.zw;
+        if (s.turned) off = 40.0 * abs(far / s.far - 1.0);
+        else off = 0.3 * abs(dot(s.n, frame.old_eye.xyz + normalize(old_way_through(place)) * far - s.p)) / (frame.eye.w * s.far);
+        if (off > 1.0 || dot(unpack_way((facts >> 16) & 1023u, 5u), s.n) < 0.85) continue;
+        float w = (o.x == 1 ? part.x : 1.0 - part.x) * (o.y == 1 ? part.y : 1.0 - part.y);
+        old += vec4(texelFetch(old_light, q, 0).rgb * (frame.down.w / frame.ahead.w), float(facts >> 26) * 0.5) * w;
+        counted += w;
+    }
+    old = counted > 0.02 ? old / counted : vec4(0.0);
+    float most = MOST;
+    if (gloss) {                                                             // what is mirrored moves on its own when the eye does
+        float turned_by = length(cross(normalize(s.p - frame.old_eye.xyz), normalize(s.p - frame.eye.xyz)));
+        most = clamp(0.5 * square(rough_of(s.facts)) / max(turned_by, 1.0e-6), 2.0, MOST);
+    }
+    old.a = min(old.a, most);
+    if (old.a < 4.0) {
+        Remembered r = remembered(s.p, s.n, uvec3(quad, frame.count.z + 1u));
+        if (r.known) {
+            float w = 0.5 * (4.0 - old.a);
+            old = vec4(old.rgb * old.a + color_of(r.light) * frame.down.w * w, old.a + w);
+            old.rgb /= old.a;
+        }
+    }
+
+    // This frame, from 4 x 4 quads around
+    vec4 sum = vec4(0.0);
+    float all_ = 0.0, near = 0.35 * clamp((old.a - 4.0) / 16.0, 0.0, 1.0);
+    int wanted = gloss ? RAY_GLOSS : RAY_MATT;
+    ivec2 first = quad - 1 - ivec2(frame.count.x & 1u, (frame.count.x >> 1) & 1u);
     for (int i = 0; i < 16; ++i) {
-        ivec2 quad = first + ivec2(i & 3, i >> 2);
-        if (any(lessThan(quad, ivec2(0))) || any(greaterThan(quad, most))) continue;
-        ivec2 there = pixel_of(quad);
-        float far = texelFetch(far_image, there, 0).x;
-        uint word = texelFetch(surface_image, there, 0).x, look = surface_look(word);
-        bool turned = far < 0.0;
-        if (turned != s.turned) continue;
-        vec3 c = texelFetch(bounce_image, quad, 0).rgb;
-        vec2 off = vec2(there - pixel);
-        bool other_sky = look == NO_LOOK, other_glass = turned && turned_pixels[there.y * frame.size.x + there.x].first > 0.0;
-        int how = ray_of(quad, looks[min(look, frame.count.w - 1u)], other_sky, other_glass);
-        if (how == RAY_GLASS) { if (glass) { float w = exp(-0.8 * dot(off, off)); mirrored += vec4(c, 1.0) * w; } continue; }
-        if (how == RAY_NONE || sky || other_sky) continue;
-        float w = pow(max(dot(s.n, surface_way(word)), 0.0), 16.0);
-        if (!turned) {
-            // As far off this surface's plane as it is, beside how wide a pixel is there
-            vec3 q = normalize(way_through(ray_place(there))) * far;
-            float apart = abs(dot(s.n, q - seen_from)) / (frame.eye.w * s.far);
-            w *= exp(-0.35 * apart);
-        } else w *= exp(-40.0 * abs(far / s.far + 1.0));
-        if (look != s.look) w *= 0.25;
-        w += 1.0e-5;
-        if (how == RAY_MATT) matt += vec4(c, 1.0) * w;
-        else { w *= exp(-sharp * dot(off, off)); gloss += vec4(c, 1.0) * w; }
+        ivec2 q = first + ivec2(i & 3, i >> 2), o = q - quad;
+        float w = exp(-near * float(o.x * o.x + o.y * o.y));
+        all_ += w;
+        if (any(lessThan(q, ivec2(0))) || any(greaterThan(q, last))) continue;
+        ivec2 there = pixel_of(q);
+        if (ray_of(q, facts_at(there)) != wanted) continue;
+        w *= alike(s, there, gloss);
+        sum += vec4(texelFetch(bounce_image, q, 0).rgb, 1.0) * w;
     }
-    if (!sky) {
-        float cosine = -dot(s.n, s.along);
-        vec3 back = matt.rgb / max(matt.a, 1.0e-9) * without(RAY_MATT, k, cosine);
-        if (k.body.w > 0.5) back = vec3(0.0);
-        if (k.body.w > 0.5 || k.face.x > 0.0) back += gloss.rgb / max(gloss.a, 1.0e-9) * without(RAY_GLOSS, k, cosine);
-        if (s.turned) back *= tint_of(pixel) / max(color_of(k.give), 0.004);
-        light += back;
-    }
-    if (glass) light += mirrored.rgb / max(mirrored.a, 1.0e-9);
-    if (!sky) {
-        vec3 level = normalize(vec3(s.along.x, max(s.along.y, 0.002), s.along.z));
-        light = through_air(light, color_of(sky_light(level)) * frame.down.w, s.far);
-    }
-    imageStore(joined_image, pixel, vec4(light, 0.0));
+    float now = sum.a / all_;                                                // as a share of a whole window
+    vec3 light = (old.rgb * old.a + sum.rgb / all_) / max(old.a + now, 1.0e-6);
+    imageStore(new_light, quad, vec4(dithered(light, mixed(uvec3(quad, frame.count.z)) >> 8), 0.0));
+    imageStore(new_facts, quad, uvec4(pack_facts(s.far, s.n, old.a + now)));
 }
