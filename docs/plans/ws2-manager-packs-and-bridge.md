@@ -22,7 +22,8 @@ The data layer and compiling on the device have their own plan: `ws2-data-layer-
 | `packs.goose` | The active pack and all others: read, write, switch, share, import, update with preview |
 | `order.goose` | From the pack to the running set: versions, needs, clashes, load order; sentences about what is wrong |
 | `search.goose` | The words and filters of the search field, sorting |
-| `code.goose` | The life of the code: job for `agonc`, cache, the unit, faults, hot reload |
+| `code.goose` | The life of the code: job for `agonc`, cache, the unit, sentences about mistakes, mods that were stopped |
+| `live.goose` | The start, saved files that take effect at once, the start after a crash |
 | `bridge.goose` | The 52 `mx_*` exports and the queue of handler calls |
 | `memory.goose` | `State`, `Shared` and `Local` between two units, in the world file, on the way to guests |
 | `shapes.goose` | The structs that cross to the mods, same text as `mods/sdk/agon.goose` |
@@ -63,13 +64,15 @@ or newer`, `someone.jars is not on this device`, `never together with …`, `mad
 
 ### 2.4 The life of code
 
-- **Key** = hash of the SDK, the version of the compiler, and for each mod with code: id, its code files, names of its settings, `opens`,
-  `needs`. The result lies in `cache/code/<key>/`. The same set starts without calling `agonc`.
-- Otherwise the job folder is written and `host::compile("code", folder)` starts. The old unit runs until the new one is ready.
-- A mod whose new text has a mistake keeps running in its last good version as long as that unit lives.
+- **The job** is one file with the code of all running mods in it: written once, in the background, and nothing can change meanwhile.
+- **Key** = hash of this job and of the engine (`core::simulation_id`). The result lies in `cache/code/<key>/`: `job.txt`, `said.txt`, `unit.c`. The same set
+  starts without calling `agonc`.
+- Otherwise `host::compile("code", folder)` starts. The old unit runs until the new one is ready.
+- A mod whose new text has a mistake goes on in its last good version, also when other mods change meanwhile: a second round takes its text from the job
+  of the unit that runs. A mod that never worked is left out.
 - After a fault the mod is off until its files change or the player turns it on again; a new unit without it is ordered.
-- **Hot reload**: twice a second the times of the files of own mods that are on are compared. Data → `data::open` and `poll()` says so. Code →
-  a new job.
+- **Hot reload**: one own mod per frame, ten rounds a second at most: names and times of its files. When a round found something else than before and the next round
+  the same again (nobody is still writing), everything is read again: data through `data::open`, code through a new job.
 - **Safe start**: `cache/starting` is written before mods are loaded and removed after 300 good frames. When it is there at the start, no code runs until the
   player chose: start without mods, turn off the mod changed last, or try again.
 
@@ -116,6 +119,7 @@ files, so the tests call the same functions as a finger does.
 | `tests/mods/library_test.goose` | On an empty device: folders become mods, tags are right, damaged `mod.json` is named and skipped, export and import give the same hash, damaged and hostile files are refused, bin |
 | `tests/mods/packs_test.goose` | Turn on and off with needs, order, circles, clashes, two versions of one mod, switch, export, import, update with preview and undo, settings and choices reach `data` |
 | `tests/mods/search_test.goose` | Every filter of §16 with its opposite |
+| `tests/mods/live_test.py` | The real `src/mods`, `src/data` and `agonc`, frame by frame: data and code arrive, change, break, are repaired; stopped mods; cache; the start after a crash; no compiler |
 | `tests/mods/bridge_test.py` | The real `src/mods`, `src/data`, `native/mod` and `agonc`, with doubles for `session`, `matter`, `world`, `logic`, `ui` that write down what arrives: all 52 functions become the commands of the contract, every handler is called with the right values, the six examples run, faults, hot reload, `State` in the world, going back, a guest |
 | `tests/mods/pages_test.py` | The pages with a double for `ui` that presses buttons by their text: make a mod, turn it on, change a setting, make a pack, share it, import it on a second device |
 | `scripts/check_moddable.py` | The 52 functions, structs and examples are the same everywhere; every field of every kind has a value in the base game |

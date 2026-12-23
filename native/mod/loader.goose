@@ -85,9 +85,9 @@ fn wrong<A, B, C>(j: Job&, f: i64, i: i64, a: A, b: B, c: C) { wrong(j, f, i, a,
 
 // ── reading the job ─────────────────────────────────────────────────────────────────────
 
-// job.txt, one line each, written by src/mods/library.goose:
-//   mod philipi.honey          what follows belongs to this mod; the first one is number 0, and its files lie in the folder 0/
-//   file world.goose
+// job.txt, one line each, written by src/mods/code.goose. All code lies in this one file: it is written once, and nothing can change meanwhile.
+//   mod philipi.honey          what follows belongs to this mod; the first one is number 0
+//   file world.goose 1234      a file of 1234 bytes; they follow in the next lines
 //   setting pause              the settings of its mod.json
 //   opens fish                 the folders it opens for other mods
 //   needs jars someone.jars    the short name, and the mod it stands for
@@ -96,27 +96,38 @@ fn read(j: Job&, folder: const u8[:], sdk: const u8[:]) -> bool {
     var job: u8[>..] = [];
     let path = str(folder, "/job.txt");
     if !read_file(path[..], job) { return false; }
-    each_split(job[..], '\n') { line =>
-        let what, rest, _ = split_once(trim(line), ' ');
+    var needs: Span[>..] = [];                                    // these lines wait until all mods have a number
+    var by: i64[>..] = [];
+    var at = 0;
+    while at < job.len {
+        var end = at;
+        while end < job.len && job[end] != '\n' { end += 1; }
+        let line = trim(job[at..end]);
+        let what, rest, _ = split_once(line, ' ');
         let mod = j.mods.len - 1;
         if what == "mod" { var m = Mod { .. }; data::say(m.id, rest); j.mods.push(m); space(j, mod + 1); }
         else if mod < 0 {}
-        else if what == "file" { load(j, folder, mod, rest); }
+        else if what == "file" {
+            let size = rfind(rest, " ");
+            let n, ok = parse_int(rest[size + 1..]);
+            let from = end + 1;
+            if size < 0 || !ok || n < 0 || from + n > job.len { return false; }              // cut off
+            load(j, mod, rest[..size], job[from..from + n]);
+            end = from + n;                                       // the line end behind the file
+        }
         else if what == "setting" { known(j, mod, Is.Setting, rest); }
         else if what == "opens" { known(j, mod, Is.Folder, rest); }
-    };
-    var mod = -1;                                                 // now that all mods have a number
-    each_split(job[..], '\n') { line =>
-        let what, rest, _ = split_once(trim(line), ' ');
-        if what == "mod" { mod += 1; }
-        if what == "needs" && mod >= 0 {
-            let short, id, _ = split_once(rest, ' ');
-            var n = Need { mod: mod as! i32, short: [], of: -1 };
-            for c in short { if n.short.len < n.short.cap { n.short.push(if c == '-' { '_' } else { c }); } }
-            for i in j.mods.len { if j.mods[i].id == id { n.of = i as! i32; } }
-            j.needs.push(n);
-        }
-    };
+        else if what == "needs" { needs.push(Span { at: at, len: end - at }); by.push(mod); }
+        at = end + 1;
+    }
+    for k in needs.len {
+        let _, rest, _ = split_once(trim(job[needs[k].at..needs[k].at + needs[k].len]), ' ');
+        let short, id, _ = split_once(rest, ' ');
+        var n = Need { mod: by[k] as! i32, short: [], of: -1 };
+        for c in short { if n.short.len < n.short.cap { n.short.push(if c == '-' { '_' } else { c }); } }
+        for i in j.mods.len { if j.mods[i].id == id { n.of = i as! i32; } }
+        j.needs.push(n);
+    }
     return j.mods.len > 0;
 }
 fn known(j: Job&, mod: i64, is: Is, name: const u8[:]) { var k = Known { mod: mod as! i32, is: is, name: [] }; data::say(k.name, name); j.known.push(k); }
@@ -128,12 +139,11 @@ fn space(j: Job&, mod: i64) {                                     // philipi.hot
     for c in m.id { if m.space.len < m.space.cap - 4 { m.space.push(if ascii::is_alnum(c) { c } else { '_' }); } }
     for i in mod { if j.mods[i].space == m.space { let n = str("_", mod); data::say(m.space, n); break; } }     // a.b-c and a-b.c
 }
-fn load(j: Job&, folder: const u8[:], mod: i64, name: const u8[:]) {
+fn load(j: Job&, mod: i64, name: const u8[:], text: const u8[:]) {
     var f = File { mod: mod as! i32, side: if name == "world.goose" { Side.World } else if name == "screen.goose" { Side.Screen } else { Side.Both } };
     data::say(f.name, name);
     let at = j.text.len;
-    let path = str(folder, "/", mod, "/", name);
-    if !read_file(path[..], j.text) { tell(j, "error", mod, name, 0, "this file cannot be read"); return; }
+    j.text.append(text);
     let bom = j.text[at..].starts_with("\xEF\xBB\xBF");
     f.text = Span { at: if bom { at + 3 } else { at }, len: j.text.len - at - (if bom { 3 } else { 0 }) };
     var problem: u8[>..] = [];

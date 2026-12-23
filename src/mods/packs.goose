@@ -7,6 +7,7 @@ import host;
 import data;
 import .library;
 import .order;
+import .code;
 namespace mods;
 
 struct Entry { id: u8[..48] = "", version: u8[..16] = "", hash: u8[..64] = "", on: bool = true }     // hash "": the own one or the example, as it is now
@@ -208,6 +209,7 @@ fn turn_on(at: i32) {                                             // with everyt
     for &w in more { if w.at >= 0 { put_entry(active, w.at); used_now(w.id); } }
     put_entry(active, at);
     used_now(installed[at].id);
+    forgive(installed[at].id);
     pack_changed();
 }
 fn turn_off(id: const u8[:]) {                                    // its settings stay

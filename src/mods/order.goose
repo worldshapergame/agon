@@ -12,6 +12,7 @@ struct Running { at: i32 = 0, entry: i32 = 0 }                    // its places 
 struct Trouble { id: u8[..48] = "", text: u8[..200] = "" }
 var running: Running[>..] = [];                                   // the running set, first to last: the later one wins
 var troubles: Trouble[>..] = [];                                  // of those that are on and cannot run
+var held = false;                                                 // after a crash: nothing runs until the player decides
 var base_dir: u8[..64] = "assets/base";                           // the data of the game; tests have their own
 
 fn trouble(id: const u8[:], text: const u8[:]) {
@@ -32,6 +33,7 @@ fn name_of(id: const u8[:]) -> u8[..48] {                         // for sentenc
 fn arrange() {
     running.clear();
     troubles.clear();
+    if held { return; }
     var set: Running[>..] = [];                                   // in the order of the player; nothing is wrong with these so far
     for i in active.entries.len {
         let e .= active.entries[i];

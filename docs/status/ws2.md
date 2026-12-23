@@ -1,6 +1,6 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-23, after the piece "search". Updated after every piece.
+Updated: 2026-12-23, after the piece "code and live". Updated after every piece.
 
 - **State:** running. Branch `freebuff/2bb7d87818c7409148ab1168`
 - **Plans:** `docs/plans/ws2-data-layer-and-on-device-compile.md`, `docs/plans/ws2-manager-packs-and-bridge.md`
@@ -11,14 +11,19 @@ Updated: 2026-12-23, after the piece "search". Updated after every piece.
 | --- | --- | --- |
 | Data layer `src/data/`: JSON with comments, units, formulas, merging, conflicts, saving | `python3 scripts/test.py data` | 3 tests passed, 21 s. 200 materials with 20 mods: read 6.8 ms, table 6.6 ms |
 | Mods compile on the device: `native/mod/`, `mods/sdk/agon.goose` | `python3 tests/mods/unit_test.py` | 8 of 8, 3.7 s. 20 mods: `agonc` 188 ms, TinyCC and start 19 ms, one frame 0.045 ms |
-| The same as Windows code (Wine) | `python3 tests/mods/unit_test.py windows` | 10 of 10, 11.4 s. Recursion without end stopped after 5 to 15 ms, about 157,000 calls deep; stack 16 MB, 64 KB kept free |
-| The same as arm64 Android code (emulated processor) | `QEMU=<path>/qemu-aarch64-static python3 tests/mods/unit_test.py android` | 10 of 10, 58.6 s |
+| The same as Windows code (Wine) | `python3 tests/mods/unit_test.py windows` | 10 of 10. Recursion without end stopped after 5 to 15 ms, about 157,000 calls deep; stack 16 MB, 64 KB kept free |
+| The same as arm64 Android code (emulated processor) | `QEMU=<path>/qemu-aarch64-static python3 tests/mods/unit_test.py android` | 10 of 10, about a minute |
 | What is on the device, `src/mods/library.goose`: installed mods with automatic tags, copies, sharing, importing, bin, versions | `python3 scripts/test.py mods/library` | passed, 32 s (almost all of it compiling). 229 mods: reading them 6.0 ms, hashes of all their files 10.8 ms |
 | Packs and load order, `src/mods/packs.goose`, `order.goose`: turning on with needs, circles, clashes, moving, sorting, settings and conflict choices that reach the data, two versions of one mod, update with undo, a pack as one file, labels | `python3 scripts/test.py mods/packs` | passed. A pack taken to a second device gives the same order and the same world hash. 200 mods (fast compile without optimising): load order 5 ms, the whole start 31 to 45 ms |
 | Finding mods, `src/mods/search.goose`: every filter with its opposite, sorting, chips | `python3 scripts/test.py mods/search` | passed. A search among 519 mods: 2.3 ms |
+| Mods arrive, change and break while the game runs, `src/mods/code.goose`, `live.goose`: compiling in the background with a cache, a saved file takes effect, a mistake is told and the last good version keeps running, a mod with a fault is left out, a start without mods after a crash | `python3 scripts/test.py mods/live` | passed, 27.8 s. A data mod is on after 1.1 ms, a saved data file after 301 ms; new code after 256 ms, a saved code file after 552 ms, a mistake told after 566 ms; the next start takes the C text from the cache: 2.2 ms |
+| The whole game still starts, now with the real `mods::boot` and `mods::poll` | `python3 scripts/test.py app` (alone: see below) | passed, 23 s; without my change 28 s |
 | Contracts | `python3 scripts/contracts.py check` | passed: 8 packages, 10 stand-ins |
 
 `python3 scripts/test.py data mods` runs the contracts and all of these tests together: under a minute.
+
+`scripts/test.py app` failed once ("the window stays empty after it was hidden") while two other heavy tests ran on the same four
+processors, and passed alone, with and without my change. It waits a fixed 1.5 s for the window. Run it alone.
 
 Sizes: `libagonc.so` 4,089,512 bytes, `libagonmod.so` (arm64) 512,368, `agonc.exe` 4,146,688, `agonmod.dll` 610,304.
 
@@ -26,11 +31,14 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 
 ## Half done
 
-- `src/mods/mods.goose`: only the block of the contract with neutral bodies. The game does not use the library yet.
+- `src/mods/mods.goose`: `boot` and `poll` are real. `frame` (pages), `sync` and `manifest` (playing together) are still empty.
+- The C text of the running mods is made and kept up to date in the game (`mods_unit`), but nobody loads it there yet: that is the
+  bridge.
 
 ## Next, each about an hour
 
-1. `code.goose`, `memory.goose`, `bridge.goose` with the 52 `mx_*` and `tests/mods/bridge_test.py`
+1. `bridge.goose` and `memory.goose`: first the queue, State and faults (the ten `mods_*` functions that `native/mod/mod.c` calls),
+   then the 52 `mx_*`; `tests/mods/bridge_test.py`
 2. `pages.goose` (manager, packs, settings) with `tests/mods/pages_test.py`
 3. `together.goose` (`sync`, `manifest`)
 4. `scripts/check_moddable.py`, JSON schemas, templates

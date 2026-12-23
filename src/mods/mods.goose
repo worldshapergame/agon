@@ -1,5 +1,5 @@
-// The contract of `mods` (docs/ARCHITECTURE.md §2 to §10) with bodies that return neutral values.
-// An unfinished body never calls abort: that would hide mistakes in every caller.
+// src/mods/mods.goose (WS2): mods: what is installed, packs, the running set, the code of mods and its 52 functions, the manager.
+// Contract: docs/ARCHITECTURE.md §10.9. For players and mod makers: docs/MODDING.md. Plan: docs/plans/ws2-manager-packs-and-bridge.md.
 import audio;
 import build;
 import core;
@@ -17,6 +17,8 @@ import .library;
 import .packs;
 import .order;
 import .search;
+import .code;
+import .live;
 namespace mods;
 
 root struct Lists { events: host::Event[>..] = [], signals: logic::Signal[>..] = [] }   // of this frame; one, owned by the main program
@@ -26,8 +28,16 @@ struct Reach {                                                   // everything t
 }
 var reach: Reach? = null;                                        // state is global here: mx_ functions get no such parameter
 
-fn boot(all: Reach&) -> bool { return true; }                                    // installed mods, active pack, data; safe start after a crash
-fn poll() -> bool { return false; }                                               // true: data changed, packages reload
+fn boot(all: Reach&) -> bool {                                   // installed mods, active pack, data; safe start after a crash
+    reach .= all;
+    start_all(all.d);
+    return true;
+}
+fn poll() -> bool {                                              // true: data changed, packages reload
+    let all = reach;
+    guard all else { return false; }
+    return each_frame(all.d);
+}
 fn frame() { }                                                      // manager, packs and editor pages
 fn sync() { }                                                       // serve, ask, fetch, switch (MULTIPLAYER.md §12)
 fn manifest(out: u8[>..]&) { }                                      // ids, versions, hashes, order, shared settings, choices

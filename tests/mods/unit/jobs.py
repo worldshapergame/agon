@@ -29,19 +29,17 @@ def read(folder):
 
 
 def make(folder, mods):
-    """mods: {id: {file: text}} in load order. Writes job.txt and the code."""
+    """mods: {id: {file: text}} in load order. Writes job.txt with the code in it."""
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     lines = []
-    for number, (name, files) in enumerate(mods.items()):
+    for name, files in mods.items():
         about = loads(files.get('mod.json', '{}'))
         lines.append(f'mod {name}')
         for file, text in files.items():
             if file.endswith('.goose') and not file.startswith('patch/'):
-                lines.append(f'file {file}')
-                (folder / str(number) / file).parent.mkdir(parents=True, exist_ok=True)
-                (folder / str(number) / file).write_text(text)
+                lines += [f'file {file} {len(text.encode())}', text]
         lines += [f'setting {s}' for s in about.get('settings', {})] + [f'opens {o}' for o in about.get('opens', [])]
         lines += [f'needs {other.split(".", 1)[1]} {other}' for other in about.get('needs', {}) if other in mods]
-    (folder / 'job.txt').write_text('\n'.join(lines) + '\n')
+    (folder / 'job.txt').write_bytes(('\n'.join(lines) + '\n').encode())
     return folder
