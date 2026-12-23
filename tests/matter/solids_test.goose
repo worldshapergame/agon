@@ -34,7 +34,7 @@ fn main() {
     assert(gfx::init(true));
     var m = matter::Matter { .. };
     matter::create(m, 10000);
-    m.gravity = 9.81 / 4.0;
+    m.rules.gravity = 9.81 / 4.0;
     matter::ground_box(m, [-4.0, -1.0, -4.0], [8.0, 0.0, 12.0]);
     var all: Beam[>..] = [];
     var r = base();
@@ -60,7 +60,7 @@ fn main() {
     var words: i32[>..] = [];
     var ticks = 220;
     for t in 0..ticks {
-        if t == 150 { m.gravity = 0.0; }       // no more load: what was elastic goes back
+        if t == 150 { m.rules.gravity = 0.0; }       // no more load: what was elastic goes back
         let work = matter::tick_whole(m, t, false);
         if work.faults != 0 { print("FAULTS ", work.faults, " in tick ", t); assert(false); }
         if t % 4 == 3 {

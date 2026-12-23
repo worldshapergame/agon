@@ -78,6 +78,7 @@ struct Wall { vec3 n; float at; };
 Wall wall_of(uint a, uint b) {
     return Wall(vec3(float(int(a) >> 16), float(int(a << 16) >> 16), float(int(b) >> 16)) * 0.00006103515625, float(int(b << 16) >> 16) * 0.000244140625);
 }
+const float CLINGS = 0.016666668;   // share of the slowest motion along a wall that the friction of a liquid takes away in 1/360 s
 bool brick_has_walls(int cell) { return brick[(cell >> 9) * BRICK].w != 0u; }
 // No arrays with a changing index here: on phones they live in slow memory and push everything else out there too.
 struct Planes { uvec4 a; uvec2 b; };
@@ -87,11 +88,15 @@ float wall_far(Wall w, vec3 f) { return exact_dot(w.n, vec3(f.x - 0.5, f.y - 0.5
 // Never come closer to a wall than it is far. What is inside is let out slowly. Friction for what was taken away there and
 // for the pressure (push, as in law_ask) with which the lowest layer lies on the wall. What friction holds back along the
 // wall is also taken out of the gradient: else the shape would remember a stretch that never happened, and grow forever.
-void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float slip, float push) {
+void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float slip, float push, float cling) {
     vec3 n = w.n;
     float vn = exact_dot(v, n), free = dist > 0.0 ? -dist : dist < -0.05 ? 0.05 : -dist, took = 0.0;
     if (vn < free) { took = free - vn; v = v + took * n; vn = free; }
-    if (slip == 0.0) return;
+    if (slip == 0.0) {                                  // a liquid: slow, it clings to its bed, and so it comes to rest; fast, it slides
+        float slow = 1.0 - exact_dot(v, v) * CALM_BELOW;
+        if (dist < 1.0 && slow > 0.0) v = v - (cling * slow) * (v - vn * n);
+        return;
+    }
     if (dist < 1.0) {
         float load = 0.5 * push, own = vn - exact_dot(was, n);
         if (own > load) load = own;
@@ -154,7 +159,8 @@ int extra_entry(int target) {
 // Place, motion and wish, all reflected at a wall. The image also carries what lies between it and the particle.
 Seen mirrored(Seen s, Wall w, float dist, float weight) {
     s.p = s.p - (2.0 * dist) * w.n;
-    s.v = s.v - (2.0 * exact_dot(s.v, w.n)) * w.n;
+    // The weight of the next step is in the motion already. It pulls the image down too: else still water would be thrown up from the ground.
+    s.v = s.v - (2.0 * (exact_dot(s.v, w.n) + weight * w.n.y)) * w.n;
     vec3 r = 2.0 * (w.n.x * s.D.a + w.n.y * s.D.b + w.n.z * s.D.c);
     s.D.a = s.D.a - w.n.x * r; s.D.b = s.D.b - w.n.y * r; s.D.c = s.D.c - w.n.z * r;
     s.D.a = s.D.a - (2.0 * exact_dot(s.D.a, w.n)) * w.n;
@@ -176,8 +182,18 @@ void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, f
     int on = 0;
     for (int k = 0; k < 3; k++) {
         Wall a = wall_in(w, k);
-        if (wall_far(a, f) >= FAR) continue;
+        float d = wall_far(a, f);
+        if (d >= FAR) continue;
         vec3 n = a.n;
+        // In a blunt corner both walls together fill the ground behind it once, when every image counts for the wall that it lies deepest behind.
+        bool mine = true;
+        for (int j = 0; j < 3; j++) {
+            if (j == k) continue;
+            Wall b = wall_in(w, j);
+            float blunt = exact_dot(n, b.n);
+            if (blunt > 0.1 && wall_far(b, f) - 2.0 * d * blunt < -d) mine = false;
+        }
+        if (!mine) continue;
         float grows = n.x * exact_dot(s.D.a - G.a, n) + n.y * exact_dot(s.D.b - G.b, n) + n.z * exact_dot(s.D.c - G.c, n);
         if (grows > 0.0 || exact_dot(s.v, n) < lets) on |= 1 << k;
     }
