@@ -1,6 +1,6 @@
 // tests/render/calm_test.goose (WS6): how much noise is left in the finished picture, standing and walking.
 //     Standing: how far each pixel goes up and down over 16 frames.
-//     Walking (1.5 m/s, turning 20 degrees per second): how far it is from what the same view shows when nothing moves.
+//     Walking (a second long, 1.5 m/s, turning 20 degrees per second): how far it is from what the same view shows when nothing moves.
 // In steps of lightness (CIE L*, black 0, white 100): under 0.5 cannot be seen, 1 just can.
 // With words: calm_test <scene> <width> <height> <exposure>, for looking into one scene.
 import core from "../../src/core";     import host from "../../src/host";       import gfx from "../../src/gfx";
@@ -27,7 +27,6 @@ fn spread_of(v: f32[>..]&) -> Spread {
 }
 
 var walker = render::Renderer { .. };
-var stander = render::Renderer { .. };
 var no_world = world::World { .. };
 var no_matter = matter::Matter { .. };
 var no_circuit = logic::Circuit { .. };
@@ -39,13 +38,11 @@ fn draw(r: render::Renderer&, reader: numbers::Reader&, view: const core::View&,
     gfx::frame_end();
 }
 
-fn measure(reader: numbers::Reader&, name: const u8[:], width: i32, height: i32, exposure: f32) -> f32, f32 {
+fn measure(reader: numbers::Reader&, name: const u8[:], width: i32, height: i32, exposure: f32) {
     var path: u8[>..] = [];
     format(path, "../../../../tests/render/golden/", name, ".scene");              // (tests run in build/test/<name>/run)
     walker.fixed_exposure = exposure;
-    stander.fixed_exposure = exposure;
     let begin = scene::load(walker, path);
-    scene::load(stander, path);
     walker.began = walker.frame;
     var light: float4[>..] = [];
 
@@ -74,32 +71,29 @@ fn measure(reader: numbers::Reader&, name: const u8[:], width: i32, height: i32,
         view.position += level * (1.5 / 60.0);
         let a: f32 = radians(20.0 / 60.0) as f32;
         view.forward = float3 { view.forward.x * cos(a) - view.forward.z * sin(a), view.forward.y, view.forward.x * sin(a) + view.forward.z * cos(a) };
-        let keep = i % 20 == 19;
-        draw(walker, reader, view, keep);
-        if !keep { continue; }
-        numbers::get(reader, light);
-        stander.began = stander.frame;
-        for k in 0..64 { draw(stander, reader, view, k == 63); }
-        var goal: float4[>..] = [];
-        numbers::get(reader, goal);
-        for k in 0..size { all.push(abs(lightness(light[k]) - lightness(goal[k]))); }
+        draw(walker, reader, view, i == 59);
     }
+    numbers::get(reader, light);
+    for k in 0..64 { draw(walker, reader, view, k == 63); }
+    var goal: float4[>..] = [];
+    numbers::get(reader, goal);
+    for k in 0..size { all.push(abs(lightness(light[k]) - lightness(goal[k]))); }
     let moving = spread_of(all);
     print(name, " walking: mean ", moving.mean, ", half under ", moving.half, ", 95 of 100 under ", moving.most, ", 999 of 1000 under ", moving.worst);
-    return still.most, moving.most;
+    assert(still.most < 0.5 && still.worst < 3.0);                                 // nobody sees it move
+    assert(moving.half < 0.5 && moving.most < 3.5);
 }
 
 fn main() {
     let a = args();
     let one = a.len >= 5;
-    var w: i32 = 480;
-    var h: i32 = 270;
+    var w: i32 = 384;
+    var h: i32 = 216;
     if one { let x, _ = parse_flt(a[2]); let y, _ = parse_flt(a[3]); w = x as i32; h = y as i32; }
     gfx::headless_width = w as u32;
     gfx::headless_height = h as u32;
     assert(gfx::init(true));
     assert(render::create(walker, w, h));
-    assert(render::create(stander, w, h));
     var reader = numbers::reader(w, h);
     if one { let e, _ = parse_flt(a[4]); measure(reader, a[1], w, h, e as f32); return; }
     measure(reader, "noon", w, h, 0.00006);

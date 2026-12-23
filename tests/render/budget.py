@@ -60,6 +60,7 @@ PASSES = [
         ('ray for the first face of glass', 'if (how == RAY_GLASS) {', 'if (false) {', 0.1),
         ('ray for metal or varnish', 'else if (how == RAY_GLOSS) {', 'else if (false) {', 0.1),
         ('goes on through glass or from a mirror', '@ray.glsl if (!is_clear(k) && !is_mirror(k)) {', 'if (true) {', 0.1),
+        ('sees sharply what is lit by way of glass', '@ray.glsl if (sharp) sun += ', 'if (false) sun += ', 0.2),
         ('makes or keeps remembered light', '@memory.glsl if (asks) {', 'if (false) {', 0.25)]),
     ('learn 0', 'learn.comp PASS=0', 131072, []),
     ('learn 1', 'learn.comp PASS=1', 4096, []),
@@ -76,10 +77,13 @@ PASSES = [
     ('caustics 0', 'caustics.comp PASS=0', 384, []),
     ('caustics 1', 'caustics.comp PASS=1', 10240, []),
     ('caustics 2', 'caustics.comp PASS=2', 131072, [('a cell in use', 'if (cell_keys[i >> 2][i & 3u] == 0u) return;', 'return;', 0.5)]),
-    ('gather', 'gather.comp', FOURS, [('something that comes into sight', 'if (few) {', 'if (false) {', 0.15)]),
+    ('gather', 'gather.comp', FOURS, [('something that comes into sight', 'if (few) {', 'if (false) {', 0.15), ('an edge', 'if (edge) light', 'if (false) light', 0.25)]),
+    ('meter', 'tone.comp PASS=1', PIXELS / 16, []),
+    ('tone', 'tone.comp PASS=0', 32 ** 3, []),                          # only while the eye gets used to another light
     ('final', 'final.frag', OUTER[0] * OUTER[1], []),
 ]
 RAY_STEPS, STEP = (23, 34), 0.93
+CAUSTIC_STEPS = 2048 * 28 + 8192 * 3.5 * 28                             # looks from the sun, and paths that meet 3 or 4 faces: not in the plan's count
 
 
 def compiler():
@@ -141,8 +145,8 @@ def main():
         if '--parts' in sys.argv:
             for what, share, e in r['extra']:
                 print(f'{"":21}{e[0]:18.2f}   {share * 100:3.0f} % of them: {what}')
-    rays = [s * STEP * PIXELS / milli for s in RAY_STEPS]
-    print(f'{"rays":9}{PIXELS:10}  {RAY_STEPS[0]} to {RAY_STEPS[1]} steps of {STEP} cycles for each inner pixel (the plan\'s count){"":29} {rays[0]:6.2f} ... {rays[1]:.2f}')
+    rays = [(s * PIXELS + CAUSTIC_STEPS) * STEP / milli for s in RAY_STEPS]
+    print(f'{"rays":9}{PIXELS:10}  {RAY_STEPS[0]} to {RAY_STEPS[1]} steps of {STEP} cycles for each inner pixel (the plan\'s count), and the caustics\'{"":14} {rays[0]:6.2f} ... {rays[1]:.2f}')
     print(f'together {low + rays[0]:.1f} ... {high + rays[1]:.1f} ms by the count, {low:.1f} ... {high:.1f} of it without rays; docs/PLAN.md §5 gives the picture 5.8 ms by the count and 8.2 ms with cache misses')
     if '--json' in sys.argv:
         Path(sys.argv[sys.argv.index('--json') + 1]).write_text(json.dumps(rows, indent=1))

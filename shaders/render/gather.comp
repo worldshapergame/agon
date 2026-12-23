@@ -77,12 +77,11 @@ void main() {
     vec4 share = vec4(w12.x * w0.y, w0.x * w12.y, w3.x * w12.y, w12.x * w3.y);
     float straight = w12.x * w12.y, whole = straight + share.x + share.y + share.z + share.w, stood = dot(motion, motion) < 1.0e-4 ? 1.0 : 0.0;
     float change = frame.down.w / (frame.ahead.w * whole);
-    straight *= change; share *= change;
     vec2 t = (c + w2 / w12) / size, t0 = (c - 1.0) / size, t3 = (c + 2.0) / size, one = 1.0 / size;
     vec3 most_off = 1.0 / (mix(1.25, 2.0, stood) * spread + 0.02 * mean.x + 1.0e-4);
     uint luck = even_luck(at);
     float kept = known;
-    bool few = known < 3.3;
+    bool few = known < 3.3, edge = spread.x > 0.04;
     for (int k = 0; k < 4; ++k) {
         ivec2 o = ivec2(k & 1, k >> 1);
         vec3 new = here[k], result = new;
@@ -95,11 +94,13 @@ void main() {
         }
         if (found) {
             vec2 to = vec2(o) * one;
-            vec3 light = textureLod(old_picture, t + to, 0.0).rgb * straight + textureLod(old_picture, vec2(t.x, t0.y) + to, 0.0).rgb * share.x
-                       + textureLod(old_picture, vec2(t0.x, t.y) + to, 0.0).rgb * share.y + textureLod(old_picture, vec2(t3.x, t.y) + to, 0.0).rgb * share.z
-                       + textureLod(old_picture, vec2(t.x, t3.y) + to, 0.0).rgb * share.w;
+            vec3 middle = textureLod(old_picture, t + to, 0.0).rgb, above = textureLod(old_picture, vec2(t.x, t0.y) + to, 0.0).rgb, below = textureLod(old_picture, vec2(t.x, t3.y) + to, 0.0).rgb;
+            vec3 left = textureLod(old_picture, vec2(t0.x, t.y) + to, 0.0).rgb, right = textureLod(old_picture, vec2(t3.x, t.y) + to, 0.0).rgb;
+            vec3 light = max(middle * straight + above * share.x + left * share.y + right * share.z + below * share.w, 0.0);
+            // (at an edge the curve goes below what is dark and above what is bright: held to what was there)
+            if (edge) light = clamp(light, min(middle, min(min(above, below), min(left, right))) * whole, max(middle, max(max(above, below), max(left, right))) * whole);
             // What cannot be seen anywhere near here now is not kept
-            vec3 off = looks_like(max(light, 0.0)) - mean, far = abs(off) * most_off;
+            vec3 off = looks_like(light * change) - mean, far = abs(off) * most_off;
             float in_reach = 1.0 / max(max(max(far.x, far.y), far.z), 1.0), k_known = known * (0.4 * in_reach + 0.6);
             // The nearer this frame's ray went to here, the more it counts
             result = mix(mean + off * in_reach, new, count / (k_known + count));
