@@ -1,0 +1,150 @@
+#version 450
+// shaders/matter/change.comp (WS4): particles that come, join and split. docs/ARCHITECTURE.md §4.7, plan §5.
+// 0 come: new matter from the processor     1 lists of what wants to join, per fine cell
+// 2 join: all of one recipe in a fine cell become one coarse particle; split: a coarse one becomes eight fine ones
+// Joined values are sums of rounded whole numbers, so the order of a list never shows. Mass is kept to the last unit.
+// 3 born: gas that fires and boiling gave off becomes particles     4 and 5: gaps are closed
+// build: PASS=0,1,2,3,4,5
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x = 64) in;
+#include "particle.glsl"
+
+#if PASS == 0
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= step_) return;
+    int to = (int(work[W_FIRST]) + i + base_) * 7;
+    if (int(work[W_FIRST]) + i >= MOST) return;
+    for (int k = 0; k < 7; k++) state[to + k] = link[i * 7 + k];
+}
+#endif
+
+#if PASS == 3
+void main() {
+    int i = int(gl_GlobalInvocationID.x), to = int(work[W_COUNT]) + i;
+    if (i >= min(int(work[W_BORN]), BORN) || to >= MOST) return;
+    for (int k = 0; k < 7; k++) state[(to + base_) * 7 + k] = link[(BORN + i) * 7 + k];
+}
+#endif
+
+// Closing gaps: with n living particles, every one beyond place n goes to a free place before n. Which one goes where does
+// not matter: nothing depends on places.
+#if PASS == 4
+void main() {
+    int i = int(gl_GlobalInvocationID.x), n = int(work[W_ALIVE]);
+    if (i >= int(work[W_COUNT])) return;
+    bool lives = state[(i + base_) * 7 + 6].x > 0;
+    if (i < n && !lives) at[int(atomicAdd(work[W_HOLES], 1u))].x = uint(i);
+    if (i >= n && lives) { int q = int(atomicAdd(work[W_MOVES], 1u)); at[q].y = uint(i); atomicMax(work[W_ARGS_MOVES], uint(q >> 6) + 1u); }
+}
+#endif
+#if PASS == 5
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= int(work[W_MOVES])) return;
+    int from = (int(at[i].y) + base_) * 7, to = (int(at[i].x) + base_) * 7;
+    for (int k = 0; k < 7; k++) state[to + k] = state[from + k];
+    state[from + 6].x = 0;
+}
+#endif
+
+#if PASS == 1
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= int(work[W_BEGAN])) return;
+    uvec4 place = at[i];
+    if ((place.w & IS_UP) == 0u) return;
+    int cell = cell_in(int(place.x), state[(i + base_) * 7].xyz >> 20);
+    uint stamp = stamp_of(tick_, JOINING), old = atomicExchange(list[cell].x, stamp | uint(i));
+    entry[i * 5 + 2].w = (old & ~INDEX) == stamp ? old & INDEX : INDEX;
+    // Does the account of its recipe and level hold mass? Then the next one that joins rounds up. Nobody writes it now.
+    int account = W_REST + (recipe_of(state[(i + base_) * 7 + 6].y) & (RESTS - 1)) * LEVELS + int(place.w & IS_LEVEL);
+    at[i].z = int(work[account]) >= 0 ? 1u : 0u;
+}
+#endif
+
+#if PASS == 2
+const float S28 = 268435456.0, P28 = 0.0000000037252902984619140625, S26 = 67108864.0, P26 = 0.00000001490116119384765625;
+void join(int i, uvec4 place) {
+    int recipe = recipe_of(state[(i + base_) * 7 + 6].y);
+    int cell = cell_in(int(place.x), state[(i + base_) * 7].xyz >> 20), total = 0, charge = 0;
+    uint first = list[cell].x & INDEX;
+    // The smallest slot carries the result. Which one that is decides only where it is stored.
+    for (uint j = first; j != INDEX; j = entry[int(j) * 5 + 2].w) {
+        ivec4 g = state[(int(j) + base_) * 7 + 6];
+        if (recipe_of(g.y) != recipe) continue;
+        if (int(j) < i) { at[i].w = IS_GONE; return; }
+        total += g.x; charge += state[(int(j) + base_) * 7 + 5].w;
+    }
+    float per = exact_rcp(float(total));
+    ivec3 f = ivec3(0), v = ivec3(0), ga = ivec3(0), gb = ivec3(0), gc = ivec3(0), d = ivec3(0), o = ivec3(0), t = ivec3(0);
+    ivec2 r = ivec2(0);
+    for (uint j = first; j != INDEX; j = entry[int(j) * 5 + 2].w) {
+        Bit b = bit_load(int(j));
+        if (recipe_of(b.kind) != recipe) continue;
+        float w = float(b.mass) * per;
+        f += near((w * S28) * part(b.pos)); v += near((w * S28) * b.v);
+        ga += near((w * S26) * b.G.a); gb += near((w * S26) * b.G.b); gc += near((w * S26) * b.G.c);
+        d += near((w * S26) * b.b.d); o += near((w * S26) * b.b.o);
+        r += ivec2(near(w * S26 * b.J), near(w * 4096.0 * b.heat));
+        if (b.extra != 0) t += near((w * S26) * fibre_of(b.extra));
+    }
+    Bit b = bit_load(i);
+    int level = int(place.w & IS_LEVEL), region = region_of(b.kind), to = region_up(region);
+    Level here = level_of(level);
+    // Eight units of mass here are one unit there. What does not divide goes up or down by the sign of an account, and
+    // the account takes the difference: no unit is ever lost, and the world is never off by more than a pinch.
+    int account = W_REST + (recipe & (RESTS - 1)) * LEVELS + level, rest = total & 7;
+    b.mass = total >> 3;
+    if (rest != 0 && place.z != 0u) { b.mass += 1; rest -= 8; }
+    if (rest != 0) atomicAdd(work[account], uint(rest));
+    b.pos = (((b.pos >> 20) << 20) + near(vec3(f) * (P28 * 1048576.0)) + region_half(region) * 268435456 + 1) >> 1;
+    b.kind = kind_of(recipe, to);
+    b.v = here.to_up * (P28 * vec3(v));
+    b.G.a = here.to_up_grad * (P26 * vec3(ga)); b.G.b = here.to_up_grad * (P26 * vec3(gb)); b.G.c = here.to_up_grad * (P26 * vec3(gc));
+    b.b.d = P26 * vec3(d); b.b.o = P26 * vec3(o);
+    b.J = P26 * float(r.x); b.heat = 0.000244140625 * float(r.y); b.charge = charge;
+    b.wear = b.wear & 0xffff;
+    if (t != ivec3(0)) b.extra = fibre_bits(exact_rsq(exact_dot(P26 * vec3(t), P26 * vec3(t)) + 1.0e-6) * (P26 * vec3(t)));
+    bit_store(i, b);
+    at[i] = b.mass > 0 ? uvec4(place.y, 0u, 0u, uint(level + 1) | IS_ALIVE) : uvec4(0u, 0u, 0u, IS_GONE);
+}
+void split(int i, uvec4 place) {
+    Bit b = bit_load(i);
+    int level = int(place.w & IS_LEVEL), region = region_of(b.kind), up = int(place.x);
+    ivec3 half_ = b.pos >> 27;
+    int fine = region_down(region, half_);
+    Level there = level_of(level - 1);
+    float back = exact_rcp(there.to_up), a = (2.0 * real(place.z) - 1.875) * 8.0;
+    Mat G = scaled(b.G, exact_rcp(there.to_up_grad));
+    vec3 v = back * b.v;
+    ivec3 middle = (b.pos - half_ * 134217728) * 2;
+    int n = int(atomicAdd(work[W_COUNT], 7u));
+    atomicMax(work[W_ARGS], uint(n + 70) >> 6);
+    b.G = G; b.wear = b.wear & 0xffff;
+    for (int k = 0; k < 8; k++) {
+        vec3 e = vec3(float(k >> 2) - 0.5, float(k >> 1 & 1) - 0.5, float(k & 1) - 0.5) * 0.5;
+        Bit c = b;
+        c.v = vec3(v.x + exact_dot(G.a, e), v.y + exact_dot(G.b, e), v.z + exact_dot(G.c, e));
+        c.pos = middle + near(e * 1048576.0);
+        ivec3 cell = c.pos >> 20, d = ivec3(cell.x < 0 ? -1 : cell.x > 255 ? 1 : 0, cell.y < 0 ? -1 : cell.y > 255 ? 1 : 0, cell.z < 0 ? -1 : cell.z > 255 ? 1 : 0);
+        int r = d == ivec3(0) ? fine : region_near(fine, d);
+        c.pos -= d * 268435456;
+        c.kind = kind_of(recipe_of(b.kind), max(r, 0));
+        int h = r < 0 ? -1 : find(brick_key(r, (c.pos >> 23)), side());
+        if (h < 0) { atomicOr(work[W_FAULT], FAULT_REGION); h = 0; }
+        int slot = k == 0 ? i : n + k - 1;
+        bit_store(slot, c);
+        at[slot] = a > 0.0 ? uvec4(uint(h), uint(up), floatBitsToUint(a > 1.0 ? 1.0 : a), uint(level - 1) | IS_ALIVE | IS_SHARED)
+                           : uvec4(uint(h), 0u, 0u, uint(level - 1) | IS_ALIVE);
+    }
+}
+void main() {
+    int i = int(gl_GlobalInvocationID.x), n = int(work[W_BEGAN]);
+    if (i >= n) return;
+    uvec4 place = at[i];
+    if ((place.w & IS_UP) != 0u) join(i, place);
+    // For all or for none: who comes first must not matter.
+    if ((place.w & IS_DOWN) != 0u && n + int(work[W_WISH]) * 7 <= MOST - 8192) split(i, place);
+}
+#endif
