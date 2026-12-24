@@ -2,13 +2,14 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24, 13:46 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
+Updated: 2026-12-24, 14:00 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
 
 ### Tests (turn of 12:28)
 
 - **Before the lists were cut (`51b9136f`): the whole suite, `145 tests, all passed, 2517 s`,** 12:29 to 13:11, nothing left out. In it all 42 matter tests, so also the 16 that had not run before. It took long because I compiled beside it.
 - **`matter/state` completely alone,** on the final code: 58.6 s (its limit is 300). In the suite above, without a build beside it: 83 s.
-- **The final code (`062663e0`: the lists, the self-test in plain words, the new test `crowd`): all 43 matter tests passed; the other packages still run (since 13:17).**
+- **The final code (`062663e0`: the lists, the self-test in plain words, the new test `crowd`): all 146 tests passed, but in two parts.** The run of the whole suite was cut off by a restart of the machine after 91 green tests and one red one. The other 55 ran right after it on the same code: `55 tests, all passed, 593 s`. So the line "146 tests, all passed" of one single run does not exist for this code.
+- **The red one was `mods/whole`, by chance:** see the line for WS2 below. In the second part it passed.
 
 **For WS2, one line: `mods/whole` fails by chance in about 1 of 13 runs.** Its mod builds a ball 500 m up, at (100, 500, 100), and takes that for air. But the test's world gets a random number from the clock, and hills can be higher: the ground reached that place in 152 of 2,000 random worlds, at most 657 m high. Seen on 24 December with world number 490237: 37.5096 m in the ground, counted again from that number to the same value. In `tests/mods/whole_test.py`, `place()`: `agon::pos(100.0, 2000.0, 100.0)` instead of `500.0`. Not changed by me.
 
