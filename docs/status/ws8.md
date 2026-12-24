@@ -43,6 +43,9 @@
      and the files of pieces that it has, by their hashes, and the host leaves these out. In the test one shape is wrong: 328,512 bytes instead of 624,928, right again after 0.22 s instead of 0.43 s,
      22 regions and pieces stayed. What still comes whole: matter, circuits, and what belongs to no region (300 KB of the 328 are one placed piece). If a second difference comes within 10 s, everything is
      sent. Found on the way: equal regions of two devices have equal hashes, but not equal bytes (another order), so only the hash counts
+  6. **Checked on this newest state** (03:29 to 03:52, base 0.0.21 merged in): `net/sheets`, `net/wire`, `net/heir`, `net/pieces`, `net/repair` (new), `session/door` (new), `session/save`, `session/recording`,
+     `session/replay`, `session/hostile`: passed. `lan.py`: 4 of 4 right, twice. `nettest.py --spoil`: 36 wrong ticks after a change by hand, then right again. **Not run on it:** the whole suite, `net/land`,
+     `net/mods`, `nettest.py --short/--away/--pieces`, `windows.py --wide`, WS2's test of two games with mods. The two real windows ran without the repair (no. 5): it came a few minutes later
 - **Numbers of 01:35 to 02:45** (each from a run on 24 December, on 4 cores, debug build; *joined copy* is a trial copy of the
   game made of everybody's newest branches: 14 real packages)
 
@@ -193,6 +196,7 @@
   python3 scripts/test.py session net player            # my 20 tests, 5 to 11 minutes on 4 cores
   python3 tools/nettest.py --short                      # a host and three guests as real processes, 25 s (without --short: seven guests, 45 s)
   python3 tools/nettest.py --spoil                      # the control: a guest with a changed world must be noticed
+  python3 tests/net/lan.py                              # real networks: cables out, a slow line, leaving and coming back; 90 s. In the joined copy: tests/net/windows.py --lan, two whole games
   python3 tools/nettest.py --pieces                     # everybody places a saved piece that only it has; 45 s
   python3 tools/nettest.py --away                       # the host is killed, another one goes on, the owner comes back; 36 s. These modes may run at the same time
   python3 tools/replay.py --make /tmp/a.agonplay && python3 tools/replay.py /tmp/a.agonplay     # a recording with the real packages
