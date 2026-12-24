@@ -1,6 +1,6 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 06:45 UTC)
+## Handover (read this first; refreshed 2026-12-24, 06:53 UTC)
 
 **The first start on a real phone (2026-12-24, 05:54 to 06:54 UTC).** Philipi's Xiaomi (Adreno 810) showed no picture for four minutes after *Start*. What was found and changed:
 
@@ -37,7 +37,7 @@
   importing `os`), `app/shell` (the cross of the loading line counted as an open page), `mods/moddable` (`mods/sdk/schemas/light.json` was older than the code)
 - After the repair, 06:45: `render/display`, `optics`, `sky` and `spectral` pass, each run alone.
   Then as one real test run of the repaired state: `app/shell` 36.4 s, `render/display`, `optics`, `sky`, `spectral`, `early`: **6 tests, all passed** (06:48). `check_moddable.py`: 0 wrong (06:47)
-- WS3's 23 world tests and `mods/moddable` were started at 06:49; result not in yet
+- `mods/moddable` passes (06:51, 10.1 s). WS3's 23 world tests were compiled on this state; 0 of them had finished when the hour was over
 - The loading line without a cross, seen on the PC (06:48): `images/4744390-20261224-0649-render-loading-line-without-a-cross-pc.png`. With four compilers beside it the first land came 2.2 s after *Start*; alone it was 0.5 to 0.6 s.
   Until then the start page stays on the screen
 - **The base is v0.0.26 now** (`6981ac3`, WS1). A merge into this branch was tried without changing files: two conflicts, `src/main/game.goose` (WS1's `together()` and `world::create` beside my early picture) and `images/INDEX.md`.
