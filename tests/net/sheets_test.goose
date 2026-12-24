@@ -266,7 +266,18 @@ fn ::main() {
     pair::g.sheet.read = false;  pair::g.sheet.before = [];                // as after a new start: from the file
     frames(3);
     must(pair::g.sheet.before.len == 1 && pair::g.sheet.before[0].world[..] == "Dunes", "the file knows it, too");
-    tap(lg, eg, "Join Dunes");
+    // Three other worlds come nearby while the finger is down: the rows under it stay where they are, so it is still Dunes that opens.
+    let fx, fy, fits = find(lg, "Join Dunes");
+    must(fits, "the row is there");
+    eg.push(host::Event.PointerDown { p: host::Pointer { id: 1, x: fx, y: fy, .. } });
+    frames(1);
+    for k: u8 in 0..3 { pair::g.found.push(net::Nearby { mark: 100 + k as u64, address: net::Address { port: 7 }, name: "Meadow", host: "Kim", players: 1, most: 8, heard: pair::g.now }); }
+    frames(3);
+    must(sees(lg, "Join Dunes") && !sees(lg, "Join Meadow"), "nothing moves under a finger");
+    eg.push(host::Event.PointerUp { p: host::Pointer { id: 1, x: fx, y: fy, .. }, cancelled: false });
+    frames(3);
+    must(pair::g.sheet.went[..] == "192.168.1.20", "the tap opened the world that was tapped");
+    pair::g.found.clear();
     pair::g.addresses.push(pair::HOST);
     lh.page = true;
     wait_for(lh, "Let in Ana", 200);

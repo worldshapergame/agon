@@ -64,6 +64,7 @@ root struct Net {
     gathering: bool = false, gather_until: f64 = 0.0, missing: u32 = 0, missing_until: f64 = 0.0, steps_down: f64 = -1.0,                          // the next host: who has not come yet
 
     // Nearby
+    rows: WorldRow[>..<] = [],          // what the list of worlds on the page shows: stands still while a finger is on the page
     call: i32 = -1, called: f64 = -10000.0, looks: f64 = -10000.0, mark: u64 = 0, found: Nearby[>..<] = [],      // mark: a number made up for this sharing, so that a host with two addresses is one world in the list
     sheet: Sheet = Sheet { .. },        // the page Play together, with "Open this world" and "Join this address": sheets.goose
     since: f64 = 0.0, in_before: i64 = 0, out_before: i64 = 0, down: f32 = 0.0, up: f32 = 0.0, worst_ms: f64 = 0.0, data_ms: f64 = -1.0, polls: i64 = 0,

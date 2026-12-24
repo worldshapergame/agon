@@ -15,6 +15,7 @@ let FIELD: f32 = 70.0;
 let END: f32 = 8.0;                     // below the last button
 let LINE: f32 = 24.0;                   // of a text to read
 struct Before { where: u8[..64] = "", world: u8[..48] = "", host: u8[..24] = "" }      // a world of somebody else that this device was in
+struct WorldRow { text: u8[..160] = "", where: u8[..64] = "", world: u8[..48] = "" }     // of the list of worlds; without `where` it is only a text
 struct Sheet {
     before: Before[..8] = [], read: bool = false, went: u8[..64] = "", noted: bool = false,       // newest first, in net/before.txt; went: the address of the world on its way
     sure: bool = false,                                                         // one more tap undoes everything of this person
@@ -212,6 +213,31 @@ fn frame(n: Net&, s: session::Session&, u: ui::Ui&) {                       // w
         _ => { on_the_way(n, s, u); },
     }
 }
+// The rows of that page: the worlds nearby, then what was played before and is not open nearby now.
+fn list_worlds(n: Net&, u: ui::Ui&) {
+    read_before(n);
+    n.rows.clear();
+    for &x in n.found {
+        var t: u8[>..] = [];                                                    // the verb first: else nobody sees that a tap does something
+        format(t, ui::tr(u, "Join"), " ", if x.name.len > 0 { x.name[..] } else { ui::tr(u, "a world") }, "\n");
+        if x.host.len > 0 { format(t, x.host, ", "); }
+        format(t, x.players, " ", ui::tr(u, "of"), " ", x.most, " ", ui::tr(u, "players"));
+        var where: u8[>..] = [];
+        put_address(where, x.address);
+        n.rows.push(WorldRow { text: t[..min(t.len, 160)], where: where[..min(where.len, 64)], world: x.name });
+    }
+    if n.rows.len == 0 { let t = ui::tr(u, "No world nearby is open yet.");  n.rows.push(WorldRow { text: t[..min(t.len, 160)], .. }); }
+    var old = 0;
+    for &x in n.sheet.before {
+        if is_found(n, x) || old >= 4 { continue; }
+        old += 1;
+        var t: u8[>..] = [];
+        format(t, ui::tr(u, "Join"), " ", if x.world.len > 0 { x.world[..] } else { x.where[..] }, "\n");
+        if x.host.len > 0 { format(t, x.host, ", "); }
+        format(t, ui::tr(u, "played before"));
+        n.rows.push(WorldRow { text: t[..min(t.len, 160)], where: x.where, world: x.world });
+    }
+}
 // Nobody is here yet: open this world, or go into another one.
 fn outside(n: Net&, s: session::Session&, u: ui::Ui&) {
     let p .= n.sheet;
@@ -219,43 +245,25 @@ fn outside(n: Net&, s: session::Session&, u: ui::Ui&) {
     look_around(n);
     let wrong = n.state == State.Lost && n.problem.len > 0;
     let can = s.ready && session::role(s) != session::Role.Guest;
-    read_before(n);
-    var old: i64[..8] = [];                                                 // played before, and not open nearby now
-    for &x, i in p.before { if !is_found(n, x) && old.len < 4 { old.push(i); } }
-    let near = max(n.found.len, 1);
-    let tall = TITLE + (if wrong { lines_of(n.problem) + 4.0 } else { 0.0 }) + (near + old.len) * ROW + FIELD + (if p.typed.len > 0 { ROW } else { 0.0 }) + (if can { ROW } else { 0.0 }) + END;
+    var held = false;
+    for i: i32 in 0..16 { if ui::taken(u, i) { held = true; } }
+    if !held || n.rows.len == 0 { list_worlds(n, u); }                       // under a finger nothing moves: else a world that comes nearby takes the place of the one somebody taps
+    let tall = TITLE + (if wrong { lines_of(n.problem) + 4.0 } else { 0.0 }) + n.rows.len * ROW + FIELD + (if p.typed.len > 0 { ROW } else { 0.0 }) + (if can { ROW } else { 0.0 }) + END;
     if !ui::card(u, stand(tall), ui::tr(u, "Play together")) { p.closes = true;  return; }
     if wrong { ui::label(u, ui::tr(u, n.problem)); }
-    var go = -1;  var again = -1;
-    let first, last = ui::list(u, "nearby", (near + old.len) as! i32, ROW);
+    var go = -1;
+    let first, last = ui::list(u, "nearby", n.rows.len as! i32, ROW);
     for i in first..last + 1 {
-        if i >= near {
-            if i - near >= old.len { continue; }
-            let x .= p.before[old[i - near]];
-            var t: u8[>..] = [];
-            format(t, ui::tr(u, "Join"), " ", if x.world.len > 0 { x.world[..] } else { x.where[..] }, "\n");       // the verb first: else nobody sees that a tap does something
-            if x.host.len > 0 { format(t, x.host, ", "); }
-            format(t, ui::tr(u, "played before"));
-            if ui::button(u, t) { again = old[i - near]; }
-            continue;
-        }
-        if i >= n.found.len { ui::label(u, ui::tr(u, "No world nearby is open yet."));  continue; }
-        let x .= n.found[i];
-        var t: u8[>..] = [];
-        format(t, ui::tr(u, "Join"), " ", if x.name.len > 0 { x.name[..] } else { ui::tr(u, "a world") }, "\n");
-        if x.host.len > 0 { format(t, x.host, ", "); }
-        format(t, x.players, " ", ui::tr(u, "of"), " ", x.most, " ", ui::tr(u, "players"));
-        if ui::button(u, t) { go = i; }
+        if i >= n.rows.len { continue; }
+        if n.rows[i].where.len == 0 { ui::label(u, n.rows[i].text); } else if ui::button(u, n.rows[i].text) { go = i; }
     }
     ui::field(u, ui::tr(u, "Address of another world"), p.typed);
     var where: u8[>..] = [];
-    if again >= 0 { where.append(p.before[again].where); }
     if p.typed.len > 0 && ui::button(u, ui::tr(u, "Join this address")) { where.append(trim(p.typed)); }
     let opens = can && ui::button(u, ui::tr(u, "Open this world to others"));
     ui::card_end(u);
     var called: u8[..48] = "";
-    if go >= 0 && go < n.found.len { put_address(where, n.found[go].address);  called = n.found[go].name; }
-    if again >= 0 { called = p.before[again].world; }
+    if go >= 0 { where.clear();  where.append(n.rows[go].where);  called = n.rows[go].world; }
     if where.len > 0 {
         if is_code(where) { say(n, "Codes over the internet are not available yet. Use the same Wi-Fi, a hotspot or an address.");  n.state = State.Lost;  return; }
         n.world = called;                                                   // the title while it is on its way; the host says it again
