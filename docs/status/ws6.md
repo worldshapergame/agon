@@ -1,6 +1,36 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 06:53 UTC)
+## Handover (read this first; refreshed 2026-12-24, 07:50 UTC)
+
+**Shorter first start, and the shaders are kept (2026-12-24, 06:54 to 07:54 UTC).** Branch `freebuff/d4565e630e4e1c82f33b4191`, code of `61a8376`, on the base **v0.0.27** (`d254057`).
+
+- **Stored while the game runs** (`native/vk/vk_pipeline.c`; WS1's file, the owner asked me to do it): `cache/pipelines.bin` is written when all shaders are made, and before that whenever two seconds of work would
+  be lost. So who gives up in the middle keeps what is made. At the start it is read, but shown to the driver only if it is whole and from this chip and this driver; else all is made again.
+  Test: `render/store`, with a driver that behaves like a phone's (`store_test.c`): the driver of this computer makes its machine code later and has nothing to store (32 bytes)
+- **Up to three at once** instead of one: half the cores, at most three. The longest first, and before all what somebody waits for. On Android these threads have normal priority: with low priority they run on the slowest cores
+- **The first picture needs 26 shaders instead of 32** (`Renderer.lean`, `make_more`). Mirrors, light that goes on more than once, and light bundled by water come later, one by one, while the game runs. Tests have all from the first picture on
+- **Order:** start page, coarse land by the processor, the big shaders of the world, real picture, the rest. With a chip the big ones begin already behind the start page
+- The line on the screen counts 26 parts, and the seconds from the moment the page closes
+
+| Virtual phone, Android 16, 2 cores, no graphics chip | coarse land after *Start* | real picture begins | it stands on the screen at the latest |
+| --- | --- | --- | --- |
+| first start, try 1 (`61a8376`, 07:29, nothing else running) | 0.44 s | 6.0 s | 10.7 s |
+| try 2 | 0.71 s | 7.8 s | 14.5 s |
+| try 3 | 0.84 s | 7.1 s | 9.7 s |
+| **trial, driver slowed on purpose**, nothing stored | 1.8 s (tests beside it) | **55.9 s** (57 s in an earlier run; **118 s** before this change) | 63.6 s |
+| **trial, second start**, 72 shaders from the app's own file, none of the slow ones made | 0.8 s | **8.3 s** (`ce57b87`, 07:25) | 12.2 s |
+
+- "At the latest" is the moment the second real picture begins. The real pictures need 3 to 7 s each there, because a processor draws them. That says nothing about a real chip
+- **The real picture did not get quicker on this phone**: from the start of the app it takes 14 to 19 s, before 15 to 17 s. Its driver makes machine code later and gives nothing to store (32 bytes), and it does one thing at a time. The gain
+  is only visible with the slow driver. That one is a guess of a phone: Arm's times for a Mali (blocks 17.0, bake 14.9, mine 10.1 s on a core of this PC) times 2.8, and it waits instead of working
+- **What decides a first start now is one shader: `world/blocks.comp`** (48 of the 56 s in the trial), then `world/bake.comp` (42 s beside it). Nothing of mine is in the way any more. **WS3:** two halves of `blocks.comp` would nearly halve the wait
+- Found on the way and repaired: the start page came only after 10 s on this phone (now 4 to 5 s), because the big shaders were asked for before its first picture. The loading line lay under the note "This device plays alone", and it
+  waited one second, in which this driver froze the picture without it. Its seconds counted from the start of the app
+- **Still black:** the first 4 to 5 s after the app is opened, before its first picture (some first shots show it). That is before *Start*, on this phone; how long it is on a real one is not known
+- Pictures: `images/4744347-…-render-phone-three-tries-loading-line-below-the-note.png`, `images/4744347-…-render-phone-loading-line-counts-with-a-slow-driver.png`
+- To do the trial again: `ws6-tools/trial/` (`make.py` puts the slow driver into a copy of `vk_pipeline.c`; it is never committed)
+
+**All tests, one run, `61a8376` on base v0.0.27, begun 07:30:** still running when this was written
 
 **The first start on a real phone (2026-12-24, 05:54 to 06:54 UTC).** Philipi's Xiaomi (Adreno 810) showed no picture for four minutes after *Start*. What was found and changed:
 
@@ -10,8 +40,7 @@
   with the lowest priority (`native/vk/vk_pipeline.c`), so on a phone likely on one of its slow cores. If such a core is four to six times slower than this PC's (a guess, not measured), that is three to four minutes
 - **Keeping them:** `pipelines_close` writes them **only when the app closes by itself**. Android simply ends apps. So every start may be a first start. Proven on the PC (ended hard: no
   store; closed properly: `cache/pipelines.bin` is there) and on the virtual phone (after the first start its folder `files/` holds `device.txt`, `packs` and `worlds`, and no `cache`)
-  **WS1:** the repair lies in **`docs/status/ws6-for-ws1.patch`** (your file, so it is not in this branch; it ran in the trial below): the thread writes the store when it has made the last shader, and every 5 s before
-  that; the lowest priority is gone; the log says for each shader how long it took. Storing took 97 ms. More would come from two or three threads instead of one: by Arm's times 17 s instead of 42, because then only `blocks.comp` counts
+  (Repaired since, see above.)
 - **Not the cause, as far as one can see from here:** memory (54 MB for the pages of the land by plan, 28 MB for the renderer's lists, 50 MB for the app). **Not known:** how fast the Adreno draws the real picture once all is ready. WS1's
   first report from this phone had 78.9 ms for a tick instead of 3.8
 - **Now there is a picture at once** (`src/render/early.goose`, `shaders/render/early.frag`): after *Start* the processor draws the land itself, with WS3's `world::ray`: sky first, then 20 x 44 squares, then 80 x 176 while nobody
