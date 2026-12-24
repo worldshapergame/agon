@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 05:23 UTC. The owner said: **do not land** until they give the word.
+Updated: 2026-12-24 05:28 UTC. The owner said: **do not land** until they give the word.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -118,7 +118,7 @@ of pages came from slopes that asked a free page next door; all four places of a
 
 The land calls its materials by name (`terrain/hills.json`: granite, soil, grass, snow, gravel, water). Light, matter and edits use numbers.
 **One rule: 0 means air.** A material with number 0 is a hole: rays go through it.
-Tried on 2026-12-24 in a copy, not only thought out: the newest branches of WS6 (`3861a28`), WS4 (`4686e43`) and WS3 together. They merge without a conflict, except in the text of `docs/MODDING.md`.
+Tried on 2026-12-24 at 05:24 in a copy, not only thought out: the base v0.0.23 with the newest branches of WS1 (`f78f2eb`), WS3, WS4 (`c5efeae`), WS6 (`9d67edd`) and WS8 (`11f5873`), and with every step of this list in it. The real game shows the hills. Two places in the code need a hand when they are put together: steps 3 and 5.
 
 | Range | Who gives it | What for |
 |---|---|---|
@@ -137,11 +137,13 @@ that would be air. Put this line right after `var changed = false;`:
     if m.recipes.len == 0 { m.recipes.push(MaterialRecipe { .. });  m.names.push(""); }             // number 0 stays empty: to the world 0 is air
 ```
 
-Then granite is 1, soil 2, water 6 (seen in the run). In `tests/matter/materials_test.goose` the numbers grow by one: line 91 `honey == 22 && m.recipes.len == 23`, line 121 `m.recipes.len == 22 && m.names.len == 22`, line 168 `var mass: i64[22] = [0; 22];`. `matter/materials` passes with these lines (the 21 real materials, 24.9 s).
+Then granite is 1, soil 2, water 6 (seen in the run). In `tests/matter/materials_test.goose` the numbers grow by one, too: line 93 `honey == 22 && m.recipes.len == 23`, line 123 `m.recipes.len == 22 && m.names.len == 22`, line 170 `var mass: i64[22] = [0; 22];`. `matter/materials` passed with these lines on WS4's `4686e43` (the 21 real materials, 24.9 s).
 
 **2. WS4, `mods/agon.base/matter/ground.json`: `grass`, `snow` and `gravel` are missing.** The land shows them, with the looks of WS6, but nobody can dig them out as matter. Three rows with exactly these names are enough; the values are up to WS4.
 
-**3. WS4 and WS1, `src/main/check.goose` line 515:** `stuff.gravity = 9.81;` does not compile with WS4's branch any more, because gravity lies in the rules now. Write `stuff.rules = matter::Rules { .. };` instead.
+**3. WS4, two places that do not compile together with the others.**
+   - `src/main/check.goose` line 515 (WS1's file): `stuff.gravity = 9.81;`, but gravity lies in the rules now. Write `stuff.rules = matter::Rules { .. };`.
+   - `src/matter/saves.goose` lines 35 and 36, `save_more_take`: the test `world/again` has two worlds of matter, and then Goose refuses `m.ties = copy(n.ties);` ("n may refer to m.ties"). It would stop the landing. Write `{ let own = copy(n.ties);  m.ties = copy(own); }`, the same for all ten lists there. Tried: it compiles and `world/again` passes.
 
 **4. WS6, `src/render/land.goose`, `dress`: two small things.**
 
@@ -162,16 +164,18 @@ and after `world::clear_recipes(w, clear);`:
     world::liquid_recipes(w, flows);
 ```
 
-**5. WS1, `src/main/game.goose`:** take both lines as they are in WS6's branch: `let LAND = true;`, and in `reload_all`, after `world::reload(w, d)`: `if LAND { render::reload(r, d); render::dress(r, w, m, d); }`.
+**5. WS1, `src/main/game.goose`:** WS1 and WS6 both changed the lines around `check::behind` in `agon_frame_end`. Take the lines of WS6 (`let ready = …`), and in the `else` the three lines of WS1 (`if !w.ready { world::create(…); }`, `w.anchor = view.anchor;`, `check::behind(…);`). `let LAND = true;` and
+the call of `render::dress` in `reload_all`, after `world::reload(w, d)`, are in WS6's branch already.
 
-**6. Order of landing:** WS2's data layer (`src/data`) and WS6's renderer first. Without the data layer nobody reads `hills.json`, and the land is an endless flat ground. Then WS4, **with step 1 in it**, or the hills get holes.
+**6. Order of landing:** WS2's data layer is in the base since v0.0.23, so `hills.json` is read now. Next WS6 (the picture; two lines from step 4 with it) and WS3 (this branch) in any order. Then WS4, **with steps 1 and 3 in it**, or the hills get holes.
 
 ## The real game window
 
 The real game (PC build) with WS6's newest renderer (`3861a28`) and this branch, 640 x 360, software graphics, started, "Start" tapped, pictures after 5, 15, 30, 60 and 90 s, all opened: **the hills are there**: green land, stones, snow on far mountains, blue sky.
-Before that the window is **black**, for 5 to 26 s on this computer without a graphics chip. Measured in the game: 3.5 s after the tap the shaders of the world are ready. Then comes the first use of the shaders: 1.0 s when the driver has them stored. When it has nothing
-stored, the whole game stands still for 11.0 s in the first picture with pages (WS3) and for 11.2 s in the first one with light (WS6), because this software driver translates only then. How long it takes on a phone is not known: phones translate earlier, in the background.
-**One clear thing for WS1:** while `world::warm()` is false, show a line of text instead of black, such as "The world is being made".
+With everybody's newest state (see above) the same: hills, stones, blue sky.
+Before that the window is **black**. When the graphics driver has the shaders stored: 5 s after the tap. When it has nothing stored, on this busy computer without a graphics chip: picture 1 after 10 s, picture 2 after 26 to 60 s, and the whole game stands still in between, because this software driver translates only when a shader is
+first used. In a quiet moment that was 11.0 s for the pages (WS3) and 11.2 s for the light (WS6). **How long it takes on a phone is not known.**
+**One clear thing for WS1:** show a line of text instead of black until the first picture is there, such as "The world is being made".
 The same with WS4's branch in it as well (with the steps 1, 3 and 4 from above): the hills are there too, granite is 1.
 
 **One thing for WS6, two lines, no cost: soft borders far away.** On mountains 1 to 3 km away the borders between grass, soil and rock are made of small squares, 1 to 3 pixels wide: every cell has one material. Your picture takes the mean of many frames, so let every pixel
@@ -196,7 +200,7 @@ Tried in the real game, same world, same place, both pictures opened: the square
         for x in fell { let p, there = world::piece(w, x);  if there { lies_at(s, x.id, p.at, false); } }
 ```
 
-And in the stand-in `tests/session/toy/world/world.goose`: `struct Hand { id: core::PieceId = core::PieceId { .. }, grip: core::FinePos = core::FinePos { .. }, to: core::FinePos = core::FinePos { .. } }` and `fn fall(w: World&, out: core::PieceId[>..]&, hands: const Hand[:]) {}`.
+Tried word for word in WS8's `11f5873`: `world/again` says "run_tick lets pieces fall: yes", 0 of 675 ticks differ. And in the stand-in `tests/session/toy/world/world.goose`: `struct Hand { id: core::PieceId = core::PieceId { .. }, grip: core::FinePos = core::FinePos { .. }, to: core::FinePos = core::FinePos { .. } }` and `fn fall(w: World&, out: core::PieceId[>..]&, hands: const Hand[:]) {}`.
 `world/again` finds out by itself who calls it, so it stays right before and after. When WS5's `solid` moves pieces, both go away again.
 
 Two more, for `.agonpiece`, which the world reads and writes now:
