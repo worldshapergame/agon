@@ -14,9 +14,9 @@ extern fn c_close() = "gfx_close";
 fn main() {
     assert(gfx::init(true));
     let ticks: i32[3] = [1, 10, 40];
-    let known: u64[9] = [0xc748756960bf9d04, 0xc7001d879e0f8e49, 0xbb4e5904cf1542a7,
-                         0xcd0e78f41ecce5d4, 0x92a9e3e12f37a692, 0x78c284d6f359f8ca,
-                         0x0236d934a610bc19, 0x66d046b0b1ce43fd, 0x1894de4524873752];
+    let known: u64[9] = [0xbd3dfa5f2aa8ba9d, 0x072f6b4c2cbf2742, 0xffa9bc0156378306,
+                         0x034e17ffe54d01e8, 0xda68d2ebe30be323, 0x271723c486c5e407,
+                         0x3090f062b29f0d87, 0x775dff5869f36325, 0x876f94700bc02f38];
     var driver: u8[>..] = [];
     gfx::driver(driver);
     print("driver: ", driver);

@@ -579,7 +579,7 @@ void main() {
     l = law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16);
 #endif
     bit_store(i, o);
-    at[i] = place;
+    if (EDGE == 1) at[i] = place; else at[i].x = place.x;         // the rest did not change, so it does not have to wait in slow memory
     int next = step_ + here.every;
     if (next < 6) announce(i, o, place, l, level, here, next);
 }

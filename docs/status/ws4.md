@@ -303,9 +303,9 @@ Not proven yet: an ARM processor, a real phone chip.
 
 | Scene | after 1 tick | 10 ticks | 40 ticks |
 | --- | --- | --- | --- |
-| 0 water, rubber, sand | `c748756960bf9d04` | `c7001d879e0f8e49` | `bb4e5904cf1542a7` |
-| 1 fire, steam, beam | `cd0e78f41ecce5d4` | `92a9e3e12f37a692` | `78c284d6f359f8ca` |
-| 2 three sizes of cells | `0236d934a610bc19` | `66d046b0b1ce43fd` | `1894de4524873752` |
+| 0 water, rubber, sand | `bd3dfa5f2aa8ba9d` | `072f6b4c2cbf2742` | `ffa9bc0156378306` |
+| 1 fire, steam, beam | `034e17ffe54d01e8` | `da68d2ebe30be323` | `271723c486c5e407` |
+| 2 three sizes of cells | `3090f062b29f0d87` | `775dff5869f36325` | `876f94700bc02f38` |
 
 **Cost on a phone: a calculation, not a measurement.** For a Mali-G715 with 7 cores at 890 MHz. The limit is 1.5 ms per frame.
 

@@ -20,15 +20,15 @@ extern fn c_close() = "gfx_close";
 
 let BUDGET: f64 = 1.5;                         // ms per frame for matter and solids (docs/ARCHITECTURE.md §12)
 // Cycles of a core, lower and upper figure. In brackets: arithmetic; memory; bytes in slow memory
-let ENTER: f64 = 15.0;                         // step PASS=0, once per tick and particle (9.5; 15.0; 0)
-let STEP: f64[2] = [26.1, 45.6];               // step PASS=3 per particle and step (23.4; 17.8; 208)
-let HEAT: f64[2] = [34.9, 60.7];               // the first step of a tick, which also carries heat (30.3; 24.7; 272)
-let CELL: f64 = 21.3;                          // step PASS=1, arithmetic: per cell in use, three threads
+let ENTER: f64 = 15.1;                         // step PASS=0, once per tick and particle (9.5; 15.0; 0)
+let STEP: f64[2] = [26.9, 50.4];               // step PASS=3 per particle and step (24.1; 18.2; 236)
+let HEAT: f64[2] = [36.3, 69.7];               // the first step of a tick, which also carries heat (31.5; 25.4; 316)
+let CELL: f64 = 22.9;                          // step PASS=1, arithmetic: per cell in use, three threads
 let ENTRY: f64 = 15.4;                         // and for each particle or image in it, with the waiting for the longest list
-let CELL_LINES: f64[2] = [38.5, 86.9];         // the same pass, memory: per cell, with 172 bytes per thread in slow memory
+let CELL_LINES: f64[2] = [39.3, 103.0];        // the same pass, memory: per cell, with 228 bytes per thread in slow memory
 let ENTRY_LINES: f64 = 5.5;                    // and for each particle or image
 let WARM: f64[2] = [1.4, 8.1];                 // step PASS=4, once per tick: per cell and per particle or image in it
-let NODE: f64 = 25.6;                          // step PASS=2 per node that somebody reads (21.1; 25.6 in the mean of the six steps; 0)
+let NODE: f64 = 26.6;                          // step PASS=2 per node that somebody reads (21.9; 26.6 in the mean of the six steps; 0)
 let AROUND: f64 = 8.4;                         // everything around the steps, per particle: marking, sorting, joining, counting (memory)
 let TELL: f64 = 1.5;                           // feel PASS=5 per particle, for probe: about 6 in every fourth tick (memory)
 let WAITS: f64 = 0.3;                          // ms for about 27 waits between passes: an assumption, 0.01 ms each

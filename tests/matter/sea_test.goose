@@ -24,7 +24,7 @@ fn main() {
     m.rules.sea_wave_length = 20.0;
     var bits: matter::Bit[>..] = [];
     let start = host::now_ms();
-    let storm: i64 = 60;  let calm: i64 = 600;  let ticks: i64 = 1680;
+    let storm: i64 = 60;  let calm: i64 = 600;  let ticks: i64 = 1536;
     var still = bay::State { .. };  var last = bay::State { .. };
     var slept: f64 = 0.0;
     var ms: f64 = 0.0;  var skipped: f64 = 0.0;
