@@ -22,7 +22,7 @@ Updated: 2026-12-24 03:44 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
 | one light sensor, 32 sensors, ms per tick here | 4.1; 57 | **0.20; 2.1** | |
 | about 15,550 particles at once, limit 1.5 ms (**calculated** for a phone, never measured) | 1.55 to 1.87 ms, worst tick 1.72 to 2.10 | **1.56 to 1.91 ms, worst tick 1.72 to 2.15: not cheaper.** So 10,082 particles like these surely fit | 1.5 |
 | `cost`, worst tick of the scene with 3,812 particles, limit 1.5 ms (calculated) | 0.891 ms | 0.914 ms | |
-| full run of all matter tests | 26 of 26 green | **28 of 28 green in one run, 540 s** (the machine was busy; 259 s last turn). `state` took 157 s and `wake` 111 s with the wait for shaders; a single test is stopped after 120 s of running, so on a slower machine these two could fail for time alone. One change came after that run: the order of two sums at the walls, for speed. `reference`, `cost`, `sea`, `hop`, `drop` and `water` ran again with it: green, the nine known numbers and every measured value the same | |
+| full run of all matter tests | 26 of 26 green | **28 of 28 green in one run, 540 s** (the machine was busy; 259 s last turn). `state` took 157 s and `wake` 111 s with the wait for shaders; a single test is stopped after 120 s of running, so on a slower machine these two could fail for time alone. One change came after that run: the order of two sums at the walls, for speed. 18 of the 28 tests ran again with it, all green, and the nine known numbers are the same. Not run again: `brush`, `budget`, `cloth`, `feel`, `light`, `probe`, `rules`, `sizes`, `state`, `wake` | |
 
 "Before" is the turn before this one (commit `9108230`), measured with the same tests; light and the calm bay on the same machine.
 
