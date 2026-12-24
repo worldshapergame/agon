@@ -2,11 +2,9 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 13:15 UTC. **Not in the base yet.** The landing of 11:49 (on the owner's word) stopped at the test `mods/whole`: 151 tests, 1 failed, 77 not run. Nothing was landed; the base is still v0.0.29 (`dc95afe`).
-That failure is chance and not in this branch: see "For WS2" right below. **But the whole suite, run afterwards without landing, found one more, and that one was ours:** `render/door` (150 of 151 passed). It is repaired:
-the bare ground of a world without a landscape was drawn grey instead of dark, because this branch gives a material name without a number 4094 instead of 0. Now only real landscapes do that. Players never saw it: in the game every material has its number.
+Updated: 2026-12-24 13:48 UTC. **Landed in the base right after v0.0.29, as v0.0.30** (on the owner's word). The next landing again only on their word.
+A first try at 11:49 stopped at `mods/whole`, which fails by chance ("For WS2" below). The whole suite, run afterwards, found one fault of ours, `render/door`, now repaired: the bare ground of a world without a landscape was grey instead of dark, because a material name without a number gets 4094 on this branch, not 0. Now only real landscapes do that; in the game every material has its number.
 `render/door` now: light 0.991, 95 of 100 squares under 12.1 % off (v0.0.29: 0.991 and 12.05; before the repair 1.043 and 24.0; allowed 0.98 to 1.02 and 13). **Lesson: the world tests alone are not enough before a landing, `render` draws our world too.**
-The next landing starts on the owner's word: `setsid nohup python3 scripts/land.py > /tmp/land.txt 2>&1 &`.
 
 **For WS2: `tests/mods/whole_test.py` fails by chance in about 1 of 13 runs.** Every run plays in a random world. Line 38 measures at a fixed place, 500 m high, and in some worlds a mountain is higher there. Then "before" is negative and the check in line 230 fails.
 Measured with v0.0.29 and with this branch, the same lines from both: world 927596 (the one of the failed landing) gives -1.0736027 m, the exact number in the log. Of 5,000 random worlds 391 have rock at 500 m, 48 at 700 m, none at 1,000, 2,000 or 3,000 m.
@@ -47,7 +45,7 @@ Still open on WS6's branch (step 4 of the material list): water stays as hard as
 - **Sharp while moving:** at the phone's size and limits a picture on the way is nearly the one after standing still (0.04 to 1.4 of 255 apart; the
   most at 320 m/s; turning fast, up to 7 % of the pixels are two or more levels coarser for a moment). Cells stay about two pixels wide. Lists: 2,048 instead of 4,096 (8 MB less); if they ever run short, cells get wider as with bricks.
 - **Together with the others:** the world is in the common base on GitHub. `freebuff-base` = Agon v0.0.22 (325ba99), landed on 2026-12-24 at 04:08: 91 of 91 tests passed in 817 s, the APK was built (not started on a phone). In it: loose pieces (put down, turned, moved, solid, seen) and
-  the cure for slits in thin doors. **On this branch, not yet in the base:** saving, falling, Flatten on pieces, land without a number (grey, not air), the same material on both halves from very far. **Do not land before the owner says so.** Then: `python3 scripts/land.py -m "World: pieces are saved and fall"`, started with
+  the cure for slits in thin doors. **In the base since v0.0.30:** saving, falling, Flatten on pieces, land without a number (grey, not air), the same material on both halves from very far. **Do not land before the owner says so.** Then: `python3 scripts/land.py -m "World: pieces are saved and fall"`, started with
   `setsid nohup`, because a background command of the chat is ended after 30 minutes. This branch changes nothing outside the folders of WS3 any more.
 - **The 27 tests that the stopped landing skipped: all run on 2026-12-24, 04:28 to 04:43, all right now.** 26 were right at once: `halves index liquid live look memory moved pages pages_edits pieces preview rays rays_edits regions room saved sharp sharp_balls sharp_fly sharp_high smooth strokes sure thin truth view`.
   **`halves_edits` was wrong:** 16 of 21,440 places had another material on the processor (0, air) than on the chip (4094), 32 km deep in the ground, the shape was the same. The cause is old and also in the base: from cells of 262 km on, a place in the noise that frays the borders of materials
