@@ -16,6 +16,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.inputmethod.InputMethodManager;
 import android.window.OnBackInvokedDispatcher;
 
 import org.libsdl.app.SDLActivity;
@@ -43,7 +44,8 @@ public class AgonActivity extends SDLActivity {
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, AgonActivity::nativeBack);
         }
-        if (Build.VERSION.SDK_INT >= 30) {                       // Android 10 does not say how high it is: window.c guesses then
+        if (Build.VERSION.SDK_INT < 30) askKeyboard();
+        else {
             nativeKeyboard(0);
             getWindow().getDecorView().setOnApplyWindowInsetsListener((view, insets) -> {
                 nativeKeyboard(insets.isVisible(WindowInsets.Type.ime()) ? insets.getInsets(WindowInsets.Type.ime()).bottom : 0);
@@ -51,6 +53,21 @@ public class AgonActivity extends SDLActivity {
             });
         }
         watchNetwork();
+    }
+
+    // Android 10 tells no window how high the keyboard is, but the part that shows it knows, and answers when asked: four times a second
+    // while a text is typed. Where it does not answer (-1), window.c takes half of the screen.
+    private void askKeyboard() {
+        int high = 0;
+        if (mTextEdit != null && mTextEdit.getVisibility() == View.VISIBLE) {
+            try {
+                high = (Integer) InputMethodManager.class.getMethod("getInputMethodWindowVisibleHeight").invoke(getSystemService(INPUT_METHOD_SERVICE));
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                high = -1;
+            }
+        }
+        nativeKeyboard(high);
+        getWindow().getDecorView().postDelayed(this::askKeyboard, 250);
     }
 
     @Override

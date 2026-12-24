@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The page Mods on a phone held sideways, and every page with Android's keyboard open (WS2). A mod is on and its code is loaded, else a picture
 of the page means nothing. Needs the virtual phone, like whole_phone_test.py: python3 tools/phone.py on android-11 (the arm64 app of real phones)
+or android-10, where the game has to ask for the height of the keyboard: there the test asks Android itself and holds the game against it
 
   sideways_phone_test.py --pictures   saves what the screen shows, in build/mod/test/phone"""
 import re
@@ -13,9 +14,16 @@ from whole_phone_test import OUT, Finger, Play, phone, root, well
 
 
 class Held(Play):
+    old = False                                                    # Android 10
+
     def edge(self):
         """The y (points) where the keyboard begins, or the lower edge of the screen. And whether the keyboard is there."""
         wide, high = (int(n) for n in re.findall(r'cur=(\d+)x(\d+)', self.game.device.shell('dumpsys window displays'))[0])
+        if self.old:                                               # Android 10 tells the game no height, so the game cannot log it: Android itself is asked
+            shown = 'mInputShown=true' in self.game.device.shell('dumpsys input_method')
+            top = re.search(r'Window #\d+ Window\{\w+ u0 InputMethod\}.*?mGivenContentInsets=\[-?\d+,(-?\d+)\].*?mFrame=\[-?\d+,(-?\d+)\]', self.game.device.shell('dumpsys window windows'), re.S)
+            begins = int(top[1]) + int(top[2]) if shown and top else high
+            return begins / self.game.scale, wide / self.game.scale, begins < high
         covers = [int(m[1]) for m in (re.search(r"keyboard covers (\d+) pixels", line) for line in self.game.lines) if m]
         covered = covers[-1] if covers else 0
         return (high - covered) / self.game.scale, wide / self.game.scale, covered > 0
@@ -60,6 +68,7 @@ def main():
     game.start()
     try:
         with Held(game) as p:
+            p.old = int(device.shell('getprop ro.build.version.sdk')) < 30
             p.start()
             _, line = p.turn_on('fireworks', 'fireworks')
             said = p.says('philipi.fireworks: its code is loaded', 90, line)

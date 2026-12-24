@@ -2,7 +2,7 @@
 """A phone to try the APK on: the one on the cable, or a virtual one. Owner: WS1.
 
   phone.py on [android-16]       starts a virtual phone (from 40 s to many minutes, as the computer is), installs the newest build and starts it. android-11 is the
-                                 one that also runs programs for phones: with it the real APK is tried, only much slower
+                                 one that also runs programs for phones: with it the real APK is tried, only much slower. android-10 is the oldest one that the game runs on, with a PC chip
   phone.py install               builds and installs again, and starts it
   phone.py do "tap 180 740; …"   what a player would do; the steps are below
   phone.py shot file.png         a picture of its screen
@@ -38,7 +38,7 @@ HOME = Path(tempfile.gettempdir()) / f'agon-phone-{os.getuid() if hasattr(os, "g
 STATE, USED, LOG = HOME / 'state.json', HOME / 'used', HOME.with_name(HOME.name + '.log')
 APP = 'com.brainiac.agon'
 ALONE = 20 * 60                        # seconds without use, then it ends
-SYSTEMS = {'android-16': 'android-36', 'android-11': 'android-30'}
+SYSTEMS = {'android-16': 'android-36', 'android-11': 'android-30', 'android-10': 'android-29'}
 CONFIG = """AvdId=agon
 PlayStore.enabled=false
 abi.type=x86_64

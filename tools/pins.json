@@ -334,6 +334,12 @@
     "sha256": "e1b9d9fb665001ef27b16e57d8762a2d54aec6bff617e17506edb8676667b9da",
     "disks": ["system.img"], "never": ["vendor.img"]
   },
+  "android-10": {
+    "version": "29-r08", "group": "try", "strip": 1,
+    "url": "https://dl.google.com/android/repository/sys-img/android/x86_64-29_r08-linux.zip",
+    "sha256": "b5c3fda1f4b4931c30518d342e4ad5f7464945e0cdced3538d4ff2e12f7bf201",
+    "disks": ["system.img", "vendor.img"]
+  },
   "android-11": {
     "version": "30-r16", "group": "try", "strip": 1,
     "url": "https://dl.google.com/android/repository/sys-img/google_apis/x86_64-30_r16.zip",
