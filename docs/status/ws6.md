@@ -8,16 +8,38 @@
   A real driver makes all shaders **before** the first picture, on the phone, and the app has to keep them itself
 - **The work:** Arm's compiler needs **41.7 s of one core of this PC** for the 31 shaders: `world/blocks.comp` 17.0, `world/bake.comp` 14.9, the 21 of the renderer 10.1 together. They are made one after the other on **one** thread
   with the lowest priority (`native/vk/vk_pipeline.c`), so on a phone likely on one of its slow cores. If such a core is four to six times slower than this PC's (a guess, not measured), that is three to four minutes
-- **Keeping them:** `pipelines_close` writes them **only when the app closes by itself**. Android simply ends apps. So every start may be a first start. STOREPROOF
-  The repair is four lines of thought and lies in **`docs/status/ws6-for-ws1.patch`** (WS1's file, so not in this branch): the thread writes the store when it has made the last shader, and every 5 s before that; the lowest
-  priority is gone; and the log says for each shader how long it took
+- **Keeping them:** `pipelines_close` writes them **only when the app closes by itself**. Android simply ends apps. So every start may be a first start. Proven on the PC (ended hard: no
+  store; closed properly: `cache/pipelines.bin` is there) and on the virtual phone (after the first start its folder `files/` holds `device.txt`, `packs` and `worlds`, and no `cache`)
+  **WS1:** the repair lies in **`docs/status/ws6-for-ws1.patch`** (your file, so it is not in this branch; it ran in the trial below): the thread writes the store when it has made the last shader, and every 5 s before
+  that; the lowest priority is gone; the log says for each shader how long it took. Storing took 97 ms. More would come from two or three threads instead of one: by Arm's times 17 s instead of 42, because then only `blocks.comp` counts
+- **Not the cause, as far as one can see from here:** memory (54 MB for the pages of the land by plan, 28 MB for the renderer's lists, 50 MB for the app). **Not known:** how fast the Adreno draws the real picture once all is ready. WS1's
+  first report from this phone had 78.9 ms for a tick instead of 3.8
 - **Now there is a picture at once** (`src/render/early.goose`, `shaders/render/early.frag`): after *Start* the processor draws the land itself, with WS3's `world::ray`: sky first, then 20 x 44 squares, then 80 x 176 while nobody
   moves. It needs one tiny shader. It follows the view (test `render/early`), but on a phone nobody can turn the view yet: a new world begins in Build mode, and `build` is still a stand-in.
-  A line counts: "The light is loading. 12 of 32 parts ready, 47 s". **A screenshot of that line from the real phone tells which step takes so long.** When all is ready
-  and it took more than 10 s, the game says how long
+  A line counts from the first second on: "The light is loading", "12 of 32 parts ready, 47 s". **A screenshot of that line from the real phone tells which step takes so long.** When all is ready
+  and it took more than 30 s, the game says how long. The line has no cross: a cross counts as an open page (`app/shell` failed on it)
 - Test: `render/early`
 
-PHONETABLE
+| Virtual phone, Android 16, 1080 x 2400, no graphics chip | something on the screen | coarse land | real picture on the screen |
+| --- | --- | --- | --- |
+| nothing stored anywhere (06:23) | in the first shot | 5.1 s (since then a frame gives it 60 ms instead of 8) | 93 s; then Android restarted itself, because its own screen waits for the same driver |
+| three tries, shaders stored on this computer, app new (`beb8d36`, 06:26) | in the first shot, 1.1 s | 1.2, 1.2 and 4.0 s | **7.1, 6.5 and 8.2 s** |
+| second start, the app keeps its files (06:36, tests beside it) | in the first shot | 2.4 s | 13.7 s |
+| **trial: driver slowed down on purpose**, 118 s for all shaders (06:28) | in the first shot | in the shot of 2 s | after 118 s; all 22 shots before show the land and the counting line, none is black |
+
+- A shot takes 1 to 5 s itself there, so these are upper limits
+- These numbers are from `beb8d36`. Since then only the loading line changed (no cross, a dark band behind it, `d68c347`); that has not run on the phone
+
+**Tests on the merged state (base v0.0.24 and my work)**
+
+- All tests, `032baf3`, 06:19: 91 of 114 ran, 87 passed, 4 failed. 23 of WS3's world tests did not run: I stopped there, because others waited for the lock
+- `render app mods/moddable mods/whole` on `beb8d36`, 06:42: 21 tests, 15 passed, 6 failed. All six were mine: `render/display`, `optics`, `sky` and `spectral` did not compile (`early.goose` used `clock` without
+  importing `os`), `app/shell` (the cross of the loading line counted as an open page), `mods/moddable` (`mods/sdk/schemas/light.json` was older than the code)
+- After the repair, 06:45: `render/display`, `optics`, `sky` and `spectral` pass, each run alone. `app/shell` and `mods/moddable`: see the next lines
+- `app/shell` and `mods/moddable`: repaired, the run is on its way (06:47)
+- The phone went away once after the trial, while a compiler ran beside it. Not looked into
+- **WS2, WS8:** `mods/whole` failed once in a fresh copy: WS3's new shaders had to be made for the first time, the program stood still for a minute, and the test waits 15 s.
+  With the shaders made it passed (06:38, 73.0 s)
 
 **The game draws the world since 04:03 UTC** (`LAND = true` in `src/main/game.goose`): hills from `terrain/hills.json`, grass, soil, gravel, granite and snow in
 their colours, sky, sun by the day, and the bodies of the other players. Pictures: `images/4744556-…-render-game-first-world-pc.png`, `images/4744552-…-render-players-bodies-with-shadows.png`.
