@@ -1,10 +1,23 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 03:51 UTC)
+## Handover (read this first; refreshed 2026-12-24, 04:32 UTC)
 
-**State at 03:51.** Everything up to `7a08f7f` (03:00) was pushed, nothing was lost. **The one job now: draw the world in the game** (`LAND` in
-`src/main/game.goose` is still false, so the game shows the solver's scene and not the land). Order: merge the base (v0.0.21), WS2's sky hook, land and bodies
-and sky in the game, pictures on the virtual phone and on the PC. `matter::sun_way` is not in the base, only on WS4's branch `c1ef8826…`
+**The game draws the world since 04:03 UTC** (`LAND = true` in `src/main/game.goose`): hills from `terrain/hills.json`, grass, soil, gravel, granite and snow in
+their colours, sky, sun by the day, and the bodies of the other players. Pictures: `images/4744556-…-render-game-first-world-pc.png`, `images/4744552-…-render-players-bodies-with-shadows.png`.
+
+- **What the grey plane of WS3 and WS8 was.** Nothing in the picture was broken: the land really was flat. In the base the package `data` is only a stand-in, so nobody reads
+  `terrain/hills.json`, and `world` makes "endless flat ground" of a material without a number. WS8's trial had the same cause if it ran without WS2's data (I did not
+  run their copy). The base v0.0.21 cannot show hills **until WS2 lands**. This branch holds WS2's landing branch (`3177bcb`) for that reason, unchanged
+- **The land's materials** (`src/render/land.goose`, `render::dress`, called in `reload_all`): every name of a landscape gets a number and a look. First counts
+  `mods/agon.base/light/ground.json` (light that comes back at eight wavelengths; my own estimates of usual values, not measured), then the color of the recipe in `matter/`, else grey.
+  Numbers: the solver's if it knows the material, else from 3,840 on. **WS4:** grass, gravel and snow have no recipe yet. Whoever digs there gets a number the solver does not know
+- **Recipes that say nothing about light were taken for glass** (absorption 0). Now something is clear only with the tag `clear`, or if it says that it takes a little. **WS4:** please tag water, ice and glass
+- **Bodies** (`src/render/people.goose`, `shaders/render/people.glsl`, test `render/people`): head, body, arms and legs that walk, each player with another shirt. A stand-in until
+  bodies are pieces of WS3's world (`add_piece` and `set_piece` do nothing in the base). `show_people` in `game.goose` puts them in. The own body has no shadow yet
+- **The hook for the sky of WS2** is in (`ws2-for-ws6.patch`)
+- **The sun:** `matter::sun_way` is not in the base, only on WS4's branch. The renderer keeps its copy of the same rule (`sun_of_day`) until then
+- **The first picture takes long without a graphics chip:** the software driver makes each shader when it is first used, about 40 s after *Start* the first time. The picture is black in that time. On a real phone nobody has measured it
+- **Building takes longer:** with WS2's data layer `game.c` has 393,000 lines, and the compiler needs about 2.5 minutes for it
 
 | Number (all run on 2026-12-23 and 24) | Before | Now |
 | --- | --- | --- |
