@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 03:10 UTC. Everything is committed; nothing runs in the background.
+Updated: 2026-12-24 03:13 UTC. Everything is committed; nothing runs in the background.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -35,7 +35,9 @@ Updated: 2026-12-24 03:10 UTC. Everything is committed; nothing runs in the back
 - **No slits in thin doors any more** (`trace.glsl`, test `world/thin`). Looking at the first picture of a turned door showed it: from near, 802 of 7,344 rays went through a door 8 cm thick, also in the versions before.
   When both faces of a wall lie in one page, there is air at both ends of the way through its plate, and how the page bends is only known up to 1.5 cells beside a surface. Now 0 of 88,128 rays, and no more looks for a ray.
 - **The first start waits for nothing** (`world::warm`, `ws3-pages.md` §3). A device that has to translate the shaders first: buttons after 2.3 to 3.0 s (before 8.0), the first tap is answered after 0.2 to 0.7 s
-  (before 19.7), measured in a window on this computer. That was what stopped `app/shell` and `app/check` in three landings: the pages stood still for up to 5 s, and a tap in that time was lost.
+  (before 19.7), measured in a window on this computer. On the virtual Android 11 phone
+  (the real APK v0.0.20, three first starts with all its data deleted): buttons after 4.6 to 10.3 s, first tap answered after 3.29 s right after installing, then 0.14 and 0.20 s. Its speed says nothing about real phones.
+  That was what stopped `app/shell` and `app/check` in three landings: the pages stood still for up to 5 s, and a tap in that time was lost.
 - **A mod that leaves `terrain/` alone leaves the land alone** (patch of WS2, thank you): `world::reload` made the whole land new whenever any data changed.
 - **Doors** (plan and how: `ws3-exact-edits-terrain-regions.md` §11): a cut exactly as thick as the wall leaves no skin: 0 of 400 rays stop (before 235), no pixel shows stone (before 2,841 of 3,200),
   the sun falls through. `distance` tells the full room up to 1 m (50 cm in a door of 1 m, before 0 to 12.5). The body of the player walks through 9 kinds of openings, 27 of 27 times.
@@ -68,7 +70,7 @@ Updated: 2026-12-24 03:10 UTC. Everything is committed; nothing runs in the back
   overhangs are cut off. Cells are about as wide as a pixel there.
 - Very wide soft shadows (a ball 10 m up) have faint steps where a page ends: how near a ray to the sun passes something is known only in pages it enters.
 - 2 km: in the first frames after a jump about 1,300 to 1,900 pages find no brick, so they are one level coarser until the sharpness has adapted (10 frames).
-- **Not run in this chat:** any phone.
+- **Not run in this chat:** any real phone. On the virtual one only the start page and the first tap were tried; the world cannot be seen in the game yet, so doors were not.
 
 **Found out: the "straight creases" were not in the ground.** They came from my test pictures: `view.comp` measured how much sky is open in cells, so
 one saw where pages of another level begin. It counts in widths of a pixel now, and the steps are gone. Smooth steps (3t² - 2t³) between the
