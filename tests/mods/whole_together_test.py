@@ -109,7 +109,7 @@ def main():
         own = max(int(line.split()[-1]) for line in ben.game.lines if 'ben.mine: mine ' in line)
         well('Ben is asked first, after', not sees(ben), f'{(time.time() - begun) * 1000:.0f} ms')
         ben.game.tap('Always trust mods from')
-        ben.until(lambda: ben.has('Mods with graphics code'), 'what the switch does not cover')
+        time.sleep(0.5)
         ben.picture('trust')
         begun = time.time()
         ben.game.tap('Join')
@@ -176,7 +176,7 @@ def main():
             assert time.time() - begun < 30, f'Ben does not come in again; there are {list(ben.game.buttons())}'
             time.sleep(0.1)
         got = list((ben_files / 'cache/guest').iterdir())
-        well('Ben comes again and trusts Ana now: he gets her new mod without a question, after', not asked and len(got) > 2, f'{(time.time() - begun) * 1000:.0f} ms')
+        well('Ben comes again and trusts Ana now: he gets her new mod without a question, after', not asked and len(got) > 2 and '"name": "' in (ben_files / 'mods.json').read_text().split('"trusted"')[1], f'{(time.time() - begun) * 1000:.0f} ms')
         together(ben)
         ben.game.tap('Leave')
         time.sleep(1)

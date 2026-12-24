@@ -79,6 +79,31 @@ fn data_live() {
     assert(units == 0);
     print("data: turned on after ", on, " ms, a saved file after ", saved, " ms");
 }
+fn until_named(id: const u8[:], name: const u8[:]) -> f64 {       // milliseconds until the list shows this mod with this name; "": not at all
+    let began = host::now_ms();
+    while host::now_ms() - began < 5000.0 {
+        frame();
+        let i = mods::find_mod(id, "");
+        if if i < 0 { name.len == 0 } else { mods::installed[i].name == name } { return host::now_ms() - began; }
+    }
+    print(id, " is never called ", name);
+    assert(false);
+    return 0.0;
+}
+fn folder_live() {                                                // somebody puts a mod into the folder while the game runs. It is off, and in the list
+    let runs = mods::running.len;
+    put("mods/ana.late/world.goose", "fn on_tick() {}\n");
+    let there = until_named("ana.late", "late");
+    put("mods/ana.late/mod.json", "{ 'name': 'Late one' }");
+    let named = until_named("ana.late", "Late one");
+    host::storage_remove("mods/ana.late");
+    until_named("ana.late", "");
+    quiet(400.0);
+    let settled = mods::changes;
+    quiet(600.0);
+    assert(mods::changes == settled && mods::running.len == runs && units == 0);         // nothing is read again while nobody writes
+    print("folder: a new mod is in the list after ", there, " ms, its new name after ", named, " ms");
+}
 fn host_has(path: const u8[:]) -> bool { return host::storage_time(path) != 0; }
 
 fn code_live() {
@@ -239,6 +264,7 @@ fn ::main() {
         return;
     }
     data_live();
+    folder_live();
     code_live();
     stopped();
     from_cache();

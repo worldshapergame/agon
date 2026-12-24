@@ -718,7 +718,7 @@ fn rows_visit(all: Reach&) {                                      // docs/MULTIP
         say_text(t(all, "visit_home", "Your own mods come back when you leave."));
         if !visiting && asked_by.len > 0 && !is_trusted(asked_by) {
             put_toggle(Act.Trust, with(t(all, "visit_trust", "Always trust mods from {1}"), if coming.host.len > 0 { coming.host[..] } else { "?" }), trust_on);
-            if trust_on { say_text(t(all, "visit_trust_but", "Mods with graphics code of their own, or that change the engine, still ask.")); }
+            if trust_on { say_text(t(all, "visit_trust_but", "Mods with graphics or engine code still ask.")); }
         }
     }
     let end = widgets.len;

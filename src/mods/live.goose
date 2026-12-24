@@ -116,13 +116,34 @@ fn each_frame(d: data::Store&) -> bool {                          // true: packa
 
 // ── saved files ─────────────────────────────────────────────────────────────────────────
 
-// Looks at one own mod that is on per frame. When a whole round found other files than before, and the next round the same ones again,
-// so that nobody is still writing, everything is read again.
+// Looks at one own mod per frame: at all files of those that are on, and at the folder and the mod.json of every other one, so that a mod somebody
+// puts there while the game runs is in the list too. When a whole round found other files than before, and the next round the same ones again, so
+// that nobody is still writing, everything is read again.
 var watch_at: i64 = 0;            var watch_next: f64 = 0.0;
 var watch_sum: u64 = 0;           var watch_seen: u64 = 0;        var watch_known: u64 = 0;
 
-fn begin_watch() { watch_known = look_at_all(); watch_seen = watch_known; watch_sum = 0; watch_at = 0; watch_next = host::now_ms() + PAUSE; }
-fn look_at_all() -> u64 { var sum: u64 = 0; for i in active.entries.len { sum = mix(sum, files_sum(i)); } return sum; }
+var watch_list: u8[>..] = [];     var watch_line: i64 = -1;                                         // the folders in mods/, and where the next one begins; -1: a new round
+
+fn begin_watch() { watch_line = -1; while !look_on() {} watch_known = watch_sum; watch_seen = watch_known; watch_line = -1; watch_next = host::now_ms() + PAUSE; }
+fn look_on() -> bool {                                            // one mod more. True: the round is over, and watch_sum tells what it found
+    if watch_line < 0 {
+        watch_sum = 0;
+        watch_at = 0;
+        watch_line = 0;
+        watch_list.clear();
+        host::storage_list("mods", watch_list);
+    }
+    if watch_at < active.entries.len { watch_sum = mix(watch_sum, files_sum(watch_at)); watch_at += 1; return false; }
+    while watch_line < watch_list.len {
+        let name, _, _ = split_once(watch_list[watch_line..], '\n');
+        watch_line += name.len + 1;
+        if !name.ends_with("/") { continue; }
+        for c in name { watch_sum = mix(watch_sum, c); }
+        watch_sum = mix(watch_sum, host::storage_time(str("mods/", name, "mod.json")) as u64);
+        return false;
+    }
+    return true;
+}
 fn files_sum(entry: i64) -> u64 {                                 // of the names and times of its files
     let e .= active.entries[entry];
     if !e.on || e.hash.len > 0 { return 0; }                      // those from the store never change
@@ -135,13 +156,11 @@ fn files_sum(entry: i64) -> u64 {                                 // of the name
 }
 fn mix(a: u64, b: u64) -> u64 { let x = (a ^ b) * 0x9e3779b97f4a7c15; return x ^ (x >> 29); }
 fn watch() {
-    if watch_at < active.entries.len { watch_sum = mix(watch_sum, files_sum(watch_at)); watch_at += 1; return; }
-    if host::now_ms() < watch_next { return; }
+    if !look_on() || host::now_ms() < watch_next { return; }
     let sum = watch_sum;
     let quiet = sum == watch_seen;
     watch_seen = sum;
-    watch_sum = 0;
-    watch_at = 0;
+    watch_line = -1;
     watch_next = host::now_ms() + PAUSE;
     if !quiet || sum == watch_known { return; }
     watch_known = sum;
