@@ -2,9 +2,9 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 06:41 UTC. Everything is committed; nothing runs in the background. The owner said: **do not land** until they give the word.
+Updated: 2026-12-24 06:58 UTC. Everything is committed; nothing runs in the background. The owner said: **do not land** until they give the word.
 
-**State: ready to land on the word.** Code: `0d47afc` (later commits only change documents). The base v0.0.26 (`6981ac3`) is merged in. All 37 world tests are running on it right now (since 06:39); not finished yet. **New: why the phone had no picture, and quicker shaders: see "The phone" below.**
+**State: ready to land on the word.** Code: `0d47afc` (later commits only change documents). The base v0.0.26 (`6981ac3`) is merged in. **37 of 37 world tests passed** on it (06:39 to 06:56, `python3 scripts/test.py world`: 546 s to compile, then 1013 s in all). **New: why the phone had no picture, and quicker shaders: see "The phone" below.**
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -125,7 +125,8 @@ Asked by the owner on 2026-12-24. Real runs of the real APK (arm64) on the virtu
 of the solver. The base v0.0.25 ran three times for 60 s: test blocks each time, never land. It does not wait for anything, and it does not draw into a surface that nobody shows. **The cure is WS6's branch** (`LAND = true`, `render::dress`,
 `render::warm`). It has to land. That file belongs to WS1 and WS6, so WS3 changed nothing in it.
 
-**2. With WS6's renderer it is slow, not stuck.** `agon_frame_end` waits for `world::warm() && render::warm(r)`: all 32 shaders must be made. Then the first picture comes. Time from the tap on *Start* to the first finished real picture:
+**2. With WS6's renderer it is slow, not stuck.** `agon_frame_end` waits for `world::warm() && render::warm(r)`: all 32 shaders must be made. Then the first picture comes. Time from the tap on *Start* to the first finished real picture
+(the line "land: picture 2 begins" in the log: then picture 1 is done):
 
 | File | try 1 | try 2 | try 3 |
 | --- | --- | --- | --- |
@@ -138,8 +139,8 @@ of the solver. The base v0.0.25 ran three times for 60 s: test blocks each time,
 Pictures of test build 3, opened: at first a blue sky with the line "The light is loading. 32 of 32 parts are ready after 22 s", then the land in large squares, then the real picture: green hills, stones, snow on the mountains.
 The game never crashed or closed in these 12 tries.
 
-**These times say little about a real phone.** This virtual phone has no graphics chip. Its driver takes all shaders in 6 to 15 s, and makes the real work when a shader is first used: the screen stands still for 55 to 80 s between
-"picture 1 begins" and "picture 2 begins". A real driver does that work before the first picture, in the background.
+**These times say little about a real phone.** This virtual phone has no graphics chip. Its driver takes all shaders in 6 to 15 s, and makes the real work when a shader is first used: the screen stands still for 45 to 84 s between
+"picture 1 begins" and "picture 2 begins". A real driver does that work before the first picture, in the background. **So the quicker shaders of point 4 do not show here:** test build 3 is about as slow as test build 1.
 
 **3. On a real phone the shaders of WS3 were the longest wait.** The owner's Xiaomi (Adreno 810) showed nothing for four minutes (found by WS6). All shaders are made one after the other, on one thread with the lowest priority
 (`native/vk/vk_pipeline.c`, `work`). Of the 41.7 s that Arm's compiler needs for all of them, 31.9 s were `world/blocks.comp` and `world/bake.comp`.
@@ -149,17 +150,21 @@ The game never crashed or closed in these 12 tries.
 
 | Arm's compiler, Mali-G715, seconds of one core of this computer | before | now |
 | --- | --- | --- |
-| `world/blocks.comp` | 19.1 | 7.6 |
-| `world/bake.comp` | 21.0 | 5.8 |
-| all 31 shaders of the land and its light, one thread | being counted | being counted |
-| all 31 shaders of the land and its light, three threads (counted from the times above, not run on a phone) | being counted | being counted |
+| `world/blocks.comp`, in a quiet moment (06:56) | 19.4 | 8.2 |
+| `world/bake.comp`, in a quiet moment | 16.2 | 6.0 |
+| both together, quiet: **2.5 times quicker** | 35.6 | 14.2 |
+| both together, while the computer was busy | 51.1 | 23.1 |
+| all 31 shaders of the land and its light, one after the other, busy | 79.6 | 56.1 |
+| the same with three threads (counted from the times above, not run on a phone), busy | 27.5 | 19.8 |
 
-They also run in half the time: 311 → 163 cycles for `bake`, 308 → 159 for `blocks` (counted by the same compiler). **Adreno has another compiler. How much quicker the Xiaomi starts nobody knows before it is tried.**
+**For WS6:** half of what is left are the shaders of the light: `caustics PASS=1` 4.5, `learn PASS=1` 4.5, `light` 3.4 and 2.9, `primary` 2.3 (busy). The rule in `ws3-pages.md` §3, "Few places that call a costly function", may help there, too.
+
+By the count of the same compiler they also need half the cycles when they run: 311 → 163 for `bake`, 308 → 159 for `blocks`. Not measured on a phone. **Adreno has another compiler. How much quicker the Xiaomi starts nobody knows before it is tried.**
 
 **5. For WS1: two patches, one after the other** (`native/vk/vk_pipeline.c` is WS1's file, so they are not applied here)
 
 1. `docs/status/ws6-for-ws1.patch` (on WS6's branch): the store of finished shaders is written at once. Today only `pipelines_close` writes it, at an orderly end, and Android never ends an app in an orderly way. Checked on the
-   virtual phone: after the app was stopped there is no `cache` folder; with the patch there is one. So today **every** start on a real phone makes all shaders anew.
+   virtual phone: after the app was stopped there is no `cache` folder; with the patch there is one. So on a real phone most likely **every** start makes all shaders anew, not only the first (not seen on a real phone by WS3).
 2. `docs/status/ws3-for-ws1-threads.patch` (new, goes on top of the first): up to three threads make shaders instead of one. All runs of test builds 2 and 3 had both. Not shown: what they gain on a real phone. The virtual
    driver stores nothing itself (its file has 20 bytes), so the gain on the second start could not be measured.
 

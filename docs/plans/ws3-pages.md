@@ -95,7 +95,7 @@ the game and says when they are done, and the root program shows the land only t
 Whoever draws the land (`render`) has shaders of its own that can wait in the same way.
 
 **Few places that call a costly function.** A compiler copies every function into every place that calls it, and its time grows faster than the code. Until 2026-12-24 the noise of the ground stood in `blocks.comp` and `bake.comp`
-dozens of times, and Arm's compiler needed 19.1 and 21.0 s for them: on a real phone most of the wait before the first picture. Now each noise is called in one place, inside a loop, and it takes 7.6 and 5.8 s. How:
+dozens of times, and Arm's compiler needed 19.4 and 16.2 s for them: on a real phone most of the wait before the first picture. Now each noise is called in one place, inside a loop, and it takes 8.2 and 6.0 s. How:
 
 - the corners that the ground is smoothed from are shared by the invocations of a group (`w_column` in `terrain.glsl`): each one calculates some, all wait, all read. So `WORLD_GROUP` must say how many invocations a group has
 - the fraying noise is one more layer of the ground, not a call of its own (`w_walk`)
