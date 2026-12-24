@@ -271,7 +271,7 @@ fn rules_write(m: Matter&, tick: i64) {
     if count > g.recipes_most {                // a larger buffer
         gfx::destroy(g.rules);
         g.recipes_most = if count < 64 { 64 } else { count * 2 };
-        g.rules = gfx::buffer((R_RECIPES as u64 + g.recipes_most as u64 * LEVELS as u64 * 8 + 1024) * 16);
+        g.rules = gfx::buffer((R_RECIPES as u64 + g.recipes_most as u64 * LEVELS as u64 * (LAW / 4) as u64 + 1024) * 16);
         m.recipes_new = true;
         m.areas_new = true;
     }
@@ -281,7 +281,7 @@ fn rules_write(m: Matter&, tick: i64) {
         gfx::write_buffer(g.rules, R_RECIPES as u64 * 16, bytes_of(rows));
         var walls: u32[>..] = [];
         for s in m.shapes { shape_words(m, s, walls); }
-        if walls.len > 0 { gfx::write_buffer(g.rules, (R_RECIPES + LEVELS * count * 8) as u64 * 16, bytes_of(walls)); }
+        if walls.len > 0 { gfx::write_buffer(g.rules, (R_RECIPES + LEVELS * count * (LAW / 4)) as u64 * 16, bytes_of(walls)); }
         m.recipes_new = false;
         m.ground_new = true;
     }
@@ -292,7 +292,7 @@ fn rules_write(m: Matter&, tick: i64) {
     push_real(w, 0.0);  push_real(w, -m.rules.gravity as f32);  push_real(w, 0.0);  push_real(w, 4194304.0);
     push_real(w, 0.0000002384185791015625);  push_real(w, m.budget);  w.push(0);  w.push(0);
     w.push(count as u32);  w.push(m.eyes.len as u32);  w.push(m.sources.len as u32);  w.push(m.stirs.len as u32);
-    w.push(m.shapes.len as u32);  w.push((R_RECIPES + LEVELS * count * 8) as u32);  push_real(w, m.rules.air_temperature as f32);  w.push(m.windows.len as u32);
+    w.push(m.shapes.len as u32);  w.push((R_RECIPES + LEVELS * count * (LAW / 4)) as u32);  push_real(w, m.rules.air_temperature as f32);  w.push(m.windows.len as u32);
     while w.len < 64 { w.push(0); }
     for e in m.eyes {
         push_real(w, e.at.x - m.origin.x);  push_real(w, e.at.y - m.origin.y);  push_real(w, e.at.z - m.origin.z);  push_real(w, m.finest);

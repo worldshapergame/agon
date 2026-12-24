@@ -153,7 +153,7 @@ const int R_REGIONS = 256;    // REGIONS x 12
 const int R_SEA = R_REGIONS + REGIONS * 12;           // windows of the sea, 8 x 8: sea.glsl
 const int R_STIRS = R_SEA + 64;                       // up to eight boxes in which something was changed: everything in there wakes. Lowest corner, highest corner
 const int R_RECIPES = R_STIRS + 16;                     // LEVELS x recipes x LAW
-const int LAW = 8;
+const int LAW = 9;
 float real(uint bits) { return uintBitsToFloat(bits); }
 vec4 real(uvec4 bits) { return uintBitsToFloat(bits); }
 

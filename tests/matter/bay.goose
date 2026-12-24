@@ -19,14 +19,16 @@ struct State {                                 // of the water, at one moment
 }
 fn build(m: matter::Matter&) {
     m.recipes.push(matter::test_recipe("water"));
+    m.recipes.push(matter::test_recipe("sand"));                                      // the ground: what holds back the water at its bed is the size of its grains
+    m.recipes[m.recipes.len - 1].grain = 0.001;
     m.budget = 9.6;                            // nobody looks: cells of 50 cm and no others are wanted
     m.rules.sea_level = 0.0;
-    matter::ground_box(m, [-20.0, -10.0, -10.0], [60.0, -4.0, 14.0]);
-    matter::ground_box(m, [-20.0, -10.0, -10.0], [60.0, 8.0, 0.0]);
-    matter::ground_box(m, [-20.0, -10.0, 4.0], [60.0, 8.0, 14.0]);
-    matter::ground_box(m, [40.0, -10.0, -10.0], [60.0, 8.0, 14.0]);
-    matter::ground_box(m, [20.0, -10.0, 2.0], [60.0, 6.0, 14.0]);
-    matter::ground_box(m, [4.98, -10.703, -10.0], [44.98, -0.703, 2.0]);              // the beach: a slab, turned by 11.3 degrees
+    matter::ground_box(m, [-20.0, -10.0, -10.0], [60.0, -4.0, 14.0], 1);
+    matter::ground_box(m, [-20.0, -10.0, -10.0], [60.0, 8.0, 0.0], 1);
+    matter::ground_box(m, [-20.0, -10.0, 4.0], [60.0, 8.0, 14.0], 1);
+    matter::ground_box(m, [40.0, -10.0, -10.0], [60.0, 8.0, 14.0], 1);
+    matter::ground_box(m, [20.0, -10.0, 2.0], [60.0, 6.0, 14.0], 1);
+    matter::ground_box(m, [4.98, -10.703, -10.0], [44.98, -0.703, 2.0], 1);              // the beach: a slab, turned by 11.3 degrees
     m.shapes[m.shapes.len - 1].turn = core::Turn { q: [0, 0, 1615, 16304] };
     assert(matter::sea_window(m, LEVEL, [0, -8, 0], [80, 16, 8], 1) == 0);
 }

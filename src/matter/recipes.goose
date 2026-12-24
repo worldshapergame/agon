@@ -7,7 +7,7 @@ namespace matter;
 
 let LEVELS: i32 = 24;                          // sizes of cells the solver knows, from LOWEST upward
 let LOWEST: i32 = -6;
-let LAW: i32 = 32;                             // numbers per recipe and level: 8 x 4 in shaders/matter/layout.glsl
+let LAW: i32 = 36;                             // numbers per recipe and level: 9 x 4 in shaders/matter/layout.glsl
 let STIFFEST: f64 = 1.5;                       // more shape than this per step is not stable (measured, plan §2)
 let AIR_PRESSURE: f64 = 101325.0;
 let BURN_TICKS: f64 = 36000.0;                 // a particle of 3 cm with all the air it wants burns for ten minutes in nature
@@ -26,6 +26,15 @@ fn whole_number(x: i32) -> f32 { return binary::f32_of_bits(x as! u32); }       
 fn most(a: f64, b: f64) -> f64 { return if a > b { a } else { b }; }
 fn larger(a: i64, b: i64) -> i64 { return if a > b { a } else { b }; }
 fn least(a: f64, b: f64) -> f64 { return if a < b { a } else { b }; }
+fn cube_root(x: f64) -> f64 {                  // Newton; for x from 1e-12 to 1
+    var r = 1.0;
+    for i in 0..60 { r = (2.0 * r + x / (r * r)) / 3.0; }
+    return r;
+}
+// How strongly ground of this material holds back water that streams over it: stress on the bed = this x density x speed x speed, for water one cell
+// deep. Law of Manning and Strickler as Parker measured it on gravel: speed / shear speed = 8.1 (depth / roughness)^(1/6), and 1 / 8.1^2 = 0.0152. The
+// roughness is 2.5 grains (Nikuradse); without a grain 0.0015 mm, a smooth wall (Moody). Sand of 1 mm: 0.0045 at 10 cm of water, gravel of 1 cm 0.0096.
+fn bed_of(r: const MaterialRecipe&, h: f64) -> f64 { return 0.0152 * cube_root(least(most(2.5 * r.grain, 0.0000015) / h, 1.0)); }
 
 // What a stretch by `share` of its length looks like in the solver's measure of shape (the size of e = b - 1).
 fn shape_of_stretch(share: f64, poisson: f64) -> f64 {
@@ -37,7 +46,7 @@ fn shape_of_stretch(share: f64, poisson: f64) -> f64 {
 // The numbers of one recipe on one level. A solid that is stiffer than a step can hold becomes as stiff as possible, and
 // its limits are moved so that it still breaks at the same energy: a fall that breaks it in reality breaks it here.
 // faster: heat runs so many times faster than in nature (the rule world.heat_speed).
-fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, faster: f64) -> f32[32] {
+fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, faster: f64) -> f32[36] {
     let h = cell_of_level(level);
     let step = 1.0 / (60.0 * steps_of(level));
     let u = h / step;
@@ -140,5 +149,6 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
         burn as f32, keep as f32, whole_number(into), whole_number(gives),
         cool as f32, (if r.latent_heat_melt > 0.0 { r.latent_heat_melt / most(r.heat_capacity, 1.0) } else { 0.0 }) as f32,
             (if r.boil_start > 0.0 { most(r.latent_heat_vapor / most(r.heat_capacity, 1.0), 1.0) } else { 0.0 }) as f32, calm as f32,
+        bed_of(r, h) as f32, 0.0, 0.0, 0.0,
     ];
 }

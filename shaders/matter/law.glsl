@@ -128,7 +128,7 @@ bool is_grains(Law l) { return l.shape > 0.0 && l.pull < 2.0; }
 // ---- after the grid: what stays of the motion that really happened -------------------------------------------------------
 struct Kept { Sym b; float J, damage; };
 // fill: how full its surroundings are, measured on the grid; below 0: not measured in this step. fibre: direction of the fibre, length 1.
-Kept law_keep(Mat G, Kept k, float fill, vec3 fibre, Law l) {
+Kept law_keep(Mat G, Kept k, float fill, vec3 fibre, Law l, float follow) {
     float grown = 1.0 + (G.a.x + G.b.y + G.c.z);
     bool grains = is_grains(l), loose = grains || l.pull <= 1.0 || k.damage >= 1.0;
     float back = k.J;
@@ -142,7 +142,7 @@ Kept law_keep(Mat G, Kept k, float fill, vec3 fibre, Law l) {
         if (fill >= 0.0) {
             // Grains only when they are pressed too close: else the pressure that friction needs would leak away.
             float off = grown * exact_rcp(fill < 0.0625 ? 0.0625 : fill) - k.J;
-            if (l.shape == 0.0 || off < 0.0) k.J = k.J + FOLLOW * off;
+            if (l.shape == 0.0 || off < 0.0) k.J = k.J + (FOLLOW * follow) * off;
         }
         if (k.J > 1.0 && !grains) k.J = 1.0;
     } else if (fill > 0.0 && k.J > 1.0 + STRETCHED) {

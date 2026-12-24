@@ -24,7 +24,7 @@ fn main() {
     m.rules.sea_wave_length = 20.0;
     var bits: matter::Bit[>..] = [];
     let start = host::now_ms();
-    let storm: i64 = 60;  let calm: i64 = 600;  let ticks: i64 = 1320;
+    let storm: i64 = 60;  let calm: i64 = 600;  let ticks: i64 = 1680;
     var still = bay::State { .. };  var last = bay::State { .. };
     var slept: f64 = 0.0;
     var ms: f64 = 0.0;  var skipped: f64 = 0.0;
@@ -43,11 +43,11 @@ fn main() {
         assert(last.mass + last.air == last.gave - last.took);                        // no water is lost, and none appears
         if t % 60 == 59 { show(t + 1, last, work, ms);  ms = 0.0; }
         if t == storm - 1 { still = last; }
-        if t > storm && t < calm + 180 {       // the last waves are still on their way when the wind has gone
+        if t > storm && t < calm + 480 {       // the last wave that the storm sent in needs six seconds to the beach: it arrives at tick 960
             land = matter::most(land, last.land);  high = matter::most(high, last.high);
             shore = matter::most(shore, last.shore);
         }
-        if t > calm + 180 { back = matter::least(back, last.shore); }
+        if t > calm + 480 { back = matter::least(back, last.shore); }
     }
     print("waves ran up to x = ", shore, " m and back to ", back, " m, at most ", land * 1000.0, " l on the beach, drops at the cliff up to ", high, " m");
     print("before ", still.mass / 65536, " particles of water at ", still.level * 100.0, " cm, now ", last.mass / 65536, " at ", last.level * 100.0, " cm");
@@ -59,7 +59,11 @@ fn main() {
     print("of ", deep, " drops in the lowest 50 cm of the deep water ", low, " lie in the lowest 12 cm");
     matter::solver_close(m);
     assert(abs(still.level) < 0.03 && still.uneven < 0.05 && still.speed < 0.08);     // the still sea is flat, at its line, and rests
-    assert(shore > 29.4 && shore < 29.8 && land > 0.9 && back < 29.0);                // the shore is at 28 m: up the beach and back
+    // The shore is at 28 m: up the beach and back. How far is known: Hunt measured height x slope / root of (height / length) on smooth beaches, here 1.2 m x 0.2 /
+    // root of (1.2 / 20) = 1 m above the line, so x = 33 m. The limit was 29.8 until 2026-12-24; that held only because water that ran uphill was braked by a
+    // friction that does not exist, and because the test stopped looking before the last wave came. Now the bed is sand of 1 mm (Manning and Strickler).
+    assert(shore > 31.5 && shore < 34.7 && land > 1.0 && back < 29.0);
+    assert(last.land < 0.05);                                                         // no water stays lying on dry land: at most three drops of 16 l at its edge (right: none)
     assert(high > 0.8);                                                               // the swell is 0.6 m high above the line: it splashes higher
     assert(abs(last.level) < 0.025);                                                  // the level is at the sea's line
     assert(abs((last.mass - still.mass) as f64) < still.mass * 0.015);                // and so is the amount

@@ -47,6 +47,6 @@ fn main() {
     assert(full > 0 && full < 60 + 6 * 60);    // in nature about 4 s
     assert(abs(inside - room) < room * 0.03 && high < 0.25);                          // to the sea's line, 7 cm more or less; no drop half a cell above it
     assert(abs(last.level) < 0.04);            // the bay is back at the sea's line
-    assert(abs((last.mass - before.mass) as f64 / 65536.0 - inside) < before.mass / 65536.0 * 0.02);      // what the ditch holds came from the sea; the bay keeps its own, to 2 %: it begins 3 cm above the line and ends 1 cm below
+    assert(abs((last.mass - before.mass) as f64 / 65536.0 - inside) < before.mass / 65536.0 * 0.01);      // what the ditch holds came from the sea; the bay keeps its own, to 1 %
     c_close();                                 // or a shader that is still being built in the background is cut off
 }

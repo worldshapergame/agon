@@ -449,9 +449,13 @@ void sea_leads(inout vec3 v, int recipe, int region, int level, float cell, vec3
 }
 #endif
 
-// Water that hardly moves loses twice its speed per second, ripples and eddies that the grid cannot show. Without it what the grid gets wrong by a
+// Water that hardly moves loses its speed once per second, ripples and eddies that the grid cannot show. Without it what the grid gets wrong by a
 // thousandth of the weight drives a slow current up every slope, for ever. It ends at this speed, in cells per second: a slope or a wave does not notice.
-const float STILLS = 2.0, STILLS_BELOW = 0.4;
+const float STILLS = 1.0, STILLS_BELOW = 0.4;
+// Between the bed and the water above it a gap can stay that the grid does not see: a layer that is too thin, so it is lighter than the water around it, and on a
+// slope it ran up the beach for ever (measured: 0.44 m/s) and carried water there. Where it is fuller above than at the wall, slow drops move this far toward
+// the wall in a step, in cells. Only their place changes, not their speed.
+const float CLOSES = 0.06;
 const float OWN_TIED = 0.5;   // with 0.8 a cloth gets no shorter either
 const float OWN_UNTIL = 0.6;  // so full is it where something else lies against it: there it has to follow the grid, or that would sink through. One layer alone: 0.35
 
@@ -524,23 +528,28 @@ void main() {
         if (own > 0.0 && brick_has_walls(cell)) { Planes w = walls_of(cell); for (int k = 0; k < w.have; k++) if (wall_far(wall_in(w, k), f) < 1.0) own = 0.0; }        // nor into the ground
         v = v + (OWN_TIED * (own < 0.0 ? 0.0 : own > 1.0 ? 1.0 : own)) * (o.v - v);
     }
+    float follow = 1.0;                                 // a thin layer of slow water keeps the volume that it remembers: what the grid measures there is wrong by a little, and would drive it up the beach
     if (l.shape == 0.0 && l.drag == 0.0) {
         float steps = 0.0027777778 * float(here.every), most = STILLS_BELOW * steps, k = 1.0 - exact_dot(v, v) * exact_rcp(most * most);
-        if (k > 0.0) v = v - (STILLS * steps * k) * v;
+        if (k > 0.0) { v = v - (STILLS * steps * k) * v; follow = slope.w < 0.7 ? 1.0 - 0.9 * k : 1.0; }
     }
 #if SEA == 1
     sea_leads(v, recipe_of(o.kind), region_of(o.kind), level, here.cell * 16.0, vec3(from >> 20) + f, float(step_ / here.every));
 #endif
     // Calm for a while: what still trembles here settles. A force of 1/30 of the weight is enough to get past this and be awake again.
-    if (calm_of(o.wear) >= SETTLES) { v = (1.0 - SETTLING) * v; G = scaled(G, 1.0 - SETTLING); }
+    if (calm_of(o.wear) >= (l.slip == 0.0 && l.drag == 0.0 ? SETTLES_LIQUID : SETTLES)) { v = (1.0 - SETTLING) * v; G = scaled(G, 1.0 - SETTLING); }
+    vec3 shift = vec3(0.0);
+    float calmer = 1.0 - 625.0 * exact_dot(v, v);
     if (held(o.wear)) v = vec3(0.0);
     else if (brick_has_walls(cell)) {
         Planes w = walls_of(cell);
-        float push = l.slip > 0.0 ? l.press * (exact_rcp(o.J) - 1.0) : 0.0, cling = CLINGS * float(here.every), rest = l.slip == 0.0 ? GAP : l.shape > 0.0 && !is_grains(l) ? REST : 0.0;
-        for (int k = 0; k < w.have; k++) { Wall one = wall_in(w, k); float dist = wall_far(one, f); if (dist < 1.5) wall_stop(v, G, o.v, one, dist, rest, l.slip, push, cling, slope.w); }
+        float push = l.slip > 0.0 ? l.press * (exact_rcp(o.J) - 1.0) : 0.0, cling = CLINGS * float(here.every), rest = l.slip == 0.0 ? GAP : l.shape > 0.0 && !is_grains(l) ? REST : 0.0, bed = l.slip > 0.0 || w.have == 0 ? 0.0 : bed_at(level, w.recipe);
+        for (int k = 0; k < w.have; k++) { Wall one = wall_in(w, k); float dist = wall_far(one, f); if (dist < 1.5) wall_stop(v, G, o.v, one, dist, rest, l.slip, push, cling, slope.w, bed);
+            if (l.shape == 0.0 && l.drag == 0.0 && dist < 1.5 && dist > 0.2) { float gap = exact_dot(slope.xyz, one.n); if (gap > 0.0 && calmer > 0.0) shift = shift - (CLOSES * calmer * (gap > 1.0 ? 1.0 : gap)) * one.n; } }
     }
     ivec3 move = near(vec3(within(v.x, 0.9), within(v.y, 0.9), within(v.z, 0.9)) * 16777216.0);
     v = vec3(move) * P24;
+    move = move + near(shift * 16777216.0);
     ivec3 pos = o.pos + ((move + 8) >> 4), by = (pos >> 20) - (o.pos >> 20);
     if (by != ivec3(0)) {
         int to = moved_to(cell, by);
@@ -558,7 +567,7 @@ void main() {
     if (l.split > 0.0) { fibre = law_fibre(G, fibre_of(o.extra)); o.extra = fibre_bits(fibre); }
     if (held(o.wear)) { o.v = vec3(0.0); o.G.a = vec3(0.0); o.G.b = vec3(0.0); o.G.c = vec3(0.0); }     // keeps its shape
     else {
-        Kept k = law_keep(G, Kept(o.b, o.J, damage_of(o.wear)), fill, fibre, l);
+        Kept k = law_keep(G, Kept(o.b, o.J, damage_of(o.wear)), fill, fibre, l, follow);
         int wear = wear_of(k.damage, o.wear);
         if (((wear ^ o.wear) & 0xffff) != 0 && !is_grains(l)) wear = with_calm(wear, 0);                // it cracks: that is not rest
         o.b = k.b; o.J = k.J; o.G = G; o.wear = wear;

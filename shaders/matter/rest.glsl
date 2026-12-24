@@ -21,6 +21,7 @@ int with_calm(int wear, int calm) { return (wear & ~CALM_BITS) | calm << CALM_AT
 const float MOVES_ALONE = 1.5, MOVES_TOGETHER = 0.12;
 const float MOVES_TIED = 4.0;           // so many times more together where something is tied: a weight on a rope trembles by hundredths of a millimetre, but within a few steps
 const int SETTLES = 8;        // from this count on (16 ticks) friction takes away what trembles:
+const int SETTLES_LIQUID = 24;                          // water later (48 ticks): at its highest place a wave stands still for a moment, and there it must not freeze
 const float SETTLING = 0.1;   // this share of its motion in every step
 const float WARMS = 0.01;     // K per tick: what changes faster is awake
 

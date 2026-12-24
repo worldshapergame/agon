@@ -81,16 +81,19 @@ const float HOLDS = 48.0;       // cells: what is held says it is this large; on
 // The middle of a drop never lies closer to a wall than this, in cells. Exactly on a mirror everything stands still, however hard it is
 // pushed: water that a wave had pressed onto the ground would never get away again, and more and more of it would gather there.
 const float GAP = 0.1;
-// What runs up a slope, a wave on the beach, loses this share of its speed on a way as long as it is deep: far more than on sand in nature, and without it waves
-// would run up the whole beach. Not what runs down or over level ground: a breaking dam is as fast as in nature.
-const float ROUGH = 0.08;
+// A bed holds back what streams over it: stress = c x density x speed x speed (recipes.goose, bed_of: Manning and Strickler, for water one cell deep; c grows
+// with 1 / depth^(1/3)). It acts on the lowest cell of the water, or on all of it where it is shallower. It never is more than on coarse gravel just covered.
+const float BED_MOST = 0.03;
+float bed_at(int level, int recipe) { return real(rule[law_at(level, recipe) + 8].x); }
+// Not nature, but against an error of the grid: under water deeper than about a cell a slow layer at the bed (below 1/100 cell per step) loses this share of its
+// speed in 1/360 s. Shallow water and what lies on dry land never does: it has to run back.
+const float CLINGS = 0.016666668;
 // The surface of a solid in one piece lies this far in front of the middle of its outermost bits: bits stand half a cell apart, so that is a quarter of a cell.
 const float REST = 0.25;
-const float CLINGS = 0.016666668;   // share of the slowest motion along a wall that the friction of a liquid takes away in 1/360 s
 bool brick_has_walls(int cell) { return brick[(cell >> 9) * BRICK].w != 0u; }
 // No arrays with a changing index here: on phones they live in slow memory and push everything else out there too.
-struct Planes { uvec4 a; uvec2 b; int have; };
-Planes walls_of(int cell) { uvec4 b = wall[cell * 2 + 1]; return Planes(wall[cell * 2], b.xy, int(b.w)); }
+struct Planes { uvec4 a; uvec2 b; int have, recipe; };
+Planes walls_of(int cell) { uvec4 b = wall[cell * 2 + 1]; return Planes(wall[cell * 2], b.xy, int(b.w), int(b.z)); }
 Wall wall_in(Planes w, int k) { uvec2 u = k == 0 ? w.a.xy : k == 1 ? w.a.zw : w.b; return wall_of(u.x, u.y); }
 float wall_far(Wall w, vec3 f) { return exact_dot(w.n, vec3(f.x - 0.5, f.y - 0.5, f.z - 0.5)) + w.at; }     // f: place in the cell
 // How near a solid comes to this wall, for the nodes that will move it (step.comp, PASS 2). One of seven bits says it, and all above are set too: when cells put
@@ -105,24 +108,27 @@ int nearness(Wall w, vec3 f) {
 // Never come closer to a wall than it is far. What is inside is let out slowly. Friction for what was taken away there and
 // for the pressure (push, as in law_ask) with which the lowest layer lies on the wall. What friction holds back along the
 // wall is also taken out of the gradient: else the shape would remember a stretch that never happened, and grow forever.
-void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float rest, float slip, float push, float cling, float full) {
+void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float rest, float slip, float push, float cling, float full, float bed) {
     vec3 n = w.n;
     float room = dist - rest, vn = exact_dot(v, n), free = room < -0.05 ? 0.05 : -room, took = 0.0;
     if (vn < free) { took = free - vn; v = v + took * n; vn = free; }
-    if (slip == 0.0) {                                  // a liquid: slow, it clings to its bed, and so it comes to rest; fast, it slides
+    if (slip == 0.0) {                                  // a liquid
         // What the wall stopped did not move away from it either. Else a layer that lies pressed on the ground would believe that it
         // expands, forget that it is pressed together, and never push back: more and more water would gather in it.
         float grows = n.x * exact_dot(G.a, n) + n.y * exact_dot(G.b, n) + n.z * exact_dot(G.c, n);
         if (took > 0.0 && grows > 0.0) { G.a = G.a - (grows * n.x) * n; G.b = G.b - (grows * n.y) * n; G.c = G.c - (grows * n.z) * n; }
         if (dist >= 1.0) return;
         vec3 along = v - vn * n;
-        float slow = 1.0 - exact_dot(v, v) * CALM_BELOW, u2 = exact_dot(along, along), k = slow > 0.0 ? cling * slow : 0.0;
+        // over: 0 in shallow water, 1 where it is as full as under more than a cell of water
+        float u2 = exact_dot(along, along), slow = 1.0 - exact_dot(v, v) * CALM_BELOW, over = 5.0 * full - 3.5;
+        if (slow > 0.0 && over > 0.0) v = v - (cling * slow * (over > 1.0 ? 1.0 : over)) * along;
         if (u2 > 1.0e-10) {
             float deep = 0.85 * full * exact_rcp(1.0 - 0.55 * (full > 1.0 ? 1.0 : full * full));        // cells
-            float per_ = exact_rsq(u2), up = 10.0 * (along.y * per_);      // 1 from a slope of 1 in 10 on
-            k = k + ROUGH * (up < 0.0 ? 0.0 : up > 1.0 ? 1.0 : up) * (u2 * per_) * exact_rcp(deep < 0.05 ? 0.05 : deep > 1.0 ? 1.0 : deep);
+            deep = deep < 0.125 ? 0.125 : deep > 1.0 ? 1.0 : deep;       // one drop spread over one cell is an eighth of a cell deep
+            float thin = exact_rsq(deep) - 1.0, c = bed * (1.0 + thin * (0.6128 - 0.03435 * thin));      // 1 / depth^(1/3), within 1 %
+            float k = (c > BED_MOST ? BED_MOST : c) * (u2 * exact_rsq(u2)) * exact_rcp(deep);
+            v = v - (k > 0.5 ? 0.5 : k) * along;
         }
-        v = v - (k > 0.5 ? 0.5 : k) * along;
         return;
     }
     if (rest != REST && dist < 1.0) {                   // grains; a solid in one piece rubs on the ground in the nodes (step.comp, PASS 2), where the ground carries it
