@@ -1179,7 +1179,7 @@ fn screen() -> core::Rect;                     // logical points
 fn pixel_size() -> i32, i32;
 fn scale() -> f32;                             // pixels per logical point
 fn full_screen(on: bool);                      // PC; a phone always fills its screen
-fn safe_insets() -> float4;                    // left, top, right, bottom (points)
+fn safe_insets() -> float4;                    // left, top, right, bottom (points); Android's keyboard is a part of the bottom while it is open
 fn refresh_hz() -> f32;                        // pictures per second now: the display's own rate or a whole part of it
 fn wish_hz(hz: f32);   fn display_hz() -> f32; // what the player wants (60 without a word); what the display can show
 fn is_pc() -> bool;

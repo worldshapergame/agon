@@ -124,8 +124,33 @@ goes with the old APK) and lets `scripts/land.py` take it into the commit (one m
 **The rule: one landing at a time, and only on the owner's word.** The owner looks first that nothing else is landing. A landing takes about 25 minutes (0.0.23: 109 tests in 1,308 s, then the APK). When two run side by side,
 one of them has to stop, and each makes the tests of the other one slower. While one runs, nobody lands and nobody measures on the same computer.
 
-**In the base:** WS3 (0.0.22), WS2 (0.0.23), the new `land.py` (0.0.24), the licence texts (0.0.25), WS1 (0.0.26). **For the landing of this branch:** it holds 0.0.26. If the base has moved on, merge it. The one file where
-WS1 and WS2 both wrote is `scripts/standin/ui.goose`: in `struct Ui` keep both new lines, `short`/`was_short` (WS2) and `view`/`screen` (WS1).
+**In the base:** WS3 (0.0.22), WS2 (0.0.23), the new `land.py` (0.0.24), the licence texts (0.0.25), WS1 (0.0.26), WS8 (0.0.27). **The lane now:** WS4, WS6, WS3, then this branch.
+
+### The landing of this branch, step by step
+
+There are two branches. `…-inside` is the compiler inside the game with the base 0.0.27. `…-sideways` is `…-inside` and the pages for a phone held sideways and for Android's keyboard. **Land `…-sideways`: it holds everything.**
+
+1. **Wait for the owner's word.** It comes when nothing else is landing.
+2. **Merge the newest base:** `git fetch https://github.com/worldshapergame/agon freebuff-base`, then `git merge FETCH_HEAD`. Rehearsed on 2026-12-24 with 0.0.27 (`d254057`): no clash. After WS4, WS6 and WS3 it is 0.0.30, if each lands once.
+3. **Files that may clash:**
+
+   | File | With whom | What to do |
+   | --- | --- | --- |
+   | `images/INDEX.md` | everybody with new pictures | nothing by hand: `land.py` makes it anew |
+   | `docs/MODDING.md`, the row `rules/` of the table of folders | WS4 with WS8, so WS4 meets it first and not we | keep the row of the base: it has `goes_on` |
+   | `scripts/standin/ui.goose` | WS1; WS7 when the real `ui` comes | `struct Ui`: keep all new lines. The rules of `write_text`, `scroll` and `field` have to stay |
+   | `src/mods/today.goose`, line `CALLS_EMPTY` and the two lists | never a clash, but it gets old | step 4 |
+
+   Tried at 07:08 UTC with the newest commits of WS4 (`1c70ddb`), WS6 (`fccb7d0`), WS3 (`a35ddbf`), one after the other, then ours: nothing of ours clashes, and the whole program type-checks. It does so only with
+   `docs/status/ws4-check.patch`, which WS4 has to bring along: without it `src/main/check.goose` asks for `Matter.gravity`, which is gone.
+4. **Bring the lists up to date:** `python3 scripts/check_moddable.py --write`, look at the change, commit. When WS4 and WS6 are in, materials and the drawn world are there, so sentences like "does nothing yet" go away. @LANE@
+5. **The quick tests first, so that a mistake shows in the first five minutes:**
+   `python3 scripts/contracts.py check` (8 s), then `python3 scripts/test.py --stop mods/unit mods/inside mods/moddable mods/lines mods/whole mods/pages`, then `python3 tests/mods/unit_test.py windows` (it is not among the tests of the landing).
+6. **The arm64 app:** `python3 scripts/build_android.py --try`, `python3 tools/phone.py on android-11`, then with `AGON_SLOW=3`: `python3 tests/mods/whole_phone_test.py --pictures` (20 checks) and
+   `python3 tests/mods/sideways_phone_test.py --pictures` (12 checks), then `python3 tools/phone.py off`. **Never two builds of one folder at the same time:** at 06:57 UTC that packed old game code into the app, and nothing complained.
+7. **Land:** `python3 scripts/land.py`. It merges once more, runs all tests (114 now, about 23 minutes), builds the APK with the next number and moves the base. **Nothing else runs on the computer meanwhile.**
+8. **The version:** one more than the base that it lands on. **0.0.31**, if WS4, WS6 and WS3 land once each before; 0.0.28, if it were the next one.
+9. **After it:** put `agonmod-source-v<version>.zip` beside the APK (see above), start exactly this APK on the virtual phone, and look at the page Mods.
 
 **What changed in `scripts/test.py`, so that a landing does not fail by bad luck:**
 
@@ -221,8 +246,6 @@ Do not start several of the Python tests side by side by hand: two of them build
   taps were lost; from 100 ms on all were right. After it all 24 of 24 count (03:12 UTC).
 - The pages were seen drawn by WS1's small stand-in for `ui`, in a window of 900 x 700 and on a virtual phone (411 x 914 points). There the search field reaches 6 points
   into the button below it, because the stand-in gives a field with its name 70 points and my rows have 56. The real `ui` (WS7) does not exist yet.
-- **On a phone held sideways the page Mods has too little room**: at 740 x 360 points its three lower buttons leave about one and a half rows of the list. It scrolls, but it is no pleasure. The buttons should go into the list there.
-- On a phone the list does not get shorter when Android's keyboard is open: what lies under the keyboard cannot be tapped until it is put away.
 - Whether a panel of a mod is folded is forgotten when the game ends.
 - The height of a mod's panel is calculated from the heights in `docs/UI_SPEC.md`, because `ui::card` wants it before the rows are there. Letters are counted, not
   measured: about 28 in one line.

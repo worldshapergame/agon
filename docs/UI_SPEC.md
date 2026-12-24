@@ -87,7 +87,7 @@ world darkens behind a bottom-sheet card.
 
 ### 2.4 Safe areas, rotation, density
 
-- Use `host::safe_insets()` (cutouts, rounded corners, gesture bar). Persistent elements stay
+- Use `host::safe_insets()` (cutouts, rounded corners, gesture bar, and Android's keyboard while it is open: so every page stands above it). Persistent elements stay
   inside the safe area with 12 dp margin. The world draws under cutouts.
 - Both orientations work. Rotation keeps the camera direction and running simulation; UI layout
   reflows. No letterboxing.

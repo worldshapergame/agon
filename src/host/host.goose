@@ -155,7 +155,7 @@ fn date(time: i64, out: u8[>..]&) { c_date(time, out); }                 // "202
 fn screen() -> core::Rect { return core::Rect { x: 0.0, y: 0.0, w: window.width, h: window.height }; }   // logical points
 fn pixel_size() -> i32, i32 { return window.pixel_w, window.pixel_h; }
 fn scale() -> f32 { return window.scale; }                               // pixels per logical point
-fn safe_insets() -> float4 {                                             // left, top, right, bottom (points)
+fn safe_insets() -> float4 {                                             // left, top, right, bottom (points); Android's keyboard is a part of the bottom while it is open
     return float4 { window.insets[0], window.insets[1], window.insets[2], window.insets[3] };
 }
 fn refresh_hz() -> f32 { return window.hz; }                             // pictures per second now: the display's own rate or a whole part of it
