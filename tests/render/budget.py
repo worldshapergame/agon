@@ -110,10 +110,10 @@ PASSES = [
 ]
 WRITTEN = dict(start=1, closer=1, sun=1, primary=4, bounce=2, filter=2, light=1, gather=5, tone=1)                 # pixels of images, by each thread
 # What the rays of a thread cost: cycles of arithmetic (16 wait for the longest), and pieces of 64 bytes they read, shared by those 16. Two views: from
-# 1.7 m and from 60 m above the ground. Together 4.11 and 4.24 ms in the 24th frame (4.32 and 4.46 in the
-# 12th, when less light is remembered; before the evening of 2026-12-23: 8.0 and 7.7).
-RAYS = {'1.7 m': {'start': (15.0, 4.8), 'closer': (11.1, 3.1), 'primary': (16.1, 2.1), 'bounce': (51.3, 19.7), 'sun 0': (28.4, 10.7), 'sun 1': (8.6, 2.3), 'sun 2': (8.5, 2.2), 'light': (2.5, 0.5), 'learn 1': (107.3, 30.6), 'caustics 1': (13.5, 6.0)},
-        '60 m': {'start': (14.1, 4.5), 'closer': (11.0, 3.2), 'primary': (18.1, 2.5), 'bounce': (45.4, 16.3), 'sun 0': (19.8, 7.1), 'sun 1': (9.9, 2.8), 'sun 2': (10.8, 3.0), 'light': (3.0, 0.5), 'learn 1': (99.0, 26.7), 'caustics 1': (14.9, 7.1)}}
+# 1.7 m and from 60 m above the ground. Together 4.17 and 4.40 ms in the 24th frame
+# (before the evening of 2026-12-23: 8.0 and 7.7).
+RAYS = {'1.7 m': {'start': (15.0, 4.8), 'closer': (11.0, 3.1), 'primary': (16.1, 2.1), 'bounce': (53.3, 20.7), 'sun 0': (28.3, 10.7), 'sun 1': (8.6, 2.3), 'sun 2': (8.5, 2.3), 'light': (2.6, 0.5), 'learn 1': (107.5, 30.8), 'caustics 1': (13.5, 6.0)},
+        '60 m': {'start': (14.1, 4.5), 'closer': (11.1, 3.2), 'primary': (18.2, 2.5), 'bounce': (50.3, 19.3), 'sun 0': (19.9, 7.1), 'sun 1': (9.9, 2.8), 'sun 2': (10.9, 3.0), 'light': (3.0, 0.5), 'learn 1': (101.9, 27.7), 'caustics 1': (15.2, 7.1)}}
 # Passes whose threads walk a table in order or all read the same place, so that neighbours read alike always: pieces of 64 bytes a thread, and one
 # cycle for each number all of them add to
 IN_ORDER = {'learn 0': 2.3, 'caustics 2': 0.6, 'final': 1 / 16}

@@ -31,7 +31,8 @@ float aim(vec3 n, uint part, vec2 luck, out vec3 way) {
 // `disc`: the sun's own disc counts too. `far`: how far to what is met.
 // `asks`: remembered light that this ray reads is kept, and made where there is none. `inside`: the clear thing it starts in, or NOTHING.
 // `wide`: how wide it is at a metre; `at_first`: and where it begins, in metres. (Where it is wide, the world has fewer and coarser pages to look
-// at. More than three times as far as it begins off the surface, and it meets that surface.)
+// at. No more than it begins off the surface: with three times that, hollows and steep valleys got up to 43 in 100 too little light from around, because
+// such rays met ground that was only near their way.)
 Bands light_along(vec3 from, vec3 along, float begin, float wide, float at_first, bool wanted, bool exact, bool disc, bool asks, int inside, uvec3 seed, out float far) {
     Bands took = bands(1.0), light = bands(0.0);
     Met met;

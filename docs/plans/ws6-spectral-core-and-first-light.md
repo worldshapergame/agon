@@ -146,7 +146,7 @@ phone), if neighbours read the same memory … if each reads elsewhere (`python3
 | `start.comp PASS=0` | 68 × 150 | how far the eye rays of 8 × 8 pixels may jump | 0.0 | 0.0 |
 | `start.comp PASS=1` (closer) | 270 × 600 | from there on, how far those of 2 × 2 may | 0.0 | 0.3 |
 | `primary.comp` | 540 × 1200 | eye rays, through glass and water | 0.4 | 2.1 … 2.3 |
-| `light.comp PASS=0` (bounce) | 288 × 608 | bounce and reflection | 0.4 … 0.6 | 1.7 … 1.8 |
+| `light.comp PASS=0` (bounce) | 288 × 608 | bounce and reflection | 0.4 … 0.6 | 1.8 … 1.9 |
 | `light.comp PASS=2` (mirror) | 540 × 1200 | what glass and water mirror, for each pixel | 0.2 | not counted |
 | `learn.comp PASS=0,1` | 131,072 short, 4,096 long | remembered light | 0.0 … 0.1 | 0.1 |
 | `filter.comp` | 270 × 600 | bounce light on one surface, and over time | 0.2 | |
@@ -158,7 +158,7 @@ phone), if neighbours read the same memory … if each reads elsewhere (`python3
 | `tone.comp PASS=1` (meter) | 135 × 300 | how bright it is | 0.0 … 0.1 | |
 | `tone.comp PASS=0` (tone) | 32³, only when the eye changes | the cube of colours | 0.0 | |
 | `final.vert/.frag` | 1080 × 2400 | the colour from the cube, dither | 0.2 | |
-| **together** | | | **3.3 … 4.0** | **7.4 … 7.9** |
+| **together** | | | **3.3 … 4.0** | **7.5 … 8.1** |
 
 `PLAN.md` §5 gives the picture 5.8 ms by the count and 8.2 ms with cache misses. A pixel that is written is counted as lying beside its
 neighbours', which it always does (Arm, "The Valhall shader core", Load/store unit). **What is not in the count:** waiting for memory
@@ -168,7 +168,7 @@ therefore go a little over 8.2 ms.
 
 **What rays cost, really.** WS3's `trace.glsl` is not in `freebuff-base` yet, but it is on their branch. This renderer drew two views of their
 landscape through it, at a phone's full size, and counted every step of every ray. Cycles for a step are those of WS3's own `cost.py`; 16 rays
-that run together wait for the longest. **8.0 and 7.7 ms before, 4.1 and 4.2 ms now** (1.7 m and 60 m above the ground, 24th frame). What was wasteful:
+that run together wait for the longest. **8.0 and 7.7 ms before, 4.2 and 4.4 ms now** (1.7 m and 60 m above the ground, 24th frame). What was wasteful:
 
 | Repair | rays, ms (1.7 m / 60 m) |
 | --- | --- |
@@ -178,6 +178,7 @@ that run together wait for the longest. **8.0 and 7.7 ms before, 4.1 and 4.2 ms 
 | remembered light: only 4,096 of 33,000 waiting patches ever got their look, the first in the table. So bounce rays asked for the sun themselves | 5.0 / 4.9 |
 | bounce rays are as wide as what they stand for, also where they begin; beams for 4 × 4 | 4.4 / 4.7 |
 | most pixels take the sun from the quads around them | 4.1 / 4.2 |
+| bounce rays begin only as wide as they are off the surface, not three times that: hollows and steep slopes had lost up to 43 % of the light from around | 4.2 / 4.4 |
 
 **What an operation costs** on this chip, in 128ths of a cycle for each thread: multiply and add 1; convert, compare, add whole numbers 2; 1/x, 1/√x, 2^x, log, multiply 32-bit
 whole numbers 8; √x 16. So a fourth root is `inversesqrt(inversesqrt(x))`.

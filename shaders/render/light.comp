@@ -80,7 +80,7 @@ void main() {
     float far;
     // (16 rays that run together ask for remembered light in one of four frames: those of the next frames mostly need the same)
     bool asks = ((hashed(gl_WorkGroupID.x * 4u + (gl_LocalInvocationID.y >> 1) + gl_WorkGroupID.y * 4096u) + frame.count.x) & 3u) == 0u;
-    Bands light = light_along(from, along, 1.0e-3, how == RAY_MATT ? 0.06 : 0.002, how == RAY_MATT ? 3.0 * (s.off - 1.0e-3) : 0.0, wanted, exact, how == RAY_GLASS, asks, how == RAY_GLASS ? NOTHING : s.inside, seed, far);
+    Bands light = light_along(from, along, 1.0e-3, how == RAY_MATT ? 0.06 : 0.002, how == RAY_MATT ? s.off - 1.0e-3 : 0.0, wanted, exact, how == RAY_GLASS, asks, how == RAY_GLASS ? NOTHING : s.inside, seed, far);
     vec3 color = color_of(times(light, weight)) / sent_on(how, k, cosine);
     imageStore(bounce_image, quad, vec4(dithered(color * frame.down.w, even_luck(quad)), 0.0));
     imageStore(quad_image, quad, uvec4(pack_quad(s.ahead, s.n, s.facts)));

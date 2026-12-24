@@ -1,29 +1,30 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 00:05 UTC)
+## Handover (read this first; refreshed 2026-12-24, 00:28 UTC)
 
 | Number (all run on 2026-12-23 and 24) | Before this chat's work of the evening | Now |
 | --- | --- | --- |
-| Rays in WS3's landscape, by count, from 1.7 m / 60 m | 8.0 / 7.7 ms | 4.1 / 4.2 ms |
-| All of the picture with them, by count (limit 8.2) | about 11.5 ms (reckoned, not run) | 7.4 … 7.9 ms |
-| Colour difference to the truth, `noon` / `evening` / `optics` | 0.55 / 2.09 / 0.35 | 0.57 / 2.09 / 0.35 |
+| Rays in WS3's landscape, by count, from 1.7 m / 60 m | 8.0 / 7.7 ms | 4.2 / 4.4 ms |
+| All of the picture with them, by count (limit 8.2) | about 11.5 ms (reckoned, not run) | 7.5 … 8.1 ms |
+| Colour difference to the truth, `noon` / `evening` / `optics` | 0.55 / 2.09 / 0.35 | 0.58 / 2.09 / 0.35 |
 | Colour difference in the moving pool, squares of 16: half / 95 of 100 are under | 1.95 / 4.24 | 1.44 / 3.57 |
 | Floor in the shade under water beside the truth: red / green / blue | 1.14 / 1.07 / 0.96 | 0.96 / 1.01 / 1.00 |
-| Light in WS3's landscape beside an exact picture (new, see below), 1.7 m / 60 m | not measured | 0.993 / 0.989 |
-| the same, squares of 12 inner pixels: half are under / 95 of 100 are under | not measured | 0.5 % / 4.1 % and 0.9 % / 6.4 % |
-| Render tests | 8 of 8 | 8 of 8 (on `71d12d5`) |
+| Light in WS3's landscape beside an exact picture (new), 1.7 m / 60 m | 0.993 / 0.989 at 00:03 | 0.994 / 0.995 |
+| the same, squares of 12 inner pixels: 95 of 100 are off by less than | 4.1 % / 6.4 % at 00:03 | 3.6 % / 3.9 % |
+| the same, the darkest 3 of 100 places: light | 0.948 / 0.926 at 00:03 | 0.971 / 0.994 |
+| Render tests | 8 of 8 | 8 of 8 |
 
 - **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`8715c3b`, v0.0.16) is merged into it
 - **Landed:** everything up to 17:17. **Not landed:** what came after `cdebc75`: sharp caustics, cheap rays, water
 - **Done in this chat, and checked**
-  - **Rays cost 4.1 and 4.2 ms instead of 8.0 and 7.7** (two views, 1.7 m and 60 m above the ground). For the first time these are real rays: this
+  - **Rays cost 4.2 and 4.4 ms instead of 8.0 and 7.7** (two views, 1.7 m and 60 m above the ground). For the first time these are real rays: this
     renderer drew WS3's landscape through WS3's own `trace.glsl` (their branch, `74f10c6`) at a phone's full size, and every step was counted.
     What was wasteful, and what each repair saved: plan, §4
-  - **All of the picture with those rays: 7.4 … 7.9 ms**, by Arm's compiler (plan: 5.8 … 8.2). Without rays 3.3 … 4.0. The repairs in water cost 0.1 to 0.2 of it.
+  - **All of the picture with those rays: 7.5 … 8.1 ms**, by Arm's compiler (plan: 5.8 … 8.2). Without rays 3.3 … 4.0. The repairs in water cost 0.1 to 0.2 of it.
     The old 3.4 ms for rays was only a guess; the truth was about 8, so before today's repairs the picture took about 11.5 (reckoned, not run)
   - **The picture stayed the same.** All 8 render tests pass. Colour difference to the truth (half of the picture is under it): `noon` 0.58,
     `evening` 2.09, `optics` 0.35; before these repairs 0.55, 2.09 and 0.35. Light: 1.000, 0.960, 0.987; before 1.000, 0.960, 0.988.
-    In the landscape it is as near to a slow reference picture as before (0.9 and 1.8 of 255; before 0.8 and 2.0)
+    **One thing had not stayed the same, and this file said it had:** in the landscape one of the savings took light away. See below
   - **Three faults in water are gone.** Looked at beside the truth in the whole pool with moving water
     (`images/4744845-20261223-2314-light-water-moving-beside-truth.png`: the truth above, ours below):
     - What waves mirror has clean edges: each pixel finds it for itself now (`light.comp PASS=2`)
@@ -32,10 +33,12 @@
       shade under water: 1.05, 0.96, 0.99 at most; before up to 1.38, 1.13, 1.03. Two causes: Specter's numbers for water took too much blue,
       and light that came through water was treated as three colours and not as wavelengths
     - Colour difference in the pool, squares of 16 pixels: half are under 1.44 (before 1.95), 95 of 100 under 3.57 (before 4.24)
-  - **The landscape has an exact picture now.** Its reference was this same renderer in a slow setting, so faults of both stayed hidden. Now
-    a plain path tracer goes through WS3's landscape: every path by itself, 8 surfaces deep, no memory, no filter, no shared rays (`ws6-tools/land/exact.py`;
-    it needs WS3's branch, so it is not in the repository). Picture: `images/4744796-20261224-0003-light-landscape-beside-exact.png`. It shows two faults:
-    the slope where the sun only grazes is blotchy and too dark, and so are deep hollows in the shade
+  - **The landscape has an exact picture now, and it found a fault.** Its old reference was this same renderer in a slow setting, so faults of
+    both stayed hidden. Now a plain path tracer goes through WS3's landscape: every path by itself, 8 surfaces deep, no memory, no filter, no
+    shared rays (`ws6-tools/land/exact.py`; it needs WS3's branch, so it is not in the repository). The sun's light was right (0.999 of it).
+    Light from sky and ground was too little: on a steep slope by 24 %, at the edge of a hollow by 43 %. The cause was a saving of the same
+    evening: bounce rays that begin three times as wide as they are off the surface. Now they begin once as wide: these places get 0.94 to 1.00
+    of that light, and it costs 0.1 to 0.2 ms. Picture: `images/4744772-20261224-0027-light-landscape-repaired.png`
   - Remembered light was broken in large landscapes: only the first 4,096 of 33,000 waiting patches ever got their look. Repaired
   - **Lines of light under water are sharp** (earlier today): 0.980 of them in the right places in still water, 0.912 in moving water (1 is perfect)
 - **Not in these milliseconds:** waiting for memory outside the chip; a view full of water. That one costs 0.5 to 0.9 ms more, so it may go over 8.2
