@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744302-20261224-0817-android16-rough-and-real-first-then-second-start.png`](4744302-20261224-0817-android16-rough-and-real-first-then-second-start.png): WS1: Android 16 (virtual phone, draws in software), WS6's branch bf2d5fb with a trial driver that is as slow as WS6 guesses for a phone. Left: first start, rough view after 9 s, real picture after 130 s. Right: second start with the stored shaders, 2 s and 9 s. The same place.
 - [`4744409-20261224-0630-android11-landed-check-done-still-too-slow.png`](4744409-20261224-0630-android11-landed-check-done-still-too-slow.png): no text
 - [`4744444-20261224-0555-merged-with-ws1-two-windows-play-together.png`](4744444-20261224-0555-merged-with-ws1-two-windows-play-together.png): WS8 merged with WS1's branch (174a4e8, on the base 0.0.25), two real windows: Join on the start page, Play together in the menu, Ben finds dunes, Ana is asked, Ana's page with Ben, Ben's page with both. The base alone shows none of it: only WS1's landing is missing
 - [`4744467-20261224-0532-android11-check-done-three-cuts-same-world.png`](4744467-20261224-0532-android11-check-done-three-cuts-same-world.png): no text

@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 08:09 UTC. **Landed: 0.0.26 (`6981ac3`). The only top job: a tick on the phone under 16.7 ms.** It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 08:22 UTC. **Landed: 0.0.26 (`6981ac3`). The only top job: a tick on the phone under 16.7 ms.** It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where the three jobs of 2026-12-24, 07:49 to 08:49 UTC stand (no landing in this turn)
 
@@ -18,17 +18,46 @@ Last update: 2026-12-24 08:09 UTC. **Landed: 0.0.26 (`6981ac3`). The only top jo
   a file that is damaged or from another driver is not shown to the driver. WS3's patch for three threads fits only on the older form, and is not needed any more. WS6 lands before me: the same file on both sides gives no conflict
 - Test: `render/store` (WS6's too), with a driver that behaves like a phone's. `gfx/lost`, `gfx/close`, `gfx/check` pass with it
 
-**Measured on the virtual Android 16, which draws in software.** Seconds after the tap on *Start*. The land is drawn by WS6's branch (`bf2d5fb`), because the base itself draws no land yet; only `vk_pipeline.c` differs between the files.
-"Slow driver" is a trial: the same game with a wait in front of each shader, as long as WS6 guesses for a phone (`blocks` 48 s, `bake` 42 s, the others 1.4 s each). It is a guess, not a phone
+**Measured on the virtual Android 16, 07:59 to 08:22 UTC. It draws in software.** Seconds after the tap on *Start*. The land comes from WS6's branch (`bf2d5fb`), because the base itself draws none yet; only `vk_pipeline.c` differs between the files.
+Command: `tools/ws1/phonestart.py`. One run each, so read whole seconds, not tenths
 
-| Driver | Shader code | Start | Rough view | Real picture begins | It stands | Store |
-| --- | --- | --- | --- | --- | --- | --- |
-| slow (trial) | before | first | 1.8 | 118.8 | 121.0 | nothing |
-| slow (trial) | before | second | running | | | |
-| slow (trial) | **new**, one thread | first | 9.4 | 130.3 | 136.0 | 632 bytes, 72 shaders |
-| slow (trial) | **new**, one thread | **second** | 1.9 | **8.8** | **14.4** | 632 bytes |
-| the virtual phone's own | **new** | first | 4.0 | 12.4 | 48.3 | 76 bytes |
-| the virtual phone's own | **new** | second | 2.4 | 9.8 | 11.8 | 76 bytes |
+**A phone with a slow driver, as a trial.** The same game with a wait in front of each shader, as long as WS6 guesses for a phone (`blocks` 48 s, `bake` 42 s, the others 1.4 s each). It is a guess, not a phone
+
+| Shader code | Start | Rough view | Real picture begins | It stands | Store |
+| --- | --- | --- | --- | --- | --- |
+| before | first | 1.8 | 118.8 | 121.0 | none |
+| before | second | 1.7 | 118.7 | 121.4 | none: **every start is a first start** |
+| new, one thread | first | 9.4 | 130.3 | 136.0 | 632 bytes: the names of 72 shaders |
+| new, one thread | **second** | 1.9 | **8.8** | **14.4** | 632 bytes |
+| new, three threads | first | 2.1 | **53.8** | **58.1** | 632 bytes |
+| new, three threads | second | running | | | |
+
+**The virtual phone with its own driver**
+
+| Shader code | Start | Rough view | Real picture begins | It stands | Store |
+| --- | --- | --- | --- | --- | --- |
+| new, the very first run | first | 4.0 | 12.4 | 48.3 | 76 bytes |
+| new | second | 2.4 | 9.8 | 11.8 | 76 bytes |
+| new, again | first | 1.7 | 7.5 | 9.5 | 76 bytes |
+| new, again | second | 2.3 | 9.9 | 14.5 | 76 bytes |
+| before | first | 3.2 | 9.9 | 12.7 | none |
+| before | second | 1.6 | 6.7 | 9.6 | none |
+
+- **What it means:** with the code before, the game kept nothing when Android ended it hard, so a player waited the full time at every start. With the new code only the first start is long
+- **The first start gets shorter only with three threads.** The virtual phone has two cores, and there the rule (half the cores, at most three) gives one. The three-thread rows are a trial that always takes three
+- **With its own driver there is no gain to see,** and there cannot be: this driver gives the game nothing to store (76 bytes are the head of the file and an empty list). It keeps its shaders itself, outside the game; that is why the later runs are quicker, first starts too
+
+**What the virtual phone cannot show, plainly:**
+
+1. How long a real chip needs for the shaders. 48 and 42 s are WS6's guess from Arm's compiler
+2. How big the store gets on a real phone, how long writing it takes, and how much of it the driver accepts at the second start. Some drivers may give little
+3. Three threads on eight cores, and what they do to heat and to the game's own pictures
+4. How quickly a real chip draws the land
+
+So the first number that counts is a first and a second start on Philipi's phone. The game writes both into its log (`land: picture 1 begins … s after Start`)
+
+**One black picture, not explained (for WS6):** in one of 10 starts the screen was fully black just after `land: picture 2 begins` (second start, own driver, 08:02 UTC). I took only one picture there, so I do not know how long it lasted.
+In the later starts I took six pictures over 40 to 70 s each, and none was black. I did not look for the cause: the code is WS6's
 
 **3. The source of TinyCC** (LGPL-2.1)
 
