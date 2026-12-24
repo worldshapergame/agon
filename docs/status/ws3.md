@@ -2,15 +2,16 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 10:41 UTC. The owner said: **do not land** until they give the word. WS4 has landed (v0.0.28, `c58c7d9`, with `cc8ef49` in it), so the order is now WS6, then WS3.
+Updated: 2026-12-24 10:48 UTC. The owner said: **do not land** until they give the word. WS4 has landed (v0.0.28, `c58c7d9`, with `cc8ef49` in it), so the order is now WS6, then WS3.
 
 **State: ready to land on the word, after WS6.** The base **v0.0.28 (`c58c7d9`) is merged in** (`f6c2ced`, no conflict). **38 of 38 world tests passed** on it (10:04 to 10:13, 559 s). The tests of the other packages did not run; a landing runs them all.
-`src/world/pages.goose` now has the first look exactly as WS6 has it (`e6cb773`: 192 small pieces, spread over frames) and the repair after a crash (`renewed`). So the only file that both changed is the same on both sides.
-**Rehearsed in a copy:** WS6 `e6cb773` + v0.0.28 + this branch: conflicts only in `pages.goose` (solved as said) and `images/INDEX.md` (the landing makes it again); the whole game translates with 0 errors, the APK builds and draws the land on the virtual phone.
+`src/world/pages.goose` now has the first look exactly as the newest WS6 has it (`62d4c2e`: 192 small pieces, spread over frames, short ones handed over together) and the repair after a crash (`renewed`). When both meet, take the file of this branch. The 38 of 38 ran before that last take-over; after it the 12 world tests that draw the land ran again (10:42 to 10:47): **12 of 12 passed** (`flush live look lost memory moved pages pages_edits regions sharp thin view`).
+**A trial merge with WS6's newest (`62d4c2e`):** only `images/INDEX.md` conflicts, and that file is generated. **Rehearsed in a copy before that:** WS6 `e6cb773` + v0.0.28 + this branch: conflicts only in `pages.goose` (solved as said) and `images/INDEX.md` (the landing makes it again); the whole game translates with 0 errors, the APK builds and draws the land on the virtual phone.
 **Before landing:** `git rm artifacts/Agon-v0.0.27-SEARCH-not-the-base-ws3.apk`. Until then it stays: its run on the real phone is still open.
 
 **What kills the Adreno 810** is not proven, but there is a strong suspect now. The first real picture went to the chip as one piece of work. On the slow virtual phone that piece takes 2.0 to 8.3 s, by world; the Adreno's driver ends a piece after 2 s. In small pieces (WS6 `e6cb773`, already in this branch for the land) it is 0.4 to 0.9 s, and the picture stays: "The same crash on the virtual phone" below. Only a run on the real phone decides.
-**Next for WS3:** one more cut in `make_pages`, because the `pages` pass of a usual picture is the longest land piece left (0.4 to 0.9 s here); and a shorter wait for the first real picture on very slow phones (`LOOK_MS`; up to 19 s later than in one piece).
+**All numbers of the virtual phone were measured with `e6cb773`.** WS6 has shortened the wait since (`ab4d694`: a frame may use 200 instead of 120 ms, short pieces go together up to 60 ms); on the slow virtual phone that was not measured here.
+**Next for WS3:** one more cut in `make_pages`, because the `pages` pass of a usual picture is the longest land piece left (0.4 to 0.9 s here); and the four worlds once more with WS6's newest version (with `e6cb773` the first real picture came up to 19 s later than in one piece).
 `LAND = true` alone in the base does not draw the land: dropped ("The phone", point 8).
 Still open on WS6's branch (step 4 of the material list): water stays as hard as stone for a body, because nobody calls `world::liquid_recipes`. That stops no test.
 
@@ -241,7 +242,7 @@ Left as it was, right in small pieces (the dark round hole is in the coarse land
 **The tick** (30 a second is the aim; one core does the work of the game and of the chip here): before the coarse land 23 to 25 a second in both. While the land comes in small pieces 13 to 16, with one piece 19 to 22. After the first real picture 4 to 10 with small pieces, 3 to 5 with one.
 The longest standstill falls from 2.7 s to 1.0 to 1.2 s (4711), from 8.7 to 1.9 s (5), from 5.4 to 1.8 s (6), from 9.2 to 2.7 s (7).
 With four cores the small pieces cost less: at the very first use the picture came even sooner (8.0 s instead of 12.8 s, two different worlds); with everything translated it came 3 s later (9.6 instead of 6.5 s, world 4711).
-**Judgement:** it is the right trade for a phone that otherwise loses the picture. The waiting can be shortened later (`LOOK_MS`, how much of a frame the first look may use, 120 ms now); that was not tried.
+**Judgement:** it is the right trade for a phone that otherwise loses the picture. WS6 has shortened the waiting since (`ab4d694`: `LOOK_MS` 200 instead of 120, short pieces together); not measured on this slow phone yet.
 
 **What a virtual phone can tell:** which pieces are long compared to each other; that cutting them makes them short; that Agon goes on when the driver gives up, and what the player sees.
 **What it cannot tell:** how many milliseconds the Adreno 810 takes; whether its driver really counts them; a fault in its driver or its shader translator; its memory; heat. So this is a strong reason to try small pieces on the real phone, not a proof.
@@ -263,7 +264,7 @@ All pictures of the tries were looked at: the ones that stayed show the land wit
 - **What is the longest piece now:** the pass `pages` of the usual pictures after the first look: 0.37 to 0.43 s in world 4711, 0.75 s in world 6 (the pieces of the first look itself: 0.14 s at most). That is WS3's own code; cutting it with one more `gfx::flush()` in `make_pages` is WS3's next step, not done yet. In world 5 **one single pass, `primary`** (`src/render/render.goose` 467, `run_pass(r, "primary", iw8, ih8)`): 0.54 and 0.78 s in the first real pictures. That is the next one to cut, if the real phone still gives up with `e6cb773`.
   A way (**not built, not tried**): start it four times with a quarter of `ih8`, the first row in a push number, and `+ ivec2(0, row)` at `pixel` in `shaders/render/primary.comp` 20.
 - **Do not lower the light, the history, the bounces or the screen-sized images because of this crash.** Alone, none of them kept the chip (tries 11 to 16). They are good for the frame rate only.
-- **One line in `src/world/pages.goose` is new and stays when both branches meet:** `if pages.renewed != gfx::renewals() { … limits(pages.limits); }` in `make_pages`. Without it the land never comes back after a loss. The rest of the file is exactly the one of `e6cb773`.
+- **One line in `src/world/pages.goose` is new and stays when both branches meet:** `if pages.renewed != gfx::renewals() { … limits(pages.limits); }` in `make_pages`. Without it the land never comes back after a loss. The rest of the file is exactly the one of `62d4c2e`.
 - **The card:** `e6cb773` already has its own ("Send the log?"). Of `ws3-for-ws1-lost.patch` two things are worth taking: `kept_once` (saves the world just before the first real picture, so nothing is lost), and `to_start` (*Back to the start page* says "Continue", not "A new world"). The patch as a whole fits `bf2d5fb` only.
 - **Still open for both of us:** the pretended driver shows what happens *if* the Adreno counts the length. It does not prove that it does. Only a run on the real phone does.
 
