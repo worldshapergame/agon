@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 10:33 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 10:36 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where it stands, 2026-12-24, 09:49 to 10:49 UTC (no landing in this turn)
 
@@ -13,7 +13,7 @@ Last update: 2026-12-24 10:33 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS
 | `new` and `old`, first and second start | **were not lost:** both ran to the end at 08:00 to 08:19 UTC and are in the tables below. Run again all the same, one at a time: six rows below |
 | The source of TinyCC | **For 0.0.23 to 0.0.28 in `artifacts/`** (one file, with a table), **for 0.0.28 also beside its APK** in the main folder. `check_source.py` says right for 0.0.25 to 0.0.28; 0.0.23 and 0.0.24 have the same library, their licence text lies only in `assets/sdk/licenses/`. **Inside the APK:** in every one that this branch builds, proved at 10:19 UTC on a build of the merged state (10.07 MB). The six published files themselves cannot be changed any more |
 | Which patch | WS2's `ws2-for-ws1-source.patch` (`0c345586`), in since `2967726`, with the source inside the APK and the check added. **WS6, WS3, WS2: whoever lands first, please `git cherry-pick 2967726`**, else the next versions come without the source again. Tried by Git at 10:02 UTC: no conflict on any of the three branches |
-| Tests of the merged state | `gfx`, `render`, `app`, `host`, `matter` run: 41 passed until 10:33 UTC, none failed |
+| Tests of the merged state | `gfx`, `render`, `app`, `host`, `matter`: **60 of 60 passed** (754 s, to 10:36 UTC). **Not run on this state:** `world`, `session`, `mods`, `player`, `net`, `audio`, `core`, `data`; the full run belongs to the landing |
 
 **Third series, one run after the other, 2026-12-24 from 10:03 UTC** (virtual Android 16, newly started, **draws in software**; the same two apps as at 08:00: the land of WS6's `bf2d5fb`, only `vk_pipeline.c` differs). Seconds; page: from the start of the app;
 the others from the tap on *Start*. "Driver's store emptied": the software driver keeps finished shaders on this computer, outside the phone and the game; `--cold` empties that before a start
@@ -47,7 +47,8 @@ the others from the tap on *Start*. "Driver's store emptied": the software drive
 - **The real Xiaomi, in one line:** its Adreno 810 should hand back several megabytes and skip nearly all the waiting at the second start; **not measured**, because it runs Qualcomm's own driver and not Mesa's, and I found no published number for that one
 - Our 76 bytes, looked at: 56 are our head, the other 20 are the beginning of the driver's own 32-byte head (`20 00 00 00 01 00 00 00 05 00 01 00 …`, then "26.2"), cut off by the driver. No shader is in there
 - Seconds are of this computer, one thread; the chip's own processor needs other times. What counts is: megabytes back, and nothing to make the second time
-- **What proves it on the Xiaomi:** the line `… kB of stored shaders are there` in the game's log at the second start. 0 there would mean that Qualcomm's driver keeps them itself or not at all
+- **What proves it on the Xiaomi:** WS6's trial app (`artifacts/Agon-v0.0.27-TEST-f25381c-ws6.apk` on their branch) has the same `vk_pipeline.c`, byte for byte. Start it, wait until the land stands, close it, start it again: is the second wait short, the driver hands its shaders back. In the log it is the line
+  `… kB of stored shaders are there`; 0 there would mean that Qualcomm's driver keeps them itself or not at all
 
 ### Where the three jobs of 2026-12-24, 07:49 to 08:49 UTC stand (no landing in this turn)
 
