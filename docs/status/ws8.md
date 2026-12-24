@@ -12,6 +12,7 @@
   | --- | --- |
   | `net/land` (new): two devices build in the **real world of WS3** | 2,400 ticks and 20,000 places equal, 630 edits; on flat ground here, on real hills in the joined copy |
   | `nettest.py --alone` (new): the host is killed, one guest is left | it leads after 5.0 s (before 58 s). Control: a host that only stands still for 12 s keeps its world, 1,082 of 1,082 ticks equal |
+  | `nettest.py --short`, `--spoil`, `--away`, `--pieces` (real processes, 02:42) | every world equal. A world changed by hand: 42 wrong ticks, then right again. The host killed: Ana led after 5.3 s. Pieces of 100 KB: there after 0.9 to 7.0 s |
   | `net/heir`: what mods remember, when the host vanishes | 19 ticks (0.3 s) old, before 257; 20,187 worlds compared, all equal |
   | `net/land`, places to begin in the real hills | 40 worlds with 8 guests each: 0 of 40 hosts and 0 of 320 guests without room for a body (before: up to 2.1 m inside of a slope) |
   | `net/sheets` | passed after the last change, 58 s: also a tap while three other worlds come nearby |
