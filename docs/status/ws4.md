@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 00:00 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
+Updated: 2026-12-24 00:11 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
 **Not in `freebuff-base` yet: the owner asked to wait until the sea is finished.**
 
 **The exact numbers.** "Before rest" is commit `c45d0f4`; since then matter that stands still falls asleep, and that changes the sea a little.
@@ -89,7 +89,7 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
     not used again. What a brush pours has no threads. What threads and events cost on a phone is not in the calculated figure; events by hand about 0.03 to 0.05 ms for 10,000 particles, and
     `m.listens = false` turns them off
   - Iron and copper falling from 6 cm crack in 36 of 512 particles. They should not
-  - The new shaders ran on lavapipe only, not on SwiftShader
+  - Second graphics driver (SwiftShader), 2026-12-24: `cloth` gives the same 34 lines as lavapipe, to the last digit. `brush` too, 10 lines. `feel`, `state` and `materials` ran on lavapipe only
   - **A fault that is mended now:** what a tick found out took effect as soon as somebody asked for it (`hash`, `write`). Two devices could have drifted apart that way. Now it takes effect four ticks later on every device
 - **What was cut before that; no result changed** (every number of every test is the same as before, to the last digit):
   - every 16th tick the particles are sorted by cell. So neighbours stand together, and a graphics chip fetches what they share only once
@@ -164,7 +164,7 @@ python3 scripts/build_android.py --try       # build/Agon-try.apk
 2. **The false push at a sloping ground under water** (then the drops lie evenly, and the bay rests after a storm). Six ways were measured, table and next try in `docs/plans/ws4-sea-and-rest.md` §3.
    Two of them bring the bay to rest and spread the drops, but the water then stands 5 to 10 cm too low. That breaks the rule that a level keeps its water, so none is in the code
 3. Cloth that hangs right in larger sizes, and rests. Then iron that does not crack from 6 cm
-4. `probe`; what threads and events cost, into the `cost` test; SwiftShader for the new shaders
+4. `probe`; what threads and events cost, into the `cost` test; the other new tests on SwiftShader
 
 **Commands**
 
@@ -176,7 +176,7 @@ python3 scripts/land.py                                                         
 ```
 
 Second graphics driver: `libvk_swiftshader.so` and its `.json` from Google's "Chrome for Testing" (chrome-headless-shell, linux64); run
-`build/test/matter-reference/test` with the environment of `scripts/test.py` and `VK_DRIVER_FILES` pointing to that `.json`. About one minute.
+`build/test/matter-reference/test` with the environment of `scripts/test.py` and `VK_DRIVER_FILES` pointing to that `.json`. Two to five minutes a test, mostly for getting the shaders ready.
 
 Answered by the user on 2026-12-23: heat stays 60 times faster; the two rows on "Check this phone" go to WS1 through the user; the user puts
 the APK on GitHub from the new project.
@@ -210,14 +210,14 @@ Software graphics chip (lavapipe); the milliseconds are real, but of this machin
 | `hole` | a ditch dug into the cliff | full after 3.0 s, 1,625 particles (right: 1,600); the sea gave them | 26 |
 | `fire` | 10 s: wood beside glowing stone; without heat; buried in sand; without fuel | 64 bits of char and still spreading; none; at most 70 of 512 hot enough to burn, 22 at the end and falling, no char; none | 30 |
 | `wet` | burning boards, water after 2.5 s, dry twin; water on hot stone | 8 new char under water, 104 without; the wood cools by 248 K in 5 s, dry it gets 366 K hotter; water never above 373.5 K, leaves as steam | 44 |
-| `solids` | 9 beams | elastic sags 8.16 cm (textbook 8.62) and goes back; yielding stays bent 3.7 cm; brittle breaks at the root; along the fibre holds, across breaks; tires after 0.9 s; half molten bends almost twice as far | 42 |
+| `solids` | 9 beams | elastic sags 8.06 cm (textbook 8.62) and goes back; yielding stays bent 3.7 cm; brittle breaks at the root; along the fibre holds, across breaks; tires after 0.9 s; half molten bends almost twice as far | 42 |
 | `sand` | a cube and a tower of sand in the open, 11 s | heaps 330 and 228 mm wide (perfect cones: 269 and 222); everything rests from 7.8 s on | 14 |
 | `falls` | stone 6 cm and 5 m, rubber 1 m, sand | cracks at the bottom only; shatters; jumps back to 41 cm; heap | 39 |
 | `sizes` | the same wave with cells from 4 mm to 1 m; two sizes side by side | same time in units of its fall (1.14 to 1.32); no unit of mass lost | |
 | `budget` | 48,384 particles poured in, limit 4,000 | settles at 4,695 larger ones, 59 % of the allowed work, 0 units of mass lost | 28 |
 | `cost` | everything at once, 15,578 particles / 3,812 particles | see below | 52 to 71 / 16 to 33; eight ticks sent together 14 to 26 |
 
-**The same numbers everywhere.** All nine hashes are equal on two graphics drivers that share no code for this: lavapipe (LLVM)
+**The same numbers everywhere.** All nine hashes, with the new sand too, are equal on two graphics drivers that share no code for this: lavapipe (LLVM)
 and SwiftShader (Subzero), both on x86-64. The numbers before the sea were also equal when lavapipe had to do without wide registers and without fused
 multiply-add (`LP_NATIVE_VECTOR_WIDTH=128`, processor features down to SSE2): four numbers at a time, as on a phone's processor.
 Not proven yet: an ARM processor, a real phone chip.
