@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 04:46 UTC)
+## Handover (read this first; refreshed 2026-12-24, 04:56 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
@@ -16,7 +16,14 @@
   | 03:56 | 53 tests passed, then WS3 landed 0.0.22: stopped |
   | 04:08 | `world/clear` stopped by the time limit after 131 s beside another test. Nothing wrong found; 84 s alone, says WS2. Since 0.0.23 the limit is 300 s |
   | 04:26 | **92 tests, all passed, 940 s**, the APK built; in that minute WS2 landed 0.0.23. The new script saw it and pushed nothing, as it should |
-  | 04:42 | on 0.0.23, which has 109 tests, because WS2 is in it |
+  | 04:42 | on 0.0.23, which has 110 tests, because WS2 is in it. At 04:55 the tests were still being compiled (WS2's compiler of mods is built, too), so it ends after my time limit. A guard stops it if somebody else lands first, and does not try again |
+
+  **Is it in?** `git fetch origin freebuff-base && git show FETCH_HEAD:scripts/land.py | grep -c only_made` says 0 for the old script. If it is not in, land it again (22 minutes or more, with nobody else landing):
+  `git worktree add build/others/land freebuff/fef96017860ac1528c913175-landpy` if the folder is gone, then there `python3 scripts/land.py`. It goes on by itself when the base moves
+- **Next, in this order:** (a) `land.py` is in; (b) WS1 lands: its branch (`524c4e9`, 04:45) has 0.0.23, both patches of WS8, and no `HAS_NET` any more, so the page is always there; with this branch only
+  `images/INDEX.md` conflicts, and a tool makes that; (c) build exactly the base and look whether *Play together* is there and works with two windows; (d) merge the base here, whole suite, land;
+  (e) `python3 tests/net/windows.py --lan` in the joined copy `build/others/all`: this branch is merged in there (`4bd1747`, type-checks), but not built and not run
+- **Not run on this newest state (`9232231`, base 0.0.23 merged in):** the whole suite, and any test after the merge except `contracts.py check` and `check_docs.py`. The machine was busy with the landing the whole time
 - **Is anything in the base a copy of work that its owner had not landed?** Looked at every file and every long line of the base 0.0.23 (04:43): no. `native/platform/compile.c` is the same as on WS1's branch, but WS2 wrote
   it (its patch of 23 December, 22:44), and WS1 had taken this patch early. In the game two comment lines in `rules/world.json` were written first by WS4; WS8 took them over on 23 December, 22:09
 - **Decided by the owner on 24 December:** there is no extra server. The host's device does the meeting part, players join its address. A rented server may come later, for playing with
