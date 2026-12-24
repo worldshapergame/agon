@@ -1,11 +1,22 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 02:45 UTC)
+## Handover (read this first; refreshed 2026-12-24, 03:15 UTC)
 
-- **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
-  `publish.py` is not needed any more
-- **Rules of the owner since 23:30:** commit and push every 20 minutes; after 80 minutes stop and write the report; **do not merge into `freebuff-base`** (0.0.16 was landed before that)
-- **Numbers now** (each from a run between 01:35 and 02:45 on 24 December, on 4 cores, debug build, with base 0.0.18 merged into this branch; *joined copy* is a trial copy of the
+- **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
+- **Landed:** not yet. See the report of the owner (the first run stopped at `world/clear`, a time limit)
+- **Rules of the owner:** commit and push after each piece, at least every 20 minutes; after 80 minutes stop and write the report. The next landing needs the owner's yes again
+- **Decided by the owner on 24 December:** there is no extra server. The host's device does the meeting part, players join its address. A rented server may come later, for playing with
+  strangers. And the grey land (no. 8 below) is not WS8's any more: the list of what it is not went to the Architect and to WS6
+- **For WS1: two small patches, please take them** (both need `net::to_world` and `session::settings`, which are in the base since this landing)
+  ```bash
+  git merge origin/freebuff-base
+  patch -p1 < docs/status/ws8-for-ws1-rest.patch        # game.goose: a typed name counts at once, *Go to Ana* closes the page; profile/player.json: the name is kept
+  patch -p1 < docs/status/ws8-names-over-heads.patch    # the stand-in of ui: names over heads
+  ```
+  Both fit your `7e54447` (tried dry at 02:50). They ran in two real windows of the joined copy
+- **New between 02:43 and 03:15**
+  (being filled in)
+- **Numbers of 01:35 to 02:45** (each from a run on 24 December, on 4 cores, debug build; *joined copy* is a trial copy of the
   game made of everybody's newest branches: 14 real packages)
 
   | Check | Result |
@@ -33,7 +44,7 @@
   | 7 | Whoever joins while a piece is being placed waits for its file, 2.7 s for 100 KB on a bad line. The page says so | WS8 |
   | 8 | **With `LAND = true` nobody sees hills or other players' bodies in the game,** only a flat grey plane under a sky, in my trial copy. Tried twice: with WS6's `dec7fa8`, which still drew a stand-in world, and at 02:32 with their newest `b07a911`, which reads WS3's real land, and WS3's `7a1443c`: the same picture. Checked: the players stand on the ground to 4 mm, 214 to 239 m below zero, the camera is with them. WS6's note says that its own test of the land passes. **The cause is not found.** Not the reason: the anchor of the camera far away at 0/0/0; with an anchor beside the player it is the same (02:40). Not measured: whether the pages of the land were ready. This computer has no graphics chip, the picture had about a minute, and it may only have needed longer: to try first, with `world::statistics(w)` in the log of every picture | WS6 with WS3, or whoever switches `LAND` on |
   | 9 | Nobody has tried it on real phones, on Windows or in a real network | the owner, WS1 |
-- **New in this turn (24 December, 01:33 to 02:50)**
+- **New on 24 December, 01:33 to 02:43**
   1. **Go to Ana** (plan `ws8-sheets.md` §2b no. 6): from the page of a person, for the host and for guests; two metres beside her, never behind a wall
   2. **Clearer words on the page.** Seen in the pictures: nothing said that a tap on *dunes* joins it, and the big button *Open this world* right below looked like the way in. Now: *Join dunes*,
      *Open this world to others*, *Address of another world*
@@ -302,10 +313,10 @@ What you have to know about the page:
 - **WS6:** where the sun stands: I will make it follow from the tick and two rules, so that it is the same for everybody
 - **WS7:** the first `StrokePoint` has step 0; a stroke without points is a tap; who sends `Use` and `Hold` in Play?
 
-## Open decision (Philipi)
+## The meeting server: decided
 
-The meeting server for games over the internet (`tools/relay/`) is not started: `docs/PLAN.md` §10 leaves open where it runs. Without it, games in
-the same network work, and by address where the router allows it.
+The owner on 24 December: no extra server. Whoever opens the world does the meeting part on its own device, players join its address. In the same network worlds are found by themselves; from outside by
+address, where the router allows it. `tools/relay/` stays empty. `docs/PLAN.md` §10 row 3 still calls this open: that file is not mine, whoever keeps it may write the decision in.
 
 ## Where the documents do not fit
 
