@@ -1,9 +1,15 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 06:46 UTC)
+## Handover (read this first; refreshed 2026-12-24, 07:08 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
-- **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
+- **Landed in `freebuff-base` as 0.0.27** (`d254057`, 24 December, 07:03, with the owner's yes, nobody else in the lane): everything of WS8 up to 06:46, on top of 0.0.26 (`6981ac3`, WS1). Its parent `e222a34` is the commit that was
+  tested; the landing itself changed only the APK, `version.txt`, `README.md` and `docs/STATUS.md`. **112 tests, all passed, 854 s** (41 of them compiling), 17 minutes with the APK
+- **Checked again on the landed tree** (the second folder set to `d254057` as GitHub gives it, no file changed)
+  - the game built from it, in two real windows (07:04 to 07:05): the start page says 0.0.27 and has *Join*, the menu has *Play together*. Ben finds *dunes*, Ana lets Ben in, both names on both pages; all 12 pages of
+    `python3 tests/net/windows.py` in 60 s, both games ended with exit code 0. I looked at the pictures: `images/4744373-20261224-0706-landed-0027-two-windows-play-together.png`
+  - the whole suite, `python3 scripts/test.py`, began at 07:05:32: **still running at 07:08, no result yet**
+- **Landed before as 0.0.21** (`dacae25`, 24 December, 03:27): everything up to 02:43.
   Before that `app/check` and `app/shell` passed on the plain base 0.0.19 (75 and 34 s), and `app/check` on 0.0.20 with my work (60 s). Three runs: the first was stopped by me at 02:54, because WS3 landed 0.0.20
   meanwhile; the second stopped at `world/clear` (a time limit, see *Requests*); the third: **88 tests, all passed, 834 s**, and the APK. The last push I made by hand, with exactly the commit of the
   script: see the request to WS1 about `land.py`
@@ -18,9 +24,7 @@
   | 04:26 | **92 tests, all passed, 940 s**, the APK built; in that minute WS2 landed 0.0.23. The new script saw it and pushed nothing, as it should |
   | 04:42 | **landed at 05:12 as 0.0.24 (`f466a0e`): 110 tests, all passed, 1,670 s**, and the APK. The script did its own push from a second folder; my own folder stayed as it was |
 
-- **No landing without the owner's word.** WS1 has landed: 0.0.26 (`6981ac3`, 06:08), exactly the commit `0976cae` that I had merged. After the word: *Landing WS8, step by step* below
-- **Ready to land: `c96b89b`.** All 112 tests passed on it. It is WS8, WS1 and the base 0.0.26 in one. Nothing of the base is missing in it, and outside of WS8's own files only `docs/MULTIPLAYER.md` differs from the base. Later commits change only this note
-  and `images/`
+- **No landing without the owner's word.** The next one goes by the same list: *Landing WS8, step by step* below. It worked as written on 24 December, 06:46 to 07:04
 - **WS1's branch is merged in here already** (owner's order, 24 December, 05:50): WS1's `0976cae` (05:49, with the base 0.0.25) and this branch are commit `421b061`; the tested state is **`174a4e8`** (one line more, in
   `tests/net/windows.py`). Only `images/INDEX.md` was in conflict; all 33 pictures of both sides are in it. Not one of WS1's files is another one than on its branch
 - **The merged game in two real windows** (`174a4e8`, 05:53): *Join* on the start page, *Play together* in the menu, for both. `python3 tests/net/windows.py` went through all 12 pages in 65 s: name kept after a restart, Ben finds
@@ -34,7 +38,7 @@
 - **What had failed, and it was my mistake:** while somebody types an address, a world comes nearby. On my new page it stands above the field, `ui` counts the widgets above a field to know it again, so the field lost the keyboard and what
   was typed went nowhere. The page in the base has no such fault. Now what stands above the field stays from the first touch on, and a world that comes later stands below it (`keep_top` in `src/net/sheets.goose`).
   `net/sheets` tries both, a world that comes and one that goes, and passed at 06:19 (89 s with compiling)
-- **After the landing:** two windows on exactly the base; `python3 tests/net/windows.py --lan` in the joined copy `build/others/all` (this branch is merged in there, `4bd1747`, type-checks, not built, not run)
+- **Next:** `python3 tests/net/windows.py --lan` in the joined copy `build/others/all` (this branch is merged in there, `4bd1747`, type-checks, not built, not run)
 - **The whole suite before the merge** (`4cfba50`, base 0.0.24 merged in; later commits change only this note and `images/`): **112 tests, all passed, none failed**. 111 of
   them in one run, 05:21:03 to 05:48:03, 27 minutes (712 s of them compiling, because the folder was new). There the runner of the chat restarted and cut off the last test, `world/view`; I ran it alone on the same
   state at 05:49: passed, 13.9 s. So the run has no summary line of its own. Slowest: `world/building` 94 s, `session/replay_tool` 79 s; the limit is 300 s
@@ -95,7 +99,6 @@
 
   | No. | What is wrong | Who can cure it |
   | --- | --- | --- |
-  | 1 | The base 0.0.26 has *Play together* since WS1's landing, but with WS8's older pages (not looked at in two windows yet) | WS8's landing |
   | 2 | Name, volume and layout of the controls are lost with every start | the name is cured since 0.0.26; the others: WS1 and WS2 |
   | 3 | Names over heads are not drawn: `ui::text_at` is empty in the stand-in | cured since 0.0.26 |
   | 4 | The host's whole **device** is gone (switched off, out of the Wi-Fi) and only one guest is left: it waits for a minute. When only the game died: 5 s | on purpose: one alone cannot know whether its own line is broken |
@@ -237,7 +240,8 @@
 
 ## Landing WS8, step by step
 
-For the day WS1 is in the base **and** the owner has sent the word. Before that: nothing of this. Plan 45 minutes in one turn, 30 of them are waiting. Copy the lines as they are; behind `→` stands what must come out.
+**Done on 24 December, 06:46 to 07:04, exactly as it stands here: 0.0.27.** For the next landing change the numbers: the commit and the title of the base in step 2, the title in step 4, the versions in steps 9 and 10. Only after the
+owner's word. Plan 20 minutes when the compiled files of step 5 are there, else 30. Copy the lines as they are; behind `→` stands what must come out.
 If something else comes out, stop there: until step 8 nothing has left this computer except my own branch.
 
 **Do all of it in one turn.** When a turn begins, the system takes over git's data of every second folder, and git then refuses to work there (*dubious ownership*, seen on 24 December, 05:14). So a landing folder of the
