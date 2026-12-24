@@ -95,10 +95,19 @@ fn fits_on_the_screen(what: const u8[:]) {                        // phones upri
         host::window.width = z[0]; host::window.height = z[1]; host::window.insets = [z[2], z[3], z[4], z[5]];
         ui::drawn.clear();
         mods::frame();
-        for &x in ui::drawn {
-            if x.what != "card" { continue; }
-            let q = x.rect;
-            if !(q.x >= z[2] && q.y >= z[3] && q.x + q.w <= z[0] - z[4] && q.y + q.h <= z[1] - z[5] && q.w >= 280.0 && q.h >= 50.0) { print(z, " ", q); wrong("a card is not on the screen", what); }
+        for i in 0..ui::drawn.len {
+            if ui::drawn[i].what != "card" { continue; }
+            let q = ui::drawn[i].rect;
+            // Lying, the lower buttons stand beside the list, in a card without a title: a column of buttons may be narrower than a list, and as low as one button.
+            let column = z[0] > z[1] && ui::drawn[i].text.len == 0;
+            let least_w: f32 = if column { 200.0 } else { 280.0 };
+            let least_h: f32 = if column { 48.0 } else { 50.0 };
+            if !(q.x >= z[2] && q.y >= z[3] && q.x + q.w <= z[0] - z[4] && q.y + q.h <= z[1] - z[5] && q.w >= least_w && q.h >= least_h) { print(z, " ", q); wrong("a card is not on the screen", what); }
+            for j in 0..i {
+                if ui::drawn[j].what != "card" { continue; }
+                let o = ui::drawn[j].rect;
+                if q.x < o.x + o.w && o.x < q.x + q.w && q.y < o.y + o.h && o.y < q.y + q.h { print(z, " ", o, " ", q); wrong("two cards lie on each other", what); }
+            }
         }
         host::window = was;
     }
