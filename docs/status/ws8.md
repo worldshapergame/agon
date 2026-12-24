@@ -4,7 +4,7 @@
 
 The repair for worlds from before 0.0.28 (`07182ec`) is in the base since 0.0.29 (`dc95afe`, WS6). Whoever has merged 0.0.29 has it; nothing to do any more. The patch file stays for older branches: [ws8-saves-repair.patch](ws8-saves-repair.patch).
 
-## Handover (read this first; refreshed 2026-12-24, 12:50 UTC)
+## Handover (read this first; refreshed 2026-12-24, 12:55 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`). The base v0.0.29 (`dc95afe`) is merged in (`e5c7f12`, 11:50); only `images/INDEX.md` was in conflict
 - **"The menu does not come back for 40 s" (`mods/whole_phone_together`): found, no fault of the game.** The test leaves the game. With a listener at each Back (12:26, this branch on 0.0.29, virtual Android 16):
@@ -29,7 +29,7 @@ The repair for worlds from before 0.0.28 (`07182ec`) is in the base since 0.0.29
     not a result of the test; wait for `getprop sys.boot_completed` and run it again
 - **Joining on 0.0.29, phone and computer** (`python3 tests/net/devices.py pair`, virtual Android 16, the merged state without the new clock): the phone types the address, Ana's side is asked after 2.27 s, in after 0.35 s, both names in both lists, *Leave*, and the phone is in its own world again (12:35).
   - **Joining again works** (12:52, exit code 0): the phone leaves, stands in its own world, opens the page, taps *Join World 1, played before* and is in Ana's world 0.70 s later, without a new question; both names are in both lists again (`images/4744027-20261224-1252-phone-joined-again-after-leaving.png`). Then the other way round: the computer joins the phone's world, asked after 0.32 s, in 0.82 s after *Let in*
-  - Found by it: after a visit the address field still held the old address, and whoever typed behind it got "There is no device with this name." It is empty again now (`f98696e`), and *Join World 1, played before* stands below it. `net/sheets` did not run again with this line
+  - Found by it: after a visit the address field still held the old address, and whoever typed behind it got "There is no device with this name." It is empty again now (`f98696e`), and *Join World 1, played before* stands below it. `net/sheets` passed with it (12:54, 76 s)
   - **The first picture of the land takes a fresh phone without a graphics chip up to a minute** (`the longest piece of work for the chip: 54128 ms`), and no button answers meanwhile. WS1 has measured the same (52.7 s). A test has to wait for it
 - **Saving on 0.0.29, with real matter: the same after opening again.** New test `tests/session/matter_test.goose` (passed 12:25, 184 s with compiling, on `569909d`): the real session, the real world and the real solver. Water and sand are poured, a ball is taken out of them, a hole is cut into the land; saved
   in full motion, the first world closed, a second one opened from the file alone. Number of bits, kg of each material and a number over every word of every bit are equal, and in **180 of 180 ticks** afterwards both histories have the same check number. At the end 2,872 bits of sand (742.9 kg) and 4,507 of water (526.4 kg)
