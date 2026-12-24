@@ -41,9 +41,9 @@ let W_PAIR: i32 = W_PIECE + 4 * 8192;          // per step: such nodes
 let W_ARGS_PAIR: u64 = W_PAIR as u64 + 6;
 let W_ARGS_BOTH: u64 = W_ARGS_PAIR + 18;
 let W_HAND: i32 = W_PAIR + 27 + 2 * PAIRS;     // hands: hands.goose
-let W_ALL: i32 = W_HAND + 4 + 32 * 32;
+let W_ALL: i32 = W_HAND + 4 + 32 * 40;
 let W_ARGS_LOAD: u64 = 104;   let W_ARGS_BACK: u64 = 107;   let W_ARGS_AGAIN: u64 = 110;   let W_ARGS_BEDS: u64 = 113;   let W_ARGS_KEYS: u64 = 116;
-let F_WANT: i32 = 4;  let F_LESS: i32 = 5;  let F_LEVELS: i32 = 8;  let F_FAST: i32 = 32;  let F_NEED: i32 = 64;  let F_DOWN: i32 = 320;  let F_AWAKE: i32 = 576;  let F_HELD: i32 = 600;  let F_ASLEEP: i32 = 624;  let F_WORDS: i32 = 632;
+let F_WANT: i32 = 4;  let F_LESS: i32 = 5;  let F_LEVELS: i32 = 8;  let F_FAST: i32 = 32;  let F_NEED: i32 = 64;  let F_DOWN: i32 = 320;  let F_AWAKE: i32 = 576;  let F_HELD: i32 = 600;  let F_ASLEEP: i32 = 624;  let F_WORDS: i32 = 632 + 32 * 24;        // behind 632: loose pieces (loose.goose)
 let R_REGIONS: i32 = 256;
 let R_SEA: i32 = 3328;                         // 256 + 12 for each region
 let R_STIRS: i32 = 3392;                       // eight windows of the sea, 8 each
@@ -574,6 +574,7 @@ fn tick_read(m: Matter&, tick: i64, wait: bool, out: Work&) -> bool {
     told_read(m, tick, told);
     senses_read(m, tick, felt);
     events_read(m, tick, events);
+    loose_read(m, tick, found);
     m.going_on[tick % GOING_ON].tick = -1;
     out = Work { tick: tick, slots: word(work, W_COUNT) as i32, bricks: BRICKS - 1 - word(work, W_FREE) as i32, born: word(work, W_BORN) as i32, faults: word(work, W_FAULT) };
     var full: i64 = out.bricks as i64 * 1024 / (BRICKS * 7 / 8);       // the fullest of all lists counts, not only the work

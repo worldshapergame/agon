@@ -89,11 +89,15 @@ fn mirror_cell(m: const Matter&, key: u32, s: Adds&) {             // everything
     while i >= 0 { if m.mirror_rows[i as i64 * 4] == key { mirror_add(m, i, s); }  i = m.mirror_nexts[i]; }
 }
 fn ground_in(m: const Matter&, at: core::CellPos) -> bool, u32 {   // is the middle of this cell in solid ground, and of what? The same short list as walls.glsl until WS3's distance is there
+    let inside, recipe = shapes_in(m.shapes, [at.x + 0.5, at.y + 0.5, at.z + 0.5]);
+    return inside, recipe;
+}
+fn shapes_in(all: const world::Edit[:], at: f64[3]) -> bool, u32 {
     var inside = false;
     var recipe: u32 = 0;
-    for &e in m.shapes {
+    for &e in all {
         let unit = cell_of_level(e.level) * 16.0 / 65536.0;
-        var p: f64[3] = [at.x + 0.5 - e.at.cell.x - e.at.sub[0] / 32768.0, at.y + 0.5 - e.at.cell.y - e.at.sub[1] / 32768.0, at.z + 0.5 - e.at.cell.z - e.at.sub[2] / 32768.0];
+        var p: f64[3] = [at[0] - e.at.cell.x - e.at.sub[0] / 32768.0, at[1] - e.at.cell.y - e.at.sub[1] / 32768.0, at[2] - e.at.cell.z - e.at.sub[2] / 32768.0];
         var long: f64 = 0.0;
         for x in e.turn.q { long += (x as f64) * x; }
         let one = 1.0 / sqrt(most(long, 1.0));

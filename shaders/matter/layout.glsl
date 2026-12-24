@@ -121,7 +121,7 @@ const int W_PAIR = W_PIECE + 2 * TABLE * 2;           // per step: such nodes
 const int W_ARGS_PAIR = W_PAIR + 6;                   // per step: the size of their pass
 const int W_ARGS_BOTH = W_ARGS_PAIR + 18;             // particles near a coarser level or near another solid: step.comp PASS=3 EDGE=1
 const int W_PAIRS = W_ARGS_BOTH + 3;                  // node, higher piece
-const int HANDS = 32, HAND = 32, W_HAND = W_PAIRS + 2 * PAIRS;            // hands of this tick: how many, then 32 words for each (hand.comp)
+const int HANDS = 32, HAND = 40, W_HAND = W_PAIRS + 2 * PAIRS;            // hands of this tick, and loose pieces: how many, then 40 words for each (hand.comp)
 const int W_WORDS = W_HAND + 4 + HANDS * HAND;
 // Behind both halves: a row of TIE values for each particle of a cloth or a rope (ties.comp): four it is tied to: number + 1, and from bit 16 on over how many it reaches - 1 |
 // how many times its length it may get, the pull at which it tears, recipe, how much of its last pull it begins with | where it is, its slot + 1 (below 0: it rests) | motion, how much it gives way |
@@ -154,7 +154,8 @@ const int F_DOWN = F_NEED + REGIONS;                  // per region: 8 bits, the
 const int F_AWAKE = F_DOWN + REGIONS;                 // per level: particles that are awake; and those that are held: they stay where they are but carry others
 const int F_HELD = F_AWAKE + LEVELS;
 const int F_ASLEEP = F_HELD + LEVELS;                 // particles that sleep
-const int F_WORDS = F_ASLEEP + 8;
+const int F_LOOSE = F_ASLEEP + 8;                     // per hand or loose piece: what its bits are together, 24 words (hand.comp PASS=1, loose.goose)
+const int F_WORDS = F_LOOSE + 32 * 24;
 
 // ---- rule[] ----------------------------------------------------------------------------------------------------------
 const int R_HEAD = 0;         // tick (2), seed (2) | gravity in m/s2, unit of the sums | 1/unit, budget number | recipes, eyes, actions | shapes, first, air, windows

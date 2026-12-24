@@ -13,6 +13,7 @@ import .sea;
 import .saves;
 import .brushes;
 import .hands;
+import .loose;
 import .feel;
 import .light;
 import .probe;
@@ -96,6 +97,8 @@ root struct Matter {
     strokes: Stroke[>..] = [], pieces: i32 = 0 /* what was poured last, and how many solids got a number of their own: brushes.goose */,
     acts: u32[>..] = [], brushes: i32 = 0, poured: i32 = 0,       // brushes of this tick (brushes.goose), and particles they pour
     hands: u32[>..] = [],                      // what is held in this tick: hands.goose
+    // loose pieces of the world that are matter now, what the chip said about them and is not used yet; how many of `shapes`, the last ones, are ground that was found around them: loose.goose
+    loose: Loose[>..] = [], heard: Heard[>..] = [], shapes_near: i64 = 0,
     // sensors of this tick, those whose answers are on their way, answers and events that `late` has not given out yet (feel.goose)
     senses: u32[>..] = [], sense_count: i32 = 0, asked: Asked[>..] = [], felt: Felt[>..] = [], happened: Happened[>..] = [], listens: bool = true /* events */, lights: i32[>..] = [] /* the light sensors that this tick calculates */, lit: Lit[>..] = [], shone: Shone[>..] = [] /* all of them, and what they said last: light.goose */,
     lit_by: f64[>..] = [], lit_since: i64 = 0 /* since then neither matter, sun nor sky changed */, light_runs: i64 = 0 /* light sensors calculated so far: what they cost */, lamps: Lamp[>..] = [] /* by id: light.goose */,
@@ -173,7 +176,9 @@ fn late(m: Matter&, tick: i64, out: Late&) -> bool {
         m.awake = m.loads[of % 16].awake;
     } else { senses_read(m, of, ""); }                              // there was no matter: sensors feel the air
     told_follow(m, of);
+    loose_follow(m, of);
     late_give(m, of, out);
+    loose_tell(m, out);
     return true;
 }              // [session] what the GPU found out in tick - LATE; false: still on the way
 fn step(m: Matter&, w: const world::World&, tick: i64, acts: const Acts&, senses: const Sense[:], most_awake: i32) {     // [session] six steps of 1/360 s, solids too
@@ -183,6 +188,8 @@ fn step(m: Matter&, w: const world::World&, tick: i64, acts: const Acts&, senses
     if m.begun { budget_follow(m, tick);  areas_follow(m, tick); }
     told_follow(m, tick - 5);                  // the same for who never asks for `late`
     brushes_take(m, tick, acts.brushes);
+    loose_follow(m, tick - 5);
+    loose_take(m, w, acts.joints);
     hands_take(m, acts.joints);
     senses_take(m, tick, senses);
     if m.births.len == 0 && !m.begun { m.hands.clear();  return; }                    // there never was any matter: it costs nothing

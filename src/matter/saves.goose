@@ -12,7 +12,7 @@ import world;
 namespace matter;
 
 let SAVE_MARK: u32 = 0x54414d41;               // "AMAT"
-let SAVE_VERSION: u32 = 5;                     // 5: every solid has a number that says which piece it belongs to. 4: light sensors take turns, so whose turn it is and what they said last belong to it
+let SAVE_VERSION: u32 = 6;                     // 6: loose pieces of the world that are matter. 5: every solid has a number that says which piece it belongs to. 4: light sensors take turns, so whose turn it is and what they said last belong to it
 let PATIENCE: i32 = 64;                        // so many questions without an answer, then it waits for the chip
 
 // ── What else belongs to it ─────────────────────────────────────────────────────────────
@@ -21,20 +21,18 @@ struct Block { from: u64 = 0, bytes: u64 = 0 }                     // of the buf
 fn save_blocks(m: const Matter&, out: Block[>..]&) { out.push(Block { from: MOST as u64 * 112, bytes: m.ties_sent as u64 * TIE as u64 * 4 }); }             // which parts of links[] must come back. It may only depend on the values below
 fn save_more(m: const Matter&, out: u8[>..]&) { save_list(out, m.ties);  save_put(out, m.ties_sent);  save_list(out, m.names);
     save_put(out, m.tells);  save_put(out, m.mirror_tick);  save_list(out, m.mirror_rows);  save_list(out, m.mirror_keys);  save_list(out, m.told);  save_list(out, m.told_later);  save_list(out, m.lamps);  save_list(out, m.lit);  save_list(out, m.shone);
-    save_list(out, m.strokes);  save_put(out, m.pieces); }                  // values of the processor
+    save_list(out, m.strokes);  save_put(out, m.pieces);  save_list(out, m.loose);  save_list(out, m.heard);  save_put(out, m.shapes_near); }                  // values of the processor
 fn save_more_in(r: binary::Reader&, m: Matter&) -> bool {
     let known = save_list_in(r, m.ties, TIES as i64 * TIE_SENT) && save_get(r, m.ties_sent) && m.ties_sent >= 0 && m.ties_sent as i64 <= m.ties.len / TIE_SENT && save_list_in(r, m.names, 4096)
         && save_get(r, m.tells) && save_get(r, m.mirror_tick) && save_list_in(r, m.mirror_rows, 8 * MOST) && save_list_in(r, m.mirror_keys, REGIONS)
         && save_list_in(r, m.told, 16) && save_list_in(r, m.told_later, 128 * MOST) && save_list_in(r, m.lamps, LAMPS_MOST) && save_list_in(r, m.lit, SENSES) && save_list_in(r, m.shone, SENSES) && m.mirror_rows.len % 4 == 0
-        && save_list_in(r, m.strokes, 256) && save_get(r, m.pieces) && m.pieces >= 0 && m.pieces <= PIECES;
+        && save_list_in(r, m.strokes, 256) && save_get(r, m.pieces) && m.pieces >= 0 && m.pieces <= PIECES
+        && save_list_in(r, m.loose, LOOSE_MOST) && save_list_in(r, m.heard, 1024) && save_get(r, m.shapes_near) && m.shapes_near >= 0 && m.shapes_near <= m.shapes.len;
     for t in m.told { if t.first < 0 || t.count < 0 || t.count > 2 * MOST || t.first > m.told_later.len || t.first + t.count * 4 > m.told_later.len { return false; } }
     for a in m.mirror_keys { if a.level < LOWEST || a.level >= LOWEST + LEVELS { return false; } }
     mirror_index(m);
     return known;
 }                 // the same in the same order; false: they cannot be right
-fn save_more_take(m: Matter&, n: const Matter&) { m.ties = copy(n.ties);  m.ties_sent = n.ties_sent;  m.names = copy(n.names);
-    m.tells = n.tells;  m.mirror_tick = n.mirror_tick;  m.mirror_rows = copy(n.mirror_rows);  m.mirror_keys = copy(n.mirror_keys);  mirror_index(m);  m.told = copy(n.told);  m.told_later = copy(n.told_later);  m.lamps = copy(n.lamps);  m.lit = copy(n.lit);  m.shone = copy(n.shone);  m.lit_by.clear();  m.strokes = copy(n.strokes);  m.pieces = n.pieces; }                // from the one that was read into the one that goes on
-
 // ── Single values ───────────────────────────────────────────────────────────────────────
 fn save_put(out: u8[>..]&, v: bool) { out.push(if v { 1 } else { 0 }); }
 fn save_put(out: u8[>..]&, v: u8) { out.push(v); }
@@ -57,6 +55,7 @@ fn save_put(out: u8[>..]&, v: const f32[3]&) { for &x in v { save_put(out, x); }
 fn save_put(out: u8[>..]&, v: const f32[8]&) { for &x in v { save_put(out, x); } }
 fn save_put(out: u8[>..]&, v: const f32[24]&) { for &x in v { save_put(out, x); } }
 fn save_put(out: u8[>..]&, v: const f64[3]&) { for &x in v { save_put(out, x); } }
+fn save_put(out: u8[>..]&, v: const f64[4]&) { for &x in v { save_put(out, x); } }
 fn save_put(out: u8[>..]&, v: const f64[8]&) { for &x in v { save_put(out, x); } }
 fn save_put(out: u8[>..]&, v: const Load[16]&) { for &x in v { save_put(out, x); } }
 fn save_put(out: u8[>..]&, v: const u8[..32]&) { save_list(out, v); }
@@ -98,6 +97,7 @@ fn save_get(r: binary::Reader&, v: f32[3]&) -> bool { for &x in v { if !save_get
 fn save_get(r: binary::Reader&, v: f32[8]&) -> bool { for &x in v { if !save_get(r, x) { return false; } }  return true; }
 fn save_get(r: binary::Reader&, v: f32[24]&) -> bool { for &x in v { if !save_get(r, x) { return false; } }  return true; }
 fn save_get(r: binary::Reader&, v: f64[3]&) -> bool { for &x in v { if !save_get(r, x) { return false; } }  return true; }
+fn save_get(r: binary::Reader&, v: f64[4]&) -> bool { for &x in v { if !save_get(r, x) { return false; } }  return true; }
 fn save_get(r: binary::Reader&, v: f64[8]&) -> bool { for &x in v { if !save_get(r, x) { return false; } }  return true; }
 fn save_get(r: binary::Reader&, v: Load[16]&) -> bool { for &x in v { if !save_get(r, x) { return false; } }  return true; }
 fn save_get(r: binary::Reader&, v: u8[..32]&) -> bool {
@@ -385,7 +385,9 @@ fn save_read(m: Matter&, from: const u8[:]) -> bool {
     m.recipes = copy(n.recipes);  m.shapes = copy(n.shapes);  m.areas = copy(n.areas);  m.windows = copy(n.windows);  m.eyes = copy(n.eyes);  m.sources = copy(n.sources);
     m.stirs = copy(n.stirs);  m.looked = copy(n.looked);  m.births = copy(n.births);  m.came = copy(n.came);
     m.steady = n.steady;  m.needs = copy(n.needs);  m.listens = n.listens;  m.asked = copy(n.asked);  m.felt = copy(n.felt);  m.happened = copy(n.happened);
-    save_more_take(m, n);
+    // The same as in save_more. Here and not in a function of its own: there the language could not tell that n is not m
+    m.ties = copy(n.ties);  m.ties_sent = n.ties_sent;  m.names = copy(n.names);
+    m.tells = n.tells;  m.mirror_tick = n.mirror_tick;  m.mirror_rows = copy(n.mirror_rows);  m.mirror_keys = copy(n.mirror_keys);  mirror_index(m);  m.told = copy(n.told);  m.told_later = copy(n.told_later);  m.lamps = copy(n.lamps);  m.lit = copy(n.lit);  m.shone = copy(n.shone);  m.lit_by.clear();  m.strokes = copy(n.strokes);  m.pieces = n.pieces;  m.loose = copy(n.loose);  m.heard = copy(n.heard);  m.shapes_near = n.shapes_near;
     m.recipes_new = true;  m.areas_new = true;  m.save_open = false;
     return true;
 }

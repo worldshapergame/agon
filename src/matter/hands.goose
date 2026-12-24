@@ -1,9 +1,11 @@
 // src/matter/hands.goose (WS4): hands: a piece that somebody holds stays where it is held, and falls when it is let go. The work itself: shaders/matter/hand.comp.
 //
 // A hand is a joint of this tick (Acts.joints) of the kind Hand:
-//   b      the number of the piece that is held. Only solids that are one piece have one: what is poured, and what place_box makes with a number
+//   b      the number of the piece that is held. Only solids that are one piece have one: what is poured, and what place_box makes with a number.
+//          Or a loose piece of the world: loose.goose makes matter of it when it is taken for the first time
 //   at     where the hand is now. Move it, and the piece follows
-//   to     where on the piece the hand holds it, counted from the middle of the piece: the same as long as it is held. 0: by its middle
+//   to     where on the piece the hand holds it, counted from the middle of the piece: the same as long as it is held. 0: by its middle.
+//          On a loose piece of the world: a place in its own frame, as world::RayHit.at says it
 //   force  how strong the hand is, in newtons, beside carrying the weight. 0: as strong as HAND_FORCE says
 //   a      the ground (0): the hand hangs in the world
 // The list says it in every tick anew. A piece that is no longer in it is let go: it falls, and if the hand was moving it flies on like that.
@@ -15,7 +17,7 @@ import std;
 namespace matter;
 
 let HANDS: i64 = 32;                           // in one tick
-let HAND: i64 = 32;                            // words for each: hand.comp
+let HAND: i64 = 40;                            // words for each: hand.comp
 let HAND_FORCE: f64 = 1000.0;                  // N. So much can a strong person push. It moves a block of 25 cm of iron (123 kg) with 8 m/s2, one of granite (41 kg) with 24, and nothing with more than 60 (hand.comp)
 let HAND_AT: u32 = 0xffffffff;                 // no recipe: a stroke with this one is a hand, not something poured
 let HAND_WAKES: f64 = 24.0;                    // cells of level 0: whoever takes something wakes what rests so near to it. Larger things wake from there on, brick by brick
@@ -24,11 +26,13 @@ fn hands_take(m: Matter&, all: const solid::Joint[:]) {
     m.hands.clear();
     var count: i64 = 0;
     for j in all {
-        let piece = j.b.id;
+        var piece = j.b.id;  var on = fine_place(j.to);
+        let i = if j.kind == solid::JointKind.Hand { loose_of(m, piece) } else { -1 };
+        if i >= 0 { on = loose_grip(m.loose[i], on);  piece = m.loose[i].piece as! u32; }
         if j.kind != solid::JointKind.Hand || piece == 0 || piece > PIECES as! u32 || count >= HANDS { continue; }
         if count == 0 { for k in 0..4 { m.hands.push(0); } }
         count += 1;
-        let hand = fine_place(j.at);  let on = fine_place(j.to);
+        let hand = fine_place(j.at);
         let at: f64[3] = [hand[0] - on[0], hand[1] - on[1], hand[2] - on[2]];                 // here its middle belongs
         // Did it hold this one a tick ago already? The list of strokes knows it: it is saved with the world, so everybody wakes the same
         var before = false;
@@ -48,7 +52,18 @@ fn hands_take(m: Matter&, all: const solid::Joint[:]) {
         count += 1;
         hand_push(m, s.piece as! u32, -1.0, s.at);
     }
-    if count > 0 { m.hands[0] = count as! u32;  m.changed = m.now; }
+    if count > 0 { m.changed = m.now; }        // who holds something wakes it. Who only looks does not
+    let held = count;
+    for &l in m.loose {                        // and where are those that nobody holds?
+        if count >= HANDS { break; }
+        var has = false;
+        for k in 0..held { has = has || m.hands[4 + k * HAND] == l.piece as! u32; }
+        if has { continue; }
+        if count == 0 { for k in 0..4 { m.hands.push(0); } }
+        count += 1;
+        hand_push(m, l.piece as! u32, 0.0, l.at);
+    }
+    if count > 0 { m.hands[0] = count as! u32; }
 }
 fn hand_push(m: Matter&, piece: u32, force: f64, at: f64[3]) {
     m.hands.push(piece);
