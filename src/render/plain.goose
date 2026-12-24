@@ -110,8 +110,7 @@ fn plain_frame(r: Renderer&, m: const matter::Matter&, view: const core::View&, 
     }];
     hand_over(r);                                               // what the world and the matter have asked for
     gfx::write_buffer(r.facts, 0, bytes_of(facts));
-    let people = [r.people];
-    gfx::write_buffer(r.bodies, 0, bytes_of(people));
+    if r.shows_stand_in { let bodies = [r.stand_in];  gfx::write_buffer(r.bodies, 0, bytes_of(bodies)); } else { let people = [r.people];  gfx::write_buffer(r.bodies, 0, bytes_of(people)); }
     take_recipes(r, m);
     if r.looks_changed {
         var all: f32[4][>..] = [];
@@ -140,6 +139,6 @@ fn plain_frame(r: Renderer&, m: const matter::Matter&, view: const core::View&, 
     r.last_view = view;
     r.frame += 1;
     let took = own_time(r);
-    if plain_fit(r.plain, took) { resize(r, r.window[0], r.window[1]); }
+    if plain_fit(r.plain, r.care.took) { resize(r, r.window[0], r.window[1]); }
     return Stats { gpu_ms: took, scale: 1.0, samples: 1.0 };
 }

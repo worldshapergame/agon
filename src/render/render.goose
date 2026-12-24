@@ -349,12 +349,14 @@ fn run_added(r: const Renderer&, name: const u8[:]) {
         i += 1;
     }
 }
-// What the picture took of the graphics chip's time, in the last frame it has finished
+// What the picture took of the graphics chip's time, in the last frame it has finished. Such a frame may only have shown the last picture once more; `care.took` is that of the last real one
 fn own_time(r: Renderer&) -> f32 {
     var times: gfx::PassTime[>..] = [];
     gfx::times(times);
     var sum: f32 = 0.0;
-    for &t in times { let i = find_pass(r, t.name);  if i >= 0 { r.passes[i].ms = t.ms;  sum += t.ms; } }
+    var real = false;
+    for &t in times { let i = find_pass(r, t.name);  if i >= 0 { r.passes[i].ms = t.ms;  sum += t.ms;  if t.name == "start" { real = true; } } }
+    if real { r.care.took = sum; }
     return sum;
 }
 fn put_images(images: const gfx::Handle[:]) { for t, i in images { if t.generation != 0 { gfx::put(40 + i as u32, t); } } }

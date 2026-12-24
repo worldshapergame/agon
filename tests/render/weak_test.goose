@@ -89,7 +89,7 @@ fn main() {
         var r = render::Renderer { .. };
         r.weak.software = 1;                                                        // (the driver of this test has no chip, and would not be judged)
         for i in 0..200 { assert(render::care_picture(r, 700.0) != 2); }
-        assert(r.care.level == 0 && r.care.cold == 200 && r.care.slow == 0);
+        assert(r.care.level == 0 && r.care.cold == 200 && r.care.longest == 200 && r.care.slowest == 700.0 && r.care.slow == 0);
         r.care.warm = true;
         for i in 0..29 { assert(render::care_picture(r, 700.0) != 2); }
         render::care_picture(r, 20.0);

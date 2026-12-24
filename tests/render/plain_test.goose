@@ -1,11 +1,11 @@
 // tests/render/plain_test.goose (WS6): the plain picture (src/render/plain.goose, shaders/render/plain.comp). It has to show the same land in the same colours as
 // the processor's own picture, which goes by the same formula but finds everything another way; it needs only 4 shaders; and its size follows what the chip can do.
-// plain.png: the processor's picture, below it the plain one of the graphics chip.
+// Water and glass let the ray through (pool.png). plain.png: the processor's picture, below it the plain one of the graphics chip.
 import core from "../../src/core";     import host from "../../src/host";       import gfx from "../../src/gfx";
 import data from "../../src/data";     import world from "../../src/world";     import solid from "../../src/solid";
 import matter from "../../src/matter"; import logic from "../../src/logic";     import render from "../../src/render";
-import setting from "../world/setting";
-import std; import os; import vec; import math;
+import setting from "../world/setting"; 
+import std; import os; import vec; import math; import .scene;
 
 let WIDE: i32 = 240;     let HIGH: i32 = 400;
 fn part(c: u32) -> f32 { return pow((c & 255) / 255.0, 2.2) as f32; }
@@ -75,4 +75,22 @@ fn main() {
     assert(host::png_write("plain.png", both, WIDE, 2 * HIGH));
     print("beside the processor's: ", round(sum / 180.0 * 10.0) / 10.0, " of 255 apart, the worst square ", round(worst * 10.0) / 10.0, "\n");
     assert(sum / 180.0 < 8.0 && worst < 40.0);
+
+    // Water in a pool of tiles, and what stands in it: seen through the water, darker and bluer the deeper it is
+    var q = render::Renderer { shows_stand_in: true, follows_day: false, .. };
+    q.weak.plain = 1;
+    assert(render::create(q, WIDE, HIGH));
+    let pool = scene::load(q, "../../../../tests/render/golden/pool.scene");
+    for i in 0..4 {
+        gfx::frame_begin();
+        render::frame(q, w, m, circuit, pool, 0.05);
+        let shot: u32 = if i == 3 { gfx::screenshot() } else { 0 };
+        gfx::frame_end();
+        if i == 3 { chip.clear();  assert(gfx::read(shot, chip, true)); }
+    }
+    assert(host::png_write("pool.png", chip, WIDE, HIGH));
+    var means: f64[3] = [0.0; 3];
+    for v, i in chip { if i & 3 < 3 { means[i & 3] += v as f64 / (chip.len / 4); } }
+    print("the pool: ", round(means[0]), " ", round(means[1]), " ", round(means[2]), " on average\n");
+    assert(min(means[0], means[2]) > 40.0 && max(means[0], means[2]) < 230.0);
 }

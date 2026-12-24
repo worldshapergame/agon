@@ -52,7 +52,8 @@ struct Care {
     shown: i64 = 0, waiting: f32 = 0.0,                // real pictures since the chip was opened; milliseconds of work that were recorded and not handed over yet
     pictures: i64 = 0, slow: i64 = 0,                  // real pictures at this step, and how many of the last ones were slow
     ready_at: f64 = 0.0, warm: bool = false,           // when nothing was left to make, in milliseconds; 0: not yet. warm: `settle` seconds after that
-    cold: i64 = 0,                                     // so many slow pictures came before: they do not count
+    cold: i64 = 0, row: i64 = 0, longest: i64 = 0, slowest: f32 = 0.0,          // the slow pictures before that, which do not count: how many, one after the other, at most, and the slowest in milliseconds
+    took: f32 = 0.0,                                   // milliseconds of the chip for the last real picture
     worked: f32 = 0.0,                                 // milliseconds of the chip for them
     held: bool = false,                                // this chip has drawn enough of them
     crashed: bool = false,                             // the last start of Agon ended in the middle of its first real picture
@@ -156,7 +157,9 @@ fn care_warm(r: Renderer&, known: bool, now: f64) -> bool {
 fn care_picture(r: Renderer&, ms: f32) -> i64 {
     r.care.pictures += 1;
     r.care.shown += 1;
-    if ms <= r.weak.slow_ms { r.care.slow = 0; } else if r.care.warm { r.care.slow += 1; } else { r.care.cold += 1; }
+    if ms <= r.weak.slow_ms { r.care.slow = 0;  r.care.row = 0; }
+    else if r.care.warm { r.care.slow += 1; }
+    else { r.care.cold += 1;  r.care.row += 1;  r.care.longest = max(r.care.longest, r.care.row);  r.care.slowest = max(r.care.slowest, ms); }
     if r.care.level == 0 && r.weak.slow_pictures > 0 && r.care.slow >= r.weak.slow_pictures && (r.weak.software > 0 || !by_processor()) { step_down(r, 1, "The full light is too slow on this graphics chip."); return 2; }
     if ms > 0.0 { r.care.worked += ms; }
     if r.care.held || !can_do(r) { return 0; }
@@ -175,25 +178,30 @@ fn care_say(r: const Renderer&, out: u8[>..]&) {
     format(out, " Picture ", r.outer[0], " x ", r.outer[1], ", light followed for ", r.inner[0], " x ", r.inner[1], ", ", (r.bytes as i64 + outer * 8 + inner * 58) / 1048576, " MB; land: ", l.bricks, " pieces, ", l.pages, " in a picture");
 }
 
-// How the game runs, for the log of a test build: each 10 seconds how many pictures, the longest wait for one, and what the chip did in a picture, the longest pieces of work first
-struct Pace { since: f64 = 0.0, last: f64 = 0.0, longest: f64 = 0.0, pictures: i64 = 0, chip: f64 = 0.0 }
+// How the game runs, for the log of a test build: each 10 seconds how many pictures, the longest wait for one, and what the chip did for a picture, the longest pieces of work first
+struct Pace { since: f64 = 0.0, last: f64 = 0.0, longest: f64 = 0.0, pictures: i64 = 0, parts: gfx::PassTime[..64] = [] }          // parts: milliseconds of all pictures together
 fn care_pace(r: const Renderer&, p: Pace&, now: f64, out: u8[>..]&) -> bool {
     if p.since == 0.0 || now - p.last > 5000.0 { p = Pace { since: now, last: now };  return false; }          // the first picture, or nothing was shown for a while
     var times: gfx::PassTime[>..] = [];
     gfx::times(times);
-    var all: f64 = 0.0;
-    for &t in times { all += t.ms; }
+    for &t in times {
+        var at: i64 = 0;
+        while at < p.parts.len && p.parts[at].name != t.name { at += 1; }
+        if at < p.parts.len { p.parts[at].ms += t.ms; } else if at < 64 { p.parts.push(t); }
+    }
     p.longest = max(p.longest, now - p.last);
-    p.last = now;  p.pictures += 1;  p.chip += all;
+    p.last = now;  p.pictures += 1;
     if now - p.since < 10000.0 { return false; }
     fn tenth(v: f64) -> f64 { return round(v * 10.0) / 10.0; }
-    format(out, "pace: ", tenth(p.pictures * 1000.0 / (now - p.since)), " pictures a second, the longest wait ", round(p.longest), " ms; the chip ", tenth(p.chip / p.pictures), " ms for one of ", r.outer[0], " x ", r.outer[1], "; now");
+    var all: f64 = 0.0;
+    for &x in p.parts { all += x.ms; }
+    format(out, "pace: ", tenth(p.pictures * 1000.0 / (now - p.since)), " pictures a second, the longest wait ", round(p.longest), " ms; the chip needs ", tenth(all / p.pictures), " ms for one of ", r.outer[0], " x ", r.outer[1], ":");
     for n in 0..8 {
         var most: i64 = -1;
-        for &t, i in times { if t.ms >= 0.05 && (most < 0 || t.ms > times[most].ms) { most = i; } }
+        for &x, i in p.parts { if x.ms >= 0.05 * p.pictures && (most < 0 || x.ms > p.parts[most].ms) { most = i; } }
         if most < 0 { break; }
-        format(out, if n > 0 { ", " } else { " " }, times[most].name, " ", tenth(times[most].ms));
-        times[most].ms = 0.0;
+        format(out, if n > 0 { ", " } else { " " }, p.parts[most].name, " ", tenth(p.parts[most].ms / p.pictures));
+        p.parts[most].ms = 0.0;
     }
     p = Pace { since: now, last: now };
     return true;

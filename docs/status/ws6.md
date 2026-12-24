@@ -1,6 +1,26 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 11:32 UTC)
+## Handover (read this first; refreshed 2026-12-24, @@TIME@@ UTC)
+
+**A plain picture for Philipi's phone (11:31 to @@TIME@@ UTC), not landed.** Base v0.0.29 (`dc95afe`), branch `freebuff/d4565e630e4e1c82f33b4191`. The app: `artifacts/@@APK@@`, made from the commit in its name.
+In that commit two switches in `mods/agon.base/light/weak.json` are on, `"plain": 1` and `"report": 25`; the commit after it sets both to 0 again, so nothing of it is on by default.
+
+- **The plain picture** (`src/render/plain.goose`, `shaders/render/plain.comp`; `"plain": 1`, read when Agon starts): one ray for each pixel, then its colour, the sun, the sky and haze by one short formula. No wavelengths, no shadows, no light from other surfaces,
+  no light that is learned, no lines of light, nothing remembered from picture to picture. Water and glass let the ray straight through and mirror only the sky. It asks for 4 shaders of the renderer instead of 22 (with those of the land 14 instead of 32), and for 3 images instead of 20
+- **Its size follows the chip**: 540, 720, 900 or 1080 pixels along the short side, never less than 540. It begins with 900. More than 18 ms for a picture (the mean of 40): one size less; a size that would stay below 14 ms: one more (`plain_fit`)
+- **The step-down is honest now** (`care_warm`, `care_picture` in `src/render/weak.goose`): slow pictures count only in a warm game. Warm means: all shaders are made, also those that come later, the first look at the land near the eye is done, and 10 s have passed since (`settle`).
+  Leaving Agon begins the 10 s anew. A chip that gives up still counts at once. The log says when the game got warm and how many slow pictures did not count
+- **The card with the log has two buttons**: *Download* puts `agon-log <date> <time>.txt` into the phone's Downloads folder (no permission needed; on a PC into the user's Downloads folder), *Share* opens Android's share page. In a test build the card comes back 3 minutes after a download
+- **The log says how the game runs** (only if `report` is above 0): every 10 s the pictures per second, the longest wait, the size, and what each pass of the chip took
+
+@@PROOF@@
+
+**What I changed in files of others for this, and why** (the owner asked for the button)
+- **WS1, `platform/android/java/AgonActivity.java`** (`download`: MediaStore, the way since Android 10), **`native/platform/android.c`, `main.h`** (`android_download`), **`window.c`, `native/abi.h`, `src/host/host.goose`, the contract in `docs/ARCHITECTURE.md`** (`host::download(name, as_name, mime) -> bool`), **`src/main/game.goose`** (the card, `write_log`, `download_log`, the lines *warm* and *pace*)
+
+**Next:** at most 8 pieces of the land together; how long `pages to pages` takes (1.45 s on the Adreno 810, the limit is about 2 s). Then: read Philipi's next log, above all the lines that begin with `pace:`.
+
+### Before: the landing of v0.0.29 (11:32 UTC)
 
 **Landed as v0.0.29 (`dc95afe`, 2026-12-24, 11:30 UTC).** The whole suite in that landing, nothing killed: **`145 tests, all passed, 2030 s`**, `render/light` and `render/store` in the same run.
 `Agon-v0.0.29.apk`: 10,870,648 bytes, sha256 `091ccc1cdc7cb0d757042ae8f7ec8a67ba3ca21bbb2a0e1d46ae699db1012261`; downloaded from `freebuff-base` without a login: the same file. A world saved by the code of 0.0.27 opened on the PC and its land was drawn.
