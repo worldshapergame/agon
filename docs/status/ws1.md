@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 08:29 UTC. **Landed: 0.0.26 (`6981ac3`). The only top job: a tick on the phone under 16.7 ms.** It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 08:33 UTC. **Landed: 0.0.26 (`6981ac3`). The only top job: a tick on the phone under 16.7 ms.** It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where the three jobs of 2026-12-24, 07:49 to 08:49 UTC stand (no landing in this turn)
 
@@ -16,7 +16,8 @@ Last update: 2026-12-24 08:29 UTC. **Landed: 0.0.26 (`6981ac3`). The only top jo
 
 - **It is WS6's file, word for word** (their branch, `bf2d5fb`), not the two patches. WS6 took its patch back and put a newer form into its own code: stored as soon as two seconds of work would be lost, three threads, the longest first, and
   a file that is damaged or from another driver is not shown to the driver. WS3's patch for three threads fits only on the older form, and is not needed any more. WS6 lands before me: the same file on both sides gives no conflict
-- Test: `render/store` (WS6's too), with a driver that behaves like a phone's. `gfx/lost`, `gfx/close`, `gfx/check` pass with it
+- Test: `render/store` (WS6's too, their state of 08:26 UTC, `72816f9`), with a driver that behaves like a phone's. All 23 tests of `gfx`, `render` and `app` passed at 08:33 UTC (158 s). The others are running
+- **Tried to merge with WS6's newest state (`72816f9`):** only `images/INDEX.md` conflicts, and the tool makes that again (`python3 tools/screenshot.py --index`)
 
 **Measured on the virtual Android 16, 07:59 to 08:27 UTC. It draws in software.** Seconds after the tap on *Start*. The land comes from WS6's branch (`bf2d5fb`), because the base itself draws none yet; only `vk_pipeline.c` differs between the files.
 Command: `tools/ws1/phonestart.py`. One run each, so read whole seconds, not tenths
@@ -70,7 +71,8 @@ In the last eight starts I took six pictures each, over 40 to 65 s, and none of 
 - **Proved at 08:28 UTC on an APK that was built with it** (`build_android.py --try`, 94 s, 8.58 MB, the state of this branch): the source lies inside, 209 files, and the library built from it is the same, bit for bit
 - **Of the published ones, 0.0.27 is the newest.** Its source lies beside it on this branch, and the same check says right. It is **not inside** that APK: the check without the second file says `NOT RIGHT`. Inside begins with the first version that lands with this script
 - **0.0.23 to 0.0.27** all have the same library (`3921307d99e5…`), so one source file serves all five: `platform/sources/`, with a table. Beside `Agon-v0.0.27.apk` it lies in the main folder
-- **Gap until I land:** WS4, WS6 and WS3 land before me with the old build script, so 0.0.28 to 0.0.30 will come without it again, unless the first of them takes commit `2967726` along. If not: the two commands are in `platform/sources/README.md`
+- **Gap until I land:** WS4, WS6 and WS3 land before me with the old build script, so 0.0.28 to 0.0.30 come without the source again. **The way out: the first of them takes one commit along, `git cherry-pick 2967726`.** Tried by Git at 08:31 UTC on the
+  newest states of WS4 (`0bff62a`), WS6 (`72816f9`) and WS3 (`7e21b8f`): no conflict on any of them (only the merge, I built no APK there). If nobody takes it, two commands per APK afterwards: `platform/sources/README.md`
 
 ### The tick of the landed version (0.0.26, `6981ac3`), measured 2026-12-24 06:15 to 06:31 UTC
 
