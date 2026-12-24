@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 08:33 UTC. **Landed: 0.0.26 (`6981ac3`). The only top job: a tick on the phone under 16.7 ms.** It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 08:45 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS4, WS6 and WS3 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where the three jobs of 2026-12-24, 07:49 to 08:49 UTC stand (no landing in this turn)
 
@@ -16,7 +16,7 @@ Last update: 2026-12-24 08:33 UTC. **Landed: 0.0.26 (`6981ac3`). The only top jo
 
 - **It is WS6's file, word for word** (their branch, `bf2d5fb`), not the two patches. WS6 took its patch back and put a newer form into its own code: stored as soon as two seconds of work would be lost, three threads, the longest first, and
   a file that is damaged or from another driver is not shown to the driver. WS3's patch for three threads fits only on the older form, and is not needed any more. WS6 lands before me: the same file on both sides gives no conflict
-- Test: `render/store` (WS6's too, their state of 08:26 UTC, `72816f9`), with a driver that behaves like a phone's. All 23 tests of `gfx`, `render` and `app` passed at 08:33 UTC (158 s). The others are running
+- Test: `render/store` (WS6's too, their state of 08:26 UTC, `72816f9`), with a driver that behaves like a phone's. All 23 tests of `gfx`, `render` and `app` passed at 08:33 UTC (158 s). Of `matter` 9 of 9 passed until 08:46 UTC. **Not run on this state:** `world`, `session`, `mods`, `player`, `net`, `audio`, `core`, `data`; the full run belongs to the landing
 - **Tried to merge with WS6's newest state (`72816f9`):** only `images/INDEX.md` conflicts, and the tool makes that again (`python3 tools/screenshot.py --index`)
 
 **Measured on the virtual Android 16, 07:59 to 08:27 UTC. It draws in software.** Seconds after the tap on *Start*. The land comes from WS6's branch (`bf2d5fb`), because the base itself draws none yet; only `vk_pipeline.c` differs between the files.
@@ -65,7 +65,7 @@ In the last eight starts I took six pictures each, over 40 to 65 s, and none of 
 
 **3. The source of TinyCC** (LGPL-2.1)
 
-- `scripts/build_android.py` puts it **inside** every APK (`assets/docs/licenses/agonmod-source.zip`, 1.05 MB) and, when it lands, **beside** it (`agonmod-source-v<version>.zip`, WS2's patch). The PC packages get it, too
+- `scripts/build_android.py` puts it **inside** every APK (`assets/docs/licenses/agonmod-source.zip`, 1.05 MB) and, when it lands, **beside** it (`agonmod-source-v<version>.zip`, WS2's patch). The PC packages get it, too (`build_pc.py all`, looked into both, Linux and Windows: the same file as in the APK; the comparison bit for bit is only for the APK)
 - **The proof is a command:** `python3 scripts/check_source.py`. It builds `libagonmod.so` in an empty folder, with TinyCC from that file, and compares it with the one in the APK, bit for bit. The build does it with every APK and makes none without it.
   Tried with a wrong file, too: one changed word in TinyCC, and it refuses
 - **Proved at 08:28 UTC on an APK that was built with it** (`build_android.py --try`, 94 s, 8.58 MB, the state of this branch): the source lies inside, 209 files, and the library built from it is the same, bit for bit
