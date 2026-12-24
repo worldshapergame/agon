@@ -1,7 +1,7 @@
 // shaders/matter/particle.glsl (WS4): one particle as decimals, its numbers of the law, and how it enters the grid.
 #ifndef AGON_MATTER_PARTICLE
 #define AGON_MATTER_PARTICLE
-#include "layout.glsl"
+#include "rest.glsl"
 #include "law.glsl"
 
 // ---- a particle as decimals -------------------------------------------------------------------------------------------
@@ -11,8 +11,8 @@ struct Bit {
     int charge;
 };
 Bit bit_load(int i) {
-    int s = (i + base_) * 7;
-    ivec4 a = state[s], b = state[s + 1], c = state[s + 2], d = state[s + 3], e = state[s + 4], f = state[s + 5], g = state[s + 6];
+    int s = value_of(i, 0);
+    ivec4 a = state[s], b = state[s + 16], c = state[s + 32], d = state[s + 48], e = state[s + 64], f = state[s + 80], g = state[s + 96];
     Bit o;
     o.pos = a.xyz; o.J = float(a.w) * P22; o.v = vec3(b.xyz) * P24; o.heat = float(b.w) * P8;
     o.G.a = vec3(c.xyz) * P23; o.G.b = vec3(d.xyz) * P23; o.G.c = vec3(e.xyz) * P23;
@@ -24,18 +24,17 @@ float within(float x, float most) { return x < -most ? -most : x > most ? most :
 int whole(float x, float most, float unit) { return near(within(x, most) * unit); }
 ivec3 whole(vec3 v, float most, float unit) { return ivec3(whole(v.x, most, unit), whole(v.y, most, unit), whole(v.z, most, unit)); }
 void bit_store(int i, Bit o) {
-    int s = (i + base_) * 7;
+    int s = value_of(i, 0);
     state[s] = ivec4(o.pos, whole(o.J, 3.9, 4194304.0));
-    state[s + 1] = ivec4(whole(o.v, 0.99, 16777216.0), whole(o.heat, 65535.0, 256.0));
-    state[s + 2] = ivec4(whole(o.G.a, 1.9, 8388608.0), whole(o.b.o.x, 3.9, 4194304.0));
-    state[s + 3] = ivec4(whole(o.G.b, 1.9, 8388608.0), whole(o.b.o.y, 3.9, 4194304.0));
-    state[s + 4] = ivec4(whole(o.G.c, 1.9, 8388608.0), whole(o.b.o.z, 3.9, 4194304.0));
-    state[s + 5] = ivec4(whole(o.b.d, 3.9, 4194304.0), o.charge);
-    state[s + 6] = ivec4(o.mass, o.kind, o.wear, o.extra);
+    state[s + 16] = ivec4(whole(o.v, 0.99, 16777216.0), whole(o.heat, 65535.0, 256.0));
+    state[s + 32] = ivec4(whole(o.G.a, 1.9, 8388608.0), whole(o.b.o.x, 3.9, 4194304.0));
+    state[s + 48] = ivec4(whole(o.G.b, 1.9, 8388608.0), whole(o.b.o.y, 3.9, 4194304.0));
+    state[s + 64] = ivec4(whole(o.G.c, 1.9, 8388608.0), whole(o.b.o.z, 3.9, 4194304.0));
+    state[s + 80] = ivec4(whole(o.b.d, 3.9, 4194304.0), o.charge);
+    state[s + 96] = ivec4(o.mass, o.kind, o.wear, o.extra);
 }
 float damage_of(int wear) { return float(wear & 0xffff) * P16; }
 int wear_of(float damage, int before) { return whole(damage, 0.99999, 65536.0) | (before & 0xffff0000); }
-int age_of(int wear) { return wear >> 16 & 0x7fff; }    // ticks, stops at 32767
 bool held(int wear) { return wear < 0; }                // the highest bit: held in place by something else; it carries but never moves
 // The fibre lies in three times 10 bits.
 vec3 fibre_of(int extra) {
@@ -52,7 +51,7 @@ Law law_load(int level, int recipe) {
     return Law(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, c.w, d.x, d.y, d.z, d.w, e.x, e.y, e.z, e.w, 0.0);
 }
 
-#if defined(HEAT) && HEAT == 1
+#if defined(BRUSHES) || (defined(HEAT) && HEAT == 1)
 // ---- what heat does to it (once per tick) ------------------------------------------------------------------------------------
 struct Warmth {
     float spread, capacity;   // share of a difference in temperature that is gone after a tick; heat it holds, relative to water
@@ -66,6 +65,20 @@ Warmth warmth_load(int level, int recipe) {
     vec4 a = real(rule[i]), b = real(rule[i + 1]), c = real(rule[i + 2]);
     return Warmth(a.x, a.y, a.z, a.w, b.x, b.y, int(rule[i + 1].z) - 1, int(rule[i + 1].w) - 1, c.x, c.y, c.z, c.w);
 }
+// Its temperature after it got the heat of d kelvin. Melting and freezing take and give heat without a change of temperature.
+float warmed(Law l, Warmth w, float t, float d) {
+    if (w.melt <= 0.0) return t + d;
+    float width = exact_rcp(l.melt_range), from = (t - l.melt) * l.melt_range;
+    from = from < 0.0 ? 0.0 : from > 1.0 ? 1.0 : from;
+    float whole_ = t + from * w.melt + d, low = l.melt, high = l.melt + width + w.melt;         // heat content in K
+    return whole_ <= low ? whole_ : whole_ >= high ? whole_ - w.melt : low + (whole_ - low) * width * exact_rcp(width + w.melt);
+}
+// Temperature is kept in steps of 1/256 K. While something melts, a kelvin's worth of heat moves it by a hundredth of that, and small heat would be rounded away: snow on a
+// warm stone would stay at 0 degrees for ever. So there it goes to the next step by chance, as often as is right on average. chance: 0 to 1, from place and time.
+float fairly(Law l, Warmth w, float t, float chance) {
+    float from = (t - l.melt) * l.melt_range;
+    return w.melt > 0.0 && from > 0.0 && from < 1.0 ? t + (chance - 0.5) * 0.0038 : t;
+}
 // A gas particle stands for all the gas that streams through its place while it is there. It gives as much heat as they.
 const float CARRIES = 200.0, MOST_CONDUCT = 0.012;
 float holds_heat(Warmth w, float mass, bool gas) { return mass * w.capacity * (gas ? CARRIES : 1.0); }
@@ -78,21 +91,61 @@ struct Wall { vec3 n; float at; };
 Wall wall_of(uint a, uint b) {
     return Wall(vec3(float(int(a) >> 16), float(int(a << 16) >> 16), float(int(b) >> 16)) * 0.00006103515625, float(int(b << 16) >> 16) * 0.000244140625);
 }
+const float HOLDS = 48.0;       // cells: what is held says it is this large; on the coarser grid 6. Nothing else says more than 4 (announce): that is the mark
+// The middle of a drop never lies closer to a wall than this, in cells. Exactly on a mirror everything stands still, however hard it is
+// pushed: water that a wave had pressed onto the ground would never get away again, and more and more of it would gather there.
+const float GAP = 0.1;
+// A bed holds back what streams over it: stress = c x density x speed x speed (recipes.goose, bed_of: Manning and Strickler, for water one cell deep; c grows
+// with 1 / depth^(1/3)). It acts on the lowest cell of the water, or on all of it where it is shallower. It never is more than on coarse gravel just covered.
+const float BED_MOST = 0.03;
+float bed_at(int level, int recipe) { return real(rule[law_at(level, recipe) + 8].x); }
+// Not nature, but against an error of the grid: under water deeper than about a cell a slow layer at the bed (below 1/100 cell per step) loses this share of its
+// speed in 1/360 s. Shallow water and what lies on dry land never does: it has to run back.
+const float CLINGS = 0.016666668;
+// The surface of a solid in one piece lies this far in front of the middle of its outermost bits: bits stand half a cell apart, so that is a quarter of a cell.
+const float REST = 0.25;
 bool brick_has_walls(int cell) { return brick[(cell >> 9) * BRICK].w != 0u; }
 // No arrays with a changing index here: on phones they live in slow memory and push everything else out there too.
-struct Planes { uvec4 a; uvec2 b; };
-Planes walls_of(int cell) { return Planes(wall[cell * 2], wall[cell * 2 + 1].xy); }
+struct Planes { uvec4 a; uvec2 b; int have, recipe; };
+Planes walls_of(int cell) { uvec4 b = wall[cell * 2 + 1]; return Planes(wall[cell * 2], b.xy, int(b.w), int(b.z)); }
 Wall wall_in(Planes w, int k) { uvec2 u = k == 0 ? w.a.xy : k == 1 ? w.a.zw : w.b; return wall_of(u.x, u.y); }
 float wall_far(Wall w, vec3 f) { return exact_dot(w.n, vec3(f.x - 0.5, f.y - 0.5, f.z - 0.5)) + w.at; }     // f: place in the cell
+// How near a solid comes to this wall, for the nodes that will move it (step.comp, PASS 2). One of seven bits says it, and all above are set too: when cells put
+// theirs together (or), the lowest one left is that of the nearest bit. Bit 0: nearer than 1/128 cell (half a millimetre), bit k: nearer than 2^k / 128. Seven
+// bits per axis: a wall counts for the axis that it faces most, so a block that lies on the ground still gets close to a wall beside it.
+int axis_of(vec3 n) { float x = abs(n.x), y = abs(n.y), z = abs(n.z); return y >= x && y >= z ? 1 : x >= z ? 0 : 2; }
+int nearness(Wall w, vec3 f) {
+    float room = wall_far(w, f) - REST;
+    int k = room < 0.0078125 ? 0 : int(floatBitsToUint(room) >> 23) - 119;
+    return k > 6 ? 0 : (127 << k & 127) << (4 + 7 * axis_of(w.n));
+}
 // Never come closer to a wall than it is far. What is inside is let out slowly. Friction for what was taken away there and
 // for the pressure (push, as in law_ask) with which the lowest layer lies on the wall. What friction holds back along the
 // wall is also taken out of the gradient: else the shape would remember a stretch that never happened, and grow forever.
-void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float slip, float push) {
+void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float rest, float slip, float push, float cling, float full, float bed) {
     vec3 n = w.n;
-    float vn = exact_dot(v, n), free = dist > 0.0 ? -dist : dist < -0.05 ? 0.05 : -dist, took = 0.0;
+    float room = dist - rest, vn = exact_dot(v, n), free = room < -0.05 ? 0.05 : -room, took = 0.0;
     if (vn < free) { took = free - vn; v = v + took * n; vn = free; }
-    if (slip == 0.0) return;
-    if (dist < 1.0) {
+    if (slip == 0.0) {                                  // a liquid
+        // What the wall stopped did not move away from it either. Else a layer that lies pressed on the ground would believe that it
+        // expands, forget that it is pressed together, and never push back: more and more water would gather in it.
+        float grows = n.x * exact_dot(G.a, n) + n.y * exact_dot(G.b, n) + n.z * exact_dot(G.c, n);
+        if (took > 0.0 && grows > 0.0) { G.a = G.a - (grows * n.x) * n; G.b = G.b - (grows * n.y) * n; G.c = G.c - (grows * n.z) * n; }
+        if (dist >= 1.0) return;
+        vec3 along = v - vn * n;
+        // over: 0 in shallow water, 1 where it is as full as under more than a cell of water
+        float u2 = exact_dot(along, along), slow = 1.0 - exact_dot(v, v) * CALM_BELOW, over = 5.0 * full - 3.5;
+        if (slow > 0.0 && over > 0.0) v = v - (cling * slow * (over > 1.0 ? 1.0 : over)) * along;
+        if (u2 > 1.0e-10) {
+            float deep = 0.85 * full * exact_rcp(1.0 - 0.55 * (full > 1.0 ? 1.0 : full * full));        // cells
+            deep = deep < 0.125 ? 0.125 : deep > 1.0 ? 1.0 : deep;       // one drop spread over one cell is an eighth of a cell deep
+            float thin = exact_rsq(deep) - 1.0, c = bed * (1.0 + thin * (0.6128 - 0.03435 * thin));      // 1 / depth^(1/3), within 1 %
+            float k = (c > BED_MOST ? BED_MOST : c) * (u2 * exact_rsq(u2)) * exact_rcp(deep);
+            v = v - (k > 0.5 ? 0.5 : k) * along;
+        }
+        return;
+    }
+    if (rest != REST && dist < 1.0) {                   // grains; a solid in one piece rubs on the ground in the nodes (step.comp, PASS 2), where the ground carries it
         float load = 0.5 * push, own = vn - exact_dot(was, n);
         if (own > load) load = own;
         if (load > 0.0) took = took + load * (dist < 0.5 ? 1.0 : 2.0 - 2.0 * dist);
@@ -109,41 +162,51 @@ void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float sl
 }
 
 #ifdef ENTERS
+#ifndef EDGE
+#define EDGE 0
+#endif
 // ---- into the grid -------------------------------------------------------------------------------------------------------
-struct Seen { vec3 p, v; Mat D; float mass, room, warm, conduct; };     // p: counted from the first cell of the brick
+struct Seen { vec3 p, v; Mat D; float mass, room; uint warm; float conduct; };     // warm: temperature in 1/256 K (20 bits), above it the piece
+// p: counted from the first cell of the brick
 
+// Could it bring more than 1 to a node? Then step.comp rounds it the longer way (quick). For a node the weight is at most 0.42, and weight times
+// distance at most 0.14 per axis: with motion v and wish D it brings mass x (0.42 v + 0.25 D), below 1 while mass x length of both together is below 2.
+bool big(Seen s) {
+    float all = exact_dot(s.v, s.v) + exact_dot(s.D.a, s.D.a) + exact_dot(s.D.b, s.D.b) + exact_dot(s.D.c, s.D.c);
+    return s.mass > 2.3 || s.room > 2.3 || s.mass * s.mass * all > 4.0;
+}
 const float FAR = 2.0;          // cells: farther from a wall the image changes nothing that anyone looks at
-const float HOLDS = 48.0;       // cells: what is held says it is this large. So every node it touches knows that it has to stand still
 int floor_of(float x) { int i = int(x); return float(i) > x ? i - 1 : i; }
 // Into the list of its cell for one of the steps of this tick. The only atomic operations of a step are here.
-void put(int j, Seen s, Corner c, int target) {
+void put(int j, Seen s, Corner c, int target, uint mark) {
     ivec3 cell = ivec3(floor_of(s.p.x), floor_of(s.p.y), floor_of(s.p.z));
     int i = cell_at(c, cell);
     if (i < 0) return;
-    uint stamp = stamp_of(tick_, target), old = atomicExchange(list[i].x, stamp | uint(j)), next = INDEX;
+    uint stamp = stamp_of(run_, target), old = atomicExchange(list[i], stamp | uint(j)), next = INDEX;
     if ((old & ~INDEX) == stamp) next = old & INDEX;
     else {
         int q = int(atomicAdd(work[W_USED + target], 1u));
         if (q < USED) {
             work[W_CELLS + (target % 3) * USED + q] = uint(i);
-            atomicMax(work[W_ARGS_CELLS + target * 3], uint(q * 9 + 72) >> 6);
+            atomicMax(work[W_ARGS_CELLS + target * 3], uint(q * 3 + 66) >> 6);
         } else atomicOr(work[W_FAULT], FAULT_USED);
-        list[i].y = stamp | uint(q < USED ? q : 0);
+        list[CELLS + i] = stamp | uint(q < USED ? q : 0);
     }
     vec3 f = s.p - vec3(cell);
-    j = j * 5;
+    j = entry_of(j, 0);
     entry[j] = floatBitsToUint(vec4(f, s.mass));
-    entry[j + 1] = floatBitsToUint(vec4(s.v, s.room));
-    entry[j + 2] = uvec4(floatBitsToUint(s.D.a), next);
-    entry[j + 3] = floatBitsToUint(vec4(s.D.b, s.warm));
-    entry[j + 4] = floatBitsToUint(vec4(s.D.c, s.conduct));
+    entry[j + 16] = floatBitsToUint(vec4(s.v, s.room));
+    entry[j + 32] = uvec4(floatBitsToUint(s.D.a), (big(s) ? next | IS_BIG : next) | mark);
+    entry[j + 48] = uvec4(floatBitsToUint(s.D.b), s.warm);
+    entry[j + 64] = floatBitsToUint(vec4(s.D.c, s.conduct));
 }
 Seen entry_load(int j, vec3 cell) {
-    j = j * 5;
-    vec4 p = real(entry[j]), v = real(entry[j + 1]), a = real(entry[j + 2]), b = real(entry[j + 3]), c = real(entry[j + 4]);
+    j = entry_of(j, 0);
+    vec4 p = real(entry[j]), v = real(entry[j + 16]), a = real(entry[j + 32]), c = real(entry[j + 64]);
+    uvec4 b = entry[j + 48];
     Seen s;
     s.p = cell + p.xyz; s.mass = p.w; s.v = v.xyz; s.room = v.w;
-    s.D.a = a.xyz; s.D.b = b.xyz; s.D.c = c.xyz; s.warm = b.w; s.conduct = c.w;
+    s.D.a = a.xyz; s.D.b = uintBitsToFloat(b.xyz); s.D.c = c.xyz; s.warm = b.w; s.conduct = c.w;
     return s;
 }
 int extra_entry(int target) {
@@ -154,7 +217,8 @@ int extra_entry(int target) {
 // Place, motion and wish, all reflected at a wall. The image also carries what lies between it and the particle.
 Seen mirrored(Seen s, Wall w, float dist, float weight) {
     s.p = s.p - (2.0 * dist) * w.n;
-    s.v = s.v - (2.0 * exact_dot(s.v, w.n)) * w.n;
+    // The weight of the next step is in the motion already. It pulls the image down too: else still water would be thrown up from the ground.
+    s.v = s.v - (2.0 * (exact_dot(s.v, w.n) + weight * w.n.y)) * w.n;
     vec3 r = 2.0 * (w.n.x * s.D.a + w.n.y * s.D.b + w.n.z * s.D.c);
     s.D.a = s.D.a - w.n.x * r; s.D.b = s.D.b - w.n.y * r; s.D.c = s.D.c - w.n.z * r;
     s.D.a = s.D.a - (2.0 * exact_dot(s.D.a, w.n)) * w.n;
@@ -166,18 +230,29 @@ Seen mirrored(Seen s, Wall w, float dist, float weight) {
 // One thing and its mirror images behind up to three walls; for corners also the images of images. A wall only pushes: there
 // is an image only while the thing comes nearer or presses on the wall, that is, wants to grow in that direction (G: how it
 // moves now). So nothing sticks to a wall, and the force is zero at the moment it lets go. lets: a liquid comes off from this speed on.
-void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, float lets) {
+// Not for a solid in one piece (mark): its images pushed and pulled in turn while it rang, and it hopped higher with every landing.
+void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, float lets, uint mark) {
     ivec3 local = cell_local(cell);
     Corner c = corner_of(cell >> 9, local);
-    put(j, s, c, target);
-    if (!brick_has_walls(cell)) return;
+    put(j, s, c, target, mark);
+    if ((mark & IS_WHOLE) != 0u || !brick_has_walls(cell)) return;
     Planes w = walls_of(cell);
     vec3 first = vec3(local), f = s.p - first;
     int on = 0;
-    for (int k = 0; k < 3; k++) {
+    for (int k = 0; k < w.have; k++) {
         Wall a = wall_in(w, k);
-        if (wall_far(a, f) >= FAR) continue;
+        float d = wall_far(a, f);
+        if (d >= FAR) continue;
         vec3 n = a.n;
+        // In a blunt corner both walls together fill the ground behind it once, when every image counts for the wall that it lies deepest behind.
+        bool mine = true;
+        for (int j = 0; j < w.have; j++) {
+            if (j == k) continue;
+            Wall b = wall_in(w, j);
+            float blunt = exact_dot(n, b.n);
+            if (blunt > 0.1 && wall_far(b, f) - 2.0 * d * blunt < -d) mine = false;
+        }
+        if (!mine) continue;
         float grows = n.x * exact_dot(s.D.a - G.a, n) + n.y * exact_dot(s.D.b - G.b, n) + n.z * exact_dot(s.D.c - G.c, n);
         if (grows > 0.0 || exact_dot(s.v, n) < lets) on |= 1 << k;
     }
@@ -191,21 +266,30 @@ void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, f
             if ((m & 6) == 6 && (yz > 0.1 || yz < -0.1)) continue;
         }
         Seen q = entry_load(j, first);
-        for (int k = 0; k < 3; k++) if ((m >> k & 1) != 0) { Wall a = wall_in(w, k); q = mirrored(q, a, wall_far(a, f), weight); }
+        for (int k = 0; k < w.have; k++) if ((m >> k & 1) != 0) { Wall a = wall_in(w, k); q = mirrored(q, a, wall_far(a, f), weight); }
         int e = extra_entry(target);
-        if (e >= 0) put(e, q, c, target);
+        if (e >= 0) put(e, q, c, target, mark | IS_IMAGE);
     }
 }
 // Tells the grid about a particle for the step `target`: on its own grid and, near a coarser level, also on that one.
 // Its share grows from 0 to 1 across the band; the pressure is the same on both grids (plan §5).
+// One bit thick, a solid has no neighbour that shares its push across the board. There one step holds less of it: 2 x shape + press + 2/3 has to stay below 4, and the stiffest
+// has 4.7: such a board flew apart in the air by itself. So where it is thin (its surroundings are 0.28 full, 0.57 in a board of two bits) it pushes with 0.6 of that.
+float alone_ = 1.0;
+float thinned(float fill) { float k = 0.6 + 2.0 * (fill - 0.35); return k < 0.6 ? 0.6 : k > 1.0 ? 1.0 : k; }
 void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int target) {
-    float mass = float(o.mass) * P16, slow = exact_dot(o.v, o.v), damage = damage_of(o.wear), a = real(place.z);
+    float mass = float(o.mass) * P16, slow = exact_dot(o.v, o.v), damage = damage_of(o.wear);
+    // Slow water is thicker, so that a pond comes to rest (CALM). Not where a piece still moves in it: a stone would sink through it as through honey.
+    if ((place.w & IS_BESIDE) != 0u && calm_of(o.wear) < SETTLES) slow = 1.0;
     float room = mass * l.room, weight = here.weight * law_weight(l, o.J), conduct = 0.0;
     if (l.shape > 0.0) weight = 0.0;                    // only a liquid gets heavier toward the wall; a solid would be lifted by it
-    bool shared_ = (place.w & IS_SHARED) != 0u;
+    bool shared_ = EDGE == 1 && (place.w & IS_SHARED) != 0u;
+    float a = shared_ ? real(place.z) : 0.0;
     bool still = held(o.wear);
     float lets = l.shape > 0.0 ? 0.0 : 0.01;
-    if (still) room = HOLDS;
+    uint firm = l.shape > 0.0 ? is_grains(l) ? IS_FIRM : IS_FIRM | IS_WHOLE | uint(near(1.0 + l.slip * 126.0)) << SLIPS : l.drag > 0.0 ? 0u : IS_WET;
+    uint heat = uint(clamp(near(o.heat * 256.0), 0, 0xfffff)) | ((firm & IS_WHOLE) != 0u ? uint(piece_of(o.kind)) << 20 : 0u);
+    if (still && !tied(o.extra)) room = HOLDS;          // a nail in a cloth is no wall: beside it the cloth would seem to lie on something
     else if (room > 4.0) room = 4.0;                    // a gas that was let in much too dense: sums must not run over
 #if HEAT == 1 && PASS == 0
     { Warmth w = warmth_load(level, recipe_of(o.kind)); conduct = conducts(w, holds_heat(w, mass, l.drag > 0.0)); }
@@ -217,12 +301,13 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
         shape = l.shape + a * (up.shape * here.stiffer - l.shape);
         press = l.press + a * (up.press * here.stiffer - l.press);
     }
+    if (l.shape > 0.0 && !tied(o.extra)) { shape = shape * alone_; press = press * alone_; }
     if (a < 1.0) {
         Law q = l;
         q.shape = shape; q.press = press;
         ivec3 local = cell_local(int(place.x));
-        Seen s = Seen(vec3(local) + part(o.pos), o.v, law_ask(o.G, o.b, o.J, damage, q, slow), (1.0 - a) * mass, room, o.heat, conduct);
-        put_with_images(i, s, o.G, int(place.x), target, weight, lets);
+        Seen s = Seen(vec3(local) + part(o.pos), o.v, law_ask(o.G, o.b, o.J, damage, q, slow), (1.0 - a) * mass, room, heat, conduct);
+        put_with_images(i, s, o.G, int(place.x), target, weight, lets, firm);
     }
     if (shared_ && target % level_of(level + 1).every == 0) {
         up.shape = shape * here.to_up * here.to_up; up.press = press * here.to_up * here.to_up;
@@ -230,9 +315,9 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
         ivec3 p = o.pos + region_half(region_of(o.kind)) * 268435456, local = cell_local(int(place.y));
         vec3 f = vec3(float(p.x & 2097151), float(p.y & 2097151), float(p.z & 2097151)) * 0.000000476837158203125;
         vec3 v = here.to_up * o.v;
-        Seen s = Seen(vec3(local) + f, v, law_ask(G, o.b, o.J, damage, up, exact_dot(v, v)), a * mass * 0.125, room * 0.125, o.heat, conduct);
+        Seen s = Seen(vec3(local) + f, v, law_ask(G, o.b, o.J, damage, up, slow == 1.0 ? 1.0 : exact_dot(v, v)), a * mass * 0.125, room * 0.125, heat, conduct);
         int e = extra_entry(target);
-        if (e >= 0) put_with_images(e, s, G, int(place.y), target, l.shape > 0.0 ? 0.0 : level_of(level + 1).weight * law_weight(l, o.J), lets);
+        if (e >= 0) put_with_images(e, s, G, int(place.y), target, l.shape > 0.0 ? 0.0 : level_of(level + 1).weight * law_weight(l, o.J), lets, firm);
     }
 }
 #endif
