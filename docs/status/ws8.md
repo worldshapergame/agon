@@ -23,9 +23,9 @@
 
   | No. | What is wrong | Who can cure it |
   | --- | --- | --- |
-  | 1 | The game of the base does not show *Play together* at all (`HAS_NET = false`, also in 0.0.18) | WS1: take `ws8-for-ws1.patch` |
-  | 2 | Name, volume and layout of the controls are lost with every start | name: the same patch; the others: WS1 and WS2 |
-  | 3 | Names over heads are not drawn: `ui::text_at` is empty in the stand-in | WS1 or WS7: `ws8-names-over-heads.patch`, tried in two real windows |
+  | 1 | The game of the base does not show *Play together* at all (`HAS_NET = false`, also in 0.0.18) | WS1 has put `ws8-for-ws1.patch` into its branch (`731badf`), an older form of it. Still missing there: `ws8-for-ws1-rest.patch` |
+  | 2 | Name, volume and layout of the controls are lost with every start | name: `ws8-for-ws1-rest.patch`; the others: WS1 and WS2 |
+  | 3 | Names over heads are not drawn: `ui::text_at` is empty in the stand-in | WS1 or WS7: `ws8-names-over-heads.patch`, tried in two real windows; fits WS1's `731badf`, too |
   | 4 | The host's whole **device** is gone (switched off, out of the Wi-Fi) and only one guest is left: it waits for a minute. When only the game died: 5 s | on purpose: one alone cannot know whether its own line is broken |
   | 5 | A world that differs comes again as a whole, not only the wrong part | WS8, waits for `matter::write` for single regions (WS4) |
   | 6 | Gravity, air, heat and sea of a saved world do not reach the matter | patch `ws8-when-ws4-lands.patch` is ready, waits for WS4 in the base |
@@ -42,6 +42,8 @@
      along. Whoever joined began up to 2.1 m inside of a slope. And in some worlds the very first place was a cleft without room for a body. All three are cured (`player::frame`,
      `session::room_near`, `session::ground`). The fourth is no. 8 in the list above
   6. **The list of worlds stands still while a finger is on the page.** Before, a world that came nearby in that moment moved the rows: the tap was lost, or could have opened another world
+  7. **My branch and WS1's newest (`731badf`) fit together** (02:26): only `images/INDEX.md` conflicts, and that file is made by a tool (`python3 tools/screenshot.py --index`). With
+     `ws8-for-ws1-rest.patch` and `ws8-names-over-heads.patch` the whole program type-checks. It was not run in this form. These two patches need my branch: `net::to_world` is new
 - **How the pages look** (pictures `images/4744659-…`): clean, readable, in one line, everything in reach of the thumb, upright and wide. Not good yet: the only blue button is always the last one,
   so *Stop sharing* and *Back* catch the eye most (this comes from WS1's stand-in of `ui`); and the empty field for an address is hardly to be seen as a field
 - **New since 0.0.16 (on my branch only; the owner has said: do not merge into the base)**
