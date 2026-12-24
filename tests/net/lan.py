@@ -36,6 +36,8 @@ LINES = {'good': 'delay 2ms 1ms', 'wi-fi': 'delay 4ms 3ms loss 1%', 'slow': 'del
          # What radio does to phones. The numbers are assumptions, nobody has measured them with Agon yet:
          'sleepy': 'delay 3ms 2ms slot 60ms 110ms',            # a phone that saves power listens only now and then, and gets everything in one go
          'edge': 'delay 6ms 5ms loss gemodel 3% 25% 70% 1%',    # far from the router: losses come in bursts, about one packet in twelve
+         # The Wi-Fi of a home, for windows.py --wifi: `home` on a quiet evening, `busy` with somebody else's film on the same router. Assumed, too:
+         'home': 'delay 5ms 4ms loss 0.5% rate 30mbit', 'busy': 'delay 20ms 15ms loss 2% rate 3mbit',
          'gap': 'loss 100%'}                                   # looks for another router, or somebody runs the microwave
 RUNS = {
     'guests': [('Ana', 'good'), ('Ben', 'wi-fi'), ('Cleo', 'slow'), ('Dan', 'wi-fi'), ('Eva', 'good'), ('Finn', 'mobile')],

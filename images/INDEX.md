@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744336-20261224-0743-landed-0027-apk-on-the-virtual-phone.png`](4744336-20261224-0743-landed-0027-apk-on-the-virtual-phone.png): Exactly the landed Agon-v0.0.27.apk on the virtual Android 11 phone, installed fresh: the start page, the world, the menu, Play together, and the opened world. The phone draws in software.
 - [`4744373-20261224-0706-landed-0027-two-windows-play-together.png`](4744373-20261224-0706-landed-0027-two-windows-play-together.png): Exactly the landed base 0.0.27 (d254057) in two real windows (WS8): the start page with Join and the version, Play together in the menu, Ben finds dunes, Ana is asked, Ana's page with Ben, Ben's page with both
 - [`4744444-20261224-0555-merged-with-ws1-two-windows-play-together.png`](4744444-20261224-0555-merged-with-ws1-two-windows-play-together.png): WS8 merged with WS1's branch (174a4e8, on the base 0.0.25), two real windows: Join on the start page, Play together in the menu, Ben finds dunes, Ana is asked, Ana's page with Ben, Ben's page with both. The base alone shows none of it: only WS1's landing is missing
 - [`4744467-20261224-0532-android11-check-done-three-cuts-same-world.png`](4744467-20261224-0532-android11-check-done-three-cuts-same-world.png): no text
