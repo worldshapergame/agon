@@ -142,12 +142,13 @@ fn early_show(e: Early&) {                                                 // al
 fn early_seen(e: const Early&) -> bool { let done, worked = gfx::is_ready(e.pipeline); return e.shows > 2 || done && !worked; }
 fn early_again(e: Early&) { e.whole = false; e.shows = 0; e.step = 4; e.next = 0; e.rays = 0; }         // another world
 
-// How many of the shaders of the land are made, and how many there are
+// How many of the shaders that the first real picture needs are made, and how many there are
 fn made(r: const Renderer&) -> i64, i64 {
     var ready: i64 = 0;
-    for &p in r.passes { let done, worked = gfx::is_ready(p.pipeline);  if done { ready += 1; } }
+    var all: i64 = 0;
+    for &p in r.passes { if p.off { continue; }  all += 1;  let done, worked = gfx::is_ready(p.pipeline);  if done { ready += 1; } }
     let g = &world::pages;
     let others = [g.plan, g.come, g.touch, g.near, g.sweep[0], g.sweep[1], g.sweep[2], g.blocks, g.bake, g.ask];
     for p in others { if p.generation != 0 { let done, worked = gfx::is_ready(p);  if done { ready += 1; } } }
-    return ready, r.passes.len + others.len;
+    return ready, all + others.len;
 }

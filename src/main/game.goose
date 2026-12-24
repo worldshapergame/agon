@@ -25,6 +25,7 @@ export fn agon_boot() -> bool {
     if !mods::boot(all) || !ui::create(u) { return false; }
     if LAND { render::early_open(r.early); }                  // the smallest one first: with it there is always something to see
     check::prepare(false);                                    // shaders are made one after the other: those behind the pages first, or the page Check this phone waits for all of the land's
+    began_at = host::now_ms();  r.lean = true;                                        // the first picture waits only for what it needs
     if LAND && !render::create(r, wide, high) { return false; }
     audio::create(a); build::create(b); reload_all();
     var chip: u8[>..] = []; format(chip, gfx::device_info().name, "; "); gfx::driver(chip); app::chip(g, chip);
@@ -93,6 +94,7 @@ export fn agon_frame_end() {
     let covered = app::shown(g) != app::Page.None && render::by_processor();
     if !w.ready { world::create(w, w.style, w.seed); }        // as prepare_frame does it: whoever asks for places in the world gets an answer, also before the first picture
     w.anchor = view.anchor;
+    if LAND && render::make_more(r) { var line: u8[>..] = []; format(line, "land: the last shaders are made, ", round((host::now_ms() - began_at) / 100.0) / 10.0, " s after the program began"); host::log(1, line); }
     if early() {
         let had = r.early.whole;
         if render::early_work(r, r.early, w, view, m.now, if had { 8.0 } else { 60.0 }) && !had { var line: u8[>..] = []; format(line, "land: first drawn by the processor, ", round(host::now_ms() - opened_at), " ms after the world was asked for, ", r.early.rays, " rays"); host::log(1, line); }
@@ -117,7 +119,7 @@ fn reload_all() {
 // A world is open, no page lies over it, and the shaders of its picture are still being made: the first time that takes seconds on a fast phone and may
 // take minutes on a slow one. So the processor draws the land until then (src/render/early.goose), and a line says what is going on. Never a black screen.
 fn early() -> bool { return LAND && app::in_world(g) && app::shown(g) == app::Page.None && !(world::warm() && render::warm(r) && (r.frame > 0 || render::early_seen(r.early))); }
-var opened_at = 0.0;              var drawn: i64 = 0;                var waited = false;               var counted: i64 = -1;
+var began_at = 0.0;               var opened_at = 0.0;              var drawn: i64 = 0;                var waited = false;               var counted: i64 = -1;
 fn wait_begins() { opened_at = host::now_ms();  drawn = 0;  counted = -1;  waited = false;  if LAND { render::early_again(r.early); } }
 fn say_wait() {
     let all = host::screen(); let made, many = render::made(r); let seconds = floor((host::now_ms() - opened_at) / 1000.0) as! i64;

@@ -35,7 +35,10 @@ struct FrameFacts {
     keeps: f32[4], work: u32[4],
 }
 
-struct Pass { name: u8[..24] = "", shader: u8[..48] = "", after: u8[..24] = "", pipeline: gfx::Handle = gfx::Handle { .. }, groups: bool = false }     // groups: a mod's own, over the whole picture
+struct Pass { name: u8[..24] = "", shader: u8[..48] = "", after: u8[..24] = "", pipeline: gfx::Handle = gfx::Handle { .. }, groups: bool = false, off: bool = false }     // groups: a mod's own, over the whole picture; off: not made yet, the picture goes without it
+// What a picture can do without for a while: what glass and water mirror, light that goes on from wall to wall more than once, light that water bundles. More than half of the renderer's shaders by
+// the time they take. If `lean` is set before `create`, they are made one after the other when all the others are there (make_more); a test has all from its first picture on
+let LATER = ["mirror", "learn 0", "learn 1", "caustics 0", "caustics 1", "caustics 2"];
 
 root struct Renderer {
     frame: i64 = 0,
@@ -75,6 +78,7 @@ root struct Renderer {
     people: People = People { .. },                            // the bodies of the other players (people.goose)
     given: data::Row<Ground>[>..] = [],                        // light/ground.json: what light does with a ground, by its name
     grounds: Dressed[>..] = [],                                // the materials of the land, with numbers and looks of their own (land.goose)
+    lean: bool = false,                                        // begin with the shaders that a first picture needs, make the others later
     early: Early = Early { .. },                               // the picture that the processor draws until all shaders are made (early.goose)
 }
 
@@ -89,7 +93,29 @@ fn add_own(r: Renderer&, name: const u8[:], shader: const u8[:], push: u32 = 0) 
 fn add_ray(r: Renderer&, name: const u8[:], shader: const u8[:]) {
     var whole: u8[..64] = "";
     format(whole, shader, if r.shows_stand_in { " WORLD=0" } else { " WORLD=1" });
-    r.passes.push(Pass { name: name, shader: shader, pipeline: gfx::compute(whole) });
+    var later = false;
+    if r.lean { for x in LATER { if x == name { later = true; } } }
+    r.passes.push(Pass { name: name, shader: shader, pipeline: if later { gfx::Handle { .. } } else { gfx::compute(whole) }, off: later });
+}
+// Once in every frame: the next of the shaders that came later. True once, when the last one is made
+fn make_more(r: Renderer&) -> bool {
+    if !r.lean || !warm(r) { return false; }
+    for &p in r.passes {
+        if !p.off { continue; }
+        if p.pipeline.generation == 0 {
+            var whole: u8[..64] = "";
+            format(whole, p.shader, if r.shows_stand_in { " WORLD=0" } else { " WORLD=1" });
+            p.pipeline = gfx::compute(whole);
+        }
+        let done, worked = gfx::is_ready(p.pipeline);
+        if !done { return false; }                             // one at a time
+        let word, number, two = split_once(p.name, ' ');
+        if !two || p.name == "learn 1" || p.name == "caustics 2" {            // the parts of one thing begin together
+            for &x in r.passes { let its, other, more = split_once(x.name, ' '); if its == word { x.off = false; } }
+        }
+    }
+    r.lean = false;
+    return true;
 }
 fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
     add_own(r, "sky 0", "render/sky.comp PASS=0");
@@ -197,9 +223,9 @@ fn look_around(r: Renderer&, dt: f32) {
 }
 
 // What the base game, the mods and the player want of the picture
-// All its shaders are made: `frame` waits for none of them. On the first start of a device that can take a while
+// All shaders that it needs are made: `frame` waits for none of them. On the first start of a device that can take a while
 fn warm(r: const Renderer&) -> bool {
-    for &p in r.passes { let done, worked = gfx::is_ready(p.pipeline);  if !done { return false; } }
+    for &p in r.passes { if p.off { continue; }  let done, worked = gfx::is_ready(p.pipeline);  if !done { return false; } }
     return true;
 }
 fn reload(r: Renderer&, d: const data::Store&) {
@@ -247,6 +273,7 @@ fn begin_pass(r: const Renderer&, name: const u8[:]) -> gfx::Handle { gfx::pass(
 // One pass, then those that mods have put after it or after one another: each over the whole picture, with what this one had under the numbers 32 to 47
 fn run_pass(r: const Renderer&, name: const u8[:], x: u32, y: u32 = 1, z: u32 = 1) {
     let nothing: u8[] = [];
+    if r.passes[find_pass(r, name)].off { return; }
     gfx::run(begin_pass(r, name), nothing, x, y, z);
     gfx::barrier();
     run_added(r, name);
