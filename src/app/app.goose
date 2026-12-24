@@ -13,11 +13,6 @@ import pages;
 import worlds;
 namespace app;
 
-// Pages that other packages draw. A row for one appears as soon as there is a page behind it.
-let HAS_MODS = false;                                            // mods::frame (WS2)
-let HAS_NET = false;                                             // net::frame (WS8)
-let HAS_DATA = false;                                            // data::choose keeps settings (WS2)
-
 root struct App {                                                // private
     page: i32 = 0,                                               // how many were opened so far
     pages: Page[..12] = [],                                      // open pages, the last one is on top; none: only the world
@@ -36,6 +31,7 @@ root struct App {                                                // private
     note: u8[..120] = "", note_end: f64 = 0.0,
     finger: i32 = -1, pressed_on: i64 = 0, tapped: i32 = -1,     // a tap beside a page
     clicked: bool = false,                                       // a button was used in this picture
+    has_data: bool = false,                                      // the files of the base game were read, so WS2's packages are here: settings are kept, and there are mods
     covered: core::Rect = core::Rect { .. },                     // the part of the screen that pages hide
     day: u8[..10] = "", yesterday: u8[..10] = "",
 }
@@ -72,7 +68,7 @@ fn opened(a: App&, worked: bool) {                               // what became 
     a.pages.clear();
     a.pages.push(Page.Start);
 }
-fn reload(a: App&, d: const data::Store&) { read_settings(a, d); }
+fn reload(a: App&, d: const data::Store&) { a.has_data = data::version(d, "light") > 0; read_settings(a, d); }
 
 // ── Which page is open ──────────────────────────────────────────────────────────────────
 

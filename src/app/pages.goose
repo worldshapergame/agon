@@ -71,8 +71,8 @@ fn start_page(a: App&, u: ui::Ui&) -> Wish {
     var items: Item[..8] = [];
     if a.inside { items.push(Item { text: ui::tr(u, "New world"), page: Page.NewWorld, .. }); }
     items.push(Item { text: ui::tr(u, "Worlds"), page: Page.Worlds, .. });
-    if HAS_NET { items.push(Item { text: ui::tr(u, "Join"), page: Page.Together, .. }); }
-    if HAS_MODS { items.push(Item { text: ui::tr(u, "Mods"), page: Page.Mods, .. }); }
+    items.push(Item { text: ui::tr(u, "Join"), page: Page.Together, .. });
+    if a.has_data { items.push(Item { text: ui::tr(u, "Mods"), page: Page.Mods, .. }); }
     if !a.device.checked { items.push(Item { text: check_text(u), page: Page.Check, .. }); }
     var wish = Wish.Stay;
     if ui::card(u, sheet(a, ROW + 8.0 + items.len * ROW), "") {
@@ -98,8 +98,8 @@ fn check_text(u: const ui::Ui&) -> u8[..200] {
 }
 fn quick_page(a: App&, u: ui::Ui&) -> Wish {
     var items: Item[..8] = [];
-    if HAS_NET { items.push(Item { text: ui::tr(u, "Play together"), page: Page.Together, .. }); }
-    if HAS_MODS { items.push(Item { text: ui::tr(u, "Mods"), page: Page.Mods, .. }); }
+    items.push(Item { text: ui::tr(u, "Play together"), page: Page.Together, .. });
+    if a.has_data { items.push(Item { text: ui::tr(u, "Mods"), page: Page.Mods, .. }); }
     items.push(Item { text: ui::tr(u, "Worlds"), page: Page.Worlds, .. });
     items.push(Item { text: ui::tr(u, "Settings"), page: Page.Settings, .. });
     items.push(Item { text: ui::tr(u, "Save now"), wish: Wish.Save, .. });
@@ -261,8 +261,8 @@ fn settings_page(a: App&, u: ui::Ui&) -> Wish {
     items.push(Item { text: ui::tr(u, "Audio"), page: Page.Audio, .. });
     items.push(Item { text: ui::tr(u, "Playing together"), page: Page.Others, .. });
     items.push(Item { text: ui::tr(u, "About"), page: Page.About, .. });
-    if !ui::card(u, sheet(a, TITLE + (if HAS_DATA { 0.0 } else { 54.0 }) + items.len * ROW + END), ui::tr(u, "Settings")) { return back(a); }
-    if !HAS_DATA { ui::label(u, ui::tr(u, "For now they last until Agon ends: the part of the game that keeps them is still missing.")); }
+    if !ui::card(u, sheet(a, TITLE + (if a.has_data { 0.0 } else { 54.0 }) + items.len * ROW + END), ui::tr(u, "Settings")) { return back(a); }
+    if !a.has_data { ui::label(u, ui::tr(u, "For now they last until Agon ends: the part of the game that keeps them is still missing.")); }
     let wish = menu(a, u, "settings", items);
     ui::card_end(u);
     return wish;
@@ -272,10 +272,10 @@ fn read_settings(a: App&, d: const data::Store&) {
     var l: data::Row<Layout>[>..] = [];
     var v: data::Row<Volume>[>..] = [];
     var p: data::Row<core::Profile>[>..] = [];
-    if data::table<Quality>(d, "light", q) { for r in q { if r.name == "quality" { a.quality = r.value; } } }
-    if data::table<Layout>(d, "ui", l) { for r in l { if r.name == "layout" { a.layout = r.value; } } }
-    if data::table<Volume>(d, "sounds", v) { for r in v { if r.name == "volume" { a.volume = r.value; } } }
-    if data::table<core::Profile>(d, "profile", p) { for r in p { if r.name == "player" { a.profile = r.value; } } }
+    if data::table<Quality>(d, "light", "quality", q) { for r in q { if r.name == "quality" { a.quality = r.value; } } }
+    if data::table<Layout>(d, "ui", "layout", l) { for r in l { if r.name == "layout" { a.layout = r.value; } } }
+    if data::table<Volume>(d, "sounds", "volume", v) { for r in v { if r.name == "volume" { a.volume = r.value; } } }
+    if data::table<core::Profile>(d, "profile", "player", p) { for r in p { if r.name == "player" { a.profile = r.value; } } }
     a.styles.clear();
     host::wish_hz(a.quality.rate);
 }

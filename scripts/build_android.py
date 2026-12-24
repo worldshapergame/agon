@@ -100,6 +100,8 @@ def libraries(abi):
             steps.run(strip, f'making {name} smaller')
             steps.made(small, [file], strip)
         out[name] = small
+    for made in program.mod_programs('android' if abi == PHONE else 'emulator'):       # libagonc.so and libagonmod.so, already small
+        out[made.name] = made
     return out
 
 

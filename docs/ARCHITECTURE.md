@@ -1724,6 +1724,7 @@ export fn agon_frame_begin() -> bool {
     gfx::frame_begin();                                       // waits for a free slot first, so that the input is fresh
     if gfx::renewals() != renewals { renewals = gfx::renewals(); again(); }
     lists.events.clear(); host::poll(lists.events); dt = host::frame_time();
+    mods::steps(lists.events, app::shown(g) == app::Page.Mods);                // Back and Esc go through its own pages first
     let asked = app::events(g, lists.events);  if asked != app::Wish.Stay { wish = asked; }
     keys();
     if check::is_open() && check::events(lists.events) { let done, exact = check::outcome(); app::leave_check(g, done, exact); }
@@ -1740,6 +1741,7 @@ export fn agon_frame_begin() -> bool {
 export fn agon_input() {
     if check::is_open() { return; }
     page = build::frame(b, lists.events, s, w, m, c, view, u, dt);
+    p.playing = b.mode == build::Mode.Play; player::fingers(p, u);          // in Play the player walks, and the fingers find stick and buttons
     player::frame(p, s, w, view, lists.events, dt);
     session::clock(s, host::now_ms(), host::refresh_hz());
 }
@@ -1754,8 +1756,11 @@ export fn agon_screen_begin() {
     });
     let link = net::status(n);
     let asked = app::frame(g, u, d, picture, link);  if asked != app::Wish.Stay { wish = asked; }
-    if app::shown(g) == app::Page.Mods { mods::frame(); }
+    if app::shown(g) == app::Page.Mods { mods::frame(); if mods::closes() { app::back(g); } }                  // its cross
+    mods::room(if app::shown(g) == app::Page.Together { core::Rect { .. } } else { app::room(g) });             // no panel of a mod covers a page
     if app::shown(g) == app::Page.Together { net::frame(n, s, u); }
+    net::door(n, s, u);                                       // somebody wants to come in
+    together();
     mods::sync();                                             // the host's set for guests, consent page
     for o in session::talk(s) {                               // messages and notes for mods: the bridge; pings: build
         match o.command {
@@ -1791,6 +1796,12 @@ fn hear(alone: bool) {                                        // alone: the page
     if app::clicked(g) || tapped { audio::touch(a, "tap"); }
     if ended { audio::touch(a, "chime"); audio::touch(a, "chime", 1.0, 1.26, 0.16); audio::touch(a, "chime", 1.0, 1.498, 0.32); }
     if alone { audio::frame(a, view, [], [], dt); } else { audio::frame(a, view, session::events(s), lists.signals, dt); }
+}
+fn together() {                                               // what the page Play together asks for
+    if net::closed(n) { if net::status(n).state == net::State.In { g.pages.clear(); } else { app::back(g); } }      // arrived: the world, without any page
+    var line: u8[>..] = [];
+    if net::news(n, line) { app::tell(g, line); }
+    if net::home(n) && app::in_world(g) { open_world(false); }                 // the visit is over: the own world again, as it was saved before
 }
 fn follow() {                                                 // what the player asked for
     if wish == app::Wish.ResetView { view = core::View { anchor: view.anchor, .. }; return; }
@@ -1875,6 +1886,7 @@ struct Formula { code: u8[..96] = [], inputs: u8 = 0 }
 
 fn open(d: Store&, sources: const Source[:], choices: const u8[:]) -> bool;   // reads all files, or the cache
 fn table<T>(d: const Store&, kind: const u8[:], out: Row<T>[>..]&) -> bool;   // like, add, change, remove → one typed list
+fn table<T>(d: const Store&, kind: const u8[:], only: const u8[:], out: Row<T>[>..]&) -> bool;      // the same for one item: a kind whose items are different structs
 fn version(d: const Store&, kind: const u8[:]) -> u32;                        // grows when a file of this kind changed
 fn choose(d: Store&, kind: const u8[:], item: const u8[:], field: const u8[:], value: const u8[:]);   // a setting of the player; "" resets
 fn problems(d: const Store&) -> const Problem[:];
@@ -1905,6 +1917,9 @@ var reach: Reach? = null;                                        // state is glo
 fn boot(all: Reach&) -> bool;                                    // installed mods, active pack, data; safe start after a crash
 fn poll() -> bool;                                               // true: data changed, packages reload
 fn frame();                                                      // manager, packs and editor pages
+fn steps(events: host::Event[>..]&, open: bool);                 // before `app::events`: Back and Esc go through these pages first (open: the page Mods is)
+fn closes() -> bool;                                             // after `frame`: the cross of the first page was used, the page Mods closes
+fn room(free: core::Rect);                                       // the part of the screen that no page hides: panels of mods stay inside it
 fn sync();                                                       // serve, ask, fetch, switch (MULTIPLAYER.md §12)
 fn manifest(out: u8[>..]&);                                      // ids, versions, hashes, order, shared settings, choices
 ```
