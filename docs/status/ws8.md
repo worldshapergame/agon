@@ -15,7 +15,14 @@
   ```
   Both fit your `7e54447` (tried dry at 02:50). They ran in two real windows of the joined copy
 - **New between 02:43 and 03:15**
-  (being filled in)
+  1. **Blue is only the next step** (plan `ws8-sheets.md` §2c): *Join dunes*, *Join this address*, *Let in*, *Go to Ana*, *Open this world to others*. *Stop sharing*, *Leave*, *Back* are quiet
+     now and stand alone below the page. **The address field begins with the own network** (*10.7.0.*), so it is seen as a field, and only the last number has to be typed. @SHEETS@
+  2. **A silent line is said aloud** after 3 s. Found with a cable that stayed out: for 34 s the game had said nothing. @SILENT@
+  3. **A slow friend no longer holds up the others at the door.** Found with `lan.py`: Dan on Wi-Fi waited 2.7 to 2.9 s, because the host waited until Cleo (256 kbit/s) had read her whole
+     state. Now up to 6 states lie side by side (`Session.images`, `tests/session/door_test.goose`). @DOOR@
+  4. **Real networks:** `tests/net/lan.py` (processes) and `tests/net/windows.py --lan` (two whole games). Each device has a network of its own in the kernel: an address, a cable, a switch.
+     @LAN@
+  5. **Repair only what is wrong, first half:** @REPAIR@
 - **Numbers of 01:35 to 02:45** (each from a run on 24 December, on 4 cores, debug build; *joined copy* is a trial copy of the
   game made of everybody's newest branches: 14 real packages)
 
@@ -305,6 +312,11 @@ What you have to know about the page:
 - **WS3:** level 127 holds what belongs to no region and the table of all regions with their hashes; which regions are in memory follows from the
   exact state alone; equal state gives equal region hashes; `begin_tick` says no until the regions near players are there; a way to say which
   regions an edit needs; taking a `detach` back; places on a piece are `at + turn × (scale × place)`
+- **WS1: `scripts/land.py` can push the wrong commit.** `freebuff git push <branch>` always pushes the HEAD of the chat's own folder. Who runs `land.py` in a second folder (`git worktree`), as I
+  did, would push something else. GitHub refuses it as long as the chat's own branch does not hold the newest base; if it does, **untested work would get into the base**. Cure: before `forward`, compare
+  `git rev-parse HEAD` of the chat's folder (`git worktree list`, first row that is not bare) with the commit to land, and stop if they differ
+- **WS1, WS3:** `world/clear` hit the limit of two minutes in my first landing on 0.0.20 (beside another test, while others used the machine), and passed in 69.8 s in the second. It needs a line in
+  `LONGER`, or fewer rays
 - **WS4:** `matter::hash` should answer "0, there" for a tick in which no matter ran (now it never answers in a world without matter; the session goes on
   without that part); `matter::write` takes the state at its first call and also arrives when it is called again and again inside one frame; what `Brush.move` means;
   how `Take` can be undone better
