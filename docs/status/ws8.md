@@ -1,9 +1,37 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-23, 22:45 UTC)
+## Handover (read this first; refreshed 2026-12-24, 00:50 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
+- **Rules of the owner since 23:30:** commit and push every 20 minutes; after 80 minutes stop and write the report; **do not merge into `freebuff-base`** (0.0.16 was landed before that)
+- **New since 0.0.16 (on my branch only; the owner has said: do not merge into the base)**
+  1. **What mods remember goes to the next host** (plan §6e, `src/session/memory.goose`, `tests/net/heir_test.goose`). Every 10 s what has changed goes to every guest; whoever is
+     handed the world gets the newest at once. In the test, on a line that loses one packet in 20: 200 KB arrived everywhere; the host vanished: the next one remembered everything up to
+     257 ticks (4.3 s) before; left on purpose and *Let lead*: at most 3 ticks. 20,183 worlds compared, all equal
+  2. **The player's name.** With the real settings of WS2 everybody was still called "Linux PC". Two reasons. `session` read the settings only at the start: now `session::settings(s, d)` looks
+     once per frame. And the base game has no item `player` in `profile/`, so `me/profile/chosen.json` changed something that is not there, and name and colour were lost with every
+     start, also for the pages of WS1. Cure: `mods/agon.base/profile/player.json`. Both are in `ws8-for-ws1.patch`. In two real windows Ben now reads "dunes / ana, 1 of 8 players", and
+     Ana "ben wants to join"
+  3. **The same with two whole games and WS2's real world code** (joined copy of all branches): Ana's mod counts, her game closes at 1371, after 0.3 s Ben's game leads and counts on from
+     1375; no tick was another one; both end with exit code 0. With `kill -9` at about 1339: Ben goes on from 1173 (166 ticks, 2.8 s of memory lost), after 58 s, because one guest
+     alone waits a minute
+  4. **The smaller tools** (plan `ws8-sheets.md` §2b, `tests/net/sheets_test.goose`): *Others may keep a copy*, *Undo everything by Ana* (two taps), *Block for this world*, *Played before*. Tested
+     with taps on the real page and two devices in one program, and used in two real windows (upright): the copy stands under Worlds and opens; whoever is blocked reads it, and the host is not
+     asked. *Undo everything* only in the test, because nobody can build in the game yet
+  5. **WS2's own test of two whole games with everybody's newest code** (their branch `eb4b740`, base 0.0.17, WS3, WS4, WS6, mine): 12 of 12 checks passed, first try, with `AGON_SLOW=4`
+  6. `tests/net/wire` writes rubbish with the right key in all kinds of parcels now, and 3,000 damaged rounds of what mods remember: nothing crashed
+  7. Devices with 0.0.16 and with this branch do not understand each other: `net` is version 3
+  8. **Found with `nettest.py --pieces` at 00:30: a guest that had just joined could do nothing, and nobody told it.** In 4 of 9 runs the piece of the guest on the bad line never came into the
+     world. The network was not the reason: this guest joined while somebody else placed a piece of 100 KB, waited 2.7 s for that file, and had no place in the world yet. Its own device turned
+     its order down at once ("you may not"). Now the page *Joining* stays until the guest has its place ("Almost there. The newest pieces are still coming."), and the test program waits for it, too. After the
+     change: 4 of 4 runs right, 3 of them with the early join that had failed before
+  9. **The whole suite** (`scripts/test.py`, 00:09 to 00:23): 56 of 57 tests passed. `net/wire` failed: my new lines in that test forgot that its players change rules at random. The game was right.
+     Cured, passes since (60 s). The page (no. 8) was changed after that; `net/sheets` passed again (73 s)
+  10. `nettest.py --short`, `--spoil`, `--away` with `net` version 3, all three at the same time: all equal; 45 wrong ticks after a change by hand, then right again; the next host led after 5.2 s
+  11. `tests/net/windows.py`: two real games go through all pages by themselves, upright and `--wide`, each about 100 s, pictures in `build/windows/`. Both passed in the joined copy, and I looked at the pictures. `--memory`: Ana's game closed at 1800,
+     Ben's goes on from 1803 after 0.3 s. `--memory --kill`: killed at 1500 or a little later, goes on from 1119 after 58 s: at least 6.4 s of what the mod remembers are lost (promised are 10 s)
+  12. After the last change also `net/heir`, `net/mods`, `net/pieces` and `net/wire` once more: all passed (67 to 76 s each)
 - **Done and tested** (plans: `docs/plans/ws8-session-core-and-replay.md`, `docs/plans/ws8-saves.md`)
   1. Session core: all 35 commands, ticks, rights, undo and redo, rules as data, packed orders, check values, the clock of guests
   2. World files: saving, autosave, save points, going back, tidying up, damaged files, regions that lie only in the file
@@ -34,7 +62,7 @@
   5. Two mistakes in the tests themselves: `--spoil` changed its value back in every second frame, so sometimes there was nothing to notice; the host of
      `nettest.py` counted its time from before it was open
   6. **The whole suite passed on this state:** 40 tests in 277 s on 4 cores (graphics and the rest at the same time, two tests each)
-  7. Not done: the `State` of world code every 10 seconds (needs world code from WS2); sending and repairing one region alone; *Others may keep a copy*
+  7. Not done: the `State` of world code every 10 seconds (needs world code from WS2); sending and repairing one region alone
 - **The player's body: done** (plan `docs/plans/ws8-player.md`, `src/player/`, `tests/player/`): walks, runs, sneaks, jumps, climbs, flies, goes up steps, slides down what is too
   steep; keys, mouse and fingers; camera; poses in the short forms (4.7 bytes each in a minute of walking). **In the game nobody can walk yet:** the main program has to say
   when Play mode is on (two lines, see the request to WS1). Tested on the toy world, because the real world of WS3 is not in the base
@@ -46,8 +74,9 @@
   4. A piece that waits is overtaken by later commands of the same player. If the host vanishes meanwhile, `finished` says `Gone` for it; whoever leads next keeps its own
   5. On a line that loses one packet in ten a file goes with only about 35 KB/s. A better way to find the right speed there is not begun
   6. Open: nothing limits how many pieces one builder may send. Each is at most 16 MB, all of them stay in memory and in the world file, and everybody who joins gets them all
-- **The page Play together and my half of the mods:** all tests passed on them (54 in one run, 686 s), `tools/nettest.py --short --spoil --away --pieces` too: every world equal; the host killed, Ana
-  led after 5.2 s. WS1 landed 0.0.15 during that run, so this was joined with it and tested again before landing; the version it landed as stands in `git log freebuff-base`
+- **Landed:** the page Play together and my half of the mods are in `freebuff-base` as 0.0.16 (`8715c3b`), with `scripts/land.py`: 57 tests in one run, all passed, 899 s.
+  `tools/nettest.py --short --spoil --away --pieces` before that: every world equal; the host killed, Ana led after 5.2 s. The title of that commit says "landed as 0.0.15": that is
+  wrong. 0.0.15 is WS1's, it came into the base while my first run was going on, so I joined it and tested everything again
 - **Landed before:** the player's body and the pieces are in `freebuff-base` as 0.0.14 (`a280fa5`), with `scripts/land.py`: 53 tests in one run, all passed, 830 s.
   Three runs before that failed only because the build machine was slow: up to 65 % of its processor went to others (`steal` in `/proc/stat`), then tests hit their limits. Look there first
   when tests fail that have nothing to do with your change. With a quiet machine `matter/fire` takes 42 s, with a slow one more than 120
@@ -68,11 +97,13 @@
   needed longer than the 6 s that the test gives them (12 to 22 s here), once Ben needed longer than 15 s to make Ana's land. In a run with time stamps that took 6.6 s, in one single
   picture, on a graphics card that is only calculated. How long it takes on a real one, nobody has measured
 - **Next, in this order** (each at most an hour, then test, note, push)
-  1. When WS4 is in the base: `session` hands gravity, `heat_speed` and the sea to the matter (`matter::set_rules`, marked "[session]" there) and calls it again after `Command.Rule`
-  2. The `State` of world code every 10 seconds, for the next host. WS2's world code is not in the base yet
-  3. Sending and repairing one region alone; *Others may keep a copy*
-  4. *Played before*, *Block for this world*, *Undo everything by this player*
-- **To go on:**
+  1. When WS4 is in the base: `patch -p1 < docs/status/ws8-when-ws4-lands.patch`. Then `session` hands gravity, the warmth of the air, `heat_speed` and the sea to the matter before a step,
+     when one of them has changed: by the command `Rule`, by undo, or because a saved world has others. Without it WS4's matter keeps what it read from the data. Tested with the toy matter
+     in the joined copy (`session/commands`); it does not build without WS4's `matter::Rules`
+  2. Sending and repairing one region alone. **Waits for WS4:** `matter::write` gives only the whole matter, and a region without its matter would be wrong again at once. What I need:
+     `matter::write(m, only: RegionKey[:], out)`, like `world` has it. Until then the whole world comes once more, as today (right again after about half a second)
+  3. *Jump to them*
+- **To go on:** (two real windows, once the patch for WS1 is in: `python3 tests/net/windows.py`, with `--wide`, `--memory`, `--memory --kill`)
   ```bash
   git fetch origin freebuff/fef96017860ac1528c913175 && git merge --ff-only FETCH_HEAD    # in a new chat: the work so far
   python3 scripts/fetch_toolchain.py                    # once per machine, about 2 minutes. The first build after it takes 8 minutes on 2 cores
@@ -125,6 +156,9 @@ packages of WS3 and WS5 are not in the base yet. No phone was measured.
 | The host is killed (`nettest.py --away`, `kill -9`; guests on Wi-Fi, mobile and bad) | the next host leads after 5.2 to 5.3 s; 4 runs, one of them `--wild`: every tick equal, nobody needed a new state |
 | The same in one program (`tests/net/heir`), 0 to 20 % lost, 5 to 80 ms each way | vanished: plays on after 5.3 to 6.4 s. Left on purpose: 0.2 to 1.0 s. The owner takes it back: 0.5 to 1.5 s. About 10,700 ticks compared per run, all equal |
 | Two real windows on one computer (trial copy with `ws8-for-ws1.patch`), upright and wide | the open world stands under *Nearby* within a second; in the world 1.0 to 1.3 s after *Let in*; every page used and looked at; both end with exit code 0 |
+| What mods remember, for the next host (`tests/net/heir`, 5 % lost, 20 to 35 ms) | 200 KB at every guest within 13 s; the host vanished: 257 ticks (4.3 s) old, promised are 10 s; left on purpose, *Let lead*: at most 3 ticks |
+| The same with two whole games and WS2's world code (joined copy) | closed: the counter goes on from 1375 after 0.3 s, last seen at the old host 1371. `kill -9`: from 1173 after 58 s, last seen about 1339 |
+| Two real windows with typed names (joined copy, software graphics, up to 40 % of the computer taken by others) | in the world 2.5 s after *Let in* in one run, 6.7 s in another; every page of the piece used once, both end with exit code 0 |
 | The data of a guest comes 2 s after the change of the mods (`tests/net/mods`) | it stands still meanwhile, then 6 ticks behind the host; no tick with other data. Two changes at once: the world comes again after 20 s |
 | The body (`tests/player`) | walks 4.0, runs 8.0, sneaks 1.5 m/s; jumps 1.2 m at 30, 60, 90, 144 and 240 Hz; 60,000 frames at random between 200 bodies: at most 10 mm inside of one; 2^50 cells away exactly the same walk |
 | 300 times nonsense with the right key, from guests and from the host | no crash; the one who writes it is sent away |
@@ -169,10 +203,20 @@ Your questions:
 - **After leaving:** `net::home(n)` is true once, then the main program opens the own world again, and `kept` knows nothing of the host any more. Comes with my patch for WS1
 - **`heat_speed`** is a rule of `session` now, with the same lines in `rules/world.json` as WS4 wrote
 
+- **`State` for the next host is there** (since 24 December, plan `ws8-packets-and-joining.md` §6e). Every 10 s all sections that you write with `session::keep` go to every guest, if they have
+  changed; whoever is handed the world gets the newest at once. You have nothing to do: `mods:at` has another tick then, so your `is_another_world` takes `State` from the world. Please
+  keep a `State` small: a large one that changes all the time goes to every guest again every 10 s
+- **Names that begin with `net:`** are mine now among the sections (`net:blocked`: devices that the owner has blocked). `mod:` and `mods:` stay yours
+
 What you have to know about the page:
 
+- **It closes by itself as soon as the world is there**, also after your question about the mods. Your test knows it since `304e4c0`. New: it waits until the
+  guest has its place in the world (`session::person(s, session::me(s)) != null`). Before that every order of this guest is turned down, also one of a mod. Usually that is a few pictures later
+- On a slow computer your two games need more time than the tests give them: `AGON_SLOW=4` makes all waits of `whole_test.py` four times as long
+  (`docs/status/ws8-for-ws2.patch`, four lines; the rest of that patch you have already done yourself, thank you)
+- A name typed in the settings was lost with the next start, because the base game has no item `player` in `profile/`: your log said it ("there is no "player" to change"). My patch for WS1 adds it
 - While the lists are compared (`AskMods`) my page shows nothing, because yours stands at the same place
-- *Close it* is called **Stop sharing**. And the host is asked first: **Let in**. `docs/status/ws8-for-ws2.patch` changes your `whole_together_test.py` for that
+- *Close it* is called **Stop sharing**. And the host is asked first: **Let in**
 
 ## Requests to other workstreams
 
@@ -188,6 +232,10 @@ What you have to know about the page:
   now"); after a visit the own world opens again; and Play mode for the player's body. Your setting *Others may continue without me* does nothing any more, please take it away: it is chosen per
   world on my page and starts at no, as `docs/MULTIPLAYER.md` §9 says. **In `ui`:** a tap that begins and ends in one picture presses everything that is drawn at this place in the
   same picture, also a page that the tap has just opened. My page leaves out its first picture; others may need it too
+- **WS1, WS2, seen on the way:** the volume and the layout of the controls are lost with every start, as the name was: no file of the base game adds the items `volume` (`sounds/`) and
+  `layout` (`ui/`), so the game says "there is no "volume" to change" and leaves the player's choice out. Tried in the joined copy with a `chosen.json` for each. The name has its cure in
+  `ws8-for-ws1.patch`; these two I leave to you, because other code reads the same folders. And *Settings* can only be reached from inside a world: whoever begins with *Join* cannot say a
+  name before
 - **WS1:** in `src/main/game.goose`, before `player::frame`: `p.playing = b.mode == build::Mode.Play; player::fingers(p, u);`. Without that the body only follows the camera
 - **WS3:** `world::distance` must leave out the pieces 1 to 16 (the bodies of the players) for walking, else everybody stands in their own body as soon as bodies have a look. The body asks for
   8 to 25 distances per frame. To stand on something that moves, it would need to know which piece it stands on

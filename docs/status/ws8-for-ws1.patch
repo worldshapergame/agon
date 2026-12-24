@@ -28,11 +28,12 @@
      mods::sync();                                             // the host's set for guests, consent page
      for o in session::talk(s) {                               // messages and notes for mods: the bridge; pings: build
          match o.command {
-@@ -101,6 +104,12 @@
+@@ -101,6 +104,13 @@
      if ended { audio::touch(a, "chime"); audio::touch(a, "chime", 1.0, 1.26, 0.16); audio::touch(a, "chime", 1.0, 1.498, 0.32); }
      if alone { audio::frame(a, view, [], [], dt); } else { audio::frame(a, view, session::events(s), lists.signals, dt); }
  }
 +fn together() {                                               // what the page Play together asks for
++    session::settings(s, d);                                  // a name that was just typed
 +    if net::closed(n) { if net::status(n).state == net::State.In { g.pages.clear(); } else { app::back(g); } }      // arrived: the world, without any page
 +    var line: u8[>..] = [];
 +    if net::news(n, line) { app::tell(g, line); }
@@ -41,3 +42,13 @@
  fn follow() {                                                 // what the player asked for
      if wish == app::Wish.ResetView { view = core::View { anchor: view.anchor, .. }; return; }
      if app::in_world(g) { session::save(s, w, m, c); }        // also before another world is opened
+--- /dev/null
++++ b/mods/agon.base/profile/player.json
+@@ -0,0 +1,7 @@
++// The player. What it chooses on the page Playing together lies in me/profile/chosen.json as a change to this item. Without the item every choice
++// was lost with the next start: there was no "player" to change. An empty name: the device is called by its own.
++{
++  "add": {
++    "player": { "name": "" },
++  },
++}

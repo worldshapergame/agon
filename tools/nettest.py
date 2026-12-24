@@ -228,6 +228,7 @@ def main():
         results.append(json.loads(rows[-1]) if rows else {})
         if code != 0 or not rows:
             failed.append(f'{guest["name"]} ended with {code}: {text[-600:]}')
+    (box / 'results.json').write_text(json.dumps(results, indent=1))         # everything each device said about itself, for looking closer
     right = {(age, tick): (state, ms) for age, tick, state, ms, _ in ticks(box / 'Host/ticks')}
     h = results[-1]
     if away:                                                 # the killed host has written nothing down: the guests are compared with each other

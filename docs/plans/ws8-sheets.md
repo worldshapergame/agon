@@ -2,7 +2,7 @@
 
 Owner: WS8. What the player sees: `docs/MULTIPLAYER.md` §14. Drawn with the widgets of `ui` (`docs/ARCHITECTURE.md` §10.5), like the pages of
 the shell (`docs/plans/ws1-shell.md` §2). State: **built** (`src/net/sheets.goose`, `tests/net/sheets_test.goose`).
-Two things came out differently than planned, see §2a.
+Three things came out differently than planned, see §2a.
 
 ## 1. One page, five faces
 
@@ -13,6 +13,7 @@ Two things came out differently than planned, see §2a.
 | --- | --- | --- |
 | `Off`, `Lost` | Play together | what went wrong the last time, if anything; **Open this world** (only if one is open); a field *Address of a world*; the worlds nearby, a tap joins; "No world nearby is open yet." |
 | `Looking`, `Joining`, `AskMods`, `Loading` | Joining | what happens now: *Looking for it*, *Waiting for the host's yes*, *Comparing the mods*, *Loading the world, 45 %*; **Cancel** |
+| `In`, joining, no place in the world yet | name of the world | *Almost there. The newest pieces are still coming.*; **Cancel**. As soon as the own place is there, the page closes itself |
 | `Hosting` | Playing together | *Address 192.168.1.20* (a tap copies it); switches *People nearby can see this world*, *Ask me before someone joins*; *New people may: build* (a tap changes it); everybody with role and delay; **Stop sharing** |
 | `In` | name of the world | everybody with role and delay; **Leave** |
 | `Hosting`, a name was tapped | that name | role (a tap changes it), *Give the world to Ana*, *Remove* |
@@ -41,9 +42,24 @@ Two things came out differently than planned, see §2a.
    settings does nothing; WS1 is asked to take it away.
 2. **Whoever was let in is not asked for again.** The test showed it: Philomena gave her world to Ana, and then Ana was asked whether Philomena may come in. `net` knows the keys of
    those who were let in (`family`), and a key cannot be copied. *Send away* forgets the key.
+3. **`session::reload` alone does not bring a new name.** With the real settings of WS2, Ana typed her name and was still called "Linux PC" on the page: `data::choose` changes the
+   data at once, but `reload` comes only when files or mods have changed. Now `session::settings(s, d)` looks once per frame whether the profile is another one (one line in the patch for WS1).
 
 Found by the same test: **a host whose disk is full** let guests wait at "Loading the world, 0 %" for ever, because the world for guests goes through the save file. Now the host tries
 ten times, then the guest reads "The host cannot save its world right now, so nobody can come in."
+
+## 2b. The smaller tools, added later
+
+1. **Others may keep a copy** (switch of the owner, rule `copies`, starts at no). Then every guest has the button *Keep a copy* on its page. It writes the world as it is now into
+   `worlds/` (`session::keep_copy`, the next frames of `autosave`), under the name of the world, or "Dunes 2" when there is one already. The name comes from somebody else, so letters that
+   no file may have become "-". Opened later, it belongs to whoever kept it.
+2. **Undo everything by Ana** (owner only, two taps): the command `Undo` with entry 0, which the session has had from the start. It reaches as far back as the list of actions does: 512.
+3. **Block for this world** (owner only): the key of that device goes into the section `net:blocked` of the world. So it stays blocked after a restart, and at the next host, too (§6e of
+   the plan for packets). Whoever is blocked reads "The owner of this world does not let you in any more.", and nobody is asked. *Blocked devices: 1* on the page of the host takes it back, for all
+   at once. Somebody who deletes the files of Agon has a new key; then the host is asked as for anybody new.
+4. **Played before**: up to 8 worlds, four of them on the page, below those nearby; with the address of that time (`net/before.txt`). At home an address may have changed the next day: then the
+   world stands under *Nearby*, if it is open.
+5. The page of a person is a list now, because it can have six buttons and has to fit into a small window.
 
 ## 3. How it is checked
 
@@ -54,4 +70,4 @@ ten times, then the guest reads "The host cannot save its world right now, so no
 
 ## 4. Not in this piece
 
-*Played before*, *Block for this world*, *Undo everything by this player*, *Jump to them*, the badge on the status pill (WS7), codes and links (open decision).
+*Jump to them*, the badge on the status pill (WS7), codes and links (open decision).

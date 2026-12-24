@@ -23,7 +23,7 @@ let NOWHERE = core::RegionKey { .. };   // the key of sections that are no regio
 let REST_KEY = core::RegionKey { level: REST, .. };
 
 struct Pending { name: u8[..56] = "", key: core::RegionKey = core::RegionKey { .. }, hash: u64 = 0, from: i64 = 0, size: i64 = 0 }     // waits in Session.raw
-struct Kept { name: u8[..56] = "", from: i64 = 0, size: i64 = 0 }                      // a section of somebody else, in Session.kept_bytes
+struct Kept { name: u8[..56] = "", from: i64 = 0, size: i64 = 0, stamp: i64 = 0 }                      // a section of somebody else, in Session.kept_bytes
 struct About { name: u8[..48] = "", tick: i64 = 0, saved: i64 = 0, bytes: i64 = 0, mods: u64 = 0, things: i64 = 0 }      // for the list of worlds; saved: seconds since 1970
 
 fn trouble(s: const Session&) -> const u8[:] { return s.trouble[..]; }                 // what went wrong with the file, in words; "": nothing
@@ -318,6 +318,7 @@ fn autosave(s: Session&, w: const world::World&, m: matter::Matter&, c: const lo
         s.saved_ms = now_ms;
         return;
     }
+    if s.copy_to.len > 0 { write_copy(s, w, m, c);  return; }
     if s.file.len == 0 { return; }                                                      // a world without a file
     if s.saved_ms < 0.0 || s.saved_ms > now_ms { s.saved_ms = now_ms; }
     if m.awake > 0 { s.touched = true; }
@@ -329,6 +330,27 @@ fn autosave(s: Session&, w: const world::World&, m: matter::Matter&, c: const lo
     var name: u8[..48] = [];
     if s.role != Role.Guest && !first && now - last_point(s) >= POINT_SECONDS { format(name, "@", now); }
     capture(s, w, m, c, name);
+}
+// A guest keeps the world as it is now, in a file of its own (its whole path, as for `open`). `autosave` writes it, in the next frames. Then `copied` is 1, or -1.
+fn keep_copy(s: Session&, file: const u8[:]) -> bool {
+    if s.role != Role.Guest || rule(s, "copies") <= 0.0 || !s.ready || s.worlds == 0 || s.again || s.copy_to.len > 0 || file.len == 0 { return false; }
+    s.copy_to.append(file);
+    s.copying = false;
+    s.copied = 0;
+    return true;
+}
+fn write_copy(s: Session&, w: const world::World&, m: matter::Matter&, c: const logic::Circuit&) {
+    if !s.copying {                                                                     // first a save as always, but the world of a host has no file here: it lies in the memory
+        capture(s, w, m, c, "");
+        s.copying = true;
+        return;
+    }
+    var bytes: u8[>..] = [];
+    var pieces: u64[>..] = [];
+    let good = s.newest >= 0 && one_state(s, s.newest, bytes, pieces) && write_file(s.copy_to, bytes);
+    s.copied = if good { 1 } else { -1 };
+    s.copy_to.clear();
+    s.copying = false;
 }
 fn may_save(s: Session&) -> bool {
     if is_own_file(s) { return true; }
@@ -350,6 +372,7 @@ fn keep(s: Session&, section: const u8[:], bytes: const u8[:]) {
     if i >= 0 {
         if bytes.len > 0 && s.kept_bytes[s.keeps[i].from..s.keeps[i].from + s.keeps[i].size] == bytes { return; }
         s.keeps.remove_at(i);
+        s.stamp += 1;
     }
     var used = 0;
     for &k in s.keeps { used += k.size; }
@@ -365,7 +388,8 @@ fn keep(s: Session&, section: const u8[:], bytes: const u8[:]) {
         if old >= 0 { s.gone.push(Where { name: section, .. });  take_out(s.sections, s.homes, old); }
         return;
     }
-    s.keeps.push(Kept { name: section, from: s.kept_bytes.len, size: bytes.len });
+    s.stamp += 1;
+    s.keeps.push(Kept { name: section, from: s.kept_bytes.len, size: bytes.len, stamp: s.stamp });
     s.kept_bytes.append(bytes);
 }
 fn kept(s: const Session&, section: const u8[:], out: u8[>..]&) -> bool {
