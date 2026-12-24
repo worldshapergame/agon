@@ -1,0 +1,33 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// picture only
+// shaders/world/plan.comp (WS3): the first pass of a frame: what was asked for, how much of it fits into this frame, and whether
+// bricks run short. Plan: docs/plans/ws3-pages.md §3.
+#include "pages.glsl"
+layout(local_size_x = 1) in;
+
+int left_in(uint kind) {                       // bricks or lists that are ready to be taken
+    uint s = P_SPARE + kind * 8u;
+    return int(min(p_mem[s + S_COUNT], p_mem[s + S_ROOM])) - int(p_mem[s + S_NEXT]);
+}
+void main() {
+    for (uint n = 0u; n < 4u; n++) {
+        uint q = P_QUEUES + n * 8u, done = p_mem[q + Q_GROUPS], head = p_mem[q + Q_HEAD] + done, tail = p_mem[q + Q_TAIL], room = p_mem[q + Q_ROOM] + 1u;
+        if (tail - head > room) tail = head + room;            // those found no place in the ring
+        p_mem[q + Q_HEAD] = head;
+        p_mem[q + Q_TAIL] = tail;
+        p_mem[q + Q_GROUPS] = min(tail - head, p_mem[q + Q_MOST]);
+        p_mem[q + Q_GROUPS + 1u] = 1u;
+        p_mem[q + Q_GROUPS + 2u] = 1u;
+        p_mem[P_COUNTS + n] += done;           // since the beginning: the processor takes differences
+    }
+    // Two frames of work have to fit into what is ready.
+    bool low = left_in(0u) < int(2u * p_mem[P_QUEUES + Q_PAGES * 8u + Q_MOST]) || left_in(1u) < int(2u * p_mem[P_QUEUES + Q_BLOCKS * 8u + Q_MOST]);
+    p_mem[P_SWEEP] = low ? (p_mem[P_BRICKS] + p_mem[P_LISTS] + 511u) / 512u : 0u;
+    p_mem[P_SWEEP + 1u] = 1u;
+    p_mem[P_SWEEP + 2u] = 1u;
+    p_mem[P_SWEEP_ONCE] = low ? 1u : 0u;
+    p_mem[P_SWEEP_ONCE + 1u] = 1u;
+    p_mem[P_SWEEP_ONCE + 2u] = 1u;
+    if (low) for (uint i = 0u; i < 128u; i++) p_mem[P_AGES + i] = 0u;
+}
