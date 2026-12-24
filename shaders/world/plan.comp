@@ -5,6 +5,8 @@
 // bricks run short. Plan: docs/plans/ws3-pages.md §3.
 #include "pages.glsl"
 layout(local_size_x = 1) in;
+layout(push_constant) uniform Push { uint start; };      // 1: the first step of a hand-over
+const uint ASK = 500u;                         // so much work are the rays that ask
 
 int left_in(uint kind) {                       // bricks or lists that are ready to be taken
     uint s = P_SPARE + kind * 8u;
@@ -21,6 +23,20 @@ void main() {
         p_mem[q + Q_GROUPS + 2u] = 1u;
         p_mem[P_COUNTS + n] += done;           // since the beginning: the processor takes differences
     }
+    // The first look (look_around in src/world/pages.goose). The processor cannot know how much there is to do, so it hands over a few steps at a time, and here is counted what they do: a step that would be
+    // too much for this hand-over waits for the next one. As soon as nothing is left to make, the rays ask again. A round with very much work ends earlier, its rest goes on beside the next one.
+    uint blocks = P_QUEUES + Q_BLOCKS * 8u + Q_GROUPS, pages = P_QUEUES + Q_PAGES * 8u + Q_GROUPS, l = P_LOOK;
+    if (start != 0u) p_mem[l + L_GIVEN] = 0u;
+    uint work = p_mem[blocks] * 4u + p_mem[pages], given = p_mem[l + L_GIVEN];
+    bool over = work == 0u || p_mem[l + L_SINCE] >= p_mem[l + L_MOST], more = p_mem[l + L_ROUND] < p_mem[l + L_ROUNDS], asks = over && more;
+    if (given > 0u && given + work + (asks ? ASK : 0u) > p_mem[l + L_ROOM]) { asks = false;  work = 0u;  p_mem[blocks] = 0u;  p_mem[pages] = 0u; }      // it waits
+    else if (over && !more) p_mem[l + L_DONE] = 1u;
+    p_mem[l + L_GIVEN] = given + work + (asks ? ASK : 0u);
+    p_mem[l + L_SINCE] = asks ? 0u : p_mem[l + L_SINCE] + work;
+    p_mem[l + L_ROUND] += asks ? 1u : 0u;
+    p_mem[l + L_GROUPS] = asks ? p_mem[l + L_WIDE] : 0u;
+    p_mem[l + L_GROUPS + 1u] = 20u;
+    p_mem[l + L_GROUPS + 2u] = 1u;
     // Two frames of work have to fit into what is ready.
     bool low = left_in(0u) < int(2u * p_mem[P_QUEUES + Q_PAGES * 8u + Q_MOST]) || left_in(1u) < int(2u * p_mem[P_QUEUES + Q_BLOCKS * 8u + Q_MOST]);
     p_mem[P_SWEEP] = low ? (p_mem[P_BRICKS] + p_mem[P_LISTS] + 511u) / 512u : 0u;
