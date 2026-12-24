@@ -36,41 +36,54 @@ This is about the app that lies in the base, 0.0.23 and later. "Seen" means: a m
 **One thing stands above all others: the app does not draw the world yet** (`LAND = false` in `src/main/game.goose`). It shows a test scene. The world is there and is calculated, but nobody sees it.
 So what a mod changes in the world can be true and still not be visible.
 
-| What a mod wants to do | Today | What was seen, or what is missing |
+**How we know it.** **SEEN**: it happened in the running game, and the log or a picture showed it. **READ**: only read in the code, nobody has watched it. Do not promise a line with READ.
+
+| What a mod wants to do | Today | How we know it |
 | --- | --- | --- |
-| Its own code for the world (`world.goose`) | **works** on PC and on Android 16 | Seen: it runs every step of the world, keeps its numbers over a restart, and a saved file takes effect without closing the game |
-| The rules of the world: `rules/`, `set_rule` | **works** | Seen: gravity 9.81 became 3.7 |
-| Its own panels: text, buttons, switches, sliders (`screen.goose`) | **works** | Seen at 05:50 UTC: a panel with a line of text, a button, a switch and a slider; each answered a click |
-| Tell its world code something from a button | **works** | Seen: the message arrived |
-| Dig a hole, take it away again, ask what is at a place | **works, but not visible** | Seen: after digging a ball of 3 m the free space at that place was 3.0 m; after taking it away, 0.0017 m as before. A ray down from 600 m met the land after 597.9 m |
-| Move a player, tell a player something, choose by chance, its own settings | **works** | Seen: moved up by 25.0 m, "Hello from the probe" was told, `random` gave 0.69, the setting gave 4.0. Moving is not visible |
-| Sounds: `sounds/` | works by the code, **nobody has listened** | The package `audio` reads the folder. No test hears the result |
-| New kinds of land: `terrain/` | works by the code, **not visible** | "New world" offers them. The land itself is not drawn |
-| Your name and colour: `profile/` | works by the code | Read by `session` and `app` |
-| The colours of the sky and the light: `light/` | **only the quality setting** | The renderer is not in the app yet (WS6) |
-| Where buttons stand: `ui/` | **only `layout`** | The real `ui` is not there yet |
-| New materials, and changing water or iron: `matter/` | **does nothing** | Nobody reads the folder (WS4) |
-| Pour, heat or build with a material (`pour`, `turn`, `build`) | **does nothing** | Seen: "there is no material called iron", `build` gives the number 0 and nothing stands there |
-| Machines: `parts/`, `place`, `wire`, `on_part` | **does nothing** | Seen: "there is no part called lamp". `logic` is a stand-in |
-| Tools and brushes: `tools/`. Things to place: `builds/` | **does nothing** | `build` is a stand-in |
-| Other keys: `controls/`. Other languages: `text/`. Ready worlds: `worlds/` | **does nothing** | Nobody reads these folders |
-| How things look: `shaders/` | **does nothing** | The code is checked and compiled, but no shader of the engine calls it. Waits for WS6 |
-| Lines, rings, letters and lamps in the world (`line`, `ring`, `text_at`, `light`) | **does nothing** | These four functions are empty on the engine's side |
-| Change the engine itself: `patch/` | **does nothing** | Not built |
+| Its own code for the world (`world.goose`) | **works** | **SEEN** on PC and on virtual phones (which ones: below). It runs every step of the world, keeps its numbers over a restart, and a saved file takes effect without closing the game |
+| The rules of the world: `rules/`, `set_rule` | **works** | **SEEN**: gravity 9.81 became 3.7 |
+| Its own panels: text, buttons, switches, sliders (`screen.goose`) | **works** | **SEEN** (05:50 UTC): a panel with a line of text, a button, a switch and a slider; each answered a click |
+| Tell its world code something from a button | **works** | **SEEN**: the message arrived |
+| Dig a hole, take it away again, ask what is at a place | **works, but not visible** | **SEEN** in the log: after digging a ball of 3 m the free space there was 3.0 m; after taking it away 0.0017 m as before. A ray down from 600 m met the land after 597.9 m |
+| Move a player, tell a player something, choose by chance, its own settings | **works** | **SEEN**: moved up by 25.0 m, "Hello from the probe" on the screen, `random` gave 0.69, the setting gave 4.0. The moving is not visible |
+| Sounds: `sounds/` | should work | **READ**: the package `audio` reads the folder. Nobody has listened |
+| New kinds of land: `terrain/` | should work, not visible | **READ**: `world` reads the folder and "New world" offers them. The land itself is not drawn |
+| Your name and colour: `profile/` | should work | **READ**: `session` and `app` read it |
+| The colours of the sky and the light: `light/` | **only the quality setting** | **READ**: the renderer is not in the app yet (WS6) |
+| Where buttons stand: `ui/` | **only `layout`** | **READ**: the real `ui` is not there yet |
+| New materials, and changing water or iron: `matter/` | **does nothing** | **SEEN**: "there is no material called iron". Nobody reads the folder (WS4) |
+| Pour, heat or build with a material (`pour`, `turn`, `build`) | **does nothing** | **SEEN**: `build` gives the number 0 and nothing stands there; after `pour` the place is empty |
+| Machines: `parts/`, `place`, `wire`, `on_part` | **does nothing** | **SEEN**: "there is no part called lamp". `logic` is a stand-in |
+| Tools and brushes: `tools/`. Things to place: `builds/` | **does nothing** | **READ**: `build` is a stand-in |
+| Other keys: `controls/`. Other languages: `text/`. Ready worlds: `worlds/` | **does nothing** | **READ**: nobody reads these folders |
+| How things look: `shaders/` | **does nothing** | **SEEN**: the code is checked and compiled. **READ**: no shader of the engine calls it. Waits for WS6 |
+| Lines, rings, letters and lamps in the world (`line`, `ring`, `text_at`, `light`) | **does nothing** | **READ**: these four functions are empty on the engine's side. WS1 has filled `text_at` on its branch |
+| Change the engine itself: `patch/` | **does nothing** | **READ**: not built, the compiler answers with one sentence |
 
 **The example "fireworks"** can run, but it shows nothing today: it waits for something to catch fire and then pours embers. Nothing can burn yet.
 
-**On which phones code of mods runs.** Seen on a virtual phone with Android 16 and a PC chip (18 checks, 04:54 UTC). **Not seen on any arm64 phone.** The exact file `Agon-v0.0.23.apk` (7,373,391 bytes)
-was started at 05:46 UTC on the only virtual phone here that runs arm64 programs (Android 11, with a translator). The game and the page Mods work there. Turning on fireworks gave this row:
-"fireworks: Its code does not run: the compiler of mods stopped without an answer. Turn a mod off and on to try again." The log says `agonc ended with code -11`: a crash the moment one program
-starts another. This translator does that with every program. A real phone has no translator, so it should work there, but only a real phone can show it.
+@PHONES@
 
 **The page Mods says all this now** (`src/mods/today.goose`, on the branch, **not landed**): "Does nothing yet: …" for a whole mod, "A part does nothing yet: …" for a part of it, and at the top "Agon does
 not show the world yet. What mods change in it cannot be seen." `scripts/check_moddable.py` compares the two lists behind it with the code. When WS4 or WS6 land, the sentences go away by themselves or the check fails.
 
-**Found by looking at the picture: long sentences were cut off.** A row of a list draws one line. So in 0.0.23 to 0.0.25 a phone shows "Its code does not run: the compiler of mods stopped" and not the rest. The log and all
-tests saw the whole sentence. Repaired on the branch: 34 letters in a row, then the next row (44 were still too many for a window of 393 points). `pages_test.py` passed at 05:59 UTC (16 checks). Not run
-again after this change: `moddable_test.py`, `whole_test.py`, and the app on the virtual phone.
+**Long lines: the rule, for every page.** In 0.0.23 to 0.0.25 a phone shows "Its code does not run: the compiler of mods stopped" and not the rest; the log had the whole sentence, so no test saw it. Now, in this order:
+
+1. A text goes on in the next line, broken at a space, while there is room for lines. A row of a list has room for three small lines, a button for two.
+2. Then its letters get smaller, down to capitals of 6 points.
+3. Only then it ends with three dots, and the log says `ends with dots: …` with all of the text (`AGON_DETAILS=1`). So nobody takes half a sentence for all of it, and tests can look for it.
+4. In a field that is being typed in, the end is shown.
+
+It is one function, `write_text` in `scripts/standin/ui.goose`, and all pages go through it: `app`, `mods`, `net` and the panels of mods. **WS7: the real `ui` has to keep this rule.** @LINES@
+
+## Must-do for every build: the source of TinyCC
+
+**Beside every published APK (and every PC build) lies the file `agonmod-source-v<version>.zip`.** Without it we may not publish: TinyCC, which turns the code of mods into machine code, is under the
+LGPL, and that licence asks for its source. This is not done yet for 0.0.23, 0.0.24 and 0.0.25.
+
+1. `python3 native/mod/build.py source build/agonmod-source-v<version>.zip` makes it, in a second. For 0.0.25: 214 files, 1,053,650 bytes (06:14 UTC). It has TinyCC as we use it, `native/mod/`, and what builds the library again.
+2. Put it where the APK is published, side by side, with the same version in its name.
+3. No file, no release. WS1 owns the builds: `scripts/build_android.py` and `scripts/land.py` are the places to make this happen by itself. The duty stands in `THIRD_PARTY.md` §4 too.
 
 ## For WS1: how you land, step by step
 

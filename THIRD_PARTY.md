@@ -16,7 +16,7 @@ list for developers, not legal advice.
 | Monocypher | 4.0.3 | BSD-2-Clause or CC0-1.0 | Encryption of multiplayer, BLAKE2b hashes | `native/third/` |
 | miniz | 3.1.2 | MIT | Zip files of mods and packs, compression of saves | `native/third/` |
 | stb_image, stb_image_write, stb_vorbis | commit `2186693` | MIT or public domain | Pictures and `.ogg` sounds of mods, saving screenshots | `native/third/` |
-| Goose compiler | v2026.6 | Apache-2.0 | Compiles code mods on the device | the program `agonc` (`libagonc.so` in the APK) |
+| Goose compiler | v2026.6 | Apache-2.0 | Compiles code mods on the device | the library `agonc` (`libagonc.so` in the APK) |
 | TinyCC (the copy inside the Goose source) | as in Goose v2026.6 | **LGPL-2.1** ("version 2 or later" in its files) | Turns the compiled mods into machine code | `libagonmod` |
 | glslang | pinned | BSD-3-Clause, BSD-2-Clause, MIT, Apache-2.0; one generated file GPL-3 with the Bison exception, which allows any use | Compiles shader mods on the device | `agonc` |
 | Bundled UI font | chosen by WS7 | SIL OFL 1.1 required | Texts | assets |

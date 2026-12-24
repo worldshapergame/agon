@@ -40,7 +40,9 @@ let NEAR: f64 = 64.0;                                             // metres; par
 enum Phase { Input, World, Screen, Start, Stop }
 
 struct Call { event: i32 = 0, mod: i32 = 0, what: i32 = 0, value: u8[240] = [0; 240] }              // mod.c has the same struct; what: which order or gesture
+let NAMES = ["on_start", "on_tick", "on_action", "on_event", "on_part", "on_message", "on_stop", "on_open", "on_frame", "on_ui", "on_input", "on_tool", "on_camera", "on_note"];
 struct Coded {                                                    // a mod in the unit; its place in the list is its number there
+    called: bool = false,                                         // one of its functions was called and came back: the log says so once
     id: u8[..48] = "", place: i32 = -1, source: i32 = -1,         // in the running set, and among the sources of the data; -1: it is off now
     calls: u32 = 0, keeps: bool[3] = [false; 3], state_len: i64 = 0, credit: i64 = 0,
     begun: bool = false, opened: bool = false, tick_ms: f64 = 0.0, frame_ms: f64 = 0.0,
@@ -502,11 +504,18 @@ export "mods_attached" fn attached(on: bool) {
     said_names.clear();
     coded.append(next_coded);
     open_lists.append(next_lists);
+    if !on { return; }
+    for &m in coded {
+        var has: u8[>..] = [];
+        for i in NAMES.len { if m.calls & (1 as u32 << i) != 0 { format(has, if has.len > 0 { ", " } else { "" }, NAMES[i]); } }
+        host::log(1, str(m.id, ": its code is loaded, with ", if has.len > 0 { has[..] } else { "no function that the game calls" }));
+    }
 }
 export "mods_fault" fn fault(mod: i32, event: i32, text: const u8[:]) {            // a mod was stopped; mod.c calls nothing of it any more
     let list .= if unit_runs { coded[..] } else { next_coded[..] };
     if mod < 0 || mod >= list.len { host::log(3, str("code of a mod was stopped: ", trim(text))); return; }
     let id = list[mod].id;
+    if unit_runs { list[mod].called = true; }                     // it was stopped: that line comes instead
     stop_mod(id, text);
 }
 export "mods_kept" fn kept_bytes(what: i32, mod: i32, bytes: const u8[:]) {
@@ -539,6 +548,11 @@ export "mods_turn" fn whose_turn(mod: i32) {
         let spent = now - turn_since;
         if phase == Phase.World { coded[turn].tick_ms += spent; } else if phase == Phase.Screen { coded[turn].frame_ms += spent; }
         end_card(all);                                            // rows outside a card, or a card that a mistake left open
+        let event = if queue_at > 0 { queue[queue_at - 1].event } else { KEEP };
+        if !coded[turn].called && event < NAMES.len && coded[turn].calls & (1 as u32 << event) != 0 {
+            coded[turn].called = true;
+            host::log(1, str(coded[turn].id, ": its code runs, ", NAMES[event], " was called"));
+        }
     }
     turn = if mod >= 0 && mod < coded.len { mod } else { -1 };
     turn_since = now;

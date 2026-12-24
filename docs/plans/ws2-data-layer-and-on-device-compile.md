@@ -102,7 +102,7 @@ package that describes one of its kinds describes all of them. Without `describe
 ## 3. Compiling on the device: `native/mod/`
 
 ```
-mods/<id>/*.goose ─► agonc (own process) ─────────────────────► cache/code/<key>/unit.c
+mods/<id>/*.goose ─► agonc (own thread) ──────────────────────► cache/code/<key>/unit.c
                        source check, one program, Goose → C
 unit.c ─► libagonmod (in the game) ─► TinyCC in memory ─► handlers behind the guard ─► mx_* of the engine
 ```
@@ -173,7 +173,7 @@ Later, as `WORKSTREAMS.md` §5 says: shader hooks (step 6, needs the shaders of 
 
 | First plan | Now |
 | --- | --- |
-| The compiler runs inside the game | A program of its own, `agonc`: a crash in it cannot hurt the game |
+| The compiler runs inside the game | So it is since 2026-12-24, with a guard (`native/mod/inside.c`). In between it was a program of its own, which Android's translator for arm64 could not start |
 | One program per mod | One program for all code mods, one guarded call per handler and mod (17 ms instead of 72 ms for 20 mods) |
 | A time limit with a timer signal | Loop rounds are counted; no signals, the same on Windows |
 | Mods declare the engine functions they use | They import nothing; the loader puts `agon` in front |

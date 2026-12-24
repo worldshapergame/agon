@@ -45,7 +45,10 @@ void agonc_leave(void) { GO_BACK(way_back); }
 // It prints, and after a failed check it ends the process. Here the text goes to the game, and the end is the end of the job.
 static size_t out(const void *text, size_t length, FILE *to) {
     if (to != stdout && to != stderr) return (fwrite)(text, 1, length, to);
+    bool was = agonc_held;
+    agonc_held = true;                                            // the game keeps the text: it asks for memory
     if (tell && length) tell(tell_to, text, length);
+    agonc_held = was;
     return length;
 }
 static int outf(FILE *to, const char *how, ...) {
@@ -59,6 +62,13 @@ static int outf(FILE *to, const char *how, ...) {
     return n;
 }
 static _Noreturn void ends(void) { result = AGONC_FAILED; agonc_leave(); __builtin_unreachable(); }
+// For the start and the end of the program, and for its files: C's own functions take locks in there.
+void agonc_hold(uint8_t on) { agonc_held = on; }
+static void *memory(void *old, size_t size) { agonc_busy = true; void *p = realloc(old, size); agonc_busy = false; return p; }
+static void memory_back(void *p) { agonc_busy = true; (free)(p); agonc_busy = false; }
+#define malloc(size) memory(NULL, size)
+#define realloc(old, size) memory(old, size)
+#define free(p) memory_back(p)
 #define fwrite(text, size, count, to) out(text, (size) * (count), to)
 #define fprintf outf
 #define fputs(text, to) out(text, strlen(text), to)
@@ -75,6 +85,9 @@ static _Noreturn void ends(void) { result = AGONC_FAILED; agonc_leave(); __built
 #define pause() ends()
 #endif
 #include "../../build/mod/agonc.c"
+#undef malloc
+#undef realloc
+#undef free
 #undef fwrite
 #undef fprintf
 #undef fputs
@@ -123,7 +136,7 @@ static struct sigaction before[FAULTS];                           // the game's 
 
 static void on_fault(int signal, siginfo_t *info, void *with) {
     if (here()) {
-        if (info->si_code <= 0 && agonc_stopping) {               // stop() sent it
+        if (info->si_code <= 0 && agonc_stopping) {               // stop() sent it; signals of the system itself have a code above 0
             if (agonc_busy || agonc_held) return;                 // heap() in compiler.cpp goes back as soon as it can
         } else {
             faulted = true;
@@ -178,7 +191,9 @@ static int32_t run(const char *job, const char *folder, void (*say)(void *, cons
     catch_faults();
     if (!REMEMBER(way_back)) {
         working = true;
+        agonc_hold(true);
         goose_init(3, args);
+        agonc_hold(false);
         result = (int32_t)agonc_work();
     }
     working = false;

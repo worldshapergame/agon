@@ -107,7 +107,7 @@ game, on a phone, or is it there because bigger engines have it?
 | A shadow ray to the sun **and** one to a lamp | up to double the cost indoors | one shadow ray per pixel, aimed where more light is expected |
 | Optional fast paths, several kinds of barriers, changing image layouts | every option has to be tested on every chip | one way for each thing (`ARCHITECTURE.md` §5.1) |
 | QR codes, camera, camera permission, two libraries | a list of worlds nearby, a code and a link do it | `MULTIPLAYER.md` §14 |
-| Java helper service, SPIR-V optimiser, shaderc, musl | more parts, no gain | `agonc`, one child process on phone and PC; NDK's `glslc`; own sin, cos, exp and log in Goose |
+| Java helper service, SPIR-V optimiser, shaderc, musl | more parts, no gain | `agonc`, one library on phone and PC; NDK's `glslc`; own sin, cos, exp and log in Goose |
 | Docs twice in the APK, a `dist/` folder, separate version and embedding scripts | duplicates | docs once in `assets/docs/`; PC builds in the root; steps of the build script |
 
 **Changed**

@@ -36,6 +36,7 @@ root struct Ui {
     focus: u32 = 0, focus_seen: bool = false, start: bool = false,
     after: i64 = -1, main_end: i64 = -1, unsure: bool = false,                    // first mark below the list; end of the main button; first frame of a page
     said: u64 = 0, saying: u8[>..] = [],                                         // the widgets of this frame as text, for tools
+    short: u8[>..] = [], was_short: u64 = 0,                                     // texts of this frame that end with dots
 }
 struct Slice { icon: u8[..24] = "", text: u8[..32] = "", color: u32 = 0, on: bool = true }
 
@@ -101,14 +102,51 @@ fn plain(text: const u8[:], out: u8[>..]&) {
         i += size;
     }
 }
-fn write_text(u: Ui&, x: f32, y: f32, height: f32, colour: u32, text: const u8[:], bold: bool, most: f32) {      // y: middle of the line
+// Every text on every page goes through here, and none runs off the screen: it goes on in the next line while there is room for lines, then its
+// letters get smaller, and only then it ends with three dots, and the log names it (AGON_DETAILS=1). So nobody takes half a sentence for all of it.
+let SMALLEST: f32 = 6.0;                                          // height of the capitals: smaller ones cannot be read
+fn write_text(u: Ui&, x: f32, y: f32, height: f32, colour: u32, text: const u8[:], bold: bool, most: f32, room: f32 = 0.0) -> bool {      // y: middle of all lines; room: for lines, 0: one line. False: with dots
     var simple: u8[>..] = [];
     plain(text, simple);
-    var size = height;                                           // smaller where the line is short, and cut if that is not enough
-    while size > 6.0 && gfx::check_width(size, simple) > most { size -= 0.5; }
-    var end = simple.len;
-    while end > 0 && gfx::check_width(size, simple[..end]) > most { end -= 1; }
-    gfx::check_text(u.marks, x, y - size * 0.5, size, colour, simple[..end], bold);
+    var ends: i64[>..] = [];
+    var size = height;
+    break_lines(simple, size, most, ends);
+    while size > SMALLEST && ends.len > 1 && ends.len * size * 2.1 > room { size = max(size - 0.5, SMALLEST); break_lines(simple, size, most, ends); }
+    let lines = clamp((room / (size * 2.1)) as! i64, 1, ends.len);
+    var from = 0;
+    for i in 0..lines {
+        let top = y + (i - (lines - 1) * 0.5) as! f32 * size * 2.1 - size * 0.5;
+        if i == lines - 1 && lines < ends.len {
+            var end = simple.len;
+            while end > from && gfx::check_width(size, simple[from..end]) + gfx::check_width(size, "...") > most { end -= 1; }
+            let dots = gfx::check_text(u.marks, x, top, size, colour, simple[from..end], bold);
+            gfx::check_text(u.marks, dots, top, size, colour, "...", bold);
+        } else { gfx::check_text(u.marks, x, top, size, colour, simple[from..ends[i]], bold); }
+        from = ends[i];
+        while from < simple.len && (simple[from] == ' ' || simple[from] == '\n') { from += 1; }
+    }
+    if lines < ends.len { format(u.short, simple, "\n"); }
+    return lines == ends.len;
+}
+fn break_lines(text: const u8[:], size: f32, most: f32, ends: i64[>..]&) {        // where each line ends: at a space, or inside of a word that is longer than a line
+    ends.clear();
+    var from = 0;
+    while from < text.len {
+        var to = from;
+        var good = -1;
+        var wide: f32 = 0.0;
+        while to < text.len && text[to] != '\n' {
+            wide += gfx::check_width(size, text[to..to + 1]);
+            if wide > most && to > from { break; }
+            to += 1;
+            if to < text.len && text[to] == ' ' { good = to; }
+        }
+        let end = if to == text.len || text[to] == '\n' || good < 0 { to } else { good };
+        ends.push(end);
+        from = end;
+        while from < text.len && (text[from] == ' ' || text[from] == '\n') { from += 1; }
+    }
+    if ends.len == 0 { ends.push(text.len); }
 }
 fn small(u: const Ui&) -> f32 { return if u.scale < 2.0 { 8.0 } else { 7.5 }; }      // heights of the capitals: a coarse display needs larger ones
 fn normal(u: const Ui&) -> f32 { return if u.scale < 2.0 { 9.5 } else { 9.0 }; }
@@ -173,7 +211,7 @@ fn card(u: Ui&, rect: core::Rect, title: const u8[:]) -> bool {  // false once: 
     let cross = core::Rect { x: rect.x + rect.w - 52.0, y: rect.y + high * 0.5 - 24.0, w: 48.0, h: 48.0 };
     u.id = (u.number * 100000 + 99999) as! u32;
     let closed = touch(u, cross, "x");
-    write_text(u, rect.x + PAD + 4.0, rect.y + high * 0.5, if high < TITLE { small(u) } else { normal(u) + 1.5 }, WHITE, title, high >= TITLE, rect.w - PAD - 60.0);
+    write_text(u, rect.x + PAD + 4.0, rect.y + high * 0.5, if high < TITLE { small(u) } else { normal(u) + 1.5 }, WHITE, title, high >= TITLE, rect.w - PAD - 60.0, high - 8.0);
     let colour = if u.hit == u.id { WHITE } else { GREY };
     write_text(u, cross.x + 19.0, cross.y + 24.0, normal(u) + 3.0, colour, "x", false, 40.0);
     u.cursor = rect.y + high;
@@ -206,28 +244,24 @@ fn label(u: Ui&, text: const u8[:]) {
     }
     var simple: u8[>..] = [];
     plain(text, simple);
-    let height = small(u);
-    let list = u.rows > 0;
-    let line = if list { u.row_height } else { height * 2.4 };
-    for row in split(simple, '\n') {                             // long lines go on below, at a space
-        var from = 0;
-        while from < row.len || from == 0 {
-            var to = from;
-            var good = row.len;
-            while to < row.len && gfx::check_width(height, row[from..to + 1]) <= u.card.w - 2.0 * u.inset - 8.0 {
-                to += 1;
-                if to == row.len || row[to] == ' ' { good = to; }
-            }
-            if to < row.len && good == row.len { good = max(to, from + 1); }
-            let end = if to == row.len { row.len } else { good };
-            let r = place(u, line - GAP);
-            write_text(u, r.x + 4.0, r.y + (line - GAP) * 0.5, height, if list { WHITE } else { GREY }, row[from..end], false, FAR);
-            from = if end < row.len && row[end] == ' ' { end + 1 } else { end };
-            if list || row.len == 0 { break; }
-        }
-        if list { break; }
+    if u.rows > 0 {                                              // a row of a list: all of it in there
+        let r = place(u, 0.0);
+        write_text(u, r.x + 4.0, r.y + r.h * 0.5, small(u), WHITE, simple, false, r.w - 8.0, r.h);
+        return;
     }
-    if !list { u.cursor += 4.0; }
+    let height = small(u);
+    for row in split(simple, '\n') {
+        var ends: i64[>..] = [];
+        break_lines(row, height, u.card.w - 2.0 * u.inset - 8.0, ends);
+        var from = 0;
+        for end in ends {
+            let r = place(u, height * 2.4 - GAP);
+            write_text(u, r.x + 4.0, r.y + r.h * 0.5, height, GREY, row[from..end], false, FAR);
+            from = end;
+            while from < row.len && row[from] == ' ' { from += 1; }
+        }
+    }
+    u.cursor += 4.0;
 }
 fn button(u: Ui&, text: const u8[:]) -> bool {                   // what stands after a line break is a second, smaller line
     let title, below, two = split_once(text, '\n');
@@ -240,7 +274,7 @@ fn button(u: Ui&, text: const u8[:]) -> bool {                   // what stands 
     let left = list || two;
     let y = r.y + r.h * 0.5;
     let wide = gfx::check_width(normal(u), title);
-    write_text(u, if left { r.x + 16.0 } else { r.x + max((r.w - wide) * 0.5, 12.0) }, if two { y - 9.0 } else { y }, normal(u), WHITE, title, !list, r.w - 32.0);
+    write_text(u, if left { r.x + 16.0 } else { r.x + max((r.w - wide) * 0.5, 12.0) }, if two { y - 9.0 } else { y }, normal(u), WHITE, title, !list, if left { r.w - 32.0 } else { r.w - 24.0 }, if two { 20.0 } else { r.h });
     if two { write_text(u, r.x + 16.0, y + 10.0, small(u) - 0.5, if u.hit == u.id { WHITE } else { GREY }, below, false, r.w - 32.0); }
     if main { u.main_end = u.marks.len; }
     return tapped;
@@ -251,7 +285,7 @@ fn toggle(u: Ui&, text: const u8[:], on: bool&) -> bool {
     if tapped { on = !on; }
     let y = r.y + r.h * 0.5;
     if u.hit == u.id { box(u, r, 14.0, PLAIN); }
-    write_text(u, r.x + 4.0, y, normal(u), WHITE, text, false, r.w - 72.0);
+    write_text(u, r.x + 4.0, y, normal(u), WHITE, text, false, r.w - 72.0, r.h);
     gfx::check_box(u.marks, r.x + r.w - 52.0, y - 14.0, 48.0, 28.0, 14.0, if on { BLUE } else { PLAIN });
     gfx::check_box(u.marks, r.x + r.w - (if on { 28.0 } else { 48.0 }), y - 10.0, 20.0, 20.0, 10.0, if on { WHITE } else { GREY });
     return tapped;
@@ -293,7 +327,9 @@ fn field(u: Ui&, text: const u8[:], value: u8[..120]&) -> bool { // opens the ke
     let y = r.y + 18.0;
     if writes { gfx::check_box(u.marks, r.x - 1.5, y - 1.5, r.w + 3.0, 47.0, 13.0, BLUE); }
     gfx::check_box(u.marks, r.x, y, r.w, 44.0, 12.0, DARK);
-    write_text(u, r.x + 14.0, y + 22.0, normal(u), WHITE, value, false, r.w - 32.0);
+    var from = 0;                                                // what is being typed: its end has to be seen
+    if writes { while from < value.len && gfx::check_width(normal(u), value[from..]) > r.w - 32.0 { from += 1; } }
+    write_text(u, r.x + 14.0, y + 22.0, normal(u), WHITE, value[from..], false, r.w - 32.0);
     if writes && host::now_ms() as! i64 / 500 % 2 == 0 {
         var simple: u8[>..] = [];
         plain(value, simple);
@@ -349,6 +385,9 @@ fn draw(u: Ui&) {                                                // into the scr
         host::log(0, "buttons:");
         for one in split(u.saying, '\n') { if one.len > 0 { host::log(0, one); } }
     }
+    let short = hash(u.short[..]);
+    if !u.unsure && short != u.was_short { u.was_short = short; for one in split(u.short, '\n') { if one.len > 0 { host::log(0, str("ends with dots: ", one)); } } }
+    u.short.clear();
     if !u.unsure { u.said = words; }
     u.saying.clear();
 }

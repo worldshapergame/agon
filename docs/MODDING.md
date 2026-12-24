@@ -829,7 +829,7 @@ slow, only for hanging.
 | --- | --- |
 | `src/data/` | The data layer, used by every package: reads JSON with comments, units, formulas; `like`, `add`, `change`, `remove`; order, conflicts, content hashes; fills typed tables. Imports only `core` and `host`. |
 | `src/mods/` | Library of installed mods, packs, the manager and editor screens, hot reload, settings, the engine side of the mod API (`mx_*` exports). |
-| `native/mod/` → `agonc` (`libagonc.so`, `agonc.exe`) | A small program of its own that the game starts when something has to be compiled: the source check, the Goose compiler (source → C), glslang (GLSL → SPIR-V), the exact pass and the patch builder. A crash or an endless loop in it cannot hurt the game. |
+| `native/mod/` → `agonc` (`libagonc.so`, `agonc.dll`) | A library that the game loads when something has to be compiled. It works inside the game, on a thread of its own; no second program is started: the source check, the Goose compiler (source → C), glslang (GLSL → SPIR-V), the exact pass and the patch builder. A crash or an endless loop in it ends the job, not the game (`native/mod/inside.c`). |
 | `native/mod/` → `libagonmod.so` / `agonmod.dll` | A library, loaded only when a code or patch mod is on: TinyCC (C → machine code in memory), a second Goose runtime, the fault guard. |
 | `mods/sdk/` | Public files: `agon.goose`, `shaders/agon.glsl`, JSON schemas, templates. |
 | `mods/agon.base/` | The base game as a mod. Each folder is filled by the workstream that owns the kind (§11). |
@@ -883,14 +883,15 @@ scan folders and packs -> check mod.json -> order (needs, after, player's order)
   the main loop, never through engine code. Each handler is its own guarded call. A mod with a fault is
   skipped at once; the unit is rebuilt without it, and the others keep their `State`.
 - **Hot reload** = build the new unit beside the old one, save `State`, `goose_exit`, attach the new one,
-  `goose_init`, load `State`. Compiling happens in `agonc`, a child process, the same way on phone and PC.
-  Android lets an app start programs only from its own library folder, so it is packed as `libagonc.so`
-  (`ARCHITECTURE.md` §9.3).
+  `goose_init`, load `State`. Compiling happens in `agonc`, a library inside the game, on a thread with low
+  priority and a stack of 64 MB, one job after the other, the same way on phone and PC. It was a program of its own until 2026-12-24: Android's
+  translator for arm64 crashes when an app starts a second program. Now its text goes to the game instead of a pipe; a fault or a failed check in it comes
+  back to the start of the job; a job that takes longer than two minutes is stopped, but never while `malloc` is at work (`native/mod/inside.c`, `tests/mods/inside_test.py`).
 
 ## 23. Shaders on the device
 
 Engine shaders are prebuilt and embedded. Only when a hook is active are the shaders with this hook compiled again on the device,
-with **glslang** 16.7.0, the same front end that `glslc` uses for the engine. `agonc shader <folder>` does it, a program of its own,
+with **glslang** 16.7.0, the same front end that `glslc` uses for the engine. The job `shader` of `agonc` does it, behind the guard of §22,
 so a mistake in a mod or in the compiler cannot hurt the game (`native/mod/shaders.cpp`). The text of all engine shaders lies inside it.
 
 1. An engine shader with a hook includes `mod/<hook>.glsl` and calls the function, for example `hook_sky(b, way)`. In the engine this
@@ -970,6 +971,6 @@ During planning (Linux x86-64):
 
 Still open:
 
-1. In-memory code, the fault guard and `agonc` as a child process on a real phone and a real Windows PC.
+1. In-memory code, the fault guard and `agonc` on a real phone and a real Windows PC.
 2. Size of glslang in the app and compile time of the engine's largest shader on a phone.
 3. The patch method with the real engine, including structs and enums.

@@ -106,7 +106,11 @@ bool host_compile_done(int32_t id, Out messages, bool *worked) {
     int slot = 0;
     while (slot < JOBS && !(jobs[slot] && jobs[slot]->id == id)) slot++;
     if (slot == JOBS) { out_text(messages, "this job does not exist"); return true; }
-    if (running && SDL_GetAtomicInt(&running->done)) { SDL_WaitThread(thread, NULL); running = NULL; }
+    if (running && SDL_GetAtomicInt(&running->done)) {
+        if (running->code == AGONC_BROKEN) { SDL_DetachThread(thread); stuck = true; }                   // even the end of its thread may wait for ever
+        else SDL_WaitThread(thread, NULL);
+        running = NULL;
+    }
     begin_next();
     Job *j = jobs[slot];
     if (!SDL_GetAtomicInt(&j->done)) {

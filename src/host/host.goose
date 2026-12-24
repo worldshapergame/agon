@@ -190,7 +190,7 @@ fn png_read(name: const u8[:], out: u8[>..]&) -> i32, i32 {              // RGBA
 fn png_write(name: const u8[:], rgba: const u8[:], width: i32, height: i32) -> bool { return c_png_write(name, rgba, width, height); }
 fn clipboard_set(text: const u8[:]) { c_clipboard_set(text); }
 fn clipboard_get(out: u8[>..]&) { c_clipboard_get(out); }
-fn compile(job: const u8[:], dir: const u8[:]) -> i32 { return c_compile(job, dir); }                   // starts agonc, a program of its own: "code", "shader" or "patch"
+fn compile(job: const u8[:], dir: const u8[:]) -> i32 { return c_compile(job, dir); }                   // a job for agonc, the compiler of mods: "code", "shader" or "patch"
 fn compile_done(id: i32, messages: u8[>..]&) -> bool, bool {             // finished; worked
     var worked = false;
     let finished = c_compile_done(id, messages, worked);

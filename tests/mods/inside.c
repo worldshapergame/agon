@@ -33,10 +33,10 @@ static void begin(const char *what, const char *folder) {
     pthread_attr_setstacksize(&how, AGONC_STACK);
     if (pthread_create(&thread, &how, work, NULL)) abort();
 }
-static int32_t end(void) {                                        // never longer than 20 seconds: a lock that stays closed would show here
+static int32_t end(void) {                                        // never longer than 5 seconds: a lock that stays closed would show here
     double begun = now();
-    while (!job.done) { if (now() - begun > 20000) { printf("the job does not end\n"); _exit(1); } rest(0.2); }
-    pthread_join(thread, NULL);
+    while (!job.done) { if (now() - begun > 5000) { printf("the job does not end\n"); _exit(1); } rest(0.2); }
+    if (job.code == AGONC_BROKEN) pthread_detach(thread); else pthread_join(thread, NULL);
     return job.code;
 }
 static uint64_t result(const char *folder, const char *name) {    // a sum over the file it made
@@ -92,7 +92,7 @@ int main(int count, char **args) {
         if (!child) {
             begin(kinds[k], folders[k]);
             rest(takes[k] * i / FAULTS);
-            if (!job.done) pthread_kill(thread, i % 3 ? SIGSEGV : SIGABRT);
+            if (!job.done) pthread_kill(thread, i % 3 ? SIGSEGV : SIGBUS);
             int32_t code = end();
             MUST(code == 0 || code == AGONC_FAILED || code == AGONC_BROKEN);
             begin(kinds[k], folders[k]);

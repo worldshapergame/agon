@@ -50,7 +50,7 @@ src/app  src/render  src/build  src/audio  src/mods  ◄────────
 
   extern fn ──► native/{vk,platform,audio,net}/*.c ──► libSDL3, Vulkan loader, OS
   shaders/** ──(glslc, exact pass; build time)──► SPIR-V ──(embedded)──► libagon
-  mods' code and shaders ──(agonc, a program of its own on the device)──► C → machine code; SPIR-V
+  mods' code and shaders ──(agonc, inside the game, on the device)──► C → machine code; SPIR-V
 ```
 
 Rules that keep eight workstreams out of each other's way:
@@ -1201,7 +1201,7 @@ fn zip_make(dir: const u8[:], file: const u8[:]) -> bool;         // a folder as
 fn zip_open(file: const u8[:], dir: const u8[:], most_bytes: i64, most_files: i32) -> bool;   // checked names: never outside dir
 fn png_read(name: const u8[:], out: u8[>..]&) -> i32, i32;   fn png_write(name: const u8[:], rgba: const u8[:], width: i32, height: i32) -> bool;
 fn clipboard_set(text: const u8[:]);   fn clipboard_get(out: u8[>..]&);
-fn compile(job: const u8[:], dir: const u8[:]) -> i32;            // starts agonc, a program of its own: "code", "shader" or "patch"
+fn compile(job: const u8[:], dir: const u8[:]) -> i32;            // a job for agonc, the compiler of mods: "code", "shader" or "patch"
 fn compile_done(id: i32, messages: u8[>..]&) -> bool, bool;       // finished; worked
 fn device_name(out: u8[>..]&);
 fn log(level: i32, msg: const u8[:]);                             // 0: detail (PC: only with AGON_DETAILS=1), 1: information, 2: warning, 3: error
@@ -1219,10 +1219,9 @@ fn close_app();
   a normal `Agon` folder in the user's documents and registered file types. **One Agon runs for each folder**
   (`native/platform/desktop.c`): a second start hands over what it was opened with, brings the first one to the
   front and ends, so two programs never write the same worlds.
-- **Mod compiler.** `host::compile` starts `agonc` as a child process, the same way on all platforms, so a
-  crash or endless loop in it cannot hurt the game. Android lets an app run programs only from its native
-  library folder; therefore it is packed as `libagonc.so`, and the libraries are unpacked on installation
-  (§9.3).
+- **Mod compiler.** `host::compile` gives a job to `agonc`, a library that is loaded at the first job and works on a
+  thread of its own, one job after the other, the same way on all platforms. No second program is started: Android's
+  translator for arm64 cannot do that. A crash or endless loop in it ends the job, not the game (`MODDING.md` §22).
 - **Gyroscope**: on only while build mode uses it and the player has not switched it off; smoothing is
   done in Goose (`src/build/gyro.goose`), never in C.
 - **Storage**: SDL's folder for the app. Names: `worlds/<name>.agon`, `worlds/trash/<day> <name>.agon`, `device.txt`,
@@ -1325,7 +1324,7 @@ AndroidManifest.xml, classes.dex, resources.arsc, res/...
 lib/arm64-v8a/libagon.so          (Goose program + runtime + main loop + Vulkan + net + embedded SPIR-V)
 lib/arm64-v8a/libSDL3.so
 lib/arm64-v8a/libagonmod.so       (TinyCC, mod runtime, fault guard; loaded only when a mod has code)
-lib/arm64-v8a/libagonc.so         (a program, not a library: Goose compiler, glslang, exact pass)
+lib/arm64-v8a/libagonc.so         (Goose compiler, glslang, exact pass; loaded only when a mod has to be compiled)
 assets/base/, assets/sdk/, assets/examples/, assets/engine/
 assets/docs/...                   (all of docs/, README.md, THIRD_PARTY.md, version.txt: once)
 AI_READ_FIRST.md                  (root entry: read this first)
@@ -1333,7 +1332,7 @@ META-INF/...                      (signature)
 ```
 
 Package id `com.brainiac.agon`, label "Agon", `minSdkVersion 29`, `targetSdkVersion 36`,
-`android:extractNativeLibs="true"` (needed to run `agonc`, §8.1),
+`android:extractNativeLibs="true"`,
 `android:enableOnBackInvokedCallback="true"`, the permissions of §8.1, launch activity
 `com.brainiac.agon.AgonActivity`. The app handles portrait and landscape, so the manifest does not lock
 rotation. Icons lie in `platform/android/res/`.
@@ -2347,7 +2346,7 @@ same tick.
 - **Code** of mods runs as a second Goose program between engine phases (§5.3) and talks to the engine only
   through `src/mods/bridge.goose`. Changes to the world become session commands with their source noted,
   so that costs and conflicts can be shown per mod.
-- **Compiling** happens in `agonc`, a program of its own (§8.1): it holds the Goose compiler, glslang and
+- **Compiling** happens in `agonc`, a library with a thread and a guard of its own (§8.1): it holds the Goose compiler, glslang and
   the exact pass (§11), turns a mod's Goose into C and its shaders into SPIR-V, and writes the result into
   the cache. `libagonmod`, inside the game, turns that C into machine code with TinyCC and runs it behind
   the fault guard. The main loop sees only this header:

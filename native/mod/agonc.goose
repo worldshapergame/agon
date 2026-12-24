@@ -12,6 +12,7 @@ import loader;
 import explain;
 
 extern fn agonc_compile(root: const u8[:], reserve: i64, loops: const u8[:], c: u8[>..]&, problems: u8[>..]&) -> bool;
+extern fn agonc_hold(on: bool);                                   // while files are read and written nobody may leave the job (inside.c)
 extern fn agonc_shaders(job: const u8[:], said: u8[>..]&, result: u8[>..]&) -> bool;
 
 let SDK = embed_file("agon.goose");
@@ -35,7 +36,10 @@ export fn agonc_work() -> i64 {                                   // no main and
 
 fn code(folder: const u8[:]) -> i64 {
     var j = loader::Job { .. };
-    if !loader::read(j, folder, SDK) { print("error\t-1\tjob.txt\t0\tthere is nothing to compile in this folder"); return 2; }
+    agonc_hold(true);
+    let there = loader::read(j, folder, SDK);
+    agonc_hold(false);
+    if !there { print("error\t-1\tjob.txt\t0\tthere is nothing to compile in this folder"); return 2; }
     library();
     loader::check(j);
     var c: u8[>..] = [];
@@ -54,7 +58,10 @@ fn code(folder: const u8[:]) -> i64 {
     if !done { return 1; }
     loader::put_tail(j, c);
     let path = str(folder, "/unit.c");
-    if !write_file_atomic(path[..], c[..]) { print("error\t-1\tunit.c\t0\tthe result cannot be written"); return 1; }
+    agonc_hold(true);
+    let written = write_file_atomic(path[..], c[..]);
+    agonc_hold(false);
+    if !written { print("error\t-1\tunit.c\t0\tthe result cannot be written"); return 1; }
     return 0;
 }
 
@@ -62,13 +69,19 @@ fn shader(folder: const u8[:]) -> i64 {
     var job: u8[>..] = [];
     let from = str(folder, "/job.txt");
     let path = str(folder, "/shaders.bin");
-    if !read_file(from[..], job) { print("error\t-1\tjob.txt\t0\tthere is nothing to compile in this folder"); return 2; }
+    agonc_hold(true);
+    let there = read_file(from[..], job);
+    agonc_hold(false);
+    if !there { print("error\t-1\tjob.txt\t0\tthere is nothing to compile in this folder"); return 2; }
     var said: u8[>..] = [];
     var result: u8[>..] = [];
     let fine = agonc_shaders(job[..], said, result);
     write_stdout(said[..]);
     if !fine { return 1; }
-    if !write_file_atomic(path[..], result[..]) { print("error\t-1\tshaders.bin\t0\tthe result cannot be written"); return 1; }
+    agonc_hold(true);
+    let written = write_file_atomic(path[..], result[..]);
+    agonc_hold(false);
+    if !written { print("error\t-1\tshaders.bin\t0\tthe result cannot be written"); return 1; }
     return 0;
 }
 
