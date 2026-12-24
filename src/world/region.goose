@@ -138,7 +138,7 @@ fn empty_region(w: World&, region: i64) {      // as if nobody had ever been the
 fn forget_edits(w: World&) {                   // everything of the world that was open
     w.mem.clear();  w.stamps.clear();  w.holes.clear();  w.free = [0; 32];  w.land_at = 0;  w.land_words = 0;
     w.kept.clear();  w.spare.clear();  w.ids.clear();  w.cells = [0; 64];  w.in_grid = [0; 64];  w.touched.clear();  w.top = 0;
-    w.regions.clear();  w.region_at.clear();  w.sum = 0;  w.away = 0;  w.orders = 0;
+    w.regions.clear();  w.region_at.clear();  w.sum = 0;  w.away = 0;  w.orders = 0;  w.previews.clear();
 }
 
 // ── The table, and the number of the world ──────────────────────────────────────────────
@@ -396,7 +396,7 @@ fn put_region(w: World&, a: const Arrival&, p: const Parcel&) {
             w.away += 1;
         }
         for k in 0..named.len { if !named[k] && w.regions[k].key.level != REST { empty_region(w, k); } }
-        for &k in w.kept { if k.order > w.orders { w.orders = k.order; } }
+        for &k in w.kept { if k.order > w.orders && !k.shown { w.orders = k.order; } }
     }
     for i in a.first..a.first + a.count {
         let c .= p.edits[i];

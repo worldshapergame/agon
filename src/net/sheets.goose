@@ -126,7 +126,7 @@ fn silent_line(n: Net&, s: const session::Session&) {
     p.silent = step;
     p.looked = -1.0e9;
     find_address(n);
-    let left = max((KEEP_MS - silence) / 1000.0, 1.0) as! i32;
+    let left = max((KEEP_MS - silence) / 1000.0 + 0.5, 1.0) as! i32;
     tell(n, str(if p.address.len == 0 { "This device is in no network. " } else { "No answer from the host. " }, "Waiting for ", left, " s more"));
 }
 fn who_came(n: Net&, s: const session::Session&) {                          // "Ana is here now", "Ana has left"

@@ -194,24 +194,46 @@ Only where a liquid is nearby; everywhere else nothing changes, not one bit. Ray
 | Thousands of edits in one place make each question there slow | an `Add` or `Remove` that covers a frame completely makes everything before it unimportant; and values at the corners of cells can be kept, as they are exact. Neither changes a bit, so no device has to wait for another |
 | `Grab`, `Smooth`, `Sharpen` do nothing yet | `Grab` next, the other two with step 5 |
 
-## 11. Cuts that end exactly at a surface, and distances in openings (found 2026-12-24, not solved)
+## 11. Cuts that end exactly at a surface, and the room in openings (solved 2026-12-24)
 
 A wall of 25 cm, and a door cut out of it with a block. `tests/world/flush_test.goose` measures it:
 
-| How far the cut sticks out of the wall | Rays that are stopped in the open doorway | Distance to something solid in the doorway (really 50 cm) |
+| How far the cut sticks out of the wall | Rays stopped in the open doorway, before and now | Distance to something solid in the doorway (really 50 cm), before and now |
 | --- | --- | --- |
-| not at all | 235 of 400; the picture shows a skin of stone | 0 to 12.5 cm |
-| 5 cm on both sides | 0 | 5 to 17.5 cm |
-| 50 cm on both sides | 0 | 42.5 to 50 cm |
+| not at all | 235 of 400; **0** | 0 to 12.5 cm; **50 cm** |
+| 5 cm on both sides | 0; **0** | 5 to 17.5 cm; **50 cm** |
+| 50 cm on both sides | 0; **0** | 42.5 to 50 cm; **50 cm** |
 
-Why: matter after a cut is `max(what was there, -cut)`. That never says "free" where there is matter, and it is never larger than the real
-distance. But in front of an opening it can be much smaller. Where the wall and the cut end at the same place both are 0, in the open air.
+Why it was wrong: matter after a cut is `max(what was there, -cut)`. That never says "free" where there is matter, and it is never larger than the
+real distance. But in and before an opening it can be much smaller. Where the wall and the cut end at the same place both are 0, in the open air.
 
-- **The skin** (rays, picture, shadows): a ray stops as soon as the value is almost 0. It should stop only when it really gets into matter, as it
-  already does with clear matter. Both halves: `march` on the processor, `trace_find` on the chip. Costs steps for rays that skim over ground: count them.
-- **The distance** (bodies do not fit through a door): only `distance` on the processor. Go to the place where the surface should be and look whether there is
-  one. If not, look for the nearest real place: the nearest places on every shape nearby, and on the edges where two shapes meet (from one to the
-  other and back, a few times), and take only those where matter really begins.
+The cure changes **no value of the exact world**, so it cannot make another place wrong. Only the questions got better:
+
+- **Rays** (`march` on the processor, `trace_find` on the chip): almost 0 is not enough any more. The chip looks once just behind the surface
+  (`t_behind`): is there matter? On the processor a ray has to be 0.02 cells deep. Just waiting until the ray is inside was tried on the chip: rays that skim over
+  ground then ended up to a pixel too late (11 of 7,344). So a ray still stops as early as before, if there is matter.
+- **Shadows** (`trace_open`): what comes near a ray of light counts only if there is matter (`t_shades`). Before, the sides of a flush door were speckled.
+- **Distance** (`src/world/room.goose`, only within 1 m, only near a cut): is there matter where the value says? Nearly always yes, then it is right. If not:
+  1. Every side of every shape near by that has matter behind it gives a distance. The smallest one is the best guess.
+  2. The guess is proven. Boxes around the place are looked at, the nearest one first. A box is empty when every shape that adds matter lies beside
+     it or was cut away in it. Most boxes are cut through by a side only; what lies behind that side is farther away than the guess, so they are empty at once.
+  3. A small box that is not empty holds an edge or a corner that is nearer. Its exact place comes from the two or three sides that meet there.
+  A box only looks at the shapes that touched the larger box around it. After 12,000 looks at shapes (about 0.3 ms) the search gives up, and the answer is the smaller one that is certain.
+  The first version had no such limit and needed over 2.5 ms for one question between 300 soft edits: `world/liquid` found it.
+
+`tests/world/room_test.goose` compares it with a slow search that knows nothing of edits, in 9 kinds of openings. `tests/world/doors_test.goose` lets the real body
+of the player walk through them. In a wide opening more than 1 m from everything the old, smaller value is given, but never less than 1 m.
 
 Tried and thrown away: a small rounding of all cuts (0.6 cells of the frame). The door was clean and no ray stopped, but where several cuts meet the
 errors add up to one cell (`truth`), and 17 of 14,688 rays far away were wrongly dark (`rays_edits`).
+
+## 12. How near something can be (`steep` and `free` of `Mix`, found and solved 2026-12-24)
+
+Rays and pages do not only ask for the value. They leap, so they need to know how far a place is **at least** from every surface: the smaller one of `d / steep` and `free`.
+Two cases were missing on both halves:
+
+- **Fillets** (`round_off`, `w_round_off`). A fillet of radius r begins where both surfaces are nearer than r. Its own surface lies where `(r - a)² + (r - b)² = r²`. If the two surfaces run
+  the same way, it is 0.29 r before both of them. So the value can be larger than the real distance there, up to 1.41 times. The limit is the way after which that sum can reach r².
+- **Flatten** (`watch`, `w_watch`): where it lowers the ground, the old ground beside the brush is still there. Only well inside of a brush of full strength the plane is all that is left.
+
+`tests/world/sure_test.goose` takes random places in 36 worlds of soft edits, asks how far it is at least, and looks at places in that ball. Before: 113 of 380,000 times there was matter. Now: 0 of 420,000.

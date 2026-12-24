@@ -12,7 +12,8 @@ namespace world;
 let E_LO: i64 = 0;      let E_HI: i64 = 3;      let E_SUB: i64 = 6;     // its place: cell of level 0 in two halves, 1/32768 cell
 let E_ORDER: i64 = 9;                          // place in the list of edits
 let E_WHAT: i64 = 10;                          // operation, shape, level + 64, coarsest level where it counts + 64: 8 bits each
-let E_EDIT: i64 = 11;   let E_RECIPE: i64 = 12;
+let E_EDIT: i64 = 11;   let E_RECIPE: i64 = 12;       // E_EDIT: its slot in `kept`
+let ONLY_SHOWN: u32 = 2147483648;              // in E_EDIT: a preview, which only the picture knows
 let E_HALF: i64 = 13;                          // half the size of the box in which it changes something, 1/32768 cell of its level
 let E_BLEND: i64 = 16;  let E_STRENGTH: i64 = 17;      // 1/32768 cell of its level; decimal, 0 to 1
 let E_SIZE: i64 = 18;                          // by shape; a stroke: where its first point lies, and how many points there are, with its number in the stroke << 8
@@ -94,7 +95,7 @@ fn write_entry(w: World&, at: i64, e: const Edit&, shape: i32, place: Spot, half
     }
     put(w, at + E_ORDER, order);
     put(w, at + E_WHAT, (number_of(e.op) | (shape << 8) | ((level + 64) << 16) | ((coarsest + 64) << 24)) as! u32);
-    put(w, at + E_EDIT, slot as u32);
+    put(w, at + E_EDIT, if w.kept[slot].shown { slot as u32 | ONLY_SHOWN } else { slot as u32 });
     put(w, at + E_RECIPE, e.recipe);
     put(w, at + E_BLEND, core::whole(blend * unit, 1073741824.0) as i32);
     put(w, at + E_STRENGTH, clamp01((e.strength / 65536.0) as f32));
@@ -265,6 +266,7 @@ fn works_to(w: const World&, e: i64) -> i32 {  // Flatten: 2^n cells of level 0,
 }
 fn at_least(a: i32, b: i32) -> i32 { return if a < b { b } else { a }; }
 fn largest_of(a: f32, b: f32) -> f32 { return if a > b { a } else { b }; }
+fn lesser(a: f32, b: f32) -> f32 { return if a < b { a } else { b }; }
 
 fn head(w: const World&, e: i64, s: const Seen&, out: Item&) {
     out.entry = e;
@@ -563,9 +565,13 @@ fn mix_in(m: Mix&, i: const Item&, p: const f32[3]&) {
     m.part = 1267650600228229401496703205376.0;
     if i.op == ADD {
         if b < 0.0 || b < m.d { m.recipe = i.recipe; }                 // the newer one wins where it is; in a fillet the nearer one
-        m.d = joined(m.d, b, i.blend);
+        let d = joined(m.d, b, i.blend);
+        if i.blend > 0.0 { round_off(m, m.d, b, i.blend, d); }
+        m.d = d;
     } else if i.op == REMOVE {
-        m.d = -joined(-m.d, b, i.blend);
+        let d = joined(-m.d, b, i.blend);
+        if i.blend > 0.0 { round_off(m, -m.d, b, i.blend, d); }
+        m.d = -d;
     } else if i.op == PAINT {
         if b < 0.0 { m.recipe = i.recipe; }
     } else if i.op == FLATTEN {
@@ -599,13 +605,40 @@ fn mix_solid(m: const Mix&, before: f32, s: f32, i: const Item&, flows: bool) ->
     }
     return s;
 }
+// Where two surfaces run nearly the same way, a fillet sticks out beyond both of them. So its surface can be nearer than a and b say:
+// it lies where (r - a)² + (r - b)² = r², and on the way there both shrink by not more than the way. d: a and b joined.
+fn round_off(m: Mix&, a: f32, b: f32, r: f32, d: f32) {
+    var known = a;                             // what was sure before counts, not only the value
+    if a > 0.0 { known = a / m.steep; if m.free < known { known = m.free; } }
+    let lo = if b < known { b } else { known };
+    let hi = if b < known { known } else { b };
+    var sure = lo;
+    if lo < 0.0 { if hi >= r { return; } sure = -lo; }         // beyond the surface: the fillet only adds to that
+    else if d < 0.0 { sure = d * -0.7071; }    // in the fillet: there the value changes by up to the root of 2 for each cell
+    else {
+        if hi - lo >= r { return; }
+        sure = 0.5 * (root(2.0 * r * r - (hi - lo) * (hi - lo)) - (r - lo) - (r - hi));
+    }
+    if sure < m.free { m.free = sure; }
+}
 // Flatten lifts or cuts the ground only inside of its brush, so close to its rim the value outside says nothing about what is behind it.
 fn watch(m: Mix&, i: const Item&, b: f32) {
     let to = m.plane - m.d;
     let there = if to < 0.0 { -to } else { to };
     let d = size_of(m.d);
     // Ground and plane on the same side: the sign changes only where one of them does.
-    if (m.plane > 0.0) == (m.d > 0.0) { let p = size_of(m.plane); if p < m.free { m.free = p; } if b < 0.0 && there * i.g[4] > m.steep { m.steep = there * i.g[4]; } return; }
+    if (m.plane > 0.0) == (m.d > 0.0) {
+        let p = size_of(m.plane);
+        if b < 0.0 {
+            // What was there before is still there beside the brush. Well inside of a brush of full strength only the plane is left of it.
+            var known = d / m.steep;
+            if i.strength >= 1.0 { let inside = lesser(-b - i.blend, core::exact_rcp(i.g[4]) - d); if inside > known { known = inside; } }
+            if known < m.free { m.free = known; }
+            if there * i.g[4] > m.steep { m.steep = there * i.g[4]; }
+        }
+        if p < m.free { m.free = p; }
+        return;
+    }
     if b >= 0.0 { if b < m.free { m.free = b; } return; }
     let soft = i.blend > -b;
     let steep = 1.0 + there * (i.g[4] + (if soft { 1.5 / i.blend } else { 0.0 }));

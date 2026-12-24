@@ -737,8 +737,13 @@ void w_keep_apart(WMix m, WItem i, int op, float b, float now) {
 void w_watch(inout WMix m, WItem i, float b) {
     float there = abs(m.plane - m.d), d = abs(m.d);
     if ((m.plane > 0.0) == (m.d > 0.0)) {      // ground and plane on the same side: the sign changes only where one of them does
+        if (b < 0.0) {                         // what was there before is still there beside the brush. Well inside of a brush of full strength only the plane is left of it
+            float known = d / m.steep;
+            if (i.strength >= 1.0) known = max(known, min(-b - i.blend, 1.0 / i.g[4] - d));
+            m.free = min(m.free, known);
+            m.steep = max(m.steep, there * i.g[4]);
+        }
         m.free = min(m.free, abs(m.plane));
-        if (b < 0.0) m.steep = max(m.steep, there * i.g[4]);
         return;
     }
     if (b >= 0.0) { m.free = min(m.free, b); return; }
@@ -748,6 +753,15 @@ void w_watch(inout WMix m, WItem i, float b) {
     if (!soft_) m.free = min(m.free, -b);
     float far = d - 2.0 / i.g[4];              // beyond this distance it does nothing
     if (far > 0.0) m.free = min(m.free, max(far, d / steep));
+}
+// Where two surfaces run nearly the same way, a fillet sticks out beyond both of them, so its surface can be nearer than a and b say. The same
+// as `round_off` in src/world/shape.goose.
+void w_round_off(inout WMix m, float a, float b, float r, float d) {
+    if (a > 0.0) a = min(a / m.steep, m.free);
+    float lo = min(a, b), hi = max(a, b);
+    if (lo < 0.0) { if (hi < r) m.free = min(m.free, -lo); }
+    else if (d < 0.0) m.free = min(m.free, d * -0.7071);
+    else if (hi - lo < r) m.free = min(m.free, 0.5 * (sqrt(2.0 * r * r - (hi - lo) * (hi - lo)) - (r - lo) - (r - hi)));
 }
 #endif
 void w_mix_in(inout WMix m, WItem i, vec3 p) {
@@ -769,12 +783,20 @@ void w_mix_in(inout WMix m, WItem i, vec3 p) {
 #ifdef WORLD_PICTURE
         if (b <= abs(m.d)) m.skin = i.recipe;                  // it lies over the surface that was next to this place
 #endif
-        m.d = w_joined(m.d, b, i.blend);
+        float d = w_joined(m.d, b, i.blend);
+#ifdef WORLD_PICTURE
+        if (i.blend > 0.0) w_round_off(m, m.d, b, i.blend, d);
+#endif
+        m.d = d;
     } else if (op == W_REMOVE) {
 #ifdef WORLD_PICTURE
         if (-b > m.d) m.skin = m.recipe;
 #endif
-        m.d = -w_joined(-m.d, b, i.blend);
+        float d = w_joined(-m.d, b, i.blend);
+#ifdef WORLD_PICTURE
+        if (i.blend > 0.0) w_round_off(m, -m.d, b, i.blend, d);
+#endif
+        m.d = -d;
     } else if (op == W_PAINT) {
         if (b < 0.0) m.recipe = i.recipe;
 #ifdef WORLD_PICTURE
