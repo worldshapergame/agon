@@ -159,16 +159,19 @@ fn can_hold(w: const World&, n: Near&, b: const Cube&) -> bool {
         room.work += 8;
         if d < round { keep(room.whole); vague = true; }
     }
+    var group: u32 = 0;
+    var own: i64 = 0;                          // from this part on they belong to the same piece as the next shape: a cut takes only from these
     for index in 0..near_items.len {
         if (b.which[index >> 6] >> (index & 63)) & 1 == 0 { continue; }
         let i .= near_items[index];
         room.work += 1;
+        if i.group != group { group = i.group; own = room.some; }
         let d = shape_distance(i, middle);
         let cuts = i.op == REMOVE || i.op == ADD && flows(w, i.recipe);
         if d >= round + (if cuts { 0.0 } else { i.blend }) { continue; }
         room.touch[index >> 6] = room.touch[index >> 6] | (1 as u64 << (index & 63));
         if cuts {
-            var k = 0;
+            var k = own;
             let whole = d <= -round || from_shape(i, room.p) <= -room.free;            // all of the box, or all that is near enough
             while k < room.some {
                 if whole || i.shape != RING && cut_away(room.parts[k], i) { room.some -= 1; if k < room.some { room.parts[k] = room.parts[room.some]; } } else { k += 1; }

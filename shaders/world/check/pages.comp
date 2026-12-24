@@ -100,6 +100,7 @@ void main() {
         first = false;
         world_apply(m, p);
     } while (world_more());
+    world_join(m);
     vec3 off = p - w_way(c_frame, c_middle);   // clamped where the middle is far away, so for blocks another way:
     int level = c_index + P_TO_WORLD;
     for (int k = 0; k < 3; k++) {

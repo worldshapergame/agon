@@ -283,7 +283,7 @@ Between r_between(float wide) {
     Between b;
     b.enter = max(min(way.x, way.y), 0.0);
     b.leave = min(max(way.x, way.y), r_go);
-    b.thick = (ends.y - ends.x) * t_in.cell;
+    b.thick = (ends.y - ends.x) * t_in.cell / length(up);      // the three parts of `up` are 1 together, so its length is less than 1
     b.side = ends.y < ends.x || h > ends.y ? 1 : h < ends.x ? -1 : 0;
     if (ends.y < ends.x) b.leave = -1.0;
     h += rise * r_go / t_in.cell;
@@ -404,7 +404,9 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
                 v = t_value(clamp(start + slope * a, 0.0, 1.0), inside, false, what) * cell;
                 there = v < real || v < enough && inside == 0u && what == 0u && t_behind(start + slope * a, v);
                 if (!there) {
-                    float n = (b.leave - a) / cell, off = min(p_page_error(t_in.word) * cell * n * n, b.thick), before = a, had = v;
+                    // How the page bends is only known up to 1.5 cells beside a surface. A plate thicker than twice that can hold both sides of a wall, with air
+                    // at both ends of the way: then nothing is sure, and the ray goes on in steps.
+                    float n = (b.leave - a) / cell, off = b.thick > 3.0 * cell ? b.thick : min(p_page_error(t_in.word) * cell * n * n, b.thick), before = a, had = v;
                     uint what_last;
                     float last = t_value(clamp(start + slope * b.leave, 0.0, 1.0), inside, false, what_last) * cell;
                     bool even = off < max(0.4 * width, 0.25 * cell);

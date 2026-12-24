@@ -47,7 +47,7 @@ fn steps(w: const world::World&, n: world::Near&, q: const Question&, at: f32[3]
         let alone = if item.shape < world::PLANE { world::shape_distance(item, at) } else { 0.0 };
         world::mix_in(m, item, at);
         let row = 32 + i * 32;
-        if row >= 8000 { break; }
+        if row >= 8000 { continue; }
         let kind = item.shape | (item.op << 4) | (if item.last { 256 } else { 0 });
         let same = binary::u32le(got, row) == kind as u32 && binary::u32le(got, row + 4) == binary::bits_of_f32(alone) && binary::u32le(got, row + 8) == binary::bits_of_f32(m.part)
             && binary::u32le(got, row + 12) == binary::bits_of_f32(m.d) && binary::u32le(got, row + 16) == m.recipe;
@@ -58,6 +58,11 @@ fn steps(w: const world::World&, n: world::Near&, q: const Question&, at: f32[3]
                 " recipe ", binary::u32le(got, row + 16), " g0 ", binary::f32_of_bits(binary::u32le(got, row + 20)), " g9 ", binary::f32_of_bits(binary::u32le(got, row + 24)), " g16 ", binary::f32_of_bits(binary::u32le(got, row + 28)));
         }
     }
+    let last = binary::f32_of_bits(binary::u32le(got, 8));
+    let of = binary::u32le(got, 12);
+    let before = m;
+    world::all_groups(m);
+    print("    at the end here ", m.d, " of ", m.recipe, ", chip ", last, " of ", of, ", asked again ", binary::f32_of_bits(binary::u32le(got, 24)), " of ", binary::u32le(got, 28), "; pieces before the last one: here ", before.done, " of ", before.done_recipe, ", chip ", binary::f32_of_bits(binary::u32le(got, 16)), " of ", binary::u32le(got, 20));
     gfx::destroy(from);
     gfx::destroy(to);
 }
@@ -117,7 +122,7 @@ fn compare(w: const world::World&, name: const u8[:], questions: const Question[
                 let there = binary::u32le(got, at);
                 let what = binary::u32le(got, at + 4);
                 if there != binary::bits_of_f32(d) || what != recipe {
-                    if wrong < 6 { print("  differs: frame ", q, " place ", i, " level ", questions[q].level, " detail ", questions[q].detail, ": here ", d, " of ", recipe, ", chip ", binary::f32_of_bits(there), " of ", what); }
+                    if wrong < 6 { print("  differs: build ", group, " frame ", q, " place ", i, " level ", questions[q].level, " detail ", questions[q].detail, ": here ", d, " of ", recipe, ", chip ", binary::f32_of_bits(there), " of ", what); }
                     wrong += 1;
                     if bad.len < 3 && (bad.len == 0 || bad[bad.len - 1] / 64 != q) { bad.push(q * 64 + i); }
                 }

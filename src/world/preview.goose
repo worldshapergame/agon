@@ -5,6 +5,7 @@
 // Plan: docs/plans/ws3-pages.md §8.
 import core;
 import .index;
+import .piece;
 import .region;
 import .shape;
 namespace world;
@@ -42,13 +43,15 @@ fn show_preview(w: World&, stroke: u32, e: const Edit&, of: core::EditId) {
     let real = if of.id != 0 { slot_of(w, of) } else { -1 };
     let joins = real >= 0 && w.kept[real].here && is_stroke(w.kept[real].edit);
     if of.id != 0 && !joins { return; }                        // somebody took it away
-    if joins { kept.edit = w.kept[real].edit;  kept.order = w.kept[real].order;  kept.end = w.kept[real].end;  kept.widest = w.kept[real].widest; }
+    if joins { kept.edit = w.kept[real].edit;  kept.order = w.kept[real].order;  kept.end = w.kept[real].end;  kept.widest = w.kept[real].widest;  kept.own_end = w.kept[real].own_end; }
     var slot = w.kept.len;
     if w.spare.len > 0 { slot = w.spare.pop(); w.kept[slot] = kept; } else { w.kept.push(kept); }
+    belong(w, slot, w.kept[slot].edit.on);
     if !joins { begin_again(w, slot); }
     put_entries_in(w, slot);
     if joins && w.kept[real].points > 0 {
         var last = point_at(w, w.kept[real].last, points_in(w, w.kept[real].last) - 1);
+        if w.kept[real].own_last != 0 { last = w.own[w.kept[real].own_last - 1].p; }
         last.step = [0; 3];
         longer(w, slot, last);
     }
@@ -64,6 +67,7 @@ fn end_preview(w: World&, stroke: u32) {
     let slot = w.previews[i].slot;
     take_entries_out(w, slot);
     drop_entries(w, slot);
+    drop_own(w, slot);
     w.kept[slot] = Kept { .. };
     w.spare.push(slot);
     w.previews[i] = w.previews[w.previews.len - 1];
