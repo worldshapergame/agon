@@ -80,22 +80,26 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   - Not in it: light that comes back from surfaces, and lamps (they belong to WS5). Nearer than its `reach` a sensor sees nothing. A direction is 22 degrees wide: a thin rod can hide too much or too little
   - **For WS6:** `matter::sun_way(m, tick)` says where the sun stands (from `day_length` and `day_start` in `world.json`; highest at 60 degrees). The picture should ask there, or shadow and sensor disagree.
     New tag `clear` for glass, water and ice in our material files: light goes through
-- **Iron and copper no longer crack, but they hop: see the next point** (test `metal`): from 6 cm, 1 m and 5 m 0 of 512 particles; before, 16 to 36 of 512 from 6 cm. Rubber: 0, before 16. Three causes, all mended:
-  (1) a block that rings after a blow added up small errors, until bits inside it believed that they were 2.6 times as large. Now a solid forgets volume that the grid cannot see (`law_keep`; costs 0.3 %);
-  (2) metal bends about 900 times too easily here, because stiffer is not stable, and every bit of that bending counted as damage in full. Now it counts 900 times less (`resolve`: `easier`);
-  (3) the same for being pulled apart. So iron cracks at the energy at which it cracks in nature. The other side: from a fall it now practically never cracks, and under a heavy load it still bends too easily
-- **Metal does not come to rest: a fault that is still open** (found 2026-12-24 at the end). A block of iron of 25 cm that falls 6 cm hops, and for three seconds each hop is higher. Its middle, in cm above the
-  ground (it starts at 18.8; lying still would be about 12.5):
+- **Solids no longer hop higher with each landing, and none of them cracks from 6 cm** (2026-12-24, second turn; new test `hop`, written before the mend; it failed on the old solver). A block of 25 cm falls
+  6.25 cm. Its middle over the ground at the top of each hop, in cm (it starts at 18.75; lying flat would be 12.5):
 
-  | after | 0.5 s | 1 s | 1.5 s | 3 s | 5 s | 10 s | damage after 10 s |
-  | --- | --- | --- | --- | --- | --- | --- | --- |
-  | before 2026-12-24 | 15.9 | 16.8 | 18.2 | 18.9 | 19.2 | 20.2 | 26 %: it went on cracking |
-  | now | 15.9 | 19.3 | 23.4 | 25.2 | 18.5 | 19.3 | 3 % |
+  | | hops of iron | higher than the one before | lies still from | cracked of 512: iron, copper / rubber / ember / glass / wood / granite / ice |
+  | --- | --- | --- | --- | --- |
+  | before | 17.2, 17.2, 17.8, 18.6, 20.0, 21.9, 24.0, 25.9, 27.0 | 7 of 9 | never | 0 / 41 / 48 / 36 / 106 / 103 / 194 |
+  | now | **16.3, 15.4, 15.0, 14.8, 14.6, 14.6, 14.5** … | **none** | **tick 86, 1.4 s** (limit: 120 ticks) | **0 for all eight** |
 
-  So the fault is old. Before, the cracks took up a part of the motion; now nothing does. In both it is pulled long, up to 42 cm, and never sleeps. Rubber and ember do the same in a weaker form (1.2 s after a
-  fall of 6 cm their middle stands at 21.8 and 22.3 cm, before 20.8 and 18.5; they start at 18). No test checks it yet. Tried, one run each: loss in shear of 2, 6 and 20 %: no change. `DAMP` at a half and a quarter: no change; at twice and four times the block flies up 1 m. 30 % softer: slower, but the same. The rule for
-  what the wall stops (`wall_stop`) never takes effect here. What takes a tenth of its speed away as it leaves the ground: smaller hops, but it still rises. **Next try:** the mirror images behind the ground: they must not
-  give back more than they took
+  - **The cause:** the mirror images of a solid behind the ground pushed and pulled in turn while the block rang, and gave a little more than they took. It was not the metal: even a soft, purely elastic block gained height
+  - **The mend** (`step.comp` PASS 2, `particle.glsl`): solids in one piece have no images any more. The nodes of the grid that lie in the ground stop them: such a node never moves deeper. That can only take motion away.
+    Up to 1.5 cells above the ground a landing costs 5 % of the motion down and up in each step (`LANDING`). And the ground counts as full there, or buried wood would get air from below (`fire` found that)
+  - **Cracks:** a little growth of up to 5 % no longer weakens a solid (`law_keep`): when a corner lands, the grid lets the layer above it seem 4 % larger, though it is pressed. Granite cracks from 0.0003 on (before
+    0.0002), ice from 0.0004 (0.0003). From higher up they still break: stone from 1 m 196 of 512 (before 318), from 5 m 437 (488). Iron, copper: 0 from 6 cm, 1 m, 5 m
+  - The same block on ground that lies a quarter, a half and three quarters of a cell higher: still from tick 53, 21 and 21, no hop higher than the last. Before, one of them flew 50 cm up
+  - Friction is still there (new test `slide`): pushed along the ground at 2 m/s a block stops after 0.46 m (before 0.74)
+  - **Still wrong:** (1) the block comes to rest 0.3 to 2.9 cm too high, depending on where the ground lies in its cell: the grid stops it, not its own surface. (2) On the ground every solid has the same friction: ice slides no farther
+    than iron. That is old, `slide` only made it visible. (3) After sliding it sways by about 1 mm for some seconds. (4) Glass from 1 m mostly stays whole; wood from 1 m still cracks. (5) A solid that lands on another solid was not measured
+- **Why iron and copper do not crack** (test `metal`), three causes, all mended before: (1) a block that rings after a blow added up small errors, until bits inside it believed that they were 2.6 times as large. Now a solid
+  forgets volume that the grid cannot see (`law_keep`); (2) metal bends about 900 times too easily here, because stiffer is not stable, and every bit of that bending counted as damage in full. Now it counts 900 times less
+  (`resolve`: `easier`); (3) the same for being pulled apart. The other side: from a fall it now practically never cracks, and under a heavy load it still bends too easily
 - **A fault that the test `probe` found:** when eight fine particles of a solid joined, the damage of one of them counted, whichever stood first in the list. Two devices could have drifted apart. Now it is the mean of all
 - **Materials, cloth, brushes, saving, sensors, events** (piece 4 of 4). Each part and the test that proves it:
 
