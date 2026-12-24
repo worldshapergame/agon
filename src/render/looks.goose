@@ -57,14 +57,31 @@ fn look_clear(m: const Clear&) -> Look {
 // clear. (No field of the recipe says so; the plan, §2, asks WS4 for one.)
 let SEEN_THROUGH: f32 = 100.0;
 
+// Light goes through it: its tags say "clear", or it says what a metre of it takes, and that is little. A recipe that says nothing about it is not clear.
 fn is_clear(r: const matter::MaterialRecipe&) -> bool {
     let takes = r.absorption + r.scatter;              // (with a name, because Goose stops at `max` of a sum that has none)
-    return max(takes) < SEEN_THROUGH && r.metalness <= 0.0;
+    return r.metalness <= 0.0 && max(takes) < SEEN_THROUGH && (max(takes) > 0.0 || is_tagged(r.tags, "clear"));
+}
+fn is_tagged(tags: const u8[:], tag: const u8[:]) -> bool {         // words with a blank between them
+    var from: i64 = 0;
+    for i in 0..tags.len + 1 {
+        if i < tags.len && tags[i] != ' ' { continue; }
+        if tags[from..i] == tag { return true; }
+        from = i + 1;
+    }
+    return false;
 }
 // The numbers of all materials light goes through. The world has to know them, or rays end at the face of water: world::clear_recipes(w, these)
 fn clear_ones(m: const matter::Matter&, out: u32[>..]&) { out.clear(); for i in 0..m.recipes.len { if is_clear(m.recipes[i]) { out.push(i as! u32); } } }
+fn light_of(c: u8[4]) -> float3 {                      // "#8D8A86" as a screen shows it (sRGB), in the colors of our light (BT.2020)
+    fn one(v: u8) -> f64 { let x = v / 255.0; return if x <= 0.04045 { x / 12.92 } else { pow((x + 0.055) / 1.055, 2.4) }; }
+    let r, g, b = one(c[0]), one(c[1]), one(c[2]);
+    return float3 { (0.6274 * r + 0.3293 * g + 0.0433 * b) as f32, (0.0691 * r + 0.9195 * g + 0.0114 * b) as f32, (0.0164 * r + 0.0880 * g + 0.8956 * b) as f32 };
+}
 fn look_of(r: const matter::MaterialRecipe&) -> Look {
-    let color = float3 { r.albedo[0], r.albedo[1], r.albedo[2] };
+    // Most recipes only say the color people see on a button; then that is what their light is made of
+    let unsaid: f32[3] = [0.5; 3];
+    let color = if r.albedo == unsaid { light_of(r.color) } else { float3 { r.albedo[0], r.albedo[1], r.albedo[2] } };
     if is_clear(r) {
         var k = Look { give: ONES, more: r.absorption + r.scatter, parts: 1.0, clear: 1.0 };
         face(k, r.ior, r.roughness);

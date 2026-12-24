@@ -17,9 +17,8 @@ var view = core::View { .. };     var picture = render::Stats { .. };
 var lists = mods::Lists { .. };   var wish = app::Wish.Stay;        var page = build::Page.None;      var dt: f32 = 0.0;
 var all = mods::Reach { d: d, w: w, m: m, c: c, s: s, n: n, u: u, b: b, r: r, a: a, view: view, lists: lists };
 
-// `world` has no land yet, so `render` would follow light through an empty sky, for every page, and that takes most of a picture's time.
-// Until there is land the scene of the solver stands behind everything, and the renderer is not even made. WS3: true with your land.
-let LAND = false;
+// The world is drawn. false: the scene of the solver stands behind everything, and the renderer is not even made.
+let LAND = true;
 export fn agon_boot() -> bool {
     if !host::init() || !gfx::init(false) { return false; }
     let wide, high = host::pixel_size();
@@ -92,7 +91,7 @@ export fn agon_close() { net::leave(n, s); if app::in_world(g) { session::save(s
 
 fn reload_all() {
     matter::reload(m, d); logic::reload(c, d); world::reload(w, d); session::reload(s, d); player::reload(p, d);
-    ui::reload(u, d); build::reload(b, d); if LAND { render::reload(r, d); } audio::reload(a, d); app::reload(g, d);
+    ui::reload(u, d); build::reload(b, d); if LAND { render::reload(r, d); render::dress(r, w, m, d); } audio::reload(a, d); app::reload(g, d);
 }
 fn hear(alone: bool) {                                        // alone: the page Check this phone, behind which the world stands still
     a.volume, a.effects = app::volume(g);

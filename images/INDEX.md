@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744556-20261224-0403-render-game-first-world-pc.png`](4744556-20261224-0403-render-game-first-world-pc.png): WS6: the first picture of the real game with the world drawn: a new world on the PC program, 640 x 360, land from terrain/hills.json, sky and sun from the renderer. Drawn by the processor, without a graphics chip.
 - [`4744628-20261224-0251-light-landscape-low-sun-strip-missing.png`](4744628-20261224-0251-light-landscape-low-sun-strip-missing.png): Sun 8 degrees high: the exact picture above, ours in the middle, below where ours is too dark (blue): the strip of sunlight is lost when the world gets coarse
 - [`4744643-20261224-0236-together-mods-list.png`](4744643-20261224-0236-together-mods-list.png): Two real games with WS2's mods in a trial copy: Ben waits for the host's yes, Ben is in the world, and the question about the mods of Ana's world. The land behind is a flat grey plane, a known fault
 - [`4744645-20261224-0234-light-one-scene-two-worlds-repaired.png`](4744645-20261224-0234-light-one-scene-two-worlds-repaired.png): The same bodies: above the renderer's own test world, below WS3's world, after the repairs: light through water, glass and from gold lies right
