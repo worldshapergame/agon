@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 07:08 UTC)
+## Handover (read this first; refreshed 2026-12-24, 07:31 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.27** (`d254057`, 24 December, 07:03, with the owner's yes, nobody else in the lane): everything of WS8 up to 06:46, on top of 0.0.26 (`6981ac3`, WS1). Its parent `e222a34` is the commit that was
@@ -8,7 +8,7 @@
 - **Checked again on the landed tree** (the second folder set to `d254057` as GitHub gives it, no file changed)
   - the game built from it, in two real windows (07:04 to 07:05): the start page says 0.0.27 and has *Join*, the menu has *Play together*. Ben finds *dunes*, Ana lets Ben in, both names on both pages; all 12 pages of
     `python3 tests/net/windows.py` in 60 s, both games ended with exit code 0. I looked at the pictures: `images/4744373-20261224-0706-landed-0027-two-windows-play-together.png`
-  - the whole suite, `python3 scripts/test.py`, began at 07:05:32: **still running at 07:08, no result yet**
+  - the whole suite, `python3 scripts/test.py`, 07:05:32 to 07:29:54: **112 tests, all passed, 1,462 s** (537 of them compiling), no file changed afterwards. `mods/whole_together` really ran, 78 s
 - **Landed before as 0.0.21** (`dacae25`, 24 December, 03:27): everything up to 02:43.
   Before that `app/check` and `app/shell` passed on the plain base 0.0.19 (75 and 34 s), and `app/check` on 0.0.20 with my work (60 s). Three runs: the first was stopped by me at 02:54, because WS3 landed 0.0.20
   meanwhile; the second stopped at `world/clear` (a time limit, see *Requests*); the third: **88 tests, all passed, 834 s**, and the APK. The last push I made by hand, with exactly the commit of the
@@ -42,7 +42,7 @@
 - **The whole suite before the merge** (`4cfba50`, base 0.0.24 merged in; later commits change only this note and `images/`): **112 tests, all passed, none failed**. 111 of
   them in one run, 05:21:03 to 05:48:03, 27 minutes (712 s of them compiling, because the folder was new). There the runner of the chat restarted and cut off the last test, `world/view`; I ran it alone on the same
   state at 05:49: passed, 13.9 s. So the run has no summary line of its own. Slowest: `world/building` 94 s, `session/replay_tool` 79 s; the limit is 300 s
-- **Not run:** `windows.py --lan` with the four kinds of lines, a real Wi-Fi card, real phones
+- **Still not tested, also in 0.0.27:** real Wi-Fi, real phones (the APK 0.0.27 was built, but WS8 has not started it anywhere), Windows, `windows.py --lan` with the four kinds of lines
 - **Is anything in the base a copy of work that its owner had not landed?** Looked at every file and every long line of the base 0.0.23 (04:43): no. `native/platform/compile.c` is the same as on WS1's branch, but WS2 wrote
   it (its patch of 23 December, 22:44), and WS1 had taken this patch early. In the game two comment lines in `rules/world.json` were written first by WS4; WS8 took them over on 23 December, 22:09
 - **Decided by the owner on 24 December:** there is no extra server. The host's device does the meeting part, players join its address. A rented server may come later, for playing with
@@ -241,7 +241,8 @@
 ## Landing WS8, step by step
 
 **Done on 24 December, 06:46 to 07:04, exactly as it stands here: 0.0.27.** For the next landing change the numbers: the commit and the title of the base in step 2, the title in step 4, the versions in steps 9 and 10. Only after the
-owner's word. Plan 20 minutes when the compiled files of step 5 are there, else 30. Copy the lines as they are; behind `→` stands what must come out.
+owner's word. Plan 30 minutes; 20 if the suite has
+just run in the same folder with the same version number (another number makes every test compile anew, about 10 minutes). Copy the lines as they are; behind `→` stands what must come out.
 If something else comes out, stop there: until step 8 nothing has left this computer except my own branch.
 
 **Do all of it in one turn.** When a turn begins, the system takes over git's data of every second folder, and git then refuses to work there (*dubious ownership*, seen on 24 December, 05:14). So a landing folder of the
