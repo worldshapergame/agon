@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 04:57 UTC. The owner said: **do not land** until they give the word.
+Updated: 2026-12-24 05:10 UTC. The owner said: **do not land** until they give the word.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -39,7 +39,8 @@ Updated: 2026-12-24 04:57 UTC. The owner said: **do not land** until they give t
     stand on each other and fall when their shelf goes, a wheel falls against the door, a pinned door stays. Never deeper than 0.1 mm in anything. Three worlds, one of them written and read in the middle of the fall: 900 ticks, the same bits.
     0.13 ms per tick for five moving things here, 0.9 ms when the host is busy, nothing when they sleep; no phone tried. **It lives in `src/world/fall.goose` because `src/solid` (WS5) is empty. In the game nothing falls yet: `run_tick` has to call it, and that is a file of WS8 (request below).**
   - **Not yet:** pieces do not push each other or matter, nothing floats, all weigh the same, a thin post can poke through a large face between its marks (up to 50 cm apart on a door), a held piece (`Hold`) falls out of the hand, the pages around a moving
-    piece are made anew in every tick, `.agonpiece`, `detach`.
+    piece are made anew in every tick, `detach`.
+  - **Copied** (`copy.goose`, tests `world/copies`, `world/again`; new, only on the branch): a piece as bytes and back, for copying and for `.agonpiece` files. The door is 142 bytes; the copy has the same bits at 36,000 places; host and guest agree; undo doubles nothing.
 - **`Flatten` on turned and resized pieces** reaches as far as it should (`works_in` in `shape.goose`, the same number on both halves): `world/moved` with ten Flatten brushes of all shapes in each of 12 things: 532 places near a surface, at most
   1.0 mm beside it; `halves_edits`: 0 of 52,544 places differ.
 - **No slits in thin doors any more** (`trace.glsl`, test `world/thin`). Looking at the first picture of a turned door showed it: from near, 802 of 7,344 rays went through a door 8 cm thick, also in the versions before.
@@ -92,7 +93,7 @@ of pages came from slopes that asked a free page next door; all four places of a
 
 **Next, in this order**
 
-1. **Land what is on the branch** (see above). Then **pieces** (`docs/plans/ws3-pieces.md`): `.agonpiece` (step 4: then a door can be copied and shared), pieces that push each other, `Hold`, `detach`.
+1. **Land what is on the branch** (see above). Then **pieces** (`docs/plans/ws3-pieces.md`): pieces that push each other, `Hold`, `detach`.
 2. What the others asked for: `ground_at(p)` for WS4 in place of `shaders/matter/walls.glsl`; WS6 can put `shaders/render/world.glsl` onto `trace.glsl` now
    (next *other* recipe inside clear matter: `met.next`, `met.clear`; what lies at a point: `trace_recipe`; what moves: not yet).
 3. Grab, faint steps in wide shadows, `let_go` (regions that nobody is near leave the memory: `ws3-storage.md` §7), travel (6).
@@ -167,7 +168,9 @@ and after `world::clear_recipes(w, clear);`:
 ## The real game window
 
 The real game (PC build) with WS6's newest renderer (`3861a28`) and this branch, 640 x 360, software graphics, started, "Start" tapped, pictures after 5, 15, 30, 60 and 90 s, all opened: **the hills are there**: green land, stones, snow on far mountains, blue sky.
-Before that the window is **black**: 8 to 10 s after the tap when it was started before, 15 to 30 s the very first time (a busy computer that draws without a graphics chip; no phone tried). Nothing tells the player that something is coming.
+Before that the window is **black**, for 5 to 26 s on this computer without a graphics chip. Measured in the game: 3.5 s after the tap the shaders of the world are ready. Then comes the first use of the shaders: 1.0 s when the driver has them stored. When it has nothing
+stored, the whole game stands still for 11.0 s in the first picture with pages (WS3) and for 11.2 s in the first one with light (WS6), because this software driver translates only then. How long it takes on a phone is not known: phones translate earlier, in the background.
+**One clear thing for WS1:** while `world::warm()` is false, show a line of text instead of black, such as "The world is being made".
 The same with WS4's branch in it as well (with the steps 1, 3 and 4 from above): the hills are there too, granite is 1.
 
 **One thing for WS6, two lines, no cost: soft borders far away.** On mountains 1 to 3 km away the borders between grass, soil and rock are made of small squares, 1 to 3 pixels wide: every cell has one material. Your picture takes the mean of many frames, so let every pixel
@@ -192,6 +195,11 @@ Tried in the real game, same world, same place, both pictures opened: the square
 
 And in the stand-in `tests/session/toy/world/world.goose`: `fn fall(w: World&, out: core::PieceId[>..]&) {}`.
 `world/again` finds out by itself who calls it, so it stays right before and after. When WS5's `solid` moves pieces, both go away again.
+
+Two more, for `.agonpiece`, which the world reads and writes now:
+
+1. `src/session/act.goose`, `join_world` (line 385) gives the world the whole file, with "AGONPIEC" in front and squeezed. The world only reads what `piece_file` wrote, so it says no, and the body is not there. Unpack it first, as `place_piece` does. Today nobody has a look (`body` is 0), so nothing is broken yet.
+2. `piece_wrap` should write the names of the materials beside the content, or a door of oak becomes one of glass in a game with other mods. The numbers stand in front of the content, 4 bytes each: byte 0 is the version, then how many there are (one byte below 128), then the numbers.
 
 ## State
 

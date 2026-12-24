@@ -172,6 +172,31 @@ fn ::main() {
     print("open: a body comes to z = ", wide, "; taken away: ", if still { "STILL there" } else { "gone" }, "; undone: ", if home && meets && r.on.id == door.id { "there again" } else { "NOT there" }, "; ", differ, " of 30 ticks differ");
     if wide > -5.6 || still || !home || !meets || r.on.id != door.id || differ > 0 { bad += 1; }
 
+    // 4a. The door copied: a file, as the session wraps it for others, and put down again beside the wall. Another piece, the same thing, on both devices.
+    var content: u8[>..] = [];
+    world::piece_file(w, door, content);
+    file.clear();
+    session::piece_wrap(content, [], s, c, file);
+    let known = session::learn(s, file);
+    assert(known != 0 && session::learn(s2, file) == known);
+    session::submit(s, session::Command.PlacePiece { id: NOBODY, file: known, to: world::Piece { at: setting::place(3.5, 0.0, -4.0), turn: AJAR, .. } });
+    for i in 0..10 { follow(differ); }
+    var twin = NOBODY;
+    for &p in w2.pieces { if p.id > 16 && p.id != door.id { twin.id = p.id; } }
+    var same_: u8[>..] = [];
+    world::piece_file(w2, twin, same_);
+    let t, met = world::ray_from(w2, setting::place(3.8, 1.1, -2.0), ahead, 5.0);
+    print("copied: a file of ", file.len, " bytes; the second door is piece ", twin.id, ", ", if same_ == content { "the same thing" } else { "ANOTHER thing" }, "; a ray meets piece ", t.on.id, " after ", t.t, " m; ", differ, " ticks differ");
+    if twin.id == 0 || content.len == 0 || same_ != content || !met || t.on.id != twin.id || differ > 0 { bad += 1; }
+
+    {
+        let at = setting::place(2.4, 1.7, 0.6);
+        let eye = setting::eye(at, 0.0, -6.0, 60.0, 480, 270);
+        let v = setting::view_of(at, eye, 900);
+        setting::show(w2, v, eye, 20, b);
+        assert(host::png_write("twins.png", b.rgba, 480, 270));
+    }
+
     // 4b. The door comes loose while it leans: it falls. The game is closed while it falls, and opened again: it goes on falling, just as it would have.
     session::submit(s, session::Command.SetPiece { id: door, to: world::Piece { at: setting::place(-0.5, 0.1, -2.5), turn: core::Turn { q: [1428, 0, 0, 16322] }, loose: true, .. } });
     session_drops = true;
@@ -230,6 +255,7 @@ fn ::main() {
     let n = world::get_n(reader, ok);
     for i in 0..n { world::get_key(reader, ok);  binary::read_u64le(reader); }
     let till = reader.pos;
+    world::get_u32(reader, ok);                // how many edits came with a piece
     var p = world::Parcel { .. };
     assert(ok && world::look_at_pieces(reader, p) && p.pieces.len == w.pieces.len);
     old.push(1);

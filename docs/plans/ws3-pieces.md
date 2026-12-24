@@ -1,7 +1,7 @@
 # WS3 plan 4 — Pieces: things that can move
 
-What this is for: `docs/ARCHITECTURE.md` §3.2. Written on 2026-12-24 after reading both halves of the world. **Steps 1, 2, 3 and 6a are built** (see §5): a piece can be put down, turned, made larger,
-moved, taken away and brought back; it is solid and seen; it is saved; a loose one falls, tips over, rolls and comes to rest.
+What this is for: `docs/ARCHITECTURE.md` §3.2. Written on 2026-12-24 after reading both halves of the world. **Steps 1, 2, 3, 4 and 6a are built** (see §5): a piece can be put down, turned, made larger,
+moved, taken away, brought back and copied; it is solid and seen; it is saved; a loose one falls, tips over, rolls and comes to rest.
 
 ## 1. What a piece is
 
@@ -52,7 +52,12 @@ Each one can be finished and tested on its own. **Solid and seen come together:*
 3. **Saving. Done 2026-12-24** (`region.goose`, test `world/again`). All pieces stand in region 127, before the edits, and count in the number of the world. The real session, the real world, a real file: a door with
    a cat flap, a knob and a painted line, standing ajar; closed and opened again: the same number, the same matter at 20,000 places, a body stops at the same 1/1000 mm, the picture is the same. After that both go on: open,
    take away, take back, let it fall: 0 of 675 ticks differ, though the game was closed while the door fell. 557 bytes, each damaged three ways: refused, or read as something else; never half. Files from before are read.
-4. **`.agonpiece`:** `piece_file` and `add_piece` with content.
+4. **`.agonpiece`: copying a piece. Done 2026-12-24** (`src/world/copy.goose`, tests `world/copies` and `world/again`). `piece_file` writes all edits of a piece in its own frame, `add_piece` puts them down again: turned, larger, elsewhere, in another world.
+   `session` wraps the bytes into a file, with the parts and wires on the piece. Nine things of 40 edits: at 36,000 places the copy has the same bits as the thing, beside it and alone in a world. A door with a cat flap, a knob and a painted line: a file of
+   142 bytes. Through the real session, on host and guest: the same thing, 0 ticks differ. 731 damaged ones: refused, or read as something else, nothing in the world changed.
+   - **Numbers of the edits.** The session gives out one number for the whole piece. The edits in it get numbers from 3 x 2^30 on, counted in the world (`World.copied`). The count is saved and is part of the number of the world, so host, guests and an opened file agree.
+   - **Undo** calls `add_piece` with the content for a piece that still has its edits. Then the content is not used, or everything would be there twice.
+   - **Materials** stand in front as a list of numbers, 4 bytes each, and the edits point into it. In a game with other mods the numbers mean other materials. So whoever gives a piece to another game has to write the names beside it and exchange the numbers. **Nobody does that yet** (WS8, `piece_wrap`).
 5. **`detach`:** cut a selection out of the world. It needs the masks of ARCHITECTURE §3.2, and those need stored cells (`Brick`). The largest step.
 6. **Moving.**
    a. **Falling, tipping, rolling, resting. Done 2026-12-24** (`src/world/fall.goose`, test `world/falls`). See §7.

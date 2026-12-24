@@ -155,17 +155,17 @@ fn empty_region(w: World&, region: i64) {      // as if nobody had ever been the
 fn forget_edits(w: World&) {                   // everything of the world that was open
     w.mem.clear();  w.stamps.clear();  w.holes.clear();  w.free = [0; 32];  w.land_at = 0;  w.land_words = 0;
     w.kept.clear();  w.spare.clear();  w.ids.clear();  w.cells = [0; 64];  w.in_grid = [0; 64];  w.touched.clear();  w.top = 0;
-    w.regions.clear();  w.region_at.clear();  w.sum = 0;  w.away = 0;  w.orders = 0;  w.previews.clear();  w.pieces.clear();  w.own.clear();  w.own_spare = 0;  w.bodies.clear();  w.marks.clear();
+    w.regions.clear();  w.region_at.clear();  w.sum = 0;  w.away = 0;  w.orders = 0;  w.copied = 0;  w.previews.clear();  w.pieces.clear();  w.own.clear();  w.own_spare = 0;  w.bodies.clear();  w.marks.clear();
 }
 
 // ── The table, and the number of the world ──────────────────────────────────────────────
 
 fn all_regions(w: const World&, out: RegionState[>..]&) {
     let i = region_known(w, core::RegionKey { level: REST, .. });
-    out.push(RegionState { key: core::RegionKey { level: REST, .. }, hash: mixed(if i < 0 { 0 } else { w.regions[i].sum }, w.orders as! u64) });
+    out.push(RegionState { key: core::RegionKey { level: REST, .. }, hash: mixed(if i < 0 { 0 } else { w.regions[i].sum }, w.orders as! u64 | (w.copied as u64 << 32)) });
     for &r in w.regions { if r.key.level != REST && (r.count > 0 || r.away) { out.push(RegionState { key: r.key, hash: r.sum }); } }
 }
-fn world_number(w: const World&) -> u64 { return w.sum + mixed(mixed(mixed(3, w.seed), w.style), w.orders as! u64); }
+fn world_number(w: const World&) -> u64 { return w.sum + mixed(mixed(mixed(3, w.seed), w.style), w.orders as! u64 | (w.copied as u64 << 32)); }
 fn all_wanted(w: const World&, out: core::RegionKey[>..]&) {
     if w.away == 0 { return; }
     for &r in w.regions { if r.away { out.push(r.key); } }
@@ -197,6 +197,7 @@ fn write_region(w: const World&, k: core::RegionKey, out: u8[>..]&) {
         all_regions(w, all);
         put_n(out, (all.len - 1) as! u64);
         for i in 1..all.len { put_key(out, all[i].key);  binary::write_u64le(out, all[i].hash); }
+        put_n(out, w.copied);
         write_pieces(w, out);
     }
     var slots: i64[>..] = [];
@@ -216,7 +217,7 @@ fn write_region(w: const World&, k: core::RegionKey, out: u8[>..]&) {
         put_n(out, (x.order - order) as! u64);
         id = x.id.id;
         order = x.order;
-        write_edit(w, s, corner, out);
+        if x.here { write_edit(w, s, x.edit, corner, out); } else { out.push(GONE << 3); }
     }
     let size = (out.len - from - 4) as! u32;
     for b in 0..4 { out[from + b] = (size >> (b * 8)) as! u8; }
@@ -246,10 +247,8 @@ fn corner_of(k: core::RegionKey) -> i64[3] {   // in cells of level 0
     return if n >= 0 { [(k.x as! u64 << n) as! i64, (k.y as! u64 << n) as! i64, (k.z as! u64 << n) as! i64] } else { [k.x >> -n, k.y >> -n, k.z >> -n] };
 }
 let NO_TURN: i16[4] = [0, 0, 0, 16384];
-fn write_edit(w: const World&, slot: i64, corner: i64[3], out: u8[>..]&) {
+fn write_edit(w: const World&, slot: i64, e: const Edit&, corner: i64[3], out: u8[>..]&) {               // slot: whose points, if it is a stroke
     let x .= w.kept[slot];
-    let e .= x.edit;
-    if !x.here { out.push(GONE << 3); return; }
     out.push(op_number(e.op) | (shape_number(e.shape) << 3));
     let turned = e.turn.q != NO_TURN;
     out.push((if turned { 1 } else { 0 }) | (if e.blend != 0 { 2 } else { 0 }) | (if e.strength != 65536 { 4 } else { 0 }) | (if e.recipe != 0 { 8 } else { 0 }) | (if e.on.id != 0 { 16 } else { 0 }) | (if e.by.slot != 0 { 32 } else { 0 }));
@@ -312,7 +311,7 @@ fn get_key(r: binary::Reader&, ok: bool&) -> core::RegionKey {
 }
 
 struct Coming { id: u32 = 0, order: u32 = 0, here: bool = false, edit: Edit = Edit { .. }, first: i64 = 0, count: i64 = 0 }           // first, count: points
-struct Arrival { key: core::RegionKey = core::RegionKey { .. }, orders: i64 = 0, regions: i64 = 0, table: i64 = 0, lies: i64 = 0, lying: i64 = 0, first: i64 = 0, count: i64 = 0 }
+struct Arrival { key: core::RegionKey = core::RegionKey { .. }, orders: i64 = 0, regions: i64 = 0, table: i64 = 0, lies: i64 = 0, lying: i64 = 0, copied: u32 = 0, first: i64 = 0, count: i64 = 0 }
 // lies, lying: its pieces, from where and how many
 root struct Parcel { pieces: Lying[>..] = [], arrivals: Arrival[>..] = [], table: RegionState[>..] = [], edits: Coming[>..] = [], points: StrokePoint[>..] = [] }
 
@@ -343,7 +342,7 @@ fn look_at(r: binary::Reader&, p: Parcel&) -> bool {           // the next regio
             i += 1;
         }
         a.regions = p.table.len - a.table;
-        if ok && format == WITH_PIECES && !look_at_pieces(r, p) { return false; }
+        if ok && format == WITH_PIECES { a.copied = get_u32(r, ok);  if !ok || !look_at_pieces(r, p) { return false; } }
         a.lying = p.pieces.len - a.lies;
     }
     let n = get_n(r, ok);
@@ -359,7 +358,8 @@ fn look_at(r: binary::Reader&, p: Parcel&) -> bool {           // the next regio
         if !ok || id < 0 || id > 4294967295 || more == 0 || order > 4294967295 { return false; }
         c.id = id as! u32;
         c.order = order as! u32;
-        if !look_at_edit(r, corner, a.key, c, p) { return false; }
+        if !look_at_edit(r, corner, c, p) { return false; }
+        c.here = c.here && home(c.edit) == a.key;                      // else it comes back as removed
         p.edits.push(c);
         i += 1;
     }
@@ -393,7 +393,7 @@ fn look_at_pieces(r: binary::Reader&, p: Parcel&) -> bool {
     }
     return ok;
 }
-fn look_at_edit(r: binary::Reader&, corner: i64[3], key: core::RegionKey, c: Coming&, p: Parcel&) -> bool {
+fn look_at_edit(r: binary::Reader&, corner: i64[3], c: Coming&, p: Parcel&) -> bool {
     var ok = true;
     let what = get_u8(r, ok);
     if what == GONE << 3 { return ok; }
@@ -436,7 +436,7 @@ fn look_at_edit(r: binary::Reader&, corner: i64[3], key: core::RegionKey, c: Com
         c.count = n as! i64;
     }
     c.edit = e;
-    c.here = ok && possible(e) && home(e) == key;               // else it comes back as removed
+    c.here = ok && possible(e);
     return ok;
 }
 fn possible(e: const Edit&) -> bool {          // every size and every turn is fine, but not every place
@@ -453,6 +453,7 @@ fn put_region(w: World&, a: const Arrival&, p: const Parcel&) {
         for i in a.lies..a.lies + a.lying { lay_piece(w, core::PieceId { id: p.pieces[i].id }, p.pieces[i].p);  restless(w, lying(w, core::PieceId { id: p.pieces[i].id }), p.pieces[i]); }
         // The table says what there is. What is in memory already and is the same stays there.
         w.orders = a.orders;
+        w.copied = a.copied;
         var named: bool[>..] = [];
         named.resize(w.regions.len, false);
         for i in a.table..a.table + a.regions {
@@ -475,13 +476,16 @@ fn put_region(w: World&, a: const Arrival&, p: const Parcel&) {
         if old >= 0 { forget_edit(w, old); }
         let slot = new_slot(w, id, c.order);
         if c.order > w.orders { w.orders = c.order; }
-        if c.here {
-            w.kept[slot].edit = c.edit;
-            belong(w, slot, c.edit.on);
-            if is_stroke(c.edit) { fresh_stroke(w, slot, p.points[c.first..c.first + c.count]); } else { fresh_shape(w, slot); }
-            put_entries_in(w, slot);
-        }
-        enlist(w, slot, region);
-        note(w, slot);
+        arrive(w, slot, region, c, p.points);
     }
+}
+fn arrive(w: World&, slot: i64, region: i64, c: const Coming&, points: const StrokePoint[:]) {         // an edit from bytes takes its place
+    if c.here {
+        w.kept[slot].edit = c.edit;
+        belong(w, slot, c.edit.on);
+        if is_stroke(c.edit) { fresh_stroke(w, slot, points[c.first..c.first + c.count]); } else { fresh_shape(w, slot); }
+        put_entries_in(w, slot);
+    }
+    enlist(w, slot, region);
+    note(w, slot);
 }

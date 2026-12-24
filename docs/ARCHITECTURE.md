@@ -1438,7 +1438,7 @@ fn settle(w: World&, b: const Brick&);                           // [session] ma
 fn detach(w: World&, id: core::PieceId, cells: const PickedBrick[:], from: core::PieceId, keep: bool,
           rough: i32 = 0, seed: u32 = 0);                        // [session] these cells become a piece; keep: a copy; rough: a crack, its unevenness in cells
 fn bend(w: World&, id: core::PieceId, level: i8, how: const Block&);     // [session] one block of a piece stays bent or worn
-fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool;   // [session] content: .agonpiece, not read yet; edits with `on` may come before or after it
+fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool;   // [session] content: what piece_file wrote, or nothing; its edits get numbers from 3 x 2^30 on; false: damaged, nothing has changed
 fn set_piece(w: World&, id: core::PieceId, p: const Piece&);     // [session]
 fn remove_piece(w: World&, id: core::PieceId);                   // [session] its edits stay with its number and are there again when it comes back
 fn fall(w: World&, out: core::PieceId[>..]&);                    // [session] once per tick while time goes on: loose pieces that nothing holds; out: which lie somewhere else now
@@ -1449,7 +1449,7 @@ fn distance(w: const World&, at: core::FinePos) -> i32;          // to the solid
 fn liquid(w: const World&, at: core::FinePos) -> u32;            // which liquid is at this place; 0: none
 fn liquid_recipes(w: World&, which: const u32[:]);               // the recipes that flow: whoever loads the recipes tells it, the same on every device
 fn connected(w: const World&, on: core::PieceId, from: core::FinePos, same_recipe: bool, reach: i32, out: PickedBrick[>..]&);   // for selecting
-fn piece_file(w: const World&, id: core::PieceId, out: u8[>..]&);   // as .agonpiece
+fn piece_file(w: const World&, id: core::PieceId, out: u8[>..]&);   // the content of an .agonpiece: all that was built on this piece
 fn regions(w: const World&, out: RegionState[>..]&);             // of everything that was changed
 fn write(w: const World&, only: const core::RegionKey[:], out: u8[>..]&);   // empty list: everything in memory
 fn read(w: World&, from: const u8[:]) -> bool;                   // [session] replaces the regions in these bytes; false: damaged, nothing has changed

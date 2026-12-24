@@ -6,6 +6,7 @@ import data;
 import dictionary;
 import gfx;
 import .ask;
+import .copy;
 import .fall;
 import .index;
 import .memory;
@@ -78,6 +79,7 @@ root struct World {
     // the edits (index.goose)
     kept: Kept[>..] = [], ids: u64[>..] = [],    // ids: number -> slot in `kept`
     spare: i64[>..] = [], orders: i64 = 0,       // slots that are free again; the number of the newest edit in the order
+    copied: u32 = 0,                            // so many edits came with a piece (copy.goose)
     cells: i64[64] = [0; 64], in_grid: i64[64] = [0; 64],      // how many cells are in every part of the table; how many entries in every grid
     // where they belong when they are saved (region.goose)
     regions: Region[>..] = [], region_at: dictionary<Home, i64> = dictionary<Home, i64> {},
@@ -154,7 +156,7 @@ fn settle(w: World&, b: const Brick&) { }                           // [session]
 fn detach(w: World&, id: core::PieceId, cells: const PickedBrick[:], from: core::PieceId, keep: bool,
           rough: i32 = 0, seed: u32 = 0) { }                        // [session] these cells become a piece; keep: a copy; rough: a crack, its unevenness in cells
 fn bend(w: World&, id: core::PieceId, level: i8, how: const Block&) { }     // [session] one block of a piece stays bent or worn
-fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool { let ok = lay_piece(w, id, p);  stir_piece(w, id);  return ok; }   // [session] content: .agonpiece, not read yet
+fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool { let ok = unpack_piece(w, id, p, content);  other_form(w, id);  stir_piece(w, id);  return ok; }   // [session] content: what piece_file wrote, or nothing; false: damaged, nothing has changed
 fn set_piece(w: World&, id: core::PieceId, p: const Piece&) { if lying(w, id) >= 0 && w.pieces[lying(w, id)].there { stir_piece(w, id);  lay_piece(w, id, p);  stir_piece(w, id); } }     // [session]
 fn remove_piece(w: World&, id: core::PieceId) { stir_piece(w, id);  take_piece(w, id); }                   // [session] its edits stay with its number: when it comes back they are there again
 fn fall(w: World&, out: core::PieceId[>..]&) { fall_all(w, out); }          // [session] once per tick while time goes on: loose pieces that nothing holds; out: which lie somewhere else now
@@ -167,7 +169,7 @@ fn connected(w: const World&, on: core::PieceId, from: core::FinePos, same_recip
     let s = spot_of(from);
     fill(w, s, same_recipe, reach, out);
 }
-fn piece_file(w: const World&, id: core::PieceId, out: u8[>..]&) { }   // as .agonpiece
+fn piece_file(w: const World&, id: core::PieceId, out: u8[>..]&) { pack_piece(w, id, out); }   // the content of an .agonpiece: all that was built on this piece
 fn regions(w: const World&, out: RegionState[>..]&) { all_regions(w, out); }             // of everything that was changed
 fn write(w: const World&, only: const core::RegionKey[:], out: u8[>..]&) { write_regions(w, only, out); }   // empty list: everything in memory
 fn read(w: World&, from: const u8[:]) -> bool { return read_regions(w, from); }  // [session] replaces the regions in these bytes; false: damaged, nothing has changed
