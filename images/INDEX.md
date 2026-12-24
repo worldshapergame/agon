@@ -23,6 +23,10 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744796-20261224-0003-android11-landed-apk-0017-check-done.png`](4744796-20261224-0003-android11-landed-apk-0017-check-done.png): Android 11, exactly the landed APK 0.0.17 (sha256 31a12f1a): Check this phone at its end, after a tap that ended 0.0.15 there
+- [`4744796-20261224-0003-android16-0017-check-done.png`](4744796-20261224-0003-android16-0017-check-done.png): Android 16, 0.0.17 built for a PC chip: Check this phone at its end, everything right, too slow in software; its report says that the loudspeaker is open
+- [`4744796-20261224-0003-linux-package-0017-worlds.png`](4744796-20261224-0003-linux-package-0017-worlds.png): The unpacked Linux package 0.0.17: the list of worlds after a second one was made
+- [`4744796-20261224-0003-windows-package-0017-check-done.png`](4744796-20261224-0003-windows-package-0017-check-done.png): The unpacked Windows package 0.0.17 in Wine: Check this computer at its end, everything right; no loudspeaker there, and the game does not mind
 - [`4744891-20261223-2228-together-door.png`](4744891-20261223-2228-together-door.png): The host is asked at the top of its screen whether somebody may come in; both screens show the same number; in a trial copy of the game (docs/status/ws8-for-ws1.patch), two windows on one computer, drawn with WS1's stand-in for ui
 - [`4744891-20261223-2228-together-guest-wide.png`](4744891-20261223-2228-together-guest-wide.png): The same world as the guest sees it, in a wide window: who is here, and Leave; in a trial copy of the game (docs/status/ws8-for-ws1.patch), two windows on one computer, drawn with WS1's stand-in for ui
 - [`4744891-20261223-2228-together-host.png`](4744891-20261223-2228-together-host.png): Playing together, as the host sees it: address, switches, everybody with role and delay; in a trial copy of the game (docs/status/ws8-for-ws1.patch), two windows on one computer, drawn with WS1's stand-in for ui
