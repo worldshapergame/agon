@@ -1,0 +1,303 @@
+diff --git a/native/abi.h b/native/abi.h
+index 42471a4..2315d59 100644
+--- a/native/abi.h
++++ b/native/abi.h
+@@ -140,6 +140,7 @@ uint32_t gfx_read_later(const Handle *buffer, uint64_t offset, uint64_t bytes);
+ bool gfx_read(uint32_t ticket, Out out, bool wait);
+ void gfx_frame_begin(void);
+ uint32_t gfx_renewals(void);
++void gfx_last_words(Out out);
+ void gfx_pass(Bytes name);
+ void gfx_run(const Handle *pipeline, Bytes push, uint32_t x, uint32_t y, uint32_t z);
+ void gfx_run_indirect(const Handle *pipeline, Bytes push, const Handle *args, uint64_t offset);
+diff --git a/native/vk/vk_device.c b/native/vk/vk_device.c
+index 4b8fc78..d2bd0a8 100644
+--- a/native/vk/vk_device.c
++++ b/native/vk/vk_device.c
+@@ -34,7 +34,7 @@ const char *vk_result_name(VkResult r) {
+ }
+ bool vk_ok(VkResult r, const char *what) {
+     if (r >= 0) return true;
+-    if (r == VK_ERROR_DEVICE_LOST) vk.lost = true;
++    if (r == VK_ERROR_DEVICE_LOST && !vk.lost) { vk.lost = true; loss_seen(); }
+     host_logf(3, "vulkan: %s: %s (%d)", what, vk_result_name(r), (int)r);
+     return false;
+ }
+@@ -203,11 +203,22 @@ static bool open_device(void) {
+     float priority = 1;
+     VkDeviceQueueCreateInfo queue = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = vk.family, .queueCount = 1, .pQueuePriorities = &priority };
+     VkPhysicalDeviceFeatures features = { .robustBufferAccess = VK_TRUE, .shaderStorageImageExtendedFormats = VK_TRUE };
+-    const char *extensions[2];
++    const char *extensions[3];
+     uint32_t n = 0;
+     if (!vk.headless) extensions[n++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+     if (vk.exact) extensions[n++] = VK_KHR_SHADER_FLOAT_CONTROLS_EXTENSION_NAME;
++    VkPhysicalDeviceFaultFeaturesEXT tells = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT };       // some drivers say why they gave up
++    PFN_vkGetPhysicalDeviceFeatures2 ask = (PFN_vkGetPhysicalDeviceFeatures2)get(vk.instance, "vkGetPhysicalDeviceFeatures2");
++    if (ask && has_extension(vk.physical, VK_EXT_DEVICE_FAULT_EXTENSION_NAME)) {
++        VkPhysicalDeviceFeatures2 can = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &tells };
++        ask(vk.physical, &can);
++    }
++    tells.pNext = NULL;
++    tells.deviceFaultVendorBinary = VK_FALSE;
++    vk.can_tell = tells.deviceFault;
++    if (vk.can_tell) extensions[n++] = VK_EXT_DEVICE_FAULT_EXTENSION_NAME;
+     VkDeviceCreateInfo create = {
++        .pNext = vk.can_tell ? &tells : NULL,
+         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .queueCreateInfoCount = 1, .pQueueCreateInfos = &queue,
+         .enabledExtensionCount = n, .ppEnabledExtensionNames = extensions, .pEnabledFeatures = &features,
+     };
+@@ -251,8 +262,10 @@ bool device_gone(void) {
+         pretend = text ? SDL_atoi(text) : 0;
+         if (text && *text && !pretend) file = text;
+     }
++    bool was = vk.lost;
+     if (pretend > 0 && ++frames % pretend == 0) vk.lost = true;
+     if (file && SDL_GetPathInfo(file, NULL) && SDL_RemovePath(file)) vk.lost = true;
++    if (vk.lost && !was) loss_seen();
+     return vk.lost;
+ }
+ 
+diff --git a/native/vk/vk_frame.c b/native/vk/vk_frame.c
+index ca977be..23fbfde 100644
+--- a/native/vk/vk_frame.c
++++ b/native/vk/vk_frame.c
+@@ -23,6 +23,8 @@ typedef struct {                                        // one submission
+     Stamps stamps;
+     uint64_t serial, ring;                              // ring: how far the staging ring was filled
+     bool open, under_way, reads;
++    uint32_t marks[2];                                  // the first and the last of its marks
++    Uint64 handed;                                      // when the chip got it
+     int frame;                                          // the frame that ended with it, or -1
+ } Slot;
+ typedef struct {                                        // one frame: the draws of its screen
+@@ -43,6 +45,9 @@ uint32_t headless_width = 1280, headless_height = 720, headless_turn;
+ 
+ static struct { VkBuffer buffer; Piece piece; uint64_t head, tail; } ring;      // data on its way to the chip
+ static struct { VkBuffer buffer; Piece piece; Ranges ranges; } back;            // data on its way back
++// The chip writes a number when it begins a pass, into memory that the processor sees. When a driver gives up, the last number says where.
++static struct { VkBuffer buffer; Piece piece; uint32_t count; char names[256][NAME + 1]; } marks;
++static char last_words[700];
+ typedef struct {
+     uint32_t id;
+     uint64_t serial, at, bytes;
+@@ -189,6 +194,47 @@ void frame_wait(uint64_t until) {
+     }
+ }
+ 
++static void mark(VkCommandBuffer cmd, const char *name) {
++    if (!marks.buffer || (marks.count && strcmp(marks.names[marks.count & 255], name) == 0 && slots[serial % SLOTS].marks[1] == marks.count)) return;
++    SDL_strlcpy(marks.names[++marks.count & 255], name, NAME + 1);
++    Slot *s = &slots[serial % SLOTS];
++    if (!s->marks[0]) s->marks[0] = marks.count;
++    s->marks[1] = marks.count;
++    VkMemoryBarrier before = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT };
++    VkMemoryBarrier after = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_HOST_READ_BIT };
++    vkCmdPipelineBarrier(cmd, WORK | COPY, COPY, 0, 1, &before, 0, NULL, 0, NULL);          // everything before it is done
++    vkCmdFillBuffer(cmd, marks.buffer, 0, 4, marks.count);
++    vkCmdPipelineBarrier(cmd, COPY, VK_PIPELINE_STAGE_HOST_BIT | WORK, 0, 1, &after, 0, NULL, 0, NULL);       // and nothing after it begins before
++}
++// What was going on: the pass, for how long the chip had been at that piece of work, and what the driver itself says
++void loss_seen(void) {
++    uint32_t at = marks.piece.mapped ? *(volatile uint32_t *)marks.piece.mapped : 0;
++    Uint64 now = SDL_GetTicks(), handed = 0;
++    for (int i = 0; i < SLOTS; i++) if (slots[i].marks[0] && at + 1 >= slots[i].marks[0] && at <= slots[i].marks[1] && slots[i].handed) handed = slots[i].handed;
++    SDL_snprintf(last_words, sizeof last_words, "%s|%d|", at ? marks.names[at & 255] : "nothing yet", handed ? (int)(now - handed) : -1);
++    PFN_vkGetDeviceFaultInfoEXT why = vk.can_tell ? (PFN_vkGetDeviceFaultInfoEXT)vkGetDeviceProcAddr(vk.device, "vkGetDeviceFaultInfoEXT") : NULL;
++    if (why) {
++        VkDeviceFaultAddressInfoEXT places[4] = { 0 };
++        VkDeviceFaultVendorInfoEXT more[4] = { 0 };
++        VkDeviceFaultCountsEXT many = { .sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_COUNTS_EXT, .addressInfoCount = 4, .vendorInfoCount = 4 };
++        VkDeviceFaultInfoEXT info = { .sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_INFO_EXT, .pAddressInfos = places, .pVendorInfos = more };
++        if (why(vk.device, &many, &info) >= 0) {
++            size_t n = SDL_strlen(last_words);
++            SDL_snprintf(last_words + n, sizeof last_words - n, "%.120s", info.description);
++            for (uint32_t i = 0; i < SDL_min(many.addressInfoCount, 2); i++) {
++                n = SDL_strlen(last_words);
++                SDL_snprintf(last_words + n, sizeof last_words - n, " place %d:%llx", (int)places[i].addressType, (unsigned long long)places[i].reportedAddress);
++            }
++            for (uint32_t i = 0; i < SDL_min(many.vendorInfoCount, 2); i++) {
++                n = SDL_strlen(last_words);
++                SDL_snprintf(last_words + n, sizeof last_words - n, " %.80s %llx", more[i].description, (unsigned long long)more[i].vendorFaultCode);
++            }
++        }
++    }
++    host_logf(2, "the last words of the graphics chip: %s", last_words);
++}
++void gfx_last_words(Out out) { out_text(out, last_words); }
++
+ static bool cmd_begin(VkCommandBuffer cmd) {
+     VkCommandBufferBeginInfo once = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+     return vk_ok(vkBeginCommandBuffer(cmd, &once), "starting to record");
+@@ -200,8 +246,10 @@ VkCommandBuffer frame_cmd(void) {
+     cmd_begin(s->cmd);
+     s->open = true;
+     s->reads = false;
++    s->marks[0] = s->marks[1] = 0;
++    s->handed = 0;
+     stamps_reset(&s->stamps, s->cmd);
+-    if (pass_name[0]) stamp(&s->stamps, s->cmd, pass_name);
++    if (pass_name[0]) { stamp(&s->stamps, s->cmd, pass_name); mark(s->cmd, pass_name); }
+     return s->cmd;
+ }
+ 
+@@ -228,6 +276,7 @@ static void submit(Frame *f) {                          // f: this submission en
+     }
+     s->open = false;
+     s->under_way = true;
++    s->handed = SDL_GetTicks();
+     s->serial = serial;
+     s->ring = ring.head;
+     s->frame = f ? (int)(f - frames) : -1;
+@@ -403,7 +452,7 @@ bool gfx_read(uint32_t id, Out out, bool wait) {
+ void gfx_pass(Bytes name) {
+     SDL_snprintf(pass_name, sizeof pass_name, "%.*s", (int)name.len, (const char *)name.data);
+     VkCommandBuffer cmd = frame_cmd();
+-    if (pass_name[0]) stamp(&slots[serial % SLOTS].stamps, cmd, pass_name);
++    if (pass_name[0]) { stamp(&slots[serial % SLOTS].stamps, cmd, pass_name); mark(cmd, pass_name); }
+ }
+ void gfx_run(const Handle *p, Bytes push, uint32_t x, uint32_t y, uint32_t z) {
+     if (!x || !y || !z) return;
+@@ -749,7 +798,9 @@ bool frames_open(void) {
+         if (!vk_ok(vkAllocateCommandBuffers(vk.device, &one, &frames[i].cmd), "making the recorder") ||
+             !vk_ok(vkCreateSemaphore(vk.device, &semaphore, NULL, &frames[i].acquired), "making a signal") || !stamps_open(&frames[i].stamps)) return false;
+     if (!buffer_make(RING_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, FOR_WRITING, &ring.buffer, &ring.piece) ||
+-        !buffer_make(RING_BYTES, VK_BUFFER_USAGE_TRANSFER_DST_BIT, FOR_READING, &back.buffer, &back.piece)) return false;
++        !buffer_make(RING_BYTES, VK_BUFFER_USAGE_TRANSFER_DST_BIT, FOR_READING, &back.buffer, &back.piece) ||
++        !buffer_make(256, VK_BUFFER_USAGE_TRANSFER_DST_BIT, FOR_READING, &marks.buffer, &marks.piece)) return false;
++    *(volatile uint32_t *)marks.piece.mapped = 0;
+     ranges_begin(&back.ranges, RING_BYTES);
+     if (!thing_at(&about)) gfx_buffer(sizeof screen.told, &about);
+     numbers[NUMBER_SCREEN] = about;
+@@ -784,6 +835,8 @@ void frames_close(void) {                               // the chip is idle
+     if (screen_pass) vkDestroyRenderPass(vk.device, screen_pass, NULL);
+     if (ring.buffer) vkDestroyBuffer(vk.device, ring.buffer, NULL);
+     if (back.buffer) vkDestroyBuffer(vk.device, back.buffer, NULL);
++    if (marks.buffer) vkDestroyBuffer(vk.device, marks.buffer, NULL);
++    memset(&marks, 0, sizeof marks);
+     if (pool) vkDestroyCommandPool(vk.device, pool, NULL);
+     free(back.ranges.free);
+     free(tickets.list);
+diff --git a/native/vk/vk_local.h b/native/vk/vk_local.h
+index 5bed9f4..ccad121 100644
+--- a/native/vk/vk_local.h
++++ b/native/vk/vk_local.h
+@@ -41,12 +41,14 @@ typedef struct {
+     VkPhysicalDeviceMemoryProperties memory;
+     bool headless, exact, lost;        // exact: "round to even" is promised, so this device calculates like every other
+     char driver[640];                  // in words, for reports
++    bool can_tell;                     // the driver can say why it gave up (VK_EXT_device_fault)
+ } Vk;
+ extern Vk vk;
+ 
+ bool vk_ok(VkResult result, const char *what);          // logs what failed; notices a lost device
+ const char *vk_result_name(VkResult result);
+ bool device_gone(void);                                 // the driver gave up, or a test pretends it
++void loss_seen(void);                                   // the first moment in which a call says that the chip is gone
+ void device_again(void);                                // opens the chip again; every handle keeps its meaning
+ 
+ // ── vk_memory.c: a few big blocks, cut into pieces ──────────────────────────────────────
+diff --git a/src/gfx/gfx.goose b/src/gfx/gfx.goose
+index e0dbda9..355f1f4 100644
+--- a/src/gfx/gfx.goose
++++ b/src/gfx/gfx.goose
+@@ -37,6 +37,7 @@ extern fn c_read_later(buf: const Handle&, offset: u64, bytes: u64) -> u32 = "gf
+ extern fn c_read(ticket: u32, out: u8[>..]&, wait: bool) -> bool = "gfx_read";
+ extern fn c_frame_begin() = "gfx_frame_begin";
+ extern fn c_renewals() -> u32 = "gfx_renewals";
++extern fn c_last_words(out: u8[>..]&) = "gfx_last_words";
+ extern fn c_pass(name: const u8[:]) = "gfx_pass";
+ extern fn c_run(p: const Handle&, push: const u8[:], x: u32, y: u32, z: u32) = "gfx_run";
+ extern fn c_run_indirect(p: const Handle&, push: const u8[:], args: const Handle&, offset: u64) = "gfx_run_indirect";
+@@ -103,6 +104,7 @@ fn frame_begin() { c_frame_begin(); }          // waits for a free frame slot, s
+ // How often the graphics driver gave up and frame_begin opened the chip again (§5.1). Every handle still works then, and what
+ // only the processor wrote is there. What shaders calculated is empty, and old tickets of read_later never come.
+ fn renewals() -> u32 { return c_renewals(); }
++fn last_words(out: u8[>..]&) { c_last_words(out); }                         // then: the pass it was at | for how many ms it had been at that piece of work | what the driver says itself
+ fn pass(name: const u8[:]) { c_pass(name); }   // names and times what follows
+ fn run(p: Handle, push: const u8[:], x: u32, y: u32 = 1, z: u32 = 1) { c_run(p, push, x, y, z); }       // groups
+ fn run_indirect(p: Handle, push: const u8[:], args: Handle, offset: u64) { c_run_indirect(p, push, args, offset); }   // the GPU decides how many
+diff --git a/src/main/game.goose b/src/main/game.goose
+index d963cfb..02a8158 100644
+--- a/src/main/game.goose
++++ b/src/main/game.goose
+@@ -70,7 +70,8 @@ export fn agon_screen_begin() {
+     let asked = app::frame(g, u, d, picture, link);  if asked != app::Wish.Stay { wish = asked; }
+     // The world is opened behind the start page already; a player waits for it from the moment the page is gone
+     if app::shown(g) != app::Page.None { entered = drawn > 0; } else if !entered { entered = true; opened_at = host::now_ms(); }
+-    if early() { say_wait(); }
++    if stopped && app::in_world(g) && app::shown(g) == app::Page.None { stop_card(); }
++    else if early() { say_wait(); }
+     if app::shown(g) == app::Page.Mods { mods::frame(); if mods::closes() { app::back(g); } }                  // its cross
+     mods::room(if app::shown(g) == app::Page.Together { core::Rect { .. } } else { app::room(g) });             // no panel of a mod covers a page
+     if app::shown(g) == app::Page.Together { net::frame(n, s, u); }
+@@ -103,10 +104,11 @@ export fn agon_frame_end() {
+         if render::early_work(r, r.early, w, view, m.now, if had { 8.0 } else { 60.0 }) && !had { var line: u8[>..] = []; format(line, "land: first drawn by the processor, ", round(host::now_ms() - opened_at), " ms after Start, ", r.early.rays, " rays"); host::log(1, line); }
+         render::early_show(r.early, (line_at() + 70.0) / max(host::screen().h, 1.0));
+     }
+-    else if ready && !covered {
++    else if ready && !covered && !stopped {
++        if drawn == 0 && !kept_once && app::in_world(g) { kept_once = true;  session::save(s, w, m, c); }       // the first real picture is the moment in which a driver may give up: nothing is lost then
+         how_long(); session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people(); picture = render::frame(r, w, m, c, view, dt);
+     }
+-    else if !ready || !render::again(r) { check::behind(dt, app::room(g)); }
++    else if !ready || stopped || !render::again(r) { check::behind(dt, app::room(g)); }
+     ui::draw(u); gfx::frame_end();
+     hear(false); lists.signals.clear();
+     net::flush(n, s, host::now_ms());
+@@ -121,7 +123,7 @@ fn reload_all() {
+ }
+ // A world is open, no page lies over it, and the shaders of its picture are still being made: the first time that takes seconds on a fast phone and may
+ // take minutes on a slow one. So the processor draws the land until then (src/render/early.goose), and a line says what is going on. Never a black screen.
+-fn early() -> bool { return LAND && app::in_world(g) && app::shown(g) == app::Page.None && !(made() && (r.frame > 0 || render::early_seen(r.early))); }
++fn early() -> bool { return LAND && app::in_world(g) && app::shown(g) == app::Page.None && !(!stopped && made() && (r.frame > 0 || render::early_seen(r.early))); }
+ // The shaders of the first real picture are made. Nobody asks for the big ones of the world before something stands on the screen: with a chip that is the start page. A driver without a chip
+ // may do nothing else while it makes one (that of the virtual phone: 3 s for each of the two), so there it is the land that the processor has drawn.
+ fn made() -> bool {
+@@ -206,12 +208,43 @@ fn keep() {
+ }
+ // The graphics driver gave up, and gfx opened the chip again (§5.1). Handles still work, but what shaders had calculated is
+ // gone: every package makes it again in `reload`, and the world goes on from its last saved state.
+-var renewals: u32 = 0;
++// If a world was open, nothing real is drawn until the player says so: the same picture would most likely end the same way, again and again.
++var renewals: u32 = 0;            var stopped = false;              var kept_once = false;            var stopped_in: u8[..48] = "";    var saved_before: i64 = -1;       // seconds between the last save and the loss; below 0: not known
++let REPORT = "graphics-report.txt";
+ fn again() {
+     check::renewed();
++    saved_before = if s.saved_ms > 0.0 { ((host::now_ms() - s.saved_ms) / 1000.0) as! i64 } else { -1 };
++    report();
+     reload_all();
+-    if app::in_world(g) { open_world(false); wait_begins(); }
+-    app::tell(g, "The graphics driver gave up\nAgon goes on from where the world was saved last.");
++    if app::in_world(g) { open_world(false); wait_begins();  stopped = true;  g.note.clear(); }
++    else { app::tell(g, "The graphics driver gave up\nAgon goes on from where the world was saved last."); }
++}
++// What helps to find the cause: the chip, what it did last, for how long, and how far the picture had come. No names, nothing of the world.
++fn report() {
++    var words: u8[>..] = [];  gfx::last_words(words);
++    let pass_, rest, two = split_once(words, '|');
++    stopped_in.clear();  for c in pass_ { if stopped_in.len < 48 { stopped_in.push(c); } }
++    let wide, high = gfx::surface_size();
++    var text: u8[>..] = "Agon ";  core::version(text);
++    format(text, "\n", gfx::device_info().name, "\n");  gfx::driver(text);
++    format(text, "\nscreen ", wide, " x ", high, ", light followed for ", r.inner[0], " x ", r.inner[1], "\nthe graphics driver gave up, time ", renewals, " since the start\nlast pass | ms at that piece of work | what the driver says:\n", words,
++           "\nreal pictures begun since Start: ", drawn, "\n");
++    host::storage_write(REPORT, text);
++    host::log(2, text);
++}
++fn to_start() { g.first = false;  app::show(g, app::Page.Start); }                         // the world is there: the page says "Continue" and its name, not "A new world"
++fn stop_card() {
++    let all = host::screen(); let wide = min(440.0, all.w - 24.0); let high = 372.0;
++    if !ui::card(u, core::Rect { x: (all.w - wide) * 0.5, y: max((all.h - high) * 0.5, host::safe_insets().y + 12.0), w: wide, h: high }, "The picture stopped") { stopped = false;  to_start();  return; }
++    var text: u8[>..] = "Your world is safe\nThe graphics chip of this device gave up while Agon drew the light";
++    if stopped_in.len > 0 { format(text, " (step \"", stopped_in, "\")"); }
++    format(text, ". The world is open again as it was saved");
++    if saved_before >= 0 { format(text, ", ", saved_before, " seconds before."); } else { format(text, " last."); }
++    ui::label(u, text);
++    if ui::button(u, "Try again") { stopped = false;  wait_begins(); }
++    if ui::button(u, "Back to the start page") { to_start(); }
++    if ui::button(u, "Send a report\nOnly about the graphics chip, nothing about you or your world") { host::share_file(REPORT, "text/plain"); }
++    ui::card_end(u);
+ }
+ // F11: the whole screen, F12: a picture of it. On a phone the system does both.
+ var filled = false;               var shot: u32 = 0;                var shot_w: u32 = 0;               var shot_h: u32 = 0;

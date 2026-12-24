@@ -248,7 +248,7 @@ fn work() {
 }
 // After a jump nothing is known: rays look around and ask, and what they ask for is made, a few times over, before the first picture.
 struct Glance { right: f32[4] = [0.0; 4], up: f32[4] = [0.0; 4], ahead: f32[4] = [0.0; 4] }
-let ROUNDS: i64 = 12;
+let ROUNDS: i64 = 48;                          // each makes as much as a usual frame, and is handed over by itself: drivers of phones end a piece of work that takes too long (about 2 s)
 fn look_around(view: const core::View&) {
     let half = sqrt((1.0 - core::exact_cos(view.fov_y_rad)) / (1.0 + core::exact_cos(view.fov_y_rad)));                // tan of half the angle
     let f = view.forward;
@@ -257,22 +257,16 @@ fn look_around(view: const core::View&) {
     let tall = half as! f32;
     let wide = tall * 2.2;                     // as wide as any screen
     var g = Glance { right: [r[0] * wide, r[1] * wide, r[2] * wide, 0.0], up: [u.x * tall, u.y * tall, u.z * tall, 0.0], ahead: [f.x, f.y, f.z, tall / 270.0] };
-    allow(4);                                  // nobody sees a frame that takes longer now
+    gfx::flush();
     for i in 0..ROUNDS {
-        g.up[3] = i;
+        g.up[3] = i / 4;                       // four times the same rays: what did not fit into the first round is made in the next
         gfx::run(pages.ask, gfx::flat(g), 30, 20);
         gfx::barrier();
         gfx::run(pages.plan, [], 1);
         gfx::barrier();
         sweep();
         work();
-    }
-    allow(1);
-}
-fn allow(times: i32) {                         // so many times the usual work in one go
-    for i in 0..4 {
-        let most = [((if i & 1 == 0 { pages.limits.blocks } else { pages.limits.pages }) * times) as! u32];
-        gfx::write_buffer(pages.memory, ((P_QUEUES + i * 8 + 7) * 4) as u64, bytes_of(most));
+        gfx::flush();
     }
 }
 fn tell_edits(w: World&, first: i32, eye: const Spot&) {

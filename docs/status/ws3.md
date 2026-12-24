@@ -2,10 +2,11 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 07:44 UTC. Everything is committed; nothing runs in the background. The owner said: **do not land** until they give the word. The order is WS4, WS6, then WS3.
+Updated: 2026-12-24 08:36 UTC. The owner said: **do not land** until they give the word. The order is WS4 (`cc8ef49` or newer), WS6, then WS3.
 
-**State: ready to land on the word.** The base v0.0.27 (`d254057`) is merged in without a conflict (`9bc0a00`). Code of WS3: unchanged since `0d47afc`. **37 of 37 world tests passed** on it (07:18 to 07:35, 983 s). The tests of the other packages did not run; a landing runs them all.
-**New:** the test APK can be fetched from GitHub ("The phone", point 7). `LAND = true` alone in the base does not draw the land: dropped (point 8).
+**New: the search for what kills the Adreno 810.** An APK that searches by itself is in `artifacts/`; it needs one run on the real phone. All about it: "The driver of the real phone gives up" below.
+**Changed in the code since `0d47afc`:** only `src/world/pages.goose` (the land comes back after a crash of the driver; the first look goes to the chip in 48 small pieces) and the new test `world/lost`. All world tests are running with it now.
+
 
 **Looking ahead to the landing (07:28), in a copy:** v0.0.27 + WS4 `cc8ef49` + WS6 `61a8376` + this branch merge without a conflict, and Goose translates the whole game, `world/again`, `world/saved`, `render/early` with 0 errors. Only translated: neither compiled further nor run.
 **It has to be WS4's `cc8ef49` or newer.** With the older `45d8e1a` (07:08) `world/again` and `world/saved` do not compile together with this branch (10 errors in `src/matter/saves.goose`, lines 35 and 36); alone, WS4's branch has no such errors. WS4 has repaired it since.
@@ -122,6 +123,89 @@ of pages came from slopes that asked a free page next door; all four places of a
   (862 MB, free), unpack only its folder `mali_offline_compiler` below `/tmp/agon-tools/arm/`.
 - **Known limits** and the plan against them: `docs/plans/ws3-exact-edits-terrain-regions.md` §10.
 
+## The driver of the real phone gives up: the search for the cause
+
+**What is known from the real phone** (Xiaomi, Adreno 810, 1280 x 2772; told by its owner on 2026-12-24, no log): the test APK of point 7 below runs, all its shaders are made, the rough view comes, and when the real picture begins the message comes that the graphics driver gave up.
+
+**The first suspect is WS3's own code.** `look_around` in `src/world/pages.goose` makes the land before the first real picture: 12 rounds with four times the usual work, up to 48,000 pages and 12,288 blocks.
+Until today that, and all the light of the first picture, went to the chip as **one** piece of work. The driver of an Adreno ends a piece of work that takes longer than 2,000 ms
+([`adreno_drawobj_timeout`](https://android.googlesource.com/kernel/msm/+/86d2b7f362c580a967155a78a448b17cc4519221/drivers/gpu/msm/adreno_dispatch.c) in its source; that is an older kernel, whether this phone still has the same number is not known),
+and then the game gets exactly this error. Another project lost an Adreno 610 in the same way, with one piece of work of 3.1 s ([their report](https://github.com/scarletnx/xspe/pull/281)). **This is a good reason, not a proof.** Only the phone can give that.
+
+**Buffers sized from the screen are not suspicious.** Counted from `resize` in `src/render/render.goose` for 1280 x 2772: the picture is 1080 x 2339, the light is followed for 540 x 1170.
+The two pictures of the history take 20.2 MB, everything in the size of the light 15.2 MB, `turned` 17.7 MB (the largest single one), the quarter-size history 4.4 MB: 57.5 MB in all. Counted, not measured on the phone.
+
+### One APK that searches by itself
+
+Nobody here has a real phone, and ten APKs by hand would take the phone's owner a day. So one APK tries one version after the other. When the driver gives up it opens the chip again, writes a line and goes on with the next. If Android ends the whole app, it goes on from there when it is opened again. **Each line of its table is what one build would have been.**
+
+| Try | What is different |
+| --- | --- |
+| 0 | as it is, like the APK that crashed |
+| 1 | the first look at the land in 12 pieces of work instead of 1 |
+| 2 | the first look in 48 small pieces |
+| 3 | like 2, and every pass of the light is a piece of work of its own |
+| 4 | like 3, without the pass in which the driver gave up; again and again, up to ten passes |
+| 5, 6 | light followed for a half, then for a quarter of the usual width and height |
+| 7 | a small picture (540 wide) without any history |
+| 8 | only the land, no light at all |
+| 9 | as it is, once more: does it really give up every time? |
+| 10 | the first one that stayed, for 20 s |
+
+"Stayed" means 10 s and at least three pictures. Each line says how many seconds it took to the rough view and to the real picture, when the driver gave up, **in which pass, and how many milliseconds the chip had worked on that piece**. About 2,000 ms means the time limit. A few milliseconds mean a real fault in that pass. If the driver can explain itself (`VK_EXT_device_fault`), its words are in the line too.
+
+### For the owner of the phone: ten taps, then wait
+
+The file: [`artifacts/Agon-v0.0.27-SEARCH-not-the-base-ws3.apk`](https://github.com/worldshapergame/agon/raw/freebuff/9ccea6b51ed630d667724fb5/artifacts/Agon-v0.0.27-SEARCH-not-the-base-ws3.apk), 9,875,324 bytes,
+sha256 `459509068d9f6088048e46b2f0e2e9bcfad35b862c8f0ab388dac26baa14b0ba`. It is only for this search, never for the base. In it: v0.0.27, WS6 `bf2d5fb`, WS4 `cc8ef49`, WS3 `7e21b8f`, and [`ws3-search.patch`](ws3-search.patch).
+
+1. Delete the old Agon from the phone (its worlds go with it). Then open the link, allow the browser to install apps, tap *Install*.
+2. Open Agon, tap *Start*. Then **do not touch it**. A dark box says "Search … of 10". The picture may freeze, flicker, go black and come back: that is the search.
+3. If the app closes, open it again and tap *Continue* or *Start*. It goes on where it stopped.
+4. At the end a card says "Done: please send this". Tap *Send the result* and choose a messenger or mail, or take a screenshot of the card.
+
+It takes about a minute and a half when nothing gives up. With many crashes perhaps a quarter of an hour: not known, because nobody has seen it on a real phone.
+
+### What was run, and where
+
+| Where | What was pretended | What came out |
+| --- | --- | --- |
+| Virtual Android 11 (software driver), the first APK of the search | nothing | all tries stayed; done after 80 s. Try 0: rough view after 8.0 s, real picture after 10.9 s, then 26.9 s for three pictures |
+| Window on the PC, first version | every piece of work longer than 2,000 ms ends in a crash | try 0 gave up after 36.5 s of one piece, try 1 after 12.0 s, **try 2 stayed** (92 pictures in 10 s); the last pieces ran beside other work, so the seconds are too long |
+| Window on the PC, second version | the pass `bounce` crashes | tries 0 to 7 and 9 gave up, **try 8 (no light) stayed**. Eight crashes in 100 s, the search never lost its place |
+| **The real phone** | | **not run yet. Which version stays there first is open.** |
+
+![The table at the end, on the virtual phone](../../images/4744285-20261224-0834-search-apk-android11-table.png)
+
+### Two repairs in WS3's own code (`src/world/pages.goose`, on this branch)
+
+- **After a crash of the driver the land never came back.** Agon opened the chip again, but the memory of the pages was empty and counted as made: sky and flat ground, also after 40 s, in a window with a pretended loss. The new test `world/lost` shows it: before the repair 48 of 48 rays saw a hole, after it 0, when the same world goes on and when it is opened again. `LAND` is still off in the base, so nobody had seen it.
+- **The first look goes to the chip in 48 small pieces** instead of one big one, each with the work of a usual frame, the same rays and at most the same number of pages. That is try 2 of the search. World tests with it: running.
+
+### For WS6: exact lines (`src/render/render.goose` of `bf2d5fb`)
+
+1. **Line 272, `begin_pass`: the whole light of a picture is still one piece of work.** In the search every pass can be one of its own (try 3). In your file that is one line, for the first pictures only, when everything is new and slow:
+   `fn begin_pass(r: const Renderer&, name: const u8[:]) -> gfx::Handle { if r.frame - r.began < 8 { gfx::flush(); }  gfx::pass(name); return r.passes[find_pass(r, name)].pipeline; }`
+   `gfx::flush` hands over what is recorded so far and does not wait. Not needed if try 2 stays on the phone, but then still a cheap safety. **Not run in this form**; in the search it is done in `native/vk/vk_frame.c` and waits after every pass.
+2. **Do not cut history, bounces or sizes yet.** The table from the phone says first which pass it is. `resize` (lines 172 to 206) asks for 57.5 MB on this phone, nothing near a limit.
+3. If the table names a pass and only a few milliseconds, the fault is in that shader; try 4 says whether the rest of the light works without it. If try 5 or 6 is the first that stays, the time of the light itself is too long.
+
+### For WS1 and WS6: the crash tells the player what happened (`ws3-for-ws1-lost.patch`)
+
+**Not in this branch**, because `native/vk`, `src/gfx` and `src/main` belong to others. The patch goes on top of WS6's `bf2d5fb` (`git apply docs/status/ws3-for-ws1-lost.patch`); on the base v0.0.27 alone `src/main/game.goose` does not fit.
+
+![The card: The picture stopped, Your world is safe](../../images/4744285-20261224-0834-driver-gave-up-the-card.png)
+
+- **The card.** "The picture stopped. Your world is safe." and in which step it was. Buttons: *Try again*, *Back to the start page*, *Send a report*. Nothing heavy is drawn until the player decides, so the crash does not come back by itself again and again until the game ends.
+- **The world is safe.** It is saved right before the first real picture, the moment in which a driver may give up, and opened again from there. *Back to the start page* then offers *Continue* with its name.
+- **The report** (`graphics-report.txt`): version, chip, driver, screen, size of the light, the last pass, for how many milliseconds the chip had worked on that piece, and the driver's own words if it has some. No names, nothing about the world.
+- **How it knows the pass:** the chip itself writes a number at the start of every pass (`mark` in `vk_frame.c`). After a crash that number is still there.
+
+### For WS8 and whoever owns `src/ui`: found on the way
+
+- A short tap is lost when one picture takes a second or longer: finger down and up then come between two pictures. Seen on the virtual phone with the button *Send the result*: two short taps did nothing, one long one opened the sharing window.
+- `src/app/pages.goose` line 61, `enter`: `a.first` stays true after the first *Start*. Back on the start page the button says "Start, A new world", but it leads back into the old one. The patch above sets it only after a crash.
+
 ## The phone: why there was no picture, and what is done
 
 Asked by the owner on 2026-12-24. Real runs of the real APK (arm64) on the virtual phone (Android 11, 1080 x 2400), pictures opened. **No real phone was run by WS3.**
@@ -178,18 +262,10 @@ of your branch). In the three tries all 32 shaders were ready 14.1, 11.5 and 9.7
 A real phone calculates these rays much faster than this virtual one, so it may be a short wait there; nobody has measured it. Proposal: when all shaders are ready, wait 2 s for it at the most.
 Also: the text "You can already look around." sticks out of the bottom of its dark box at 1080 x 2400 (seen in every picture of the wait).
 
-**7. Try it on the real phone.** The file: `artifacts/Agon-v0.0.26-TEST-not-the-base-ws3-0d47afc.apk` on this branch, since commit `7b3c9c5`, 9,772,677 bytes,
-sha256 `2460658745b3383790f73adad15831ba0f0ca10d10284f1b2368fd631a582f0e`. It is byte for byte the file of the three tries of test build 3. A phone gets it without signing in:
-<https://github.com/worldshapergame/agon/raw/freebuff/9ccea6b51ed630d667724fb5/artifacts/Agon-v0.0.26-TEST-not-the-base-ws3-0d47afc.apk> (fetched from outside at 07:08: 200, the same sha256).
-It is a test build, **not the base**: v0.0.26, this branch, the newest of WS4 (`e8a2c75`), WS6 (`4b4d7ca`) and WS8 (`19b947e`), and both patches.
+**7. Tried on the real phone: the driver gave up.** The test APK (v0.0.26, this branch at `0d47afc`, WS4 `e8a2c75`, WS6 `4b4d7ca`, WS8 `19b947e` and both patches; sha256 `2460658745b3…`) showed the rough view, then the message that the graphics driver gave up.
+It is taken out of `artifacts/`, so that nobody installs it by mistake; it stays in commit `7b3c9c5`. The search APK of the section above takes its place.
 
-1. **If Agon v0.0.27 or newer is on the phone, delete it first. That deletes its worlds, too.** Android does not put an older version over a newer one (tried on the virtual phone: `INSTALL_FAILED_VERSION_DOWNGRADE`). Over v0.0.26 it installs, and after deleting as well (both tried).
-2. Open the link in the phone's browser, tap the file, allow the browser to install apps, tap *Install*.
-3. Open Agon, tap *Start* and wait. **Screenshot 1:** the dark box "The light is loading. … of 32 parts are ready after … s".
-4. When the hills are there, a short message says "The light is ready. It took … seconds." (only if it took more than 10 s): **screenshot 2**, or write the number down: the message stays for 4 seconds only. That number is the measurement.
-5. Close Agon, swipe it away, open it again and tap *Continue*. If the box comes again, a third screenshot: it says whether the phone keeps its finished shaders.
-
-Before landing, `git rm` the file, or it lies in the base, too. To measure again on the virtual phone:
+Before landing, `git rm` the search APK in `artifacts/`, or it lies in the base, too. To measure again on the virtual phone:
 
 ```
 python3 -c "import sys; sys.path[:0] = ['tools', 'scripts']; import phone; phone.switch_on('android-11')"

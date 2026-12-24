@@ -23,6 +23,11 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744285-20261224-0834-after-a-loss-no-land-before-the-repair.png`](4744285-20261224-0834-after-a-loss-no-land-before-the-repair.png): In a window on the PC, 27 s after a pretended loss and "Try again", before the repair in src/world/pages.goose: sky and flat ground, no land
+- [`4744285-20261224-0834-driver-gave-up-the-card.png`](4744285-20261224-0834-driver-gave-up-the-card.png): In a window on the PC, a pretended loss of the graphics driver (WS3, test copy): the card "The picture stopped", with the rough view behind it
+- [`4744285-20261224-0834-search-apk-android11-loading.png`](4744285-20261224-0834-search-apk-android11-loading.png): The search APK of WS3 on the virtual Android 11, 7 s after Start: the light is loading, the search explains itself
+- [`4744285-20261224-0834-search-apk-android11-real-picture.png`](4744285-20261224-0834-search-apk-android11-real-picture.png): The search APK of WS3 on the virtual Android 11: the real picture during try 10
+- [`4744285-20261224-0834-search-apk-android11-table.png`](4744285-20261224-0834-search-apk-android11-table.png): The search APK of WS3 on the virtual Android 11: the table at the end, with the button "Send the result"
 - [`4744338-20261224-0741-android11-base-0026-land-true-try-1-black.png`](4744338-20261224-0741-android11-base-0026-land-true-try-1-black.png): Virtual Android 11, base v0.0.26 with only LAND = true changed, try 1: the screen is still black 10 to 59 s after the tap on Start
 - [`4744338-20261224-0741-android11-base-0026-land-true-try-1-no-land.png`](4744338-20261224-0741-android11-base-0026-land-true-try-1-no-land.png): Virtual Android 11, base v0.0.26 with only LAND = true changed, try 1, 84 s after the tap on Start: sky and grey, no land (first picture seen after 61 s)
 - [`4744338-20261224-0741-android11-base-0026-land-true-try-2-no-land.png`](4744338-20261224-0741-android11-base-0026-land-true-try-2-no-land.png): Virtual Android 11, base v0.0.26 with only LAND = true changed, try 2, 82 s after the tap on Start: sky and grey, no land (first picture seen after 67 s)
