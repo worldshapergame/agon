@@ -2,7 +2,16 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 00:10 UTC. Stopped between two pieces: 0.0.17 is landed and was looked at everywhere, everything is pushed, nothing runs.
+Last update: 2026-12-24 01:50 UTC. 0.0.17 is landed and was looked at everywhere. **Now, in this order:** the patch of WS2 (`docs/status/ws2-for-ws1.patch` on
+`freebuff/6d31ffee3ac72679abf98ae5`) on top of base 0.0.18, all tests, landing; then the speed of the phone; then the list *Next* below.
+
+| Number (0.0.17, solver scene, 25,536 particles) | One tick | One picture | Where it was measured |
+| --- | --- | --- | --- |
+| Virtual Android 11, exactly the APK | 87.8 ms | 190.8 ms | 2 cores of this computer, graphics in software |
+| Virtual Android 16 | 130.4 ms | 213.9 ms | the same |
+| Windows package in Wine | 96.1 ms | 101.4 ms | 3 cores, graphics in software |
+| Xiaomi, Adreno 810, **the early APK** | 78.9 ms | 100.7 ms | the only real phone so far; nothing newer ran there |
+| Goal | 3.8 ms | 16.7 ms | `docs/PLAN.md` §5 |
 
 - **Where:** branch `freebuff/90148461568de874739c2f9f` (folder `/workspace/chats/90148461568de874739c2f9f`). It goes on from
   `freebuff/a5ef43ab8d5a74a400a2e6cd`. `freebuff git push <branch>` works now, so everything is on GitHub: sources, APK, pictures. The shared base is the
