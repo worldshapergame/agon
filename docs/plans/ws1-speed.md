@@ -172,6 +172,12 @@ in front of it, with turned signs, except for two roundings: the middle weight i
 rounded. With `1 - (a + c)` and places as whole numbers no image would be needed at all: the nodes at a wall add up both sides. That changes the known hashes, so it
 is a question to WS4 (see `docs/status/ws1.md`), not to an arrangement.
 
+**0.0.18 brought the land, and nobody sees it yet.** While `LAND` in `src/main/game.goose` is false the solver scene stands behind the pages, and `render` is not made. But every picture kept the
+land's pages up to date (`world::prepare_frame`): 69 MB of graphics memory (a texture of 288 x 288 x 288 and 21 MB of lists), ten passes in every picture, and the two largest shaders of
+the game, `world/bake.comp` and `world/blocks.comp`, before the first one. Now that begins together with the picture that shows it. The first start of a new version, window of 900 x 700, software graphics, with
+nothing kept from before: the start page stood after 7.1 to 8.9 s and then did not move for another 23 s, while the software driver translated these shaders; now it stands after 2.1 s and takes the first tap.
+When `LAND` becomes true the wait is back: then the shaders must be made beside the game, as it is with those of the scene (`gfx::is_ready`), see the request to WS3.
+
 ## 4. How it is checked
 
 - `tools/ws1/lists_test.goose` and `same.py`: the whole state of all particles at ticks 1, 40, 90 and 180 is the same in two versions, bit for bit, whatever their order in memory.

@@ -9,8 +9,9 @@ Last update: 2026-12-24 02:10 UTC. **Now, in this order:** the patches of WS2 an
   Tried in a joined copy of WS2's branch `cc882e4` and mine, built the normal way without any switch: `agonc` and `libagonmod.so` are made, and `tests/mods/whole_test.py` passes with 16 checks:
   code of mods runs in the real game. Landing WS2 needs the owner's yes, WS2 asked for it
 - **The hooks of WS8 are in** (`ws8-for-ws1.patch`): *Join*, *Play together*, the card at the door, short news, the way back into the own world
-- **Found: the first start of 0.0.18 stands still for 23 s without a graphics chip** (virtual phones, tests, PCs without one). The software driver translates the two large shaders of the new world,
-  `world/bake.comp` and `world/blocks.comp`, once. Before that every device waits for them: 5 s here. Taps get lost meanwhile. That is the first thing for the speed work
+- **The first start of 0.0.18 stood still for half a minute without a graphics chip**, and every device had to wait for the two largest shaders of the game, for a land that nobody sees yet
+  (`LAND = false`). Now the land's pages begin together with the picture that shows them: `docs/plans/ws1-speed.md` §3
+- **A tap could get lost** when a message at the top went away while the finger was down: the widgets of the stand-in were numbered by the cards before them. Now by the place of their card; `app/shell` tries it
 
 | Number (0.0.17, solver scene, 25,536 particles) | One tick | One picture | Where it was measured |
 | --- | --- | --- | --- |
@@ -127,6 +128,9 @@ Updated: 2026-12-23 (milestone M0 reached: phone, Windows and Linux start; the s
     `1.0 - (a + c)`), and the place of an image at a high wall, which goes through a decimal (exact: whole numbers, `2 * wall - pos`). With both changed, walls along an
     axis need no images at all: a node at the wall takes the sums of the node on the other side with turned signs. In the solver scene images are 36 % of all entries
     (`docs/plans/ws1-speed.md` §3). It changes the known hashes, so it is yours to decide, and only worth it if your walls work like that
+  - **WS3 (with WS6), before `LAND` becomes true:** the first picture waits for `world/blocks.comp` and `world/bake.comp` (300 KB each, three times the next largest shader): 5 s here, and a software
+    driver then stands still for 23 s more. Ask `gfx::is_ready` for all your pipelines and let `prepare_frame` do nothing until they are there, or cut them into smaller ones. While `LAND` is
+    false the root program does not call `prepare_frame`; it makes the flat world if there is none, and sets `w.anchor` itself. A function for that would be better
   - **WS2, `data`:** the settings write these fields with `data::choose`, also many times while a slider moves:
     `light/quality {size, rays, rate, show_speed}`, `ui/layout {left_handed, one_hand, invert_orbit, haptics, gyro}`,
     `sounds/volume {all, effects}`, `profile/player` (`core::Profile`)

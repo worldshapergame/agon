@@ -84,8 +84,12 @@ export fn agon_screen_begin() {
 export fn agon_frame_end() {
     if check::is_open() { check::frame(dt); gfx::frame_end(); hear(true); return; }
     ui::camera(u, view); player::draw(p, s, view, u);
-    world::prepare_frame(w, view, player::hidden(p, s));
-    if LAND { picture = render::frame(r, w, m, c, view, dt); } else { check::behind(dt, app::room(g)); }
+    if LAND { world::prepare_frame(w, view, player::hidden(p, s)); picture = render::frame(r, w, m, c, view, dt); }
+    else {                                                    // nobody sees the land, so its pages are not made: that is work in every picture, 69 MB, and two large shaders before the first one
+        if !w.ready { world::create(w, 0, 0); }
+        w.anchor = view.anchor;                               // for what asks about places in the picture
+        check::behind(dt, app::room(g));
+    }
     ui::draw(u); gfx::frame_end();
     hear(false); lists.signals.clear();
     net::flush(n, s, host::now_ms());

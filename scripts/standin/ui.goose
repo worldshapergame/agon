@@ -29,7 +29,7 @@ root struct Ui {
     began: bool = false, ended: bool = false, drags: bool = false, hit: u32 = 0, mouse_x: f32 = -1.0, mouse_y: f32 = -1.0, wheel: f32 = 0.0,
     // the card that is being filled
     cards: core::Rect[>..] = [], before: core::Rect[>..] = [], card: core::Rect = core::Rect { .. }, titled: bool = false, inset: f32 = 0.0,
-    cursor: f32 = 0.0, count: u32 = 0, main: i64 = -1, asks: bool = false, closing: u64 = 0,
+    cursor: f32 = 0.0, base: u32 = 0, count: u32 = 0, main: i64 = -1, asks: bool = false, closing: u64 = 0,
     // the list that is being filled
     scrolls: Scroll[>..] = [], list: i64 = -1, in_list: bool = false, rows: i32 = 0, row: i32 = 0, row_y: f32 = 0.0, row_height: f32 = 0.0, id: u32 = 0,
     // the text field that has the keyboard
@@ -118,7 +118,7 @@ fn part(u: Ui&, clip: float4) {                                  // what follows
 fn place(u: Ui&, height: f32) -> core::Rect {                    // where the next widget stands, and its number
     if u.rows > 0 {                                              // one row of the list
         let r = core::Rect { x: u.card.x + u.inset, y: u.row_y, w: u.card.w - 2.0 * u.inset, h: u.row_height - GAP };
-        u.id = (u.cards.len * 100000 + 50000 + u.row % 50000) as! u32;
+        u.id = u.base + (50000 + u.row % 50000) as! u32;
         u.in_list = true;
         u.rows -= 1;
         u.row += 1;
@@ -129,7 +129,7 @@ fn place(u: Ui&, height: f32) -> core::Rect {                    // where the ne
     if u.list >= 0 && u.after < 0 { u.after = u.marks.len; }
     let r = core::Rect { x: u.card.x + u.inset, y: u.cursor, w: u.card.w - 2.0 * u.inset, h: height };
     u.count += 1;
-    u.id = (u.cards.len * 100000) as! u32 + u.count;
+    u.id = u.base + u.count;
     u.cursor += height + GAP;
     return r;
 }
@@ -150,6 +150,8 @@ fn box(u: Ui&, r: core::Rect, radius: f32, colour: u32) { gfx::check_box(u.marks
 fn card(u: Ui&, rect: core::Rect, title: const u8[:]) -> bool {  // false once: the player closed it with the cross
     u.cards.push(rect);
     u.card = rect;
+    // Its widgets are numbered by its place, and not by how many cards stand before it: when a message goes away while a finger is down, the tap still counts.
+    u.base = ((round(rect.x) * 31.0 + round(rect.y) * 173.0 + round(rect.w) * 7.0 + round(rect.h) * 977.0) as i64 % 42000 + 42000) as! u32 % 42000 * 100000 + 100000;
     u.titled = title.len > 0;
     u.inset = if u.titled { PAD } else { 0.0 };
     u.count = 0;
@@ -164,7 +166,7 @@ fn card(u: Ui&, rect: core::Rect, title: const u8[:]) -> bool {  // false once: 
     box(u, rect, 20.0, PANEL);
     let high = min(rect.h, TITLE);
     let cross = core::Rect { x: rect.x + rect.w - 52.0, y: rect.y + high * 0.5 - 24.0, w: 48.0, h: 48.0 };
-    u.id = (u.cards.len * 100000 + 99999) as! u32;
+    u.id = u.base + 99999;
     let closed = touch(u, cross, "x");
     write_text(u, rect.x + PAD + 4.0, rect.y + high * 0.5, if high < TITLE { small(u) } else { normal(u) + 1.5 }, WHITE, title, high >= TITLE, rect.w - PAD - 60.0);
     let colour = if u.hit == u.id { WHITE } else { GREY };

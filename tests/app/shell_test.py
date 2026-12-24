@@ -137,7 +137,10 @@ assert 'world World 1b 2\n' in (FILES / 'device.txt').read_text()
 (WORLDS / 'World 1b 2.agon').write_bytes(b'\0' * 100)
 with screenshot.Game((800, 600), 1.0, FILES, program=PROGRAM, validate=True) as game:
     game.wait('World 1b 2 cannot be opened', 20)
-    game.tap('Worlds')
+    game.press(*game.find('Worlds'))                         # the message goes away while the finger is down, and other cards come: the tap still counts
+    until(lambda: 'x' not in game.buttons(), 'the message stays')
+    time.sleep(0.2)
+    game.release()
     game.tap('red-dunes')
     game.tap('Open')
     until(lambda: not game.buttons(), 'no page is open')
