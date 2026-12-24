@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744160-20261224-1039-android11-slow-driver-one-piece-and-small-pieces.png`](4744160-20261224-1039-android11-slow-driver-one-piece-and-small-pieces.png): Virtual Android 11 with one processor core, a pretended driver that gives up after 2.0 s, world 6. Left: land and light of the first picture in one piece, the driver gave up. Right: all in small pieces, the picture stayed.
 - [`4744203-20261224-0956-android11-driver-gave-up-continue.png`](4744203-20261224-0956-android11-driver-gave-up-continue.png): Virtual Android 11 at 1280 x 2772, after two pretended crashes and "Back to the start page": the world is there, "Continue, World 1"
 - [`4744203-20261224-0956-android11-driver-gave-up-send-a-report.png`](4744203-20261224-0956-android11-driver-gave-up-send-a-report.png): Virtual Android 11 at the size of the Xiaomi (1280 x 2772), WS3's patch for a crashed driver, the driver was made to give up in the first real picture: "Send a report" opens the sharing window of Android
 - [`4744203-20261224-0956-android11-driver-gave-up-the-card.png`](4744203-20261224-0956-android11-driver-gave-up-the-card.png): Virtual Android 11 at the size of the Xiaomi (1280 x 2772), WS3's patch for a crashed driver, the driver was made to give up in the first real picture: the card that the player sees
