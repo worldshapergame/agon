@@ -49,14 +49,18 @@ void main() {
     ivec3 off = ((cube - home) << 16) >> 16;
     vec3 low = vec3(((home + off) << (2 + level)) - frame.anchor.xyz) / 16.0;
     vec3 inside = (vec3(place & 63u, (place >> 6) & 63u, (place >> 12) & 63u) + 0.5) / 64.0, n = unpack_way(place >> 18, 7u);
-    vec3 p = low + inside * size + n * (size / 64.0 + 2.0e-3);
+    // Rays from here begin a pixel wide, as the eye sees the place. Finer, and 4,096 places a frame asked WS3's world for pages nobody sees: its memory ran
+    // short, and all of the picture got coarser
+    vec3 p = low + inside * size;
+    float thick = max(size / 64.0, frame.eye.w * distance(p, frame.eye.xyz));
+    p += n * (max(size / 64.0, 0.5 * thick) + 2.0e-3);
     uint looks_ = (state >> 8) & 1023u;
     uvec3 seed = uvec3(at, frame.count.z, 9u);
     // 16 looks in a row go to all parts of what is above, as those of 4 x 4 quads do
     vec3 along;
     float far, counts = aim(n, (looks_ * 7u) & 15u, fract(spread(looks_ >> 4) + random3(uvec3(at, a, b)).xy), along);
     int inside_of = int(home_.w) - 1;
-    Bands light = light_along(p, along, 1.0e-3, 0.06, size / 64.0, wanted && counts > 0.0, false, false, true, inside_of, seed, far) * counts;
+    Bands light = light_along(p, along, 1.0e-3, 0.06, thick, wanted && counts > 0.0, false, false, true, inside_of, seed, far) * counts;
     // Under water the sun's light comes on a steeper way, and the longer that is, the less is left of it. As if the water stood still: waves only move that light
     // to and fro. (What lies behind glass has its sun as if that were not there: the rays that read this see much of it at once)
     bool wet = inside_of != NOTHING;

@@ -1,6 +1,6 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 02:50 UTC)
+## Handover (read this first; refreshed 2026-12-24, 03:01 UTC)
 
 | Number (all run on 2026-12-23 and 24) | Before | Now |
 | --- | --- | --- |
@@ -23,7 +23,7 @@
   - **The renderer reaches WS3's real world now, in the repository** (`shaders/render/world.glsl`). Two worlds are behind that door: `WORLD=1` is the
     game's, WS3's `trace.glsl`; `WORLD=0` is the few bodies of the test scenes. The game gets the real one without doing anything; a test says
     `shows_stand_in: true`. New test `render/land` (54 s): WS3's landscape beside an exact picture that the test makes itself
-    (`shaders/render/exact.comp`): sun 38° high, from 1.7 m: light 0.994, 95 of 100 squares less than 5.1 % off; sun 8° high, from 60 m: 0.976 and 13.4 %.
+    (`shaders/render/exact.comp`): sun 38° high, from 1.7 m: light 0.995, 95 of 100 squares less than 2.9 % off; sun 8° high, from 60 m: 0.948 and 14.9 %.
     (Small pictures, 240 × 108 inside, few frames; the numbers in the table are from a phone's full size)
   - **The same bodies through both doors** (new test `render/door`, 55 s): gold, glass, a pool, matt balls, once in WS3's world and once in the test world. It
     found four faults, now repaired: gold was speckled black (a ray that went on from a mirror met the same mirror again); rays went on behind glass
@@ -65,7 +65,12 @@
       (WS3's `pages.sharp`: 1 % in each frame while its memory for pages is more than 85 % full), and with it the far ridge higher.
       The exact picture is drawn in the same coarser world, so it is no longer exact there either
       Measured at full size from 60 m after 96 frames (`ws6-tools/coarse.sh`): coarseness 4.8 with the low sun, 4.3 with a high one; it begins at 2.0, 1.4 is
-      the finest. With the high sun the light stays right (0.994). Which of this renderer's rays ask for most pages was not looked at yet: do that first
+      the finest. With the high sun the light stays right (0.994).
+      **This is a fault of this renderer, not of WS3's:** their own viewer draws the same view at the same size, and there it gets finer (1.82 after 96 frames).
+      So some of our rays ask for far more pages than the picture needs. Tried so far, after 32 frames: rays that look for water as coarse as their squares: no
+      change; rays by which remembered light looks around a pixel wide and not a quarter of one, together with bounce rays that begin one pixel wide and not half
+      a one: 2.43; the bounce rays alone 2.53. The change for remembered light is in: in the small near view of `render/land` 95 of 100 squares are now less than 2.9 % off (before 5.0 %), coarseness
+      1.92 (before 2.10). The one for bounce rays is not in, as nobody looked yet at what it does to hollows
     - Rays to a low sun run much farther. So **8.2 ms are kept with a high sun only**
   - **The sun goes as the world's day does** (`render::sun_of_day`): the rule of WS4's `matter::sun_way` word for word, checked against 33 numbers their
     own code gave (0.0 off). It is a copy for now, because their function is not in the base. When it is: in `render::frame` ask `matter::sun_way(m, m.now)`,
@@ -83,7 +88,8 @@
      8 × 8 pixels tell only from where on nothing is in the way; let them also tell where *everything* is in the shade of a far ridge
   1. See the picture in the running app and on a phone, with the real milliseconds of every pass (`gfx::times`), as soon as the app shows it
   2. When WS2's data layer is there: the body of `read_light` in `src/render/light.goose` becomes `return data::item(d, "light", name, v);`
-  3. The strip of sunlight with a low sun, together with WS3: how to keep far ridges fine when pages run short
+  3. **First of all: which rays make WS3's memory for pages run short** (see above). Leave out one kind of ray after the other and look at the coarseness after
+     32 frames (`AGON_LAND="60 -6 38 40 2400 1080 32 1"`, 45 s each). Then the strip of sunlight with a low sun again
   4. Speed control: inner size by the measured milliseconds; `hooks.glsl`; `lamp`
 - **To go on** (from the workspace of the chat, on this branch):
   ```bash
