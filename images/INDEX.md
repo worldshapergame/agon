@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744235-20261224-0924-render-weak-virtual-phone-whole-light-and-low.png`](4744235-20261224-0924-render-weak-virtual-phone-whole-light-and-low.png): Virtual phone, Android 16, software driver: the whole light, then a start that begins one step lower because the start before ended in its first picture: the coarse land after 1 s, the low step after 24 s. Two different worlds
 - [`4744250-20261224-0909-render-weak-memory-128-and-256-mb.png`](4744250-20261224-0909-render-weak-memory-128-and-256-mb.png): PC, software driver, 128 MB (left two) and 256 MB (right two) of graphics memory: after 6 s and at the end. 128 MB: light of the low step. 256 MB: not enough room, the simplest picture, and the game goes on
 - [`4744250-20261224-0909-render-weak-phone-size-whole-light-and-low.png`](4744250-20261224-0909-render-weak-phone-size-whole-light-and-low.png): PC, software driver, window 1280 x 2772 as the Xiaomi: whole light and low step at the end, then both after 10 s. Two different random worlds
 - [`4744250-20261224-0909-render-weak-same-land-three-steps.png`](4744250-20261224-0909-render-weak-same-land-three-steps.png): Test render/weak, the same land three times: the whole light, the low step after a lost chip (0.6 of 255 beside it), the simplest picture after a second loss (17.8 of 255)

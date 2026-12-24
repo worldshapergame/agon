@@ -2,7 +2,7 @@
 
 ## Handover (read this first; refreshed 2026-12-24, 09:20 UTC)
 
-**A weak or crashing graphics chip no longer ends the game (2026-12-24, 08:28 to 09:20 UTC).** Branch `freebuff/d4565e630e4e1c82f33b4191`, still on the base **v0.0.27** (`d254057`): the new base of WS4 was not there yet at 09:10
+**A weak or crashing graphics chip no longer ends the game (2026-12-24, 08:28 to 09:20 UTC).** Branch `freebuff/d4565e630e4e1c82f33b4191`, still on the base **v0.0.27** (`d254057`): the new base of WS4 was not there yet at 09:25
 
 - **What most likely killed the Adreno 810.** The first real picture went to the chip as **one** piece of work: 12 rounds of the first look at the land (`look_around` in `src/world/pages.goose`, up to 48,000 pages) and all passes of the light behind it.
   A Qualcomm driver ends a piece of work that takes longer than 2 s, and the game then gets `VK_ERROR_DEVICE_LOST`. WS3 came to the same place on their own.
@@ -41,10 +41,13 @@ The simplest step is 17.8 of 255 beside the whole light: no shadows, flat light,
 | the same | 128 MB | before the repair of the blocks **black**, now low, after 9.5 s. The matter solver finds no room for its buffers there (11 errors), so nothing burns or flows on the chip |
 | virtual phone, 2 cores | not at all | coarse land after 0.5 s, real picture after 6.5 s, whole light |
 | virtual phone, slowed driver | 512 MB, watchdog 2 s | low from the start, coarse land after 3.8 s, real picture begins after 57.7 s. **Then lost**: this driver makes machine code at first use, and that alone takes more than 2 s. In the next start lost once in the start page; the game went on both times as far as it was watched |
+| virtual phone, the app ended in its first picture before | the next start begins with **low** and says why in the log | coarse land after 0.6 s, real picture begins after 6.5 s, on the screen by 9.9 s, then one every 0.45 s (whole light: 1.3 s) |
 
 - Tests, on the code of `f27c492` (the game itself was compiled with `-O1` there): `render`, `gfx`, `host`: 24 tests, 23 passed, 475 s. `render/light` failed, because it did not know the new file; repaired, passes alone. `render/weak` took 133 s beside others
+- **Open:** on the virtual phone two starts in a row with the whole light needed more than 36 s to the second real picture; the same start before and after them 9.4 and 11.5 s. Cause not found; a guess is machine code made anew after the app was installed again
+- **Not seen in a run, only type-checked** (`d685286`): the note about a begun picture is written before its land is made; the loading line stands lower under a long note
 - **Not run: the whole suite.** The new base was not there. The other packages did not run with these changes
-- Pictures: `images/4744250-20261224-0909-render-weak-…` (four)
+- Pictures: `images/4744250-20261224-0909-render-weak-…` (five, the last one from the phone)
 
 **What I changed in files of others, and why**
 
