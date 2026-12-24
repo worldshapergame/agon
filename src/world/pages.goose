@@ -259,9 +259,11 @@ fn look_around(view: const core::View&) {
     var g = Glance { right: [r[0] * wide, r[1] * wide, r[2] * wide, 0.0], up: [u.x * tall, u.y * tall, u.z * tall, 0.0], ahead: [f.x, f.y, f.z, tall / 270.0] };
     gfx::flush();
     for i in 0..ROUNDS {
-        g.up[3] = i / 4;                       // four times the same rays: what did not fit into the first round is made in the next
-        gfx::run(pages.ask, gfx::flat(g), 30, 20);
-        gfx::barrier();
+        if i & 3 == 0 {                        // what they ask for takes up to four rounds to make
+            g.up[3] = i / 4;
+            gfx::run(pages.ask, gfx::flat(g), 30, 20);
+            gfx::barrier();
+        }
         gfx::run(pages.plan, [], 1);
         gfx::barrier();
         sweep();

@@ -170,17 +170,22 @@ It takes about a minute and a half when nothing gives up. With many crashes perh
 
 | Where | What was pretended | What came out |
 | --- | --- | --- |
-| Virtual Android 11 (software driver), the first APK of the search | nothing | all tries stayed; done after 80 s. Try 0: rough view after 8.0 s, real picture after 10.9 s, then 26.9 s for three pictures |
+| Virtual Android 11 (software driver), an earlier APK of the search | nothing | all tries stayed; done after 80 s. Try 0: rough view after 8.0 s, real picture after 10.9 s, then 26.9 s for three pictures |
 | Window on the PC, first version | every piece of work longer than 2,000 ms ends in a crash | try 0 gave up after 36.5 s of one piece, try 1 after 12.0 s, **try 2 stayed** (92 pictures in 10 s); the last pieces ran beside other work, so the seconds are too long |
 | Window on the PC, second version | the pass `bounce` crashes | tries 0 to 7 and 9 gave up, **try 8 (no light) stayed**. Eight crashes in 100 s, the search never lost its place |
+| Virtual Android 11, **the APK in `artifacts/`**, while tests ran beside it | nothing | all tries stayed, done after 179 s; a short tap on *Send the result* opens the sharing window |
+| Window on the PC, second version | the app is killed in the middle of try 1 | *Continue*, and the search writes "THE APP ITSELF ENDED" and goes on with try 2 |
 | **The real phone** | | **not run yet. Which version stays there first is open.** |
+
+In the first pictures of try 0 the pass `learn 1` takes seconds on the virtual phone. It does the same amount in every picture (4,096 places) and is not among the slowest later, so that is most likely this software driver translating the shader when it is first used. It says nothing about the Adreno.
 
 ![The table at the end, on the virtual phone](../../images/4744285-20261224-0834-search-apk-android11-table.png)
 
 ### Two repairs in WS3's own code (`src/world/pages.goose`, on this branch)
 
 - **After a crash of the driver the land never came back.** Agon opened the chip again, but the memory of the pages was empty and counted as made: sky and flat ground, also after 40 s, in a window with a pretended loss. The new test `world/lost` shows it: before the repair 48 of 48 rays saw a hole, after it 0, when the same world goes on and when it is opened again. `LAND` is still off in the base, so nobody had seen it.
-- **The first look goes to the chip in 48 small pieces** instead of one big one, each with the work of a usual frame, the same rays and at most the same number of pages. That is try 2 of the search. World tests with it: running.
+- **The first look goes to the chip in 48 small pieces** instead of one big one, each with the work of a usual frame, the same rays and at most the same number of pages. That is try 2 of the search. The search asks with rays in all 48 pieces, this branch only in every fourth, so its pieces are never heavier than those of try 2.
+  Price, old and new running at the same time (`world/live`, 12 jumps of up to 1,000,000 km): 41.5 s before, 43.7 s now, 0 holes in both. A first version asked 48 times and was more than twice as slow; the measurement found it. All world tests are running with it now.
 
 ### For WS6: exact lines (`src/render/render.goose` of `bf2d5fb`)
 
