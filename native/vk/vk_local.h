@@ -123,4 +123,5 @@ void frame_later(VkBuffer buffer, VkImage image, VkImageView view, Piece piece, 
 void frame_clear_buffer(VkBuffer buffer, uint64_t bytes);
 void frame_clear_image(VkImage image);
 extern VkRenderPass screen_pass;
+extern bool screen_deep;                                // the screen has a depth buffer too: gfx_deep_screen was called before gfx_init
 extern uint32_t headless_width, headless_height, headless_turn;  // set before frames_open

@@ -77,6 +77,7 @@ Rules that keep eight workstreams out of each other's way:
    | `audio` | core, host, data, matter, logic |
    | `mods` | everything except player and app |
    | `app` | core, host, data, session, net, ui, render |
+   | `sandbox` | core, host, gfx, data, world, solid, matter |
 
 2. **Only `app`, `render`, `build`, `audio` and `ui` know the frame.** `session` knows ticks. Everything
    runs without a window: `core`, `data`, `logic`, `ui`, `net` and most of `world` without any GPU,
@@ -93,7 +94,8 @@ Rules that keep eight workstreams out of each other's way:
    two pools of Goose's own library, `slot_pool` and `slice_pool`, which reuse freed places.
 6. **Only the session changes the world.** `world`, `matter` and `logic` have functions that change state,
    and `session` is their only caller (`solid` is called by `matter` alone). Tools, UI, player, mods and
-   network submit commands (§12). `scripts/test.py` checks the calls.
+   network submit commands (§12). `scripts/test.py` checks the calls. `sandbox` is no part of the game but a program
+   of its own (`src/main/sandbox.goose`), without a session: it calls `matter` itself, in the same order.
 7. **Simulation code follows §11.** Nothing in it depends on the device, the clock or the screen.
 8. **No hidden numbers.** Anything a player or modder could want to change is a field of a data kind
    (§13) with its value in `mods/agon.base/`.
@@ -102,7 +104,8 @@ Directory map (owner in brackets, full list in `WORKSTREAMS.md`):
 
 | Path | Contents |
 | --- | --- |
-| `src/main/` [WS1] | `game.goose` root program with the exported phases, `game.build` sidecar |
+| `src/main/` [WS1] | `game.goose` root program with the exported phases, `game.build` sidecar; `sandbox.goose`, the matter sandbox: the program that the APK holds from 0.0.31 on |
+| `src/sandbox/`, `shaders/sandbox/` | The matter sandbox: a tray with real matter, a finger, two shaders for the picture (`docs/plans/matter-sandbox.md`) |
 | `src/core/` [WS1] | Shared contracts: units, places, ids, camera, exact sin, cos, exp and log |
 | `src/host/` [WS1] | Window, input, time, storage, files, haptics, back, log (Goose side of SDL3) |
 | `src/gfx/` [WS1] | GPU API in Goose: buffers, textures, pipelines, running shaders, the screen |
@@ -847,6 +850,8 @@ fn buffer(bytes: u64) -> Handle;               // storage, indirect and vertex u
 fn texture(info: TextureInfo) -> Handle;       // read with filtering and written by shaders alike
 fn compute(shader: const u8[:], push_bytes: u32 = 0) -> Handle;            // "world/bake.comp", from the embedded shaders
 fn graphics(vert: const u8[:], frag: const u8[:], push_bytes: u32 = 0) -> Handle;
+fn graphics_deep(vert: const u8[:], frag: const u8[:], push_bytes: u32 = 0) -> Handle;      // the nearer of two things stays; only after deep_screen
+fn deep_screen(red: f32, green: f32, blue: f32);                           // before init: the screen has a depth buffer, and this colour behind everything. Only the matter sandbox asks for it
 fn compute_from_spirv(spirv: const u8[:], push_bytes: u32 = 0) -> Handle;  // for mods; built in the background
 fn is_ready(pipeline: Handle) -> bool, bool;                               // finished; worked
 fn destroy(what: Handle);                      // after the last frame that uses it
@@ -1277,6 +1282,10 @@ without noise from the picture.
 
 ### 9.2 Build pipeline (`scripts/build_android.py`)
 
+**From 0.0.31 on it builds the matter sandbox** (`src/main/sandbox.goose`, `docs/plans/matter-sandbox.md`); with `--game` the whole game, as below.
+The steps are the same for both. The sandbox leaves out steps 6, sound, network and the code of mods, carries only the shaders below `sandbox/` and `matter/`
+and the letters (`program.SANDBOX_SHADERS`), and of `mods/agon.base` only `matter/`, `rules/` and `sandbox/`. PC builds and tests are always of the whole game.
+
 1. `fetch_toolchain.py`. Every later step is skipped when its inputs have not changed.
 2. If the root already holds an APK of the version in `version.txt`, add 1 to `build` (never with
    `--no-bump`, for a test run; always with `--next`, for a landing: a copy fresh from GitHub may have no APK yet).
@@ -1321,6 +1330,8 @@ prototype solver as a Windows program and a Goose program as a Windows DLL; runn
 to be done.
 
 ### 9.3 APK contents
+
+This is the APK of the whole game (`--game`). That of the sandbox has no `libagonmod.so`, `libagonc.so`, `sdk/`, `examples/` and `engine/`.
 
 ```
 AndroidManifest.xml, classes.dex, resources.arsc, res/...
@@ -1421,6 +1432,7 @@ How to read them:
 | 2026-12-24 | `world` | added: `warm` (the shaders of the land are made: until then the root program shows what it showed before, so no tap waits for them); `reload` leaves the land alone when `terrain/` did not change | WS1, whose `src/main/game.goose` asks it |
 | 2026-12-24 | `session` | added: `show_own`: every own stroke and shape that still waits for its tick is in the picture at once. Whoever draws only calls `submit` | WS7 and WS8; `src/main/game.goose` calls it |
 | 2026-12-24 | `world` | `preview` has one value more, `of`: it goes on where this real stroke ends. Numbers of previews from 2^31 on belong to `session` | WS7 |
+| 2026-12-24 | `gfx`, `matter` | added: `deep_screen` and `graphics_deep` (a depth buffer for a program that asks for it), `Matter.lean` and `solver_made` (only the shaders that a small scene needs). Nothing changes for who does not call them | only `src/sandbox` uses them |
 
 ### 10.1 `world` (WS3)
 
@@ -1488,7 +1500,7 @@ struct Statistics { pages: i32 = 0, asked: i32 = 0, baked: i32 = 0 }
 
 ```goose
 // src/matter/matter.goose  (continued from §4.2)
-root struct Matter { awake: i32 = 0 /* private: recipes, buffers, levels, parked particles, mirror */ }
+root struct Matter { awake: i32 = 0, lean: bool = false /* set before create: only the shaders of a small scene of its own; private: recipes, buffers, levels, parked particles, mirror */ }
 enum BrushKind { Pour, Take, Turn, Heat, Charge, Push, Pull }
 struct Brush {                                                   // one action on matter, whole numbers
     kind: BrushKind = BrushKind.Pour, at: core::FinePos = core::FinePos { .. },

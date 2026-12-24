@@ -1,6 +1,7 @@
 # Trial apps, and the source of TinyCC
 
 **Trial apps** (`Agon-…try….apk`, `Agon-…TEST….apk`) lie here so that a phone can fetch them. They belong to the workstream in their name.
+`Agon-v0.0.31-matter.apk` is the matter sandbox for Philipi, the same file as `Agon-v0.0.31.apk` in the main folder (`docs/plans/matter-sandbox.md`). It has no TinyCC in it.
 
 ## The source of TinyCC
 

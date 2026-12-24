@@ -74,7 +74,8 @@ def one(job):
     return name, target.read_bytes(), exact, facts
 
 
-def build(show=False):
+def build(show=False, only=None):
+    """only: beginnings of names. These alone, into build/gen/shaders-sandbox.c: a program that needs few shaders carries few (scripts/program.py)."""
     root = steps.ROOT
     tools = (fetch_toolchain.path('ndk'), steps.host_tool('shadertool', [root / 'native/exact/tool.c', root / 'native/exact/exact.c', root / 'native/vk/spirv.c']))
     jobs = []
@@ -83,6 +84,8 @@ def build(show=False):
         exact = file.suffix == '.comp' and (short.startswith(EXACT_FOLDERS) or bool(re.search(r'^// exact$', text, re.M)))
         if re.search(r'^// picture only', text, re.M):
             exact = False
+        if only and not short.startswith(only):
+            continue
         jobs += [(short + end, file, switches, exact, tools) for end, switches in variants(text)]
     problems, made = [], []
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 2) as pool:
@@ -93,14 +96,14 @@ def build(show=False):
                 problems.append(str(problem))
     if problems:
         raise steps.Failed('\n'.join(problems))
-    text = '// Written by scripts/build_shaders.py. Do not edit.\n#include "../vk/vk.h"\n'
+    text = '// Written by scripts/build_shaders.py. Do not edit.\n#include "' + ('../vk/vk.h' if not only else str(steps.ROOT / 'native/vk/vk.h')) + '"\n'
     for i, (name, code, _, _) in enumerate(made):
         words = struct.unpack(f'<{len(code) // 4}I', code)
         rows = [','.join(f'{w:#x}' for w in words[k:k + 16]) for k in range(0, len(words), 16)]
         text += f'static const uint32_t s{i}[] = {{   // {name}\n' + ',\n'.join(rows) + '\n};\n'
     text += 'const EmbeddedShader embedded_shaders[] = {\n' + ''.join(f'    {{"{name}", s{i}, sizeof s{i}}},\n' for i, (name, _, _, _) in enumerate(made))
     text += '    {0, 0, 0},\n};\n' + f'const uint32_t embedded_shader_count = {len(made)};\n'
-    steps.write(TARGET, text)
+    steps.write(steps.BUILD / 'gen/shaders-sandbox.c' if only else TARGET, text)
     if show:
         for name, code, exact, facts in made:
             print(f'{name:44} {len(code):7} bytes  {"exact" if exact else "     "}  ' + '  '.join(f'{k} {v}' for k, v in facts.items()))

@@ -18,6 +18,8 @@ import steps
 ROOT, BUILD = steps.ROOT, steps.BUILD
 MODS = ROOT / 'native/mod/build.py'      # of WS2. Everything for the code of mods is built as soon as this file is there
 GAME = BUILD / 'gen/game.c'
+SANDBOX = BUILD / 'gen/sandbox.c'      # the matter sandbox, a program of its own: src/main/sandbox.goose, docs/plans/matter-sandbox.md
+SANDBOX_SHADERS = ('sandbox/', 'matter/', 'common/check/mark.')        # all that it draws and calculates with
 MOST_LISTS = 512                       # every growable list reserves address space; a phone has 512 GB of it (§9.2 step 3)
 RESERVE = ['--stack-reserve', '256M']
 FOLDERS = ('platform', 'vk', 'audio', 'net', 'third', 'gen')
@@ -51,30 +53,32 @@ def identity():
     return h.hexdigest()
 
 
-def game():
-    """build/gen/game.c and game.h: the whole Goose program with its runtime, without `main`."""
+def game(target=GAME):
+    """build/gen/game.c and game.h: the whole Goose program with its runtime, without `main`. With SANDBOX: sandbox.c and sandbox.h."""
     contracts.tree()
-    goose, root = fetch_toolchain.goose(), contracts.TREE / 'src/main/game.goose'
-    command = [goose, '--standalone', *RESERVE, '--color', 'never', '--header', GAME.with_suffix('.h'), '-o', GAME, root]
+    goose, root = fetch_toolchain.goose(), contracts.TREE / f'src/main/{target.stem}.goose'
+    command = [goose, '--standalone', *RESERVE, '--color', 'never', '--header', target.with_suffix('.h'), '-o', target, root]
     inputs = [*sorted((contracts.TREE / 'src').rglob('*.goose')), goose]
     whole = [*command, 'file names from src/ on']
-    if steps.fresh(GAME, inputs, whole) and GAME.with_suffix('.h').exists():
+    if steps.fresh(target, inputs, whole) and target.with_suffix('.h').exists():
         return
     text = steps.run([goose, 'check', '--stacks', '--color', 'never', root], 'checking the game', cwd=contracts.TREE)
     lists = sum(int(n) for n in re.findall(r'^main program: (\d+) data stacks \+ (\d+) global', text, re.M)[0])
     if lists > MOST_LISTS:
         raise steps.Failed(f'the game has {lists} growable lists; a phone has room for {MOST_LISTS} (docs/ARCHITECTURE.md §9.2 step 3)')
-    GAME.parent.mkdir(parents=True, exist_ok=True)
+    target.parent.mkdir(parents=True, exist_ok=True)
     steps.run(command, 'compiling the game with Goose', cwd=contracts.TREE)
-    GAME.write_text(GAME.read_text(encoding='utf-8').replace(contracts.TREE.as_posix() + '/', ''), encoding='utf-8')
-    steps.made(GAME, inputs, whole)
+    target.write_text(target.read_text(encoding='utf-8').replace(contracts.TREE.as_posix() + '/', ''), encoding='utf-8')
+    steps.made(target, inputs, whole)
 
 
-def prepare():
+def prepare(sandbox=False):
     """Everything that is the same for every platform."""
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
-        for job in [pool.submit(f) for f in (game, build_shaders.build, identity)]:
+        for job in [pool.submit(game, SANDBOX if sandbox else GAME), pool.submit(build_shaders.build), pool.submit(identity)]:
             job.result()
+    if sandbox:
+        build_shaders.build(only=SANDBOX_SHADERS)
 
 
 def headers():
@@ -97,8 +101,13 @@ def mod_source(target):
     return build.source_zip(target)
 
 
-def native(folder, command, without=()):
-    """Compiles the C of native/ for one platform. Returns the object files."""
+def native(folder, command, without=(), sandbox=False):
+    """Compiles the C of native/ for one platform. Returns the object files. sandbox: the main loop calls the sandbox, without the code of mods, sound and network."""
+    if sandbox:
+        sources = [f for top in ('platform', 'vk', 'third') for f in sorted((ROOT / 'native' / top).rglob('*.c')) if f.name != 'stb_vorbis.c']
+        sources += [ROOT / 'native/gen/version.c', BUILD / 'gen/shaders-sandbox.c']
+        options = [o for o in OPTIMISE if o != '-DAGON_MODS'] + ['-DAGON_SANDBOX']
+        return steps.compile_c(sources, folder, [*command, *options, *headers()], lambda f: ['-w'] if 'third' in f.parts or 'gen' in f.parts else WARN)
     sources = [f for top in FOLDERS for f in sorted((ROOT / 'native' / top).rglob('*.c')) if f.relative_to(ROOT / 'native').as_posix() not in without]
     if MODS.exists():
         sources.append(MODS.with_name('mod.c'))                     # the other files in that folder belong to agonc and libagonmod
@@ -142,9 +151,21 @@ def link_windows(target, objects, sdl, command, window=True):
 
 # ── The files that come with the game: assets/ ──────────────────────────────────────────
 
-def packed():
+def packed(sandbox=False):
     """{'docs/ARCHITECTURE.md': path, ...}: everything below assets/ in the APK and beside the PC program."""
     files = {}
+    if sandbox:                                                                      # the documents, and of the base game what its matter needs
+        for file in files_in(ROOT / 'docs'):
+            files[f'docs/{file.relative_to(ROOT / "docs").as_posix()}'] = file
+        for kind in ('matter', 'rules', 'sandbox'):
+            for file in files_in(ROOT / 'mods/agon.base' / kind):
+                files[f'base/{kind}/{file.name}'] = file
+        for name in ('README.md', 'THIRD_PARTY.md', 'version.txt'):
+            files[f'docs/{name}'] = ROOT / name
+        for file in licences():
+            if file.stem in ('Goose', 'SDL3', 'Monocypher', 'miniz', 'stb'):
+                files[f'docs/licenses/{file.name}'] = file
+        return files
     for inside, folder in (('docs', 'docs'), ('base', 'mods/agon.base'), ('sdk', 'mods/sdk'), ('examples', 'mods/examples'),
                            ('engine/src', 'src'), ('engine/shaders', 'shaders')):
         for file in files_in(ROOT / folder):

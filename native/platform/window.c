@@ -326,7 +326,11 @@ static void last_size(int *w, int *h) {                 // of the window, in poi
 
 bool host_init(void) {
     if (window) return true;
+#ifdef AGON_SANDBOX
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "Portrait PortraitUpsideDown");       // the tray and its buttons are made for one hand
+#else
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight Portrait PortraitUpsideDown");
+#endif
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
     SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0");    // else the game stops before it can save, and players are left without a host
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");        // every kind of pointer arrives once, as what it is

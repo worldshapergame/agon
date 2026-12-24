@@ -359,7 +359,7 @@ def layers():
         for other in re.findall(r'^\s*import (\w+)', code, re.M):
             if other in names and other != package and other not in may.get(package, []):
                 problems.append(f'{path.relative_to(ROOT)}: {package} must not import {other} (ARCHITECTURE.md §1)')
-        if package not in ('session',) and pattern:
+        if package not in ('session', 'sandbox') and pattern:             # the sandbox is a program of its own without a session
             for m in pattern.finditer(code):
                 if not m[1].startswith(package + '::'):
                     problems.append(f'{path.relative_to(ROOT)}: only the session may call {m[1]} (ARCHITECTURE.md §1 rule 6)')

@@ -39,6 +39,7 @@ static uint64_t serial = 1, finished, frame_number;
 static char pass_name[NAME + 1];
 static struct { PassTime list[MOST_PASSES]; int count; } gathering, shown;
 VkRenderPass screen_pass;
+bool screen_deep;
 uint32_t headless_width = 1280, headless_height = 720, headless_turn;
 
 static struct { VkBuffer buffer; Piece piece; uint64_t head, tail; } ring;      // data on its way to the chip
@@ -69,6 +70,7 @@ static struct {
     VkFramebuffer targets[MOST_IMAGES];
     VkSemaphore done[MOST_IMAGES];
     Piece piece;                                        // without a window: memory of the one image that stands in for the screen
+    struct { VkImage image; VkImageView view; Piece piece; } depth;      // one for all pictures: a frame begins with an empty one
     int window_w, window_h;
     uint32_t age, shot;                                 // shot: ticket of the wanted screenshot
     int stale;                                          // 1: look whether it still fits, 2: make a new one
@@ -460,6 +462,32 @@ void gfx_run_indirect(const Handle *p, Bytes push, const Handle *args, uint64_t 
 
 // ── The screen ──────────────────────────────────────────────────────────────────────────
 
+static float behind[3];                                 // the colour of a picture before anything is drawn
+void gfx_deep_screen(float red, float green, float blue) {
+    behind[0] = red; behind[1] = green; behind[2] = blue;
+    if (!vk.device) screen_deep = true;
+}
+static bool open_depth(void) {
+    if (!screen_deep) return true;
+    VkImageCreateInfo info = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = VK_FORMAT_D16_UNORM, .extent = { screen.width, screen.height, 1 },
+        .mipLevels = 1, .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL, .usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+    };
+    VkMemoryRequirements needs;
+    if (!vk_ok(vkCreateImage(vk.device, &info, NULL, &screen.depth.image), "making the depth buffer")) { screen.depth.image = VK_NULL_HANDLE; return false; }
+    vkGetImageMemoryRequirements(vk.device, screen.depth.image, &needs);
+    if (!memory_take(needs, FOR_IMAGES, &screen.depth.piece) || !vk_ok(vkBindImageMemory(vk.device, screen.depth.image, screen.depth.piece.memory, screen.depth.piece.at), "placing the depth buffer")) return false;
+    VkImageViewCreateInfo look = {
+        .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = screen.depth.image, .viewType = VK_IMAGE_VIEW_TYPE_2D, .format = VK_FORMAT_D16_UNORM,
+        .subresourceRange = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, 1, 0, 1 },
+    };
+    return vk_ok(vkCreateImageView(vk.device, &look, NULL, &screen.depth.view), "looking at the depth buffer");
+}
+static void close_depth(void) {                         // the chip is idle
+    if (screen.depth.view) vkDestroyImageView(vk.device, screen.depth.view, NULL);
+    if (screen.depth.image) { vkDestroyImage(vk.device, screen.depth.image, NULL); memory_give(&screen.depth.piece); }
+    memset(&screen.depth, 0, sizeof screen.depth);
+}
 static bool make_target(uint32_t i) {
     VkImageViewCreateInfo look = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = screen.images[i], .viewType = VK_IMAGE_VIEW_TYPE_2D, .format = screen.format,
@@ -467,8 +495,9 @@ static bool make_target(uint32_t i) {
     };
     VkSemaphoreCreateInfo semaphore = { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
     if (!vk_ok(vkCreateImageView(vk.device, &look, NULL, &screen.views[i]), "looking at the screen")) return false;
+    VkImageView both[2] = { screen.views[i], screen.depth.view };
     VkFramebufferCreateInfo target = {
-        .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = screen_pass, .attachmentCount = 1, .pAttachments = &screen.views[i],
+        .sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, .renderPass = screen_pass, .attachmentCount = screen_deep ? 2 : 1, .pAttachments = both,
         .width = screen.width, .height = screen.height, .layers = 1,
     };
     return vk_ok(vkCreateFramebuffer(vk.device, &target, NULL, &screen.targets[i]), "drawing on the screen") &&
@@ -482,6 +511,7 @@ static void close_targets(void) {
         screen.targets[i] = VK_NULL_HANDLE; screen.views[i] = VK_NULL_HANDLE; screen.done[i] = VK_NULL_HANDLE;
     }
     screen.count = 0;
+    close_depth();
 }
 static void close_surface(void) {
     if (!screen.surface) return;
@@ -567,6 +597,7 @@ static bool open_chain(int window_w, int window_h) {
     uint32_t n = MOST_IMAGES;
     if (!vk_ok(vkGetSwapchainImagesKHR(vk.device, screen.chain, &n, screen.images), "taking the pictures of the screen")) return false;
     screen.count = n;
+    if (!open_depth()) return false;
     for (uint32_t i = 0; i < n; i++) if (!make_target(i)) return false;
     screen.stale = 0;
     screen.window_w = window_w; screen.window_h = window_h;
@@ -646,10 +677,10 @@ void gfx_screen_begin(void) {
     cmd_begin(f->cmd);
     stamps_reset(&f->stamps, f->cmd);
     stamp(&f->stamps, f->cmd, "screen");
-    VkClearValue black = { .color = { .float32 = { 0, 0, 0, 1 } } };
+    VkClearValue empty[2] = { { .color = { .float32 = { behind[0], behind[1], behind[2], 1 } } }, { .depthStencil = { 1, 0 } } };
     VkRenderPassBeginInfo begin = {
         .sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, .renderPass = screen_pass, .framebuffer = screen.targets[screen.image],
-        .renderArea = { { 0, 0 }, { screen.width, screen.height } }, .clearValueCount = 1, .pClearValues = &black,
+        .renderArea = { { 0, 0 }, { screen.width, screen.height } }, .clearValueCount = screen_deep ? 2 : 1, .pClearValues = empty,
     };
     VkViewport view = { 0, 0, (float)screen.width, (float)screen.height, 0, 1 };
     vkCmdBeginRenderPass(f->cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
@@ -734,15 +765,22 @@ static bool open_pass(void) {
         .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE, .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
         .finalLayout = vk.headless ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
     };
-    VkAttachmentReference here = { 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
-    VkSubpassDescription only = { .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS, .colorAttachmentCount = 1, .pColorAttachments = &here };
+    VkAttachmentDescription list[2] = { picture, {      // the depth is never stored: on a phone it stays inside the chip
+        .format = VK_FORMAT_D16_UNORM, .samples = VK_SAMPLE_COUNT_1_BIT, .loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, .storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        .stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE, .stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE, .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+        .finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+    } };
+    VkAttachmentReference here = { 0, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL }, deep = { 1, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL };
+    VkSubpassDescription only = { .pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS, .colorAttachmentCount = 1, .pColorAttachments = &here, .pDepthStencilAttachment = screen_deep ? &deep : NULL };
     enum { OUTPUT = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
+    VkPipelineStageFlags depths = screen_deep ? VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT : 0;
+    VkAccessFlags kept = screen_deep ? VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT : 0, looks = screen_deep ? VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT : 0;
     VkSubpassDependency around[2] = {
-        { VK_SUBPASS_EXTERNAL, 0, OUTPUT | COPY, OUTPUT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, 0 },
+        { VK_SUBPASS_EXTERNAL, 0, OUTPUT | COPY | depths, OUTPUT | depths, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | kept, VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | kept | looks, 0 },
         { 0, VK_SUBPASS_EXTERNAL, OUTPUT, COPY, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, 0 },
     };
     VkRenderPassCreateInfo info = {
-        .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, .attachmentCount = 1, .pAttachments = &picture, .subpassCount = 1, .pSubpasses = &only,
+        .sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, .attachmentCount = screen_deep ? 2 : 1, .pAttachments = list, .subpassCount = 1, .pSubpasses = &only,
         .dependencyCount = 2, .pDependencies = around,
     };
     return vk_ok(vkCreateRenderPass(vk.device, &info, NULL, &screen_pass), "making the render pass");
@@ -759,7 +797,7 @@ static bool open_picture(void) {                        // without a window: one
     screen.can_copy = true;
     vkGetImageMemoryRequirements(vk.device, screen.images[0], &needs);
     return memory_take(needs, FOR_IMAGES, &screen.piece) &&
-           vk_ok(vkBindImageMemory(vk.device, screen.images[0], screen.piece.memory, screen.piece.at), "placing the picture") && make_target(0);
+           vk_ok(vkBindImageMemory(vk.device, screen.images[0], screen.piece.memory, screen.piece.at), "placing the picture") && open_depth() && make_target(0);
 }
 static bool stamps_open(Stamps *t) {
     VkQueryPoolCreateInfo info = { .sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP, .queryCount = MOST_PASSES };

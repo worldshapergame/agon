@@ -30,6 +30,8 @@ extern fn c_buffer(bytes: u64, out: Handle&) = "gfx_buffer";
 extern fn c_texture(width: u32, height: u32, depth: u32, format: u32, out: Handle&) = "gfx_texture";
 extern fn c_compute(shader: const u8[:], push_bytes: u32, out: Handle&) = "gfx_compute";
 extern fn c_graphics(vert: const u8[:], frag: const u8[:], push_bytes: u32, out: Handle&) = "gfx_graphics";
+extern fn c_graphics_deep(vert: const u8[:], frag: const u8[:], push_bytes: u32, out: Handle&) = "gfx_graphics_deep";
+extern fn c_deep_screen(red: f32, green: f32, blue: f32) = "gfx_deep_screen";
 extern fn c_compute_from_spirv(spirv: const u8[:], push_bytes: u32, out: Handle&) = "gfx_compute_from_spirv";
 extern fn c_is_ready(pipeline: const Handle&, worked: bool&) -> bool = "gfx_is_ready";
 extern fn c_destroy(what: const Handle&) = "gfx_destroy";
@@ -84,6 +86,14 @@ fn graphics(vert: const u8[:], frag: const u8[:], push_bytes: u32 = 0) -> Handle
     c_graphics(vert, frag, push_bytes, h);
     return h;
 }
+// The same with depth: of two things that are drawn at one pixel the nearer one stays (gl_Position.z from 0 to 1), and nothing shines through. Only for a program that asked
+// for it with `deep_screen` before `init`: src/main/sandbox.goose. The game itself has no depth buffer, it draws one picture and the UI.
+fn graphics_deep(vert: const u8[:], frag: const u8[:], push_bytes: u32 = 0) -> Handle {
+    var h = Handle { .. };
+    c_graphics_deep(vert, frag, push_bytes, h);
+    return h;
+}
+fn deep_screen(red: f32, green: f32, blue: f32) { c_deep_screen(red, green, blue); }             // and the colour of the background
 fn compute_from_spirv(spirv: const u8[:], push_bytes: u32 = 0) -> Handle {  // for mods; built in the background
     var h = Handle { .. };
     c_compute_from_spirv(spirv, push_bytes, h);

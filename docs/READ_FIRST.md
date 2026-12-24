@@ -29,6 +29,9 @@ and all documents lie once in `assets/docs/`. The paths below are those of the r
 
 Facts that matter most:
 
+- **What the APK is now:** from 0.0.31 on it is the **matter sandbox**, one tray with real matter and nothing else of the game
+  (`docs/plans/matter-sandbox.md`, `src/main/sandbox.goose`, `src/sandbox/`). Everything below about worlds, land, light, mods and
+  playing together describes the whole game, which is in the repository and rests: `python3 scripts/build_android.py --game` builds it.
 - **Version:** see `version.txt` (or the file name `Agon-v<major>.<minor>.<build>.apk`).
 - **Language:** Goose for all game logic. Native C only for the main loop, Vulkan 1.1, SDL3, sockets, sound
   device and Android glue. Use the documentation inside the pinned Goose release, not the newer one online.
@@ -48,7 +51,7 @@ Facts that matter most:
   filter, an upscaler, **no frame generation**.
 - **The base game is data:** its numbers and content are files in `mods/agon.base/`. A feature is finished
   when mods can change it.
-- **Build commands:** `python3 scripts/build_android.py` and `python3 scripts/build_pc.py`. **Test:**
+- **Build commands:** `python3 scripts/build_android.py` (the sandbox; `--game` the whole game) and `python3 scripts/build_pc.py`. **Test:**
   `python3 scripts/test.py`. **Bring work into the common base:** `python3 scripts/land.py`, which does all
   of it in the right order.
 

@@ -93,6 +93,7 @@ fn solver_open(m: Matter&) {
     g.places = gfx::buffer(sizes[9]);  g.links = gfx::buffer(sizes[10]);    g.found = gfx::buffer(sizes[11]);
     g.recipes_most = 0;
     let push: u32 = 16;
+    if m.lean { solver_lean(g, push);  solver_empty(m);  g.open = true;  return; }
     g.begin[0] = gfx::compute("matter/begin.comp PASS=0", push);
     g.begin[1] = gfx::compute("matter/begin.comp PASS=1", push);
     g.begin[2] = gfx::compute("matter/begin.comp PASS=2", push);
@@ -156,6 +157,43 @@ fn solver_open(m: Matter&) {
     g.light[5] = gfx::compute("matter/light.comp PASS=5", push);
     solver_empty(m);
     g.open = true;
+}
+// Only what a scene of its own needs: one size of cells, no sea, no light sensors, no news for sounds and probes (the matter sandbox: src/main/sandbox.goose). Same shaders, same
+// results; the others are not even made, because a phone's driver takes seconds for them the first time. The ones that take longest come first, so that three threads end together.
+let LEAN: u8[..48][] = ["matter/step.comp PASS=3 HEAT=0 SEA=0 EDGE=1", "matter/step.comp PASS=3 HEAT=1 SEA=0 EDGE=1", "matter/step.comp PASS=3 HEAT=1 SEA=0 EDGE=0", "matter/bricks.comp PASS=2",
+    "matter/step.comp PASS=3 HEAT=0 SEA=0 EDGE=0", "matter/step.comp PASS=2 HEAT=1 SEA=0 EDGE=0", "matter/step.comp PASS=5 HEAT=0 SEA=0 EDGE=0", "matter/step.comp PASS=0 HEAT=1 SEA=0 EDGE=0"];
+fn solver_lean(g: Solver&, push: u32) {
+    g.step[11] = gfx::compute(LEAN[0], push);  g.step[12] = gfx::compute(LEAN[1], push);  g.step[7] = gfx::compute(LEAN[2], push);  g.brick[2] = gfx::compute(LEAN[3], push);
+    g.step[6] = gfx::compute(LEAN[4], push);  g.step[5] = gfx::compute(LEAN[5], push);  g.step[15] = gfx::compute(LEAN[6], push);  g.step[1] = gfx::compute(LEAN[7], push);
+    g.brick[0] = gfx::compute("matter/bricks.comp PASS=0", push);
+    g.step[4] = gfx::compute("matter/step.comp PASS=2 HEAT=0 SEA=0 EDGE=0", push);
+    g.change[2] = gfx::compute("matter/change.comp PASS=2", push);
+    g.step[2] = gfx::compute("matter/step.comp PASS=1 HEAT=0 SEA=0 EDGE=0", push);
+    g.step[3] = gfx::compute("matter/step.comp PASS=4 HEAT=0 SEA=0 EDGE=0", push);
+    for i in 0..4 { var name: u8[..48] = "";  format(name, "matter/begin.comp PASS=", i);  g.begin[i] = gfx::compute(name, push); }
+    for i in [0, 1, 3, 4, 5, 6] { var name: u8[..48] = "";  format(name, "matter/change.comp PASS=", i);  g.change[i] = gfx::compute(name, push); }
+    g.brick[1] = gfx::compute("matter/bricks.comp PASS=1", push);
+    g.brick[3] = gfx::compute("matter/bricks.comp PASS=3", push);
+    g.finish = gfx::compute("matter/end.comp", push);
+    // From here on what a scene needs only later: when somebody acts, when matter falls asleep, when there is cloth
+    for i in 0..3 { var name: u8[..48] = "";  format(name, "matter/brush.comp PASS=", i);  g.brush[i] = gfx::compute(name, push); }
+    for i in 0..4 { var name: u8[..48] = "";  format(name, "matter/rest.comp PASS=", i);  g.rest[i] = gfx::compute(name, push); }
+    g.brick[4] = gfx::compute("matter/bricks.comp PASS=4", push);
+    for i in 0..3 { var name: u8[..48] = "";  format(name, "matter/hand.comp PASS=", i);  g.hand[i] = gfx::compute(name, push); }
+    for i in 0..4 { var name: u8[..48] = "";  format(name, "matter/ties.comp PASS=", i);  g.tie[i] = gfx::compute(name, push); }
+}
+// How many of the shaders of a lean solver are made that a scene needs from its first tick on, and how many there are. later: those too that it needs only when somebody acts or something rests.
+fn solver_made(m: const Matter&, later: bool = false) -> i64, i64 {
+    let g .= m.gpu;
+    if !g.open { return 0, 1; }
+    var made: i64 = 0;
+    let all = [g.step[1], g.step[2], g.step[3], g.step[4], g.step[5], g.step[6], g.step[7], g.step[11], g.step[12], g.step[15], g.begin[0], g.begin[1], g.begin[2], g.begin[3], g.change[0], g.change[1], g.change[2], g.change[3],
+        g.change[4], g.change[5], g.change[6], g.brick[0], g.brick[1], g.brick[2], g.brick[3], g.finish];
+    for h in all { let done, worked = gfx::is_ready(h);  if done { made += 1; } }
+    if !later { return made, all.len; }
+    let more = [g.brush[0], g.brush[1], g.brush[2], g.rest[0], g.rest[1], g.rest[2], g.rest[3], g.brick[4], g.hand[0], g.hand[1], g.hand[2], g.tie[0], g.tie[1], g.tie[2], g.tie[3]];
+    for h in more { let done, worked = gfx::is_ready(h);  if done { made += 1; } }
+    return made, all.len + more.len;
 }
 fn solver_empty(m: Matter&) {                  // no matter at all; every brick is free
     var words: u32[>..] = [];
@@ -512,7 +550,7 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     gfx::pass("matter: steps");
     if m.ties.len > 0 { gfx::run_indirect(g.tie[0], gfx::flat(push), g.work, W_ARGS * 4); }        // who is where, after the sorting
     gfx::run_indirect(g.step[1], gfx::flat(push), g.work, W_ARGS * 4);
-    gfx::run_indirect(g.step[10], gfx::flat(push), g.work, W_ARGS_EDGE * 4);
+    if !m.lean { gfx::run_indirect(g.step[10], gfx::flat(push), g.work, W_ARGS_EDGE * 4); }        // only where two sizes of cells meet
     sea_beside(m, push, 0);
     gfx::barrier();
     let last: i64 = if m.windows.len > 0 { 8 } else { 6 };         // the pass for particles

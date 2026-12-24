@@ -7,18 +7,19 @@ made of meshes. It is a signed distance field (SDF) of one unified matter, built
 charged and lit by the player, and drawn by a spectral path tracer. It has no edge and no largest or
 smallest thing. Everything in it can be changed by mods, and phones and PCs play in the same world.
 
-**Where it stands:** the plan is complete, and the first milestone (M0) is reached. Agon starts on Android, Windows and
-Linux, with a start screen, a list of worlds, settings, and the page *Check this phone*. **The game itself does not exist
-yet:** in place of a world runs a test scene of the matter solver. What works and what does not stands in
-[docs/STATUS.md](docs/STATUS.md).
+**Where it stands:** from 0.0.31 on the APK is **the matter sandbox**: it opens straight into one tray in which water, sand, rubber,
+wood, fire and twenty other kinds of matter can be poured, thrown, lit and cut by hand, with the real matter system of Agon and
+nothing else around it. The rest of the game (worlds, land, spectral light, building) is in this repository but not in the APK;
+it rests until Philipi has tried the matter. What works and what does not stands in [docs/STATUS.md](docs/STATUS.md),
+how the sandbox is made in [docs/plans/matter-sandbox.md](docs/plans/matter-sandbox.md).
 
 ## Try it
 
-- **Phone (Android 10 or newer, 64 bit):** install `Agon-v0.0.30.apk` from this folder. *Check this phone* tells in a minute
-  whether your phone calculates exactly and fast enough, and *Share* sends the report.
-- **PC:** `python3 scripts/build_pc.py all` makes the Windows and the Linux package. It fetches every tool it needs by
+- **Phone (Android 10 or newer, 64 bit):** install `Agon-v0.0.31.apk` from this folder and open it. Drag on the tray to pour the chosen
+  material, drag beside it to turn the view, pinch to zoom.
+- **PC:** `python3 scripts/build_pc.py all` makes the Windows and the Linux package of the whole game. It fetches every tool it needs by
   itself, into the folder for temporary files.
-- **Build the APK:** `python3 scripts/build_android.py --no-bump`. **Tests:** `python3 scripts/test.py`.
+- **Build the APK:** `python3 scripts/build_android.py --no-bump`, with `--game` the whole game instead of the sandbox. **Tests:** `python3 scripts/test.py`.
 
 ## What Philipi asked for, and the decisions taken
 
@@ -85,7 +86,7 @@ The docs are updated on every turn, so the APK always describes the exact build 
 | --- | --- |
 | Planning | Complete, third version: the engine simplified, matter at any size, solids that break. |
 | Implementation (8 chats, WS1–WS8) | WS1 has built the ground: program start, graphics, start screen, build and tests. WS2 to WS8 build on it. See `docs/WORKSTREAMS.md` §2 for the order and `docs/STATUS.md` for the state. |
-| APK | `Agon-v0.0.30.apk` in this folder. Every later one is called `Agon-v<version>.apk`, with the version from `version.txt`. |
+| APK | `Agon-v0.0.31.apk` in this folder. Every later one is called `Agon-v<version>.apk`, with the version from `version.txt`. |
 
 ## Build
 

@@ -1,22 +1,23 @@
 # Project status
 
-Updated: 2026-12-23 (milestone M0: the program starts on Android, Windows and Linux; the start screen and all pages around the world are there)
+Updated: 2026-12-24 (0.0.31: the APK is the matter sandbox)
 
 | Item | State |
 | --- | --- |
-| Stage | Milestone M0 is reached by WS1: phone and PC start, all documents are in the APK. The game itself does not exist yet. |
-| Version | `0.0.30` |
-| Latest APK in the root | `Agon-v0.0.30.apk` |
-| What it shows | Start screen, list of worlds with trash, new world, settings, About with all documents to read, and the page **Check this phone**, which tests the phone in about a minute. **In place of a world** runs a test scene of the matter solver: 25,536 particles of water, rubber and sand. Worlds can be made, named and deleted, but there is nothing in them yet. |
-| PC builds | `python3 scripts/build_pc.py all` makes `Agon-v0.0.30-windows-x64.zip` and `Agon-v0.0.30-linux-x64.tar.gz`. They are not in Git. |
+| Stage | **The matter sandbox** is the whole job for now, as Philipi asked: an APK that opens straight into the unified matter system. Worlds, land, light and building rest; what exists of them is in the repository, and `python3 scripts/build_android.py --game` still builds it. |
+| Version | `0.0.31` |
+| Latest APK in the root | `Agon-v0.0.31.apk`, the same file as `artifacts/Agon-v0.0.31-matter.apk` |
+| What it shows | One tray with real matter: water in a basin, a column of sand, a rubber block, a small wood fire. 25 materials to pour, throw, heat, cool, grab and erase; pause, one step, reset, clear, no gravity. No start page, no world list. Plan, decisions and everything that was measured: `docs/plans/matter-sandbox.md`. |
+| Not tested | On a real phone: how fast it is there, how long the very first start takes the driver, and how it feels under a finger. All tests ran in software: `docs/plans/matter-sandbox.md`, "Measured". |
+| PC builds | `python3 scripts/build_pc.py all` makes `Agon-v0.0.31-windows-x64.zip` and `Agon-v0.0.31-linux-x64.tar.gz`. They are not in Git. |
 | Screenshots | `images/INDEX.md`, newest first. |
 | Docs | All agree with `ARCHITECTURE.md`, contracts version 4. |
 | Common base | Branch `freebuff-base`. Every new chat starts from it, `scripts/land.py` brings work into it. |
 | Open decisions for Philipi | 8 items in `docs/PLAN.md` §10, all with a default that is used. None blocks the work. |
 
-**Needed from Philipi:** install the newest APK on the phone, wait ten seconds on the start page, tap *Check this phone*, and send the
-report (*Share*). The first report of a real phone (Adreno 810) said: the world is right, but far too slow. What was changed since
-then: `docs/plans/ws1-speed.md`. No Windows PC and no graphics chip of a PC has run Agon yet.
+**Needed from Philipi:** install the APK, play with it for a few minutes, and say whether the matter feels right. The small line at the top left
+says how many pictures per second the phone shows, how many particles there are, and `time x0.7` when time runs slower so that it stays smooth: a
+screenshot of it with the first scene is the most useful report.
 
 ## What exists in the repo
 

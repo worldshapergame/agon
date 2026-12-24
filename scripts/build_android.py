@@ -8,6 +8,9 @@
   build_android.py --emulator  for the emulator on a PC (x86-64): build/Agon-emulator.apk; the root stays as it is
   build_android.py --all       both, from one run
 
+Which program: the matter sandbox (src/main/sandbox.goose, docs/plans/matter-sandbox.md): a tray with real matter and nothing else of the game.
+With --game it is the whole game (src/main/game.goose), as up to version 0.0.30. Both have the same app id, so one replaces the other on a phone.
+
 Key: without anything else a debug key that every computer makes in the same way, so that each build installs over the last
 one. It is no secret: anyone can make it. For a release set AGON_KEYSTORE, AGON_KEYSTORE_PASS and AGON_KEY_ALIAS.
 """
@@ -45,6 +48,17 @@ and wired up. It is made of Goose, C and shaders. Whoever reads this to understa
 
 Simulation id: {simulation}. Two devices with the same id calculate the same world and can play together.
 """
+READ_FIRST_SANDBOX = """# Agon {version}: the matter sandbox
+
+This file package is an Android app: one tray in which water, sand, rubber, wood, fire and all the other matter of Agon can be poured, thrown, heated and cut.
+Nothing else of the game is in it. It is made of Goose, C and shaders. Whoever reads this to understand or change it, person or AI:
+
+1. `assets/docs/plans/matter-sandbox.md` says what this program is, how it is built, what was measured and what was not.
+2. `assets/docs/READ_FIRST.md` says how the documents hang together; `assets/docs/ARCHITECTURE.md` is the design of the whole game.
+3. `assets/base/matter/` holds the materials as text. The source is in the repository of Agon: `src/main/sandbox.goose`, `src/sandbox`, `src/matter`, `shaders/matter`, `shaders/sandbox`.
+
+Simulation id: {simulation}. Two devices with the same id calculate the same matter.
+"""
 
 
 def tool(name):
@@ -75,17 +89,17 @@ def sdl(abi):
     return target
 
 
-def libraries(abi):
+def libraries(abi, sandbox):
     """Everything below lib/<abi>/ in the APK: {'libagon.so': path, ...}."""
     ndk = fetch_toolchain.path('ndk') / 'toolchains/llvm/prebuilt/linux-x86_64/bin'
     clang = [ndk / 'clang', f'--target={CPU[abi]}-linux-android{LEAST}', '-fPIC']
-    objects = OUT / f'obj-{abi}'
+    objects = OUT / (f'obj-sandbox-{abi}' if sandbox else f'obj-{abi}')
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
         ready = pool.submit(sdl, abi)
-        list_ = program.native(objects, clang)
-        list_ += steps.compile_c([program.GAME], objects, [*clang, *program.OPTIMISE], lambda f: ['-w'])
+        list_ = program.native(objects, clang, sandbox=sandbox)
+        list_ += steps.compile_c([program.SANDBOX if sandbox else program.GAME], objects, [*clang, *program.OPTIMISE], lambda f: ['-w'])
         ready = ready.result()
-    whole = OUT / f'whole-{abi}/libagon.so'                  # with names: to read crash reports (llvm-symbolizer)
+    whole = OUT / (f'whole-sandbox-{abi}' if sandbox else f'whole-{abi}') / 'libagon.so'                  # with names: to read crash reports (llvm-symbolizer)
     whole.parent.mkdir(parents=True, exist_ok=True)
     link = [*clang, '-shared', '-o', whole, *list_, ready, '-lvulkan', '-landroid', '-llog', '-lm', '-ldl', '-Wl,-z,max-page-size=16384', '-Wl,-soname,libagon.so',
             '-Wl,--no-undefined', '-Wl,--gc-sections', '-Wl,--build-id']
@@ -94,13 +108,15 @@ def libraries(abi):
         steps.made(whole, [*list_, ready], link)
     out = {}
     for name, file in (('libagon.so', whole), ('libSDL3.so', ready)):
-        small = OUT / f'lib-{abi}' / name
+        small = OUT / (f'lib-sandbox-{abi}' if sandbox else f'lib-{abi}') / name
         strip = [ndk / 'llvm-strip', '--strip-unneeded', '-o', small, file]
         if not steps.fresh(small, [file], strip):
             small.parent.mkdir(parents=True, exist_ok=True)
             steps.run(strip, f'making {name} smaller')
             steps.made(small, [file], strip)
         out[name] = small
+    if sandbox:                                              # it runs no code of mods
+        return out
     for made in program.mod_programs('android' if abi == PHONE else 'emulator'):       # libagonc.so and libagonmod.so, already small
         out[made.name] = made
     return out
@@ -135,9 +151,9 @@ def shell(version):
 
 # ── 10. and 11. One file, aligned and signed ────────────────────────────────────────────
 
-def pack(target, abi, version, simulation):
+def pack(target, abi, version, simulation, sandbox):
     base, dex = shell(version)
-    libs = libraries(abi)
+    libs = libraries(abi, sandbox)
     loose = OUT / f'loose-{abi}.apk'
     then = (2026, 1, 1, 0, 0, 0)                             # the same time for every file: the same sources give the same APK
     with zipfile.ZipFile(base) as old, zipfile.ZipFile(loose, 'w') as new:
@@ -150,10 +166,11 @@ def pack(target, abi, version, simulation):
         add('classes.dex', dex.read_bytes())
         for name, file in libs.items():
             add(f'lib/{abi}/{name}', file.read_bytes())
-        for name, file in sorted(program.packed().items()):
+        for name, file in sorted(program.packed(sandbox).items()):
             add(f'assets/{name}', file.read_bytes())
-        add(check_source.INSIDE, program.mod_source(OUT / 'agonmod-source.zip').read_bytes(), zipfile.ZIP_STORED)      # THIRD_PARTY.md §4: whoever passes on this APK passes on the source, too
-        add('AI_READ_FIRST.md', READ_FIRST.format(version=version, simulation=simulation).encode())
+        if not sandbox:
+            add(check_source.INSIDE, program.mod_source(OUT / 'agonmod-source.zip').read_bytes(), zipfile.ZIP_STORED)      # THIRD_PARTY.md §4: whoever passes on this APK passes on the source, too
+        add('AI_READ_FIRST.md', (READ_FIRST_SANDBOX if sandbox else READ_FIRST).format(version=version, simulation=simulation).encode())
     aligned = OUT / f'aligned-{abi}.apk'
     steps.run([tool('zipalign'), '-f', '-P', '16', '4', loose, aligned], 'zipalign')
     if os.environ.get('AGON_KEYSTORE'):
@@ -161,11 +178,11 @@ def pack(target, abi, version, simulation):
     else:
         key = debug_key()
     steps.run([tool('apksigner'), 'sign', *key, '--min-sdk-version', LEAST, '--v4-signing-enabled', 'false', '--out', target, aligned], 'apksigner', env=java_env())
-    check(target, abi, version)
+    check(target, abi, version, sandbox)
     return target
 
 
-def check(apk, abi, version):
+def check(apk, abi, version, sandbox):
     """What must be true of an APK before it may replace the last one."""
     said = steps.run([tool('apksigner'), 'verify', '--verbose', '--print-certs', '--min-sdk-version', LEAST, apk], 'checking the signature', env=java_env())
     if 'Verified using v3 scheme (APK Signature Scheme v3): true' not in said:     # what Android 9 and later read
@@ -181,7 +198,8 @@ def check(apk, abi, version):
             name = f'assets/docs/{file.relative_to(ROOT / "docs").as_posix()}'
             if name not in inside or z.read(name) != file.read_bytes():
                 raise steps.Failed(f'{name} is missing in the APK, or differs')
-        for name in ('assets/docs/README.md', 'assets/docs/THIRD_PARTY.md', 'assets/docs/version.txt', 'AI_READ_FIRST.md', f'lib/{abi}/libagon.so', f'lib/{abi}/libSDL3.so', 'classes.dex'):
+        for name in ('assets/docs/README.md', 'assets/docs/THIRD_PARTY.md', 'assets/docs/version.txt', 'AI_READ_FIRST.md', f'lib/{abi}/libagon.so', f'lib/{abi}/libSDL3.so', 'classes.dex',
+                     *(('assets/base/sandbox/beginning.bin', 'assets/base/matter/liquids-and-gases.json') if sandbox else ())):
             if name not in inside:
                 raise steps.Failed(f'{name} is missing in the APK')
         read = fetch_toolchain.path('ndk') / 'toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf'
@@ -191,6 +209,8 @@ def check(apk, abi, version):
             said = steps.run([read, '-lW', file], 'reading a library')
             if any(int(a, 16) < 16384 for a in re.findall(r'^\s*LOAD\s.*?(0x[0-9a-f]+)$', said, re.M)):
                 raise steps.Failed(f'{name} does not fit phones with pages of 16 KB:\n{said}')
+    if sandbox:                                              # without TinyCC there is nothing of it to pass on
+        return
     try:
         print(check_source.check(apk))
     except check_source.Missing as problem:
@@ -276,8 +296,9 @@ def next_version(version):
 
 def main():
     args = sys.argv[1:]
-    if set(args) - {'--no-bump', '--next', '--try', '--emulator', '--all'}:
+    if set(args) - {'--no-bump', '--next', '--try', '--emulator', '--all', '--game'}:
         sys.exit(__doc__)
+    sandbox = '--game' not in args
     note, before = ROOT / 'version.txt', (ROOT / 'version.txt').read_text()
     version = before.strip()
     want = [EMULATOR] if '--emulator' in args else [PHONE, EMULATOR] if '--all' in args else [PHONE]
@@ -289,17 +310,17 @@ def main():
         for file, text in told.items():
             steps.write(file, re.sub(r'(Agon-v|\| Version \| `)\d+\.\d+\.\d+', rf'\g<1>{version}', text).encode())
         with fetch_toolchain.heavy():
-            program.prepare()
+            program.prepare(sandbox)
             simulation = program.identity()
             for abi in want:
-                made = pack(OUT / f'Agon-{abi}.apk', abi, version, simulation)
+                made = pack(OUT / f'Agon-{abi}.apk', abi, version, simulation, sandbox)
                 if abi == EMULATOR:
                     target = steps.BUILD / 'Agon-emulator.apk'
                 elif '--try' in args:
                     target = steps.BUILD / 'Agon-try.apk'
                 else:
                     target = ROOT / f'Agon-v{version}.apk'
-                    source = program.mod_source(ROOT / f'agonmod-source-v{version}.zip')          # the same file as inside
+                    source = None if sandbox else program.mod_source(ROOT / f'agonmod-source-v{version}.zip')          # the same file as inside
                     for old in (*ROOT.glob('Agon-v*.apk'), *ROOT.glob('agonmod-source-v*.zip')):
                         if old not in (target, source):
                             old.unlink()

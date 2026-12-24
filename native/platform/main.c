@@ -4,7 +4,11 @@
 #include "../abi.h"
 #include "main.h"
 #include "../vk/vk.h"
+#ifdef AGON_SANDBOX                    // the matter sandbox: a small program with the same exports, src/main/sandbox.goose
+#include "../../build/gen/sandbox.h"
+#else
 #include "../../build/gen/game.h"      // written by goose --header: goose_init, goose_exit, agon_…
+#endif
 
 #if !__has_include("../mod/mod.h")     // no code mods yet: empty functions
 static void mod_attach(void) {}
@@ -43,7 +47,9 @@ int agon_main(int argc, char **argv) {
     phases.close();
     host_say_problem(started);                       // what is missing or went wrong, in words
     goose_exit();
+#ifndef AGON_SANDBOX                   // it makes no sound
     audio_close();
+#endif
     gfx_close();
     window_quit();
     return started ? 0 : 1;

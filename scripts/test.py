@@ -38,6 +38,7 @@ from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent / 'tools')]
 import build_pc
+import build_shaders
 import contracts
 import fetch_toolchain
 import layout_check
@@ -160,9 +161,13 @@ def one(test, tools):
         return name, False, time.time() - start, (text.decode(errors='replace') if isinstance(text, bytes) else text) + f'\nstopped after {LIMIT} s'
 
 
-def prepare():
-    """The C of native/ and the shaders as one library that every test links."""
-    program.prepare()
+def prepare(game=True):
+    """The C of native/ and the shaders as one library that every test links. game=False: without the game itself, for a tool that is one program (tools/sandbox/record.py)."""
+    if game:
+        program.prepare()
+    else:
+        build_shaders.build()
+        program.identity()
     program.assets()
     command, libraries = program.linux()
     objects = program.native(steps.BUILD / 'obj/linux', command, without=('platform/main.c', 'platform/entry.c'))
@@ -172,7 +177,7 @@ def prepare():
         archive.unlink(missing_ok=True)
         steps.run(make, 'collecting native/')
         steps.made(archive, objects, make)
-    if sys.platform == 'linux':
+    if game and sys.platform == 'linux':
         build_pc.linux()                                 # the whole game, for tests/app
     return command, libraries, archive
 

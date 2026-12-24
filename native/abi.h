@@ -133,6 +133,8 @@ void gfx_buffer(uint64_t bytes, Handle *out);
 void gfx_texture(uint32_t width, uint32_t height, uint32_t depth, uint32_t format, Handle *out);
 void gfx_compute(Bytes shader, uint32_t push_bytes, Handle *out);
 void gfx_graphics(Bytes vert, Bytes frag, uint32_t push_bytes, Handle *out);
+void gfx_graphics_deep(Bytes vert, Bytes frag, uint32_t push_bytes, Handle *out);
+void gfx_deep_screen(float red, float green, float blue);
 void gfx_compute_from_spirv(Bytes spirv, uint32_t push_bytes, Handle *out);
 bool gfx_is_ready(const Handle *pipeline, bool *worked);
 void gfx_destroy(const Handle *what);

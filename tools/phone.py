@@ -9,6 +9,8 @@
   phone.py shot file.png         a picture of its screen
   phone.py off                   ends the virtual phone and deletes everything about it
 
+The build is the matter sandbox; with --game at the end of `on` or `install` it is the whole game (scripts/build_android.py). Tests that use this file get the whole game.
+
 Steps: tap X Y, swipe X Y X Y SECONDS, key NAME (BACK, HOME, ENTER, …), text WORDS, wait 'TEXT IN THE LOG' SECONDS, sleep SECONDS,
 size W H (pixels), turn N (quarter turns), leave, enter. Places are in points, as in the UI.
 
@@ -205,7 +207,8 @@ class Phone(screenshot.Player):
     """Agon on a phone, used like tools/screenshot.py uses it in a window. Installs the newest build and starts it."""
     STEPS = ('tap', 'swipe', 'key', 'text', 'wait', 'sleep', 'size', 'turn', 'leave', 'enter')
 
-    def __init__(self, install=True, start=True):
+    def __init__(self, install=True, start=True, game=True):
+        self.game = game
         self.device, self.lines, self.reader, self.process = find(), [], None, None
         self.scale = int(self.device.shell('wm density').split(':')[-1]) / 160
         if install:
@@ -216,7 +219,7 @@ class Phone(screenshot.Player):
     def install(self):
         """The real APK where it runs; on a virtual phone with a PC chip the same program for that chip."""
         arm = 'arm64-v8a' in self.device.shell('getprop ro.product.cpu.abilist')
-        steps.run([sys.executable, steps.ROOT / 'scripts/build_android.py', '--try' if arm else '--emulator'], 'building the APK')
+        steps.run([sys.executable, steps.ROOT / 'scripts/build_android.py', '--try' if arm else '--emulator', *(['--game'] if self.game else [])], 'building the APK')
         self.apk = steps.BUILD / ('Agon-try.apk' if arm else 'Agon-emulator.apk')
         self.device.adb('install', '-r', self.apk)
 
@@ -318,7 +321,8 @@ class Phone(screenshot.Player):
 
 
 def main():
-    args = sys.argv[1:]
+    args = [a for a in sys.argv[1:] if a != '--game']
+    game = args != sys.argv[1:]
     if args[:1] == ['--guard']:
         return guard(*args[1:])
     if args[:1] == ['off'] and len(args) == 1:
@@ -329,7 +333,7 @@ def main():
         switch_on((args + ['android-16'])[1])
         args = ['install']
     if args == ['install']:
-        phone = Phone()
+        phone = Phone(game=game)
         phone.wait('screen: ', 30)
         return print(phone.output())
     if len(args) == 2 and args[0] in ('do', 'shot'):

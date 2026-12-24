@@ -83,6 +83,7 @@ fn describe(r: const Rules&, field: const u8[:]) -> data::Field {
 
 root struct Matter {
     awake: i32 = 0,                            // particles that are awake, four ticks ago
+    lean: bool = false,                        // set before `create`: only the shaders of a small scene of its own (solver_lean)
     // private from here
     gpu: Solver = Solver { .. }, going_on: Late1[16] = [Late1 { .. }; 16], last: Work = Work { .. }, fault: u32 = 0,
     recipes: MaterialRecipe[>..] = [], recipes_new: bool = true, names: u8[..48][>..] = [] /* of the items in matter/, by recipe number: a saved world must keep them */,
