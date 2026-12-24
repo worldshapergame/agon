@@ -40,7 +40,8 @@ let W_PIECE: i32 = W_WORDS;                    // which pieces are in a brick
 let W_PAIR: i32 = W_PIECE + 4 * 8192;          // per step: such nodes
 let W_ARGS_PAIR: u64 = W_PAIR as u64 + 6;
 let W_ARGS_BOTH: u64 = W_ARGS_PAIR + 18;
-let W_ALL: i32 = W_PAIR + 27 + 2 * PAIRS;
+let W_HAND: i32 = W_PAIR + 27 + 2 * PAIRS;     // hands: hands.goose
+let W_ALL: i32 = W_HAND + 4 + 32 * 32;
 let W_ARGS_LOAD: u64 = 104;   let W_ARGS_BACK: u64 = 107;   let W_ARGS_AGAIN: u64 = 110;   let W_ARGS_BEDS: u64 = 113;   let W_ARGS_KEYS: u64 = 116;
 let F_WANT: i32 = 4;  let F_LESS: i32 = 5;  let F_LEVELS: i32 = 8;  let F_FAST: i32 = 32;  let F_NEED: i32 = 64;  let F_DOWN: i32 = 320;  let F_AWAKE: i32 = 576;  let F_HELD: i32 = 600;  let F_ASLEEP: i32 = 624;  let F_WORDS: i32 = 632;
 let R_REGIONS: i32 = 256;
@@ -59,7 +60,7 @@ struct Solver {                                // handles; all other state of a 
     begin: gfx::Handle[4] = [gfx::Handle { .. }; 4], finish: gfx::Handle = gfx::Handle { .. },
     brick: gfx::Handle[5] = [gfx::Handle { .. }; 5], rest: gfx::Handle[4] = [gfx::Handle { .. }; 4], change: gfx::Handle[7] = [gfx::Handle { .. }; 7],
     step: gfx::Handle[17] = [gfx::Handle { .. }; 17],              // 2 x pass + 1 when it carries heat; 8 and 9: pass 3 near the sea; 10: pass 0, 11 to 14: 6 to 9, for particles near a coarser level
-    sea: gfx::Handle[3] = [gfx::Handle { .. }; 3], tie: gfx::Handle[4] = [gfx::Handle { .. }; 4], brush: gfx::Handle[3] = [gfx::Handle { .. }; 3], feel: gfx::Handle[6] = [gfx::Handle { .. }; 6], light: gfx::Handle[6] = [gfx::Handle { .. }; 6],
+    sea: gfx::Handle[3] = [gfx::Handle { .. }; 3], tie: gfx::Handle[4] = [gfx::Handle { .. }; 4], brush: gfx::Handle[3] = [gfx::Handle { .. }; 3], hand: gfx::Handle[3] = [gfx::Handle { .. }; 3], feel: gfx::Handle[6] = [gfx::Handle { .. }; 6], light: gfx::Handle[6] = [gfx::Handle { .. }; 6],
     recipes_most: i32 = 0,
 }
 struct Push { tick: i32 = 0, step: i32 = 0, run: i32 = 0, flag: i32 = 0 }
@@ -135,6 +136,9 @@ fn solver_open(m: Matter&) {
     g.brush[0] = gfx::compute("matter/brush.comp PASS=0", push);
     g.brush[1] = gfx::compute("matter/brush.comp PASS=1", push);
     g.brush[2] = gfx::compute("matter/brush.comp PASS=2", push);
+    g.hand[0] = gfx::compute("matter/hand.comp PASS=0", push);
+    g.hand[1] = gfx::compute("matter/hand.comp PASS=1", push);
+    g.hand[2] = gfx::compute("matter/hand.comp PASS=2", push);
     g.feel[0] = gfx::compute("matter/feel.comp PASS=0", push);
     g.feel[1] = gfx::compute("matter/feel.comp PASS=1", push);
     g.feel[2] = gfx::compute("matter/feel.comp PASS=2", push);
@@ -187,6 +191,7 @@ fn solver_close(m: Matter&) {
     for h in g.sea { gfx::destroy(h); }
     for h in g.tie { gfx::destroy(h); }
     for h in g.brush { gfx::destroy(h); }
+    for h in g.hand { gfx::destroy(h); }
     for h in g.feel { gfx::destroy(h); }
     for h in g.light { gfx::destroy(h); }
     for i in 1..15 { gfx::destroy(g.step[i]); }
@@ -426,7 +431,8 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     if came > 0 { gfx::write_buffer(g.links, 0, bytes_of(m.births)); m.births.clear(); }
     ties_send(m);
     if m.brushes > 0 { brushes_send(m, came); }
-    let flag: i32 = (if m.ground_new { 1 } else { 0 }) + (if hash { 4 } else { 0 }) + (if m.windows.len > 0 { 8 } else { 0 })
+    if m.hands.len > 0 { gfx::write_buffer(g.work, W_HAND as u64 * 4, bytes_of(m.hands)); }
+    let flag: i32 = (if m.ground_new { 1 } else { 0 }) + (if hash { 4 } else { 0 }) + (if m.windows.len > 0 { 8 } else { 0 }) + (if m.pieces > 0 { 256 } else { 0 })
         + (if looks { 16 } else { 0 }) + (if m.rests && m.sleeps && tick % BED_TIME == BED_TIME - 1 { 32 } else { 0 }) + (if m.rests { 128 } else { 0 });
     let sleepers = rest_any(m, tick);
     m.stirs.clear();
@@ -462,6 +468,7 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     gfx::run(g.brick[3], gfx::flat(push), TABLE as u32 * 3 / 256);
     gfx::barrier();
     if m.brushes > 0 { brushes_run(m, push); }
+    if m.hands.len > 0 { hands_run(m, push); }
     if tick % 16 == 15 {                       // sort by cell, and close the gaps
         gfx::run(g.begin[2], gfx::flat(push), 1);
         gfx::barrier();

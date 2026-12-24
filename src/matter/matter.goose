@@ -12,6 +12,7 @@ import .scenes;
 import .sea;
 import .saves;
 import .brushes;
+import .hands;
 import .feel;
 import .light;
 import .probe;
@@ -94,6 +95,7 @@ root struct Matter {
     began: i64 = -1 /* the first tick with matter */, steady: bool = false /* ticks come from step: results count four ticks later, never earlier */, needs: Need[>..] = [], came: u8[>..] = [] /* news that came with a saved world */,
     strokes: Stroke[>..] = [], pieces: i32 = 0 /* what was poured last, and how many solids got a number of their own: brushes.goose */,
     acts: u32[>..] = [], brushes: i32 = 0, poured: i32 = 0,       // brushes of this tick (brushes.goose), and particles they pour
+    hands: u32[>..] = [],                      // what is held in this tick: hands.goose
     // sensors of this tick, those whose answers are on their way, answers and events that `late` has not given out yet (feel.goose)
     senses: u32[>..] = [], sense_count: i32 = 0, asked: Asked[>..] = [], felt: Felt[>..] = [], happened: Happened[>..] = [], listens: bool = true /* events */, lights: i32[>..] = [] /* the light sensors that this tick calculates */, lit: Lit[>..] = [], shone: Shone[>..] = [] /* all of them, and what they said last: light.goose */,
     lit_by: f64[>..] = [], lit_since: i64 = 0 /* since then neither matter, sun nor sky changed */, light_runs: i64 = 0 /* light sensors calculated so far: what they cost */, lamps: Lamp[>..] = [] /* by id: light.goose */,
@@ -181,8 +183,9 @@ fn step(m: Matter&, w: const world::World&, tick: i64, acts: const Acts&, senses
     if m.begun { budget_follow(m, tick);  areas_follow(m, tick); }
     told_follow(m, tick - 5);                  // the same for who never asks for `late`
     brushes_take(m, tick, acts.brushes);
+    hands_take(m, acts.joints);
     senses_take(m, tick, senses);
-    if m.births.len == 0 && !m.begun { return; }                    // there never was any matter: it costs nothing
+    if m.births.len == 0 && !m.begun { m.hands.clear();  return; }                    // there never was any matter: it costs nothing
     tick_run(m, tick, true);
 }
 // awake and parked matter. Call it again until it says true: it is the state of the first call. false: still on the way from the GPU

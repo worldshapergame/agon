@@ -121,7 +121,7 @@ void main() {
             uint piece = row2.w >> 20;
             if (piece != 0u) { high = max(high, piece); low = min(low, piece); }
             if (walled) for (int k = 0; k < w.have; k++) near_ |= nearness(wall_in(w, k), p.xyz);
-        }
+        } else if ((row.w & IS_WET) != 0u) low = 0u;
         float x = ox - p.x, y = -0.5 - p.y, z = -0.5 - p.z, wx = pick(weights(p.x), a) * unit;
         vec3 wy = weights(p.y), wz = weights(p.z), dz = vec3(da.z, db.z, dc.z), dy = vec3(da.y, db.y, dc.y), my = (wx * p.w) * wy, ry = (wx * v.w) * wy;
         vec3 line = vec3(v.x + da.x * x + da.y * y + da.z * z, v.y + db.x * x + db.y * y + db.z * z, v.z + dc.x * x + dc.y * y + dc.z * z);
@@ -140,7 +140,7 @@ void main() {
     sum[s + 80] = s5 - bias; sum[s + 96] = s6 - bias; sum[s + 112] = s7 - bias; sum[s + 128] = s8 - bias;
     int kinds = ((marks & IS_FIRM) != 0u ? 8 : 0) | near_ | int(rough << 25);
     sum[r] = ivec4(r0 - bias, held_ & 7 | kinds); sum[r + 48] = ivec4(r1 - bias, held_ >> 3 & 7 | kinds); sum[r + 96] = ivec4(r2 - bias, held_ >> 6 & 7 | kinds);
-    if (a == 0 && rough != 0u) sum[sum_of(q, 28)].w = int(high << 13 | low);
+    if (a == 0) sum[sum_of(q, 28)].w = int(high << 13 | low);
     if (readers == 0u) return;                          // only images: their nodes count only where somebody else reads them
     ivec3 l = cell_local(cell) + ivec3(a - 1, 0, 0);
     Corner c = corner_of(cell >> 9, cell_local(cell));
@@ -226,8 +226,7 @@ uint pieces_at(uvec4 near_, int at_, uint now) {          // highest and lowest 
     if (slot == 0u) return 4096u;
     uint used = list[CELLS + int(slot) * 512 + (at_ & 0xffff)];
     if ((used & ~INDEX) != now) return 4096u;
-    int q = int(used & INDEX);
-    return uint(sum[sum_of(q, 27)].w) < 1u << 25 ? 4096u : uint(sum[sum_of(q, 28)].w);
+    return uint(sum[sum_of(int(used & INDEX), 28)].w);
 }
 #define TAKE(k) take(c.near, x[(k) / 9] + y[(k) / 3 % 3] + z[(k) % 3], now, k);
 #define TAKE9(k) TAKE(k) TAKE(k + 1) TAKE(k + 2) TAKE(k + 3) TAKE(k + 4) TAKE(k + 5) TAKE(k + 6) TAKE(k + 7) TAKE(k + 8)
@@ -334,7 +333,7 @@ void main() {
     float unit = real(rule[R_HEAD + 1].w);
     ivec4 ma = ivec4(0), mb = ivec4(0);                 // motion and mass, as in PASS 1
     ivec3 ga = ivec3(0), gb = ivec3(0);                 // where each of them gets denser
-    bool still_a = false, still_b = false;
+    bool still_a = false, still_b = false, solid_b = false;
     uint slip_a = 0u, slip_b = 0u;
     int near_a = 0, near_b = 0;
     for (int k = 0; k < 27; k++) {
@@ -358,11 +357,11 @@ void main() {
             vec3 u = v.xyz + vec3(exact_dot(uintBitsToFloat(row.xyz), far), exact_dot(uintBitsToFloat(row2.xyz), far), exact_dot(dc, far));
             ivec4 brings = ivec4(near(m * u), near(m));
             ivec3 denser = near(room * vec3(de.x * we.y * we.z, we.x * de.y * we.z, we.x * we.y * de.z));
-            bool whole_ = (row.w & IS_WHOLE) != 0u;
+            bool whole_ = (row.w & IS_WHOLE) != 0u, wet = (row.w & IS_WET) != 0u;
             int close = 0;
             if (whole_ && walled) for (int f = 0; f < w.have; f++) close |= nearness(wall_in(w, f), p.xyz);
             if (whole_ && row2.w >> 20 == one) { ma += brings; ga += denser; still_a = still_a || v.w > 4.5; slip_a = max(slip_a, row.w >> SLIPS); near_a |= close; }
-            else { mb += brings; if (whole_) { gb += denser; slip_b = max(slip_b, row.w >> SLIPS); near_b |= close; } still_b = still_b || v.w > 4.5; }
+            else { mb += brings; if (whole_ || wet) gb += denser; if (whole_) { solid_b = true; slip_b = max(slip_b, row.w >> SLIPS); near_b |= close; } still_b = still_b || v.w > 4.5; }
         }
     }
     vec3 va = vec3(0.0), vb = vec3(0.0);
@@ -379,7 +378,29 @@ void main() {
         if (lb > 1.0e-10) nb = exact_rsq(lb) * nb;
         if (la <= 1.0e-10) na = nb;
         if (lb <= 1.0e-10) nb = na;
-        for (int round_ = 0; round_ < 2; round_++) {
+        if (!solid_b) {
+            // Only water or oil against a solid. A liquid has no surface of its own: the solid says where the line is, and the drops may come as near as its outer bits. How
+            // full it is there keeps the rest out (law_keep). It is not held back along the line, and nothing pushes it away from there: a drop that lies a little
+            // too near would lift the block (measured: wood floated 7 cm too high).
+            way = na;
+            float top = -9.0, low = 9.0;
+            for (int k = 0; k < 27; k++) {
+                ivec3 e = ivec3(k / 9, k / 3 % 3, k % 3);
+                int cell = cell_at(c, l + 1 - e);
+                if (cell < 0) continue;
+                uint head = list[cell], j = head & INDEX;
+                if ((head & ~INDEX) != now) continue;
+                for (int t = 0; j != INDEX && t < 8192; t++) {
+                    int i = entry_of(int(j), 0);
+                    uint mark = entry[i + 32].w;
+                    float s = exact_dot(uintBitsToFloat(entry[i].xyz) + 0.5 - vec3(e), way);
+                    j = mark & INDEX;
+                    if ((mark & IS_WHOLE) != 0u) { if (s > top) top = s; } else if ((mark & IS_WET) != 0u && s < low) low = s;
+                }
+            }
+            room = low - top;
+            if (room < 0.0) room = 0.0;
+        } else for (int round_ = 0; round_ < 2; round_++) {
             vec4 t0 = round_ == 0 ? vec4(0.0, 1.0, 2.0, 3.0) * 0.14285715 : vec4(-3.5, -2.5, -1.5, -0.5) * 0.035714287 + best;
             vec4 t1 = round_ == 0 ? vec4(4.0, 5.0, 6.0, 7.0) * 0.14285715 : vec4(0.5, 1.5, 2.5, 3.5) * 0.035714287 + best;
             vec4 x0, y0, z0, x1, y1, z1, top0 = vec4(-9.0), top1 = vec4(-9.0), low0 = vec4(9.0), low1 = vec4(9.0);     // eight lines; on each: the farthest bit of a, the nearest one of b
@@ -395,9 +416,9 @@ void main() {
                     uint mark = entry[i + 32].w;
                     vec3 at_ = uintBitsToFloat(entry[i].xyz) + 0.5 - vec3(e);
                     j = mark & INDEX;
-                    if ((mark & IS_WHOLE) == 0u) continue;
+                    if ((mark & (IS_WHOLE | IS_WET)) == 0u) continue;
                     vec4 s0 = at_.x * x0 + at_.y * y0 + at_.z * z0, s1 = at_.x * x1 + at_.y * y1 + at_.z * z1;
-                    if (entry[i + 48].w >> 20 == one) { top0 = larger_of(top0, s0); top1 = larger_of(top1, s1); }
+                    if ((mark & IS_WHOLE) != 0u && entry[i + 48].w >> 20 == one) { top0 = larger_of(top0, s0); top1 = larger_of(top1, s1); }
                     else { low0 = smaller_of(low0, s0); low1 = smaller_of(low1, s1); }
                 }
             }

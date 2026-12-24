@@ -121,7 +121,8 @@ const int W_PAIR = W_PIECE + 2 * TABLE * 2;           // per step: such nodes
 const int W_ARGS_PAIR = W_PAIR + 6;                   // per step: the size of their pass
 const int W_ARGS_BOTH = W_ARGS_PAIR + 18;             // particles near a coarser level or near another solid: step.comp PASS=3 EDGE=1
 const int W_PAIRS = W_ARGS_BOTH + 3;                  // node, higher piece
-const int W_WORDS = W_PAIRS + 2 * PAIRS;
+const int HANDS = 32, HAND = 32, W_HAND = W_PAIRS + 2 * PAIRS;            // hands of this tick: how many, then 32 words for each (hand.comp)
+const int W_WORDS = W_HAND + 4 + HANDS * HAND;
 // Behind both halves: a row of TIE values for each particle of a cloth or a rope (ties.comp): four it is tied to: number + 1, and from bit 16 on over how many it reaches - 1 |
 // how many times its length it may get, the pull at which it tears, recipe, how much of its last pull it begins with | where it is, its slot + 1 (below 0: it rests) | motion, how much it gives way |
 // the same for the other round | how hard each thread pulls | four more it is tied to | how hard these pull | where it was when the tick began, how much the air slows it (0: it is no cloth or rope, only tied to one)
@@ -220,6 +221,7 @@ const uint INDEX = 0x3ffffu;  // 18 bits: MOST + 3 POOL entries
 const uint IS_BIG = INDEX + 1u;                         // marks beside the number of the next entry: big() in particle.glsl;
 const uint IS_FIRM = INDEX * 4u + 4u;                    // it has a shape: no liquid and no gas
 const uint IS_WHOLE = INDEX * 8u + 8u;                   // a solid in one piece: no grains, no liquid, no gas. The ground stops it in the nodes (step.comp, PASS 2)
+const uint IS_WET = INDEX * 16u + 16u;                   // a liquid: where it meets a solid in one piece it has a motion of its own, as another solid has (step.comp, PASS 5)
 const int SLIPS = 25;                                    // from this bit on: 1 + 126 x its friction, only beside IS_WHOLE
 const uint IS_IMAGE = INDEX * 2u + 2u;                   // nobody who reads from the grid: an image, or water of the sea outside of a window
 const int JOINING = 6, EMPTIED = 7;
@@ -246,7 +248,7 @@ int cell_in(int h, ivec3 cell) {
 // run_: number of the tick, counting only those that were calculated: when nothing is awake there is nothing to do.
 // flag_: 1 the ground changed, 4 the hash is wanted, 8 there are windows of the sea, 16 something may wake sleepers from outside, 32 who may, falls
 // asleep in this tick, 64 second round for those that were just called back, 128 matter may rest; from 256 on: number of the window that a pass is for
-const int HAS_SEA = 8, HAS_STIRS = 16, TO_BED = 32, CALLED = 64, RESTS_ON = 128;
+const int HAS_SEA = 8, HAS_STIRS = 16, TO_BED = 32, CALLED = 64, RESTS_ON = 128, HAS_PIECES = 256;
 
 // ---- particles ----------------------------------------------------------------------------------------------------------
 // The kind of a particle: recipe (12 bits), region (8 bits, from 16 on), and between and above them the piece it belongs to (12 bits). Two solids with different numbers

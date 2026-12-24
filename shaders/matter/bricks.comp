@@ -112,6 +112,14 @@ void tell_piece(int h, int piece) {                     // a solid that is one p
     if (work[h] < uint(piece)) atomicMax(work[h], uint(piece));
     if (work[h + 1] < uint(4096 - piece)) atomicMax(work[h + 1], uint(4096 - piece));
 }
+// A liquid counts as the piece with the number 0, lower than every solid. So a solid and water in one brick are two that may touch.
+void tell_wet(int h, int level, int s, ivec4 g) {
+    if (h < 0) return;
+    h = W_PIECE + (side() * TABLE + h) * 2 + 1;
+    if (work[h] == 4096u) return;                       // somebody has said it already
+    Law l = law_warm(law_load(level, recipe_of(g.y)), float(state[s + 16].w) * P8, float(g.x) * P16);
+    if (l.shape == 0.0 && l.drag == 0.0) atomicMax(work[h], 4096u);
+}
 int ask(int region, ivec3 pos, float reach, uint more) {
     ivec3 cell = pos >> 20;
     int h = seat(brick_key(region, cell >> 3));
@@ -242,6 +250,8 @@ void main() {
     uvec4 place = uvec4(uint(max(home, 0)), 0u, 0u, 0u);
     int piece = piece_of(g.y);
     tell_piece(home, piece);
+    bool wet = piece == 0 && (flag_ & HAS_PIECES) != 0;
+    if (wet) tell_wet(home, level, s, g);
     if (home >= 0 && does == AWAKE_HERE) creeps(home, s, g, here);
     int up = region_up(region);
     if (ratio > 1.6 && up >= 0) need(up, (pos + region_half(region) * 268435456) >> 1, false);
@@ -254,6 +264,7 @@ void main() {
         int h = ask(up, (pos + region_half(region) * 268435456) >> 1, reach * 0.5 + 1.5, does);
         place.y = uint(max(h, 0));
         tell_piece(h, piece);
+        if (wet) tell_wet(h, level, s, g);
         place.z = floatBitsToUint(a);
     } else if (ratio < 0.94 && age >= 30 && !held(g.z) && !rests && !tied(g.w)) {
         ivec3 half_ = pos >> 27;                        // which half of this region: 128 cells

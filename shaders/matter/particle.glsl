@@ -285,7 +285,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
     float a = shared_ ? real(place.z) : 0.0;
     bool still = held(o.wear);
     float lets = l.shape > 0.0 ? 0.0 : 0.01;
-    uint firm = l.shape > 0.0 ? is_grains(l) ? IS_FIRM : IS_FIRM | IS_WHOLE | uint(near(1.0 + l.slip * 126.0)) << SLIPS : 0u;
+    uint firm = l.shape > 0.0 ? is_grains(l) ? IS_FIRM : IS_FIRM | IS_WHOLE | uint(near(1.0 + l.slip * 126.0)) << SLIPS : l.drag > 0.0 ? 0u : IS_WET;
     uint heat = uint(clamp(near(o.heat * 256.0), 0, 0xfffff)) | ((firm & IS_WHOLE) != 0u ? uint(piece_of(o.kind)) << 20 : 0u);
     if (still && !tied(o.extra)) room = HOLDS;          // a nail in a cloth is no wall: beside it the cloth would seem to lie on something
     else if (room > 4.0) room = 4.0;                    // a gas that was let in much too dense: sums must not run over
