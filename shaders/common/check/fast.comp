@@ -126,8 +126,8 @@ int whole_of(float x) { int b = floatBitsToInt(x), sign = b >> 31; return (whole
 // cell reaches where it is, and moves up by one row with each cell. Only then the columns are joined, each node by one thread: no sum is ever shared. Up and not
 // sideways because matter lies in layers: then threads side by side have about the same to do (of eight 4.7 work, sideways 3.9).
 const int LINE = 6, COLUMN = 9 * LINE;
-shared ivec4 column_m[16 * COLUMN];
-shared ivec2 column_r[16 * COLUMN];
+shared ivec4 column_m[16 * COLUMN + 1];                            // the last place stays zero: for a column that is not there
+shared ivec2 column_r[16 * COLUMN + 1];
 #define LET(P, plane) { int to = base + plane * 3 * LINE + l; column_m[to] = P##0; column_r[to] = P##a; \
     column_m[to + LINE] = P##1; column_r[to + LINE] = P##b; column_m[to + 2 * LINE] = P##2; column_r[to + 2 * LINE] = P##c; }
 #define NEXT(P) P##0 = P##3; P##1 = P##4; P##2 = P##5; P##3 = P##6; P##4 = P##7; P##5 = P##8; P##6 = ivec4(0); P##7 = P##6; P##8 = P##6; \
@@ -159,16 +159,15 @@ void main() {
         LET(A, 0) LET(B, 1) LET(C, 2)
         NEXT(A) NEXT(B) NEXT(C)
     }
+    if (t == 0) { column_m[16 * COLUMN] = ivec4(0); column_r[16 * COLUMN] = ivec2(0); }
     barrier();
     int to = block * PART;
     for (int i = t; i < WINDOW; i += 16) {
         int x = (i * 57) >> 11, yz = i - x * 36, y = (yz * 43) >> 8, z = yz - y * 6;
         ivec4 m = ivec4(0);
         ivec2 r = ivec2(0);
-        for (int cx = max(x - 2, 0); cx <= min(x, 3); cx++) for (int cz = max(z - 2, 0); cz <= min(z, 3); cz++) {
-            int from = (cx * 4 + cz) * COLUMN + ((x - cx) * 3 + z - cz) * LINE + y;
-            m += column_m[from]; r += column_r[from];
-        }
+#define TAKE(a, c) { int cx = x - a, cz = z - c, from = ((cx | cz) & ~3) != 0 ? 16 * COLUMN : (cx * 4 + cz) * COLUMN + (a * 3 + c) * LINE + y; m += column_m[from]; r += column_r[from]; }
+        TAKE(0, 0) TAKE(0, 1) TAKE(0, 2) TAKE(1, 0) TAKE(1, 1) TAKE(1, 2) TAKE(2, 0) TAKE(2, 1) TAKE(2, 2)
         window[to + i] = m;
         if ((i & 1) == 0) window[to + WINDOW + (i >> 1)].xy = r; else window[to + WINDOW + (i >> 1)].zw = r;
     }
@@ -279,15 +278,12 @@ void main() {                                                      // each threa
     ivec3 g = ivec3(own >> 6, own >> 3 & 7, own & 7), p = ivec3(t >> 4, t >> 2 & 3, t & 3), side = ivec3(equal(p, ivec3(3))) - ivec3(equal(p, ivec3(0)));
     ivec4 m = ivec4(0);
     ivec2 r = ivec2(0);
-    for (int k = 0; k < 8; k++) {
-        ivec3 step = ivec3(-(k >> 2), -(k >> 1 & 1), -(k & 1)) & side, b = g + step, u = p + 1 - step * 4;
-        if ((k & 4) != 0 && side.x == 0 || (k & 2) != 0 && side.y == 0 || (k & 1) != 0 && side.z == 0) continue;           // only a node at the edge of its block
-        if (((b.x | b.y | b.z) & ~7) != 0) continue;               // there is no block
-        int block = (b.x << 3 | b.y) << 3 | b.z, j = (u.x * 6 + u.y) * 6 + u.z;
-        if (live[block] == 0) continue;
-        ivec4 two = window[block * PART + WINDOW + (j >> 1)];
-        m += window[block * PART + j]; r += (j & 1) == 0 ? two.xy : two.zw;
-    }
+    // Written out, for a short loop costs the software driver more than what is in it.
+#define TAKE(k) { ivec3 step = ivec3(-(k >> 2), -(k >> 1 & 1), -(k & 1)) & side, b = g + step, u = p + 1 - step * 4; \
+    if (((k & 4) == 0 || side.x != 0) && ((k & 2) == 0 || side.y != 0) && ((k & 1) == 0 || side.z != 0) && ((b.x | b.y | b.z) & ~7) == 0) { \
+        int block = (b.x << 3 | b.y) << 3 | b.z, j = (u.x * 6 + u.y) * 6 + u.z; \
+        if (live[block] != 0) { ivec4 two = window[block * PART + WINDOW + (j >> 1)]; m += window[block * PART + j]; r += (j & 1) == 0 ? two.xy : two.zw; } } }
+    TAKE(0) TAKE(1) TAKE(2) TAKE(3) TAKE(4) TAKE(5) TAKE(6) TAKE(7)
 #else
 shared ivec4 momentum[64];
 shared ivec2 rest[64];
@@ -369,6 +365,21 @@ void images(int j, Seen o, int both) {
         if ((near & 4) != 0) enter(++j, turned(o, there, 4), both);                                 // only this wall stands square to the slope
     }
 }
+#if defined(COLUMNS) && PASS == 3
+// `gather` of solver.glsl with its loop written out: the same products and sums in the same order.
+Around gather_flat(ivec3 pos) {
+    int first = (((pos.x >> 20) - 1) * N + (pos.y >> 20) - 1) * N + (pos.z >> 20) - 1;
+    vec3 f = part(pos), wx = weights(f.x), wy = weights(f.y), wz = weights(f.z), zero = vec3(0.0);
+    vec3 oz = vec3(wz.x * (-0.5 - f.z), wz.y * (0.5 - f.z), wz.z * (1.5 - f.z)), ox = vec3(-0.5 - f.x, 0.5 - f.x, 1.5 - f.x), oy = vec3(-0.5 - f.y, 0.5 - f.y, 1.5 - f.y);
+    Around g; g.v = zero; g.x = zero; g.y = zero; g.z = zero; g.fill = 0.0; g.heat = 0.0;
+#define LINE_OF(a, b, A, B) { int i = first + (a * N + b) * N; float w = wx.A * wy.B; vec4 n0 = node[i], n1 = node[i + 1], n2 = node[i + 2]; \
+        vec3 v = w * (wz.x * n0.xyz + wz.y * n1.xyz + wz.z * n2.xyz); g.v = g.v + v; g.x = g.x + ox.A * v; g.y = g.y + oy.B * v; \
+        g.z = g.z + w * (oz.x * n0.xyz + oz.y * n1.xyz + oz.z * n2.xyz); g.fill = g.fill + w * (wz.x * n0.w + wz.y * n1.w + wz.z * n2.w); \
+        g.heat = g.heat + w * (wz.x * warm[i] + wz.y * warm[i + 1] + wz.z * warm[i + 2]); }
+    LINE_OF(0, 0, x, x) LINE_OF(0, 1, x, y) LINE_OF(0, 2, x, z) LINE_OF(1, 0, y, x) LINE_OF(1, 1, y, y) LINE_OF(1, 2, y, z) LINE_OF(2, 0, z, x) LINE_OF(2, 1, z, y) LINE_OF(2, 2, z, z)
+    return g;
+}
+#endif
 void main() {
     int id = int(gl_GlobalInvocationID.x);
     if (id >= n) return;
@@ -378,7 +389,11 @@ void main() {
     ivec4 h = hot[id];
     State s;
     s.pos = ivec3(h.x & 67108863, h.yz); s.kind = h.x >> 26; s.heat = h.w & 8388607; s.mass = int(uint(h.w) >> 23) << 8;
+#ifdef COLUMNS
+    Around g = gather_flat(s.pos);
+#else
     Around g = gather(s.pos);
+#endif
     s.stretch_d = ivec3(4194304); s.stretch_o = ivec3(0); s.volume = 4194304;                    // water has no stretch, and its volume follows from the nodes
     if (s.kind != 0) { ivec4 a = hot[n + id * 2], b = hot[n + id * 2 + 1]; s.stretch_d = a.xyz; s.volume = a.w; s.stretch_o = b.xyz; }
     vec3 at = place(s.pos);
