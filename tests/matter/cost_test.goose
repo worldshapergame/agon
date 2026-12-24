@@ -21,8 +21,8 @@ extern fn c_close() = "gfx_close";
 let BUDGET: f64 = 1.5;                         // ms per frame for matter and solids (docs/ARCHITECTURE.md §12)
 // Cycles of a core, lower and upper figure. In brackets: arithmetic; memory; bytes in slow memory
 let ENTER: f64 = 15.1;                         // step PASS=0, once per tick and particle (9.5; 15.0; 0)
-let STEP: f64[2] = [26.9, 50.4];               // step PASS=3 per particle and step (24.1; 18.2; 236)
-let HEAT: f64[2] = [36.3, 69.7];               // the first step of a tick, which also carries heat (31.5; 25.4; 316)
+let STEP: f64[2] = [26.9, 46.4];               // step PASS=3 per particle and step (24.2; 18.1; 204, reckoned as 208)
+let HEAT: f64[2] = [36.1, 61.9];               // the first step of a tick, which also carries heat (31.5; 25.3; 272)
 let CELL: f64 = 22.9;                          // step PASS=1, arithmetic: per cell in use, three threads
 let ENTRY: f64 = 15.4;                         // and for each particle or image in it, with the waiting for the longest list
 let CELL_LINES: f64[2] = [39.3, 103.0];        // the same pass, memory: per cell, with 228 bytes per thread in slow memory

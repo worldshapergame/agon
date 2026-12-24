@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 03:45 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
+Updated: 2026-12-24 03:44 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
 **Not in `freebuff-base` yet: the owner asked to wait until the sea is finished.**
 
 **The number of saved matter is now 4** (`SAVE_VERSION` in `src/matter/saves.goose`; 3 in the turn before, 2 before that). Older saves of matter do not load: `read` refuses them. The other workstreams have to know this.
@@ -20,9 +20,9 @@ Updated: 2026-12-24 03:45 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
 | a ditch of 25 m³ | full after 4.0 s, 1,585 particles, the bay ends 1.0 cm too low | after 4.0 s, **1,603** particles, bay +3 mm | less than 2 s; 1,600; 0 |
 | glass that falls from 2 m; wood from 3 m and from 15 m: cracked bits of 512 | glass from 1 m mostly whole; wood 176 to 260 already from 1 m | **glass 219 (208 on an edge); wood 0 and 422** | glass breaks, wood breaks only from a great height |
 | one light sensor, 32 sensors, ms per tick here | 4.1; 57 | **0.20; 2.1** | |
-| about 15,550 particles at once, limit 1.5 ms (**calculated** for a phone, never measured) | 1.55 to 1.87 ms, worst tick 1.72 to 2.10 | **1.56 to 1.98 ms, worst tick 1.72 to 2.23: not cheaper, the upper figure is higher.** So 9,673 particles like these surely fit | 1.5 |
-| `cost`, worst tick of the scene with 3,812 particles, limit 1.5 ms (calculated) | 0.891 ms | 0.936 ms | |
-| full run of all matter tests | 26 of 26 green | **28 of 28 green in one run, 540 s** (the machine was busy; 259 s last turn). `state` took 157 s and `wake` 111 s with the wait for shaders; a single test is stopped after 120 s of running, so on a slower machine these two could fail for time alone | |
+| about 15,550 particles at once, limit 1.5 ms (**calculated** for a phone, never measured) | 1.55 to 1.87 ms, worst tick 1.72 to 2.10 | **1.56 to 1.91 ms, worst tick 1.72 to 2.15: not cheaper.** So 10,082 particles like these surely fit | 1.5 |
+| `cost`, worst tick of the scene with 3,812 particles, limit 1.5 ms (calculated) | 0.891 ms | 0.914 ms | |
+| full run of all matter tests | 26 of 26 green | **28 of 28 green in one run, 540 s** (the machine was busy; 259 s last turn). `state` took 157 s and `wake` 111 s with the wait for shaders; a single test is stopped after 120 s of running, so on a slower machine these two could fail for time alone. One change came after that run: the order of two sums at the walls, for speed. `reference`, `cost`, `sea`, `hop`, `drop` and `water` ran again with it: green, the nine known numbers and every measured value the same | |
 
 "Before" is the turn before this one (commit `9108230`), measured with the same tests; light and the calm bay on the same machine.
 
@@ -40,7 +40,7 @@ Updated: 2026-12-24 03:45 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
 | `sea` (new line) | | less than 50 l on dry land | now 37 |
 
 - **Done:** the whole solver, the sea (piece a), rest (piece b), 21 base materials, 28 tests, all in one full run (table below). The nine known numbers are new
-  (table below). Heat 60 times faster is `heat_speed` in WS8's `mods/agon.base/rules/world.json`; there is only one
+  and equal on lavapipe and SwiftShader (run again after the last change of a result). Heat 60 times faster is `heat_speed` in WS8's `mods/agon.base/rules/world.json`; there is only one
   `world` item now. `matter::reload` reads it, and the materials, as soon as WS2's data layer is in the base; until then the same values stand in `matter::Rules`
 - **Rest: matter that does not move costs nothing** (`shaders/matter/rest.glsl`, `rest.comp`; how it works: `docs/plans/ws4-sea-and-rest.md` §2).
   Real ms on this machine, not a phone's. Measured again in the last full run, after the image cut and with the new sand:
@@ -219,7 +219,7 @@ Updated: 2026-12-24 03:45 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
 - **Changed in tests:** `wet` measures how much the wood cools after the water came (253 K in 5 s), no longer the temperature at the end: without false walls
   the fire burns hotter before (849 instead of 761 K). The scene "as much as surely fits on a phone" has 3,800 particles instead of 4,000
 - **All 28 tests run in one go** (`python3 scripts/test.py --show matter`), no special cases. `cost` is in it too: its small scene was cut
-  on purpose from 4,000 to 3,812 particles; its worst tick is 0.936 ms, limit 1.5. This number is counted work, not a stopwatch: a busy machine cannot change it
+  on purpose from 4,000 to 3,812 particles; its worst tick is 0.914 ms, limit 1.5. This number is counted work, not a stopwatch: a busy machine cannot change it
 - **`water` measured wrongly:** it took the mean of the highest drop of every column, so a few drops that lay on the rim, 40 cm higher, lifted "the surface". Now the
   column in the middle counts, and the right height follows from the water that is really left in the basin (31.6 cm; it stands at 33.7). The limit is 2.5 cm now, it was 2:
   drops lie 3.1 cm apart, so a surface cannot be measured finer than that
@@ -230,7 +230,7 @@ Updated: 2026-12-24 03:45 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
 
 | Flaw | Will it show? |
 | --- | --- |
-| **Waves run far up the beach:** to x = 34.4 m, 1.4 m farther than Hunt's formula says for this swell | **Yes, but it looks right:** waves of 1.2 m on a smooth, flat beach do that. If they should stop earlier, the swell in `rules/world.json` has to be smaller |
+| **Waves run far up the beach:** to x = 34.4 m, 1.4 m farther than Hunt's formula says for this swell | **Yes, but it looks right:** waves of 1.2 m on a smooth, flat beach do that. The owner's older limit was 29.8 m. By the same formula (calculated, not run) this swell of 20 m length could then be only about 0.16 m high instead of 1.2. The owner decides |
 | **Two or three drops stay at the water's edge,** 37 l (before 243 l, up to 1.1 m above it) | **Hardly** |
 | **A narrow channel behind a step fills too slowly.** The ditch takes 4 s where nature needs less than 2 | **A little:** it looks lazy, not wrong. Near the player cells are finer, and there it is better |
 | **Water spills over a low edge too slowly:** 77 drops in 4 s, 202 with the older solver; it stands at 35.8 cm behind an edge of 31 (35.1 before) | **A little:** a full basin stands a finger above its rim |
@@ -284,7 +284,7 @@ python3 scripts/build_android.py --try       # build/Agon-try.apk
 1. **The slit between two blocks:** a grid of its own for each of two solids that touch, and contact between the two by the same rule as at the ground. It is the clearest thing that is wrong to the eye
 2. **Speed on the phone.** Tried in this turn, by Arm's compiler, and not worth it: writing only what changed (12 bytes less), a shader of its own for liquids (at most 0.07 ms), leaving out rows that nobody reads (0.02 ms), other ways to write
    out or repeat the reading of 27 nodes (0 or worse). What costs: the steps 0.57 ms, putting particles into the grid 0.51 (almost half of that are mirror images), waits 0.30 (an assumption), the nodes 0.20. So next: fewer mirror images, or five
-   steps per tick instead of six. The friction of the beach put 40 bytes more into slow memory for each step (236): getting them back is worth up to 0.1 ms
+   steps per tick instead of six. The 28 bytes of slow memory that the new friction first took are back (204 for each step)
 3. Rubble, and rubber that jumps too low
 4. Water over an edge and through a narrow channel (`docs/plans/ws4-sea-and-rest.md` section 3)
 5. What threads, events and light sensors cost, into the `cost` test
@@ -371,14 +371,14 @@ Not proven yet: an ARM processor, a real phone chip.
 
 | Scene | particles | ms per tick, calculated | worst tick |
 | --- | --- | --- | --- |
-| water alone | 8,192 | 1.03 to 1.23 | 1.04 to 1.24 |
-| fire alone | 2,020 | 0.46 to 0.53 | 0.53 to 0.64 |
-| solids alone | 4,304 | 0.60 to 0.71 | 0.61 to 0.73 |
-| all at once | 15,550 | 1.56 to 1.98 | 1.72 to 2.23 |
-| all at once, smaller | 3,810 | 0.68 to 0.80 | 0.76 to 0.936 |
+| water alone | 8,192 | 1.03 to 1.19 | 1.04 to 1.21 |
+| fire alone | 2,020 | 0.46 to 0.52 | 0.53 to 0.63 |
+| solids alone | 4,304 | 0.60 to 0.70 | 0.61 to 0.71 |
+| all at once | 15,550 | 1.56 to 1.91 | 1.72 to 2.15 |
+| all at once, smaller | 3,810 | 0.68 to 0.78 | 0.76 to 0.914 |
 
-So this many surely fit into 1.5 ms: 9,673 of all kinds at once, 10,424 of water, 12,011 of solids, 7,082 with fire. Constants for each step of a particle, from Arm's compiler: 26.9 to 50.4 cycles, with 236 bytes in
-slow memory (last turn 208); the first step of a tick, with heat, 36.3 to 69.7 (316 bytes).
+So this many surely fit into 1.5 ms: 10,082 of all kinds at once, 10,845 of water, 12,572 of solids, 7,368 with fire. Constants for each step of a particle, from Arm's compiler: 26.9 to 46.4 cycles, with 204 bytes in
+slow memory (last turn 208); the first step of a tick, with heat, 36.1 to 61.9 (272 bytes). The new friction of the beach first took 236 and 316 bytes; doing the slow drops' way to the ground before the walls stop anything gave them back, and no result changed.
 
 The older figure "1.6 to 3.9 ms" was too wide and rested on wrong guesses: it left out arithmetic, slow memory and waits, and its upper end let nine threads
 of a cell each fetch the same entries again. The new way still cannot replace a measurement. `limits.awake_matter` has to come from a time that the phone itself measures.
