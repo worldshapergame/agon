@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 04:09 UTC. Everything is committed; nothing runs in the background.
+Updated: 2026-12-24 04:27 UTC. Everything is committed; nothing runs in the background.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -25,15 +25,18 @@ Updated: 2026-12-24 04:09 UTC. Everything is committed; nothing runs in the back
   new test found on the way are gone: a ray that nearly touched ice saw thin sheets of it, and a brick could belong to two pages when bricks ran short.
 - **Sharp while moving:** at the phone's size and limits a picture on the way is nearly the one after standing still (0.04 to 1.4 of 255 apart; the
   most at 320 m/s; turning fast, up to 7 % of the pixels are two or more levels coarser for a moment). Cells stay about two pixels wide. Lists: 2,048 instead of 4,096 (8 MB less); if they ever run short, cells get wider as with bricks.
-- **Together with the others:** the world is in the common base on GitHub. `freebuff-base` = Agon v0.0.22 (325ba99), landed on 2026-12-24 at 04:08 with `scripts/land.py`: 91 of 91 tests passed in 817 s, the APK was built (not started on a phone). In it: loose pieces (put down, turned, moved, solid, seen) and the cure for slits in thin doors. **On the way into the base since 04:09, see the end of this note or `git log origin/freebuff-base`:** saving, falling, Flatten on pieces, grey land. If it is not there: `python3 scripts/land.py -m "World: pieces are saved and fall"`. How long a landing takes depends on the host:
+- **Together with the others:** the world is in the common base on GitHub. `freebuff-base` = Agon v0.0.22 (325ba99), landed on 2026-12-24 at 04:08 with `scripts/land.py`: 91 of 91 tests passed in 817 s, the APK was built (not started on a phone). In it: loose pieces (put down, turned, moved, solid, seen) and the cure for slits in thin doors. **Only on the branch, not in the base:** saving, falling, Flatten on pieces, land without a
+  number. Their landing stopped at 04:24 at **`world/flush`**, after 66 tests that passed. No slit: that test looked for the wall by its colour and took the land for it, which is grey now and was black. It asks for the material now and passes (run alone,
+  0 of 400 rays stopped, 0 of 3,200 pixels). **26 tests after it did not run in the landing.** Of these, run alone and right: `halves`, `moved`, `preview`, `regions`, `saved`, `strokes`, `truth`. **First thing to do: `python3 scripts/land.py -m "World: pieces are saved and fall"`**, started with
+  `setsid nohup`, because a background command of the chat is ended after 30 minutes.
   430 s for the tests when it is quiet, 15 minutes and more when it takes half of the computing time (`vmstat 2 3`, last column). Do nothing heavy beside it. Close to the limit of 120 s then: `net/mods`, `net/land`, `net/pieces`, `world/pages_edits`, `world/live`, `world/rays`.
 - **Pieces: put down, saved, falling** (`src/world/piece.goose`, `region.goose`, `fall.goose`; plan and numbers: `ws3-pieces.md` §5 and §7). `add_piece`, `set_piece`, `remove_piece`, `piece` work, edits with `on` are solid and seen.
   - **Saved** (`world/again`: real session, real world, real file): build a door with a cat flap, a knob and a painted line, close, open again: it is there, ajar as it stood, same number of the world, same matter at 20,000 places,
-    a body stops at the same place, and undo still brings it back. Files from before are still read; 557 bytes damaged in 1,671 ways: never half read.
+    a body stops at the same place, and undo still brings it back. Files from before are still read; 557 bytes, each cut off there or damaged: never half read.
   - **Falling** (`world/falls`): a loose piece that nothing holds drops, tips over, rolls and rests. A door that leans by 10 degrees falls flat and rests on its knob, a ball rolls down a slope and stops after about 13 m, two crates
     stand on each other and fall when their shelf goes, a wheel falls against the door, a pinned door stays. Never deeper than 0.1 mm in anything. Three worlds, one of them written and read in the middle of the fall: 900 ticks, the same bits.
-    About 0.1 ms per tick for five moving things on a quiet computer, nothing when they sleep. **It lives in `src/world/fall.goose` because `src/solid` (WS5) is empty.** `session::run_tick` calls it after `matter::step`.
-  - **Not yet:** pieces do not push each other or matter, nothing floats, all weigh the same, a post thinner than 40 cm can poke through a large face between its marks, a held piece (`Hold`) falls out of the hand, the pages around a moving
+    0.13 ms per tick for five moving things here, 0.9 ms when the host is busy, nothing when they sleep; no phone tried. **It lives in `src/world/fall.goose` because `src/solid` (WS5) is empty.** `session::run_tick` calls it after `matter::step`.
+  - **Not yet:** pieces do not push each other or matter, nothing floats, all weigh the same, a thin post can poke through a large face between its marks (up to 50 cm apart on a door), a held piece (`Hold`) falls out of the hand, the pages around a moving
     piece are made anew in every tick, `.agonpiece`, `detach`.
 - **`Flatten` on turned and resized pieces** reaches as far as it should (`works_in` in `shape.goose`, the same number on both halves): `world/moved` with ten Flatten brushes of all shapes in each of 12 things: 532 places near a surface, at most
   1.0 mm beside it; `halves_edits`: 0 of 52,544 places differ.
@@ -85,7 +88,7 @@ of pages came from slopes that asked a free page next door; all four places of a
 
 **Next, in this order**
 
-1. **Pieces** (`docs/plans/ws3-pieces.md`): `.agonpiece` (step 4: then a door can be copied and shared), pieces that push each other, `Hold`, `detach`.
+1. **Land what is on the branch** (see above). Then **pieces** (`docs/plans/ws3-pieces.md`): `.agonpiece` (step 4: then a door can be copied and shared), pieces that push each other, `Hold`, `detach`.
 2. What the others asked for: `ground_at(p)` for WS4 in place of `shaders/matter/walls.glsl`; WS6 can put `shaders/render/world.glsl` onto `trace.glsl` now
    (next *other* recipe inside clear matter: `met.next`, `met.clear`; what lies at a point: `trace_recipe`; what moves: not yet).
 3. Grab, faint steps in wide shadows, `let_go` (regions that nobody is near leave the memory: `ws3-storage.md` §7), travel (6).

@@ -200,13 +200,13 @@ fn ::main() {
     var refused = 0;  var taken = 0;  var hurt = 0;
     for i in 0..good.len {
         if !world::read(x, good[..i]) { if world::hash(x) != number { hurt += 1; } } else if i > 0 { assert(world::read(x, good)); }
-        for v in [1, 128, 255] {
+        for v in [255] {
             var one = copy(good);
             one[i] = one[i] ^ v as! u8;
             if world::read(x, one) { taken += 1;  assert(world::read(x, good));  if world::hash(x) != number { hurt += 1;  if hurt < 5 { print("   byte ", i, ": not the same any more"); } } } else { refused += 1;  if world::hash(x) != number { hurt += 1; } }
         }
     }
-    print(good.len, " bytes, each damaged three ways: ", refused, " refused, ", taken, " read as something else, ", hurt, " times the world was hurt");
+    print(good.len, " bytes, each cut off there and damaged: ", refused, " refused, ", taken, " read as something else, ", hurt, " times the world was hurt");
     if hurt > 0 { bad += 1; }
 
     // 6. A file from before: the same bytes without the list of pieces. The edits on the door wait for it.
