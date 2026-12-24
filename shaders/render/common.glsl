@@ -27,10 +27,10 @@ layout(std430, binding = AT_FRAME) readonly buffer FrameFacts {
     vec4 right;                        // from the middle of the picture to its right edge, a metre ahead; w: seconds since the start
     vec4 down;                         // and to its lower edge; w: exposure
     vec4 ahead;                        // w: the exposure of the last frame's picture
-    vec4 old_eye, old_right, old_down, old_ahead;      // the same of the last frame, from this frame's anchor; w of right and down: 1 / (2 their length squared)
+    vec4 old_eye, old_right, old_down, old_ahead;      // the same of the last frame, from this frame's anchor; w of eye: how many seconds ago that was; of right and down: 1 / (2 their length squared); of ahead: so many frames count in what is seen through moving water
     vec4 jitter;                       // by how much this frame's rays (xy) and the last frame's (zw) are off the pixels' middles, in inner pixels
     ivec4 size;                        // the inner size, the output size
-    ivec4 anchor;                      // the anchor's cell, its lower 32 bits
+    ivec4 anchor;                      // the anchor's cell, its lower 32 bits; w: 1 on lavapipe, which crashes on loops of rays that no pixel of a group enters (world.glsl)
     uvec4 count;                       // frames so far; frames since the picture last began anew; hash of the frame; how many looks there are
     vec4 sun;                          // the way to it; w: the radius of its disc, as an angle
     Bands sunlight;                    // on a surface at the ground that faces it
@@ -90,6 +90,14 @@ const uint NO_LOOK = 4095u;
 uint pack_surface(vec3 n, uint look) { return pack_way(n, 10u) | (look << 20); }
 vec3 surface_way(uint word) { return unpack_way(word & 0xFFFFFu, 10u); }
 uint surface_look(uint word) { return word >> 20; }
+// How far something was from here in the last picture, in output pixels; the last bit says that it is seen by way of something that has changed
+// since, as moving water: then it looked another way there
+vec2 with_waves(vec2 motion, bool waves) {
+    uint bits = packHalf2x16(motion) & ~1u;
+    if (waves) bits = ((bits & 0x7FFFu) < 0x2000u ? 0x2000u | (bits & 0xFFFF0000u) : bits) | 1u;      // (0.008 at least: smaller ones could get lost)
+    return unpackHalf2x16(bits);
+}
+bool in_waves(vec2 motion) { return (packHalf2x16(motion) & 1u) != 0u; }
 // Facts of a pixel's surface in 8 bits, for passes that do without its look: which light it needs (matt; that and what a smooth
 // coat over it mirrors; only what rough metal mirrors; none), whether glass is in front of it, and in 5 bits how rough it is
 const uint NEEDS_MATT = 0u, NEEDS_BOTH = 1u, NEEDS_GLOSS = 2u, NEEDS_NONE = 3u, BEHIND_GLASS = 4u;

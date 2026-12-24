@@ -117,7 +117,7 @@ fn main() {
     gfx::headless_width = width as u32;
     gfx::headless_height = height as u32;
     assert(gfx::init(true));
-    var r = render::Renderer { .. };
+    var r = render::Renderer { shows_stand_in: true, .. };
     assert(render::create(r, width, height));
     var reader = numbers::reader(width, height);
     compare(r, reader, "noon", 0.98, 1.02, 1.0, 3.0);

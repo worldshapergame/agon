@@ -11,7 +11,8 @@ static WindowInfo a_window(void) {
     return (WindowInfo){ 360.5f, 800.25f, 3, 120, { 1, 2, 3, 4 }, 1080, 2400, true };
 }
 static DeviceInfo a_device(void) {
-    DeviceInfo d = { .vendor = 0x5143, .driver = 0xF0000001u, .discrete = true, .memory = 0x123456789ABCull };
+    DeviceInfo d = { .vendor = 0x5143, .driver = 0xF0000001u, .discrete = true, .memory = 0x123456789ABCull,
+                     .free = 0x23456789ABCDull, .largest_buffer = 0x3456789ABCDEull, .largest_piece = 0x456789ABCDEFull, .group = 1024, .shared = 32768, .side_2d = 16384, .side_3d = 2048 };
     TEXT_SET(d.name, "Adreno (TM) 750");
     return d;
 }

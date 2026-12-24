@@ -9,7 +9,7 @@ import .library;
 import .code;
 namespace mods;
 
-let HOOKS_CALLED = "";                                            // the hooks that a shader of the engine includes, from shaders/
+let HOOKS_CALLED = "sky";                                            // the hooks that a shader of the engine includes, from shaders/
 let CALLS_EMPTY = "light line ring";                              // functions of the contract whose other side has no code yet, from ui and render
 
 struct Need { call: u8[..16], tag: u8[..16] }

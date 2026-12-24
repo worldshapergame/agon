@@ -34,7 +34,7 @@ void host_complain(const char *format, ...)       // an error that may come back
     __attribute__((format(printf, 1, 2)))
 #endif
     ;
-void log_open(const char *folder);                 // PC: the same lines also go to log.txt there
+void log_open(const char *folder);                 // the same lines also go to log.txt there; those of the start before are in log-before.txt
 // The first thing that stopped the game, as a sentence for the player. Later ones are only logged.
 void host_problem(const char *text);
 void host_say_problem(bool started);               // shows it, if there was one, also when nothing can be drawn

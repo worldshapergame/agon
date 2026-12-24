@@ -5,6 +5,7 @@
       "exposure": 0.0,              // 1: twice as bright as the eye wants it. -1: half
       "nerves": ["1.5 s", "3 s"],   // until it is used to more light, and to less
       "pupil": ["1 s", "3 s"],
+      "colors": 0.5,                // how much it gets used to the colour of light. 1: every light looks white after a while
     },
     "look": {
       "screen": 250.0,              // how bright white is on the screen, candela per square metre

@@ -64,11 +64,12 @@ void main() {
     old.a = min(old.a, most);
     if (old.a < 4.0) {                                                       // rare: something that comes into sight
         vec3 p = seen_at;
-        if (ahead < 0.0) { Turned t = turned_pixels[pixel.y * frame.size.x + pixel.x]; p = vec3(t.x, t.y, t.z); }
-        Remembered r = remembered(p, n, uvec3(quad, frame.count.z + 1u), false, -1);
+        int inside = -1;
+        if (ahead < 0.0) { Turned t = turned_pixels[pixel.y * frame.size.x + pixel.x]; p = vec3(t.x, t.y, t.z); inside = int(t.first_look >> 12) - 1; }
+        Remembered r = remembered(p, n, uvec3(quad, frame.count.z + 1u), false, inside);
         if (r.known) {
             float w = 0.5 * (4.0 - old.a);
-            old = vec4(old.rgb * old.a + color_of(r.light) * frame.down.w * w, old.a + w);
+            old = vec4(old.rgb * old.a + color_of(without_sun(r, inside)) * frame.down.w * w, old.a + w);
             old.rgb /= old.a;
         }
     }

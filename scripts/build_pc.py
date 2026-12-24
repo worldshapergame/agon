@@ -80,6 +80,7 @@ def resources(objects):
 def pack(system):
     """One file for players: a folder `Agon` with everything inside."""
     target = steps.ROOT / f'Agon-v{program.version()}-{SYSTEMS[system]}'
+    program.mod_source(folder(system) / 'agonmod-source.zip')              # THIRD_PARTY.md §4: TinyCC is LGPL, its source goes along
     files = [f for f in program.files_in(folder(system)) if f.suffix not in ('.made', '.pdb')]
     # Fixed times, so that the same sources give the same file.
     if system == 'windows':
