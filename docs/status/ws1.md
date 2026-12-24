@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 12:15 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: the lane is WS3, WS2, WS4; then merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 12:37 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: the lane is WS3, WS2, WS4; then merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where it stands, 2026-12-24, 11:38 to 12:38 UTC (no landing in this turn)
 
@@ -12,15 +12,15 @@ Last update: 2026-12-24 12:15 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: the lan
 | WS6's repair in `native/platform/window.c` | **in, the file is byte for byte WS6's.** Seen on the virtual phone in the merged state (12:10 UTC): Home button while playing; 4 s later the world's file is still the old one, at 7 s it is written (5.6 s after Home, 5,648 to 8,368 bytes), nothing is drawn meanwhile, and 20 s later the game is back with the land (picture `images/*-android16-merged-0029-back-after-home-button.png`). Plain v0.0.28, tried the same way: it drew on behind the home screen (29 pictures in 5 s, by its own log), and the file was not written within the 4 s I looked |
 | `whole_phone_together` on plain v0.0.28 | **fails there, too: two times of two, at the same line.** So it is WS2's test and goes to them, with the evidence below and a patch. The game does what `UI_SPEC.md` says |
 | "Not tested" counted as passed | **closed, `a337a00`.** It is counted by itself, named in the last line, and the exit code is 3, so `land.py` lands nothing |
-| Tests on the phone | **one after the other, at the end, beside nothing else.** `test.py` switches a virtual phone on at the beginning, while the other tests run, and off at the end |
-| All tests on the merged state | a part runs since 12:15 UTC |
+| Tests on the phone | **one after the other, at the end, beside nothing else.** `test.py` switches a virtual phone on when all others are done, and off at the end (`e8da5c2`). My first form started it beside the others: that took so much of the processor that `mods/whole` failed. The price: a landing takes 6 to 10 minutes longer, and it needs `/dev/kvm`; without a phone nothing lands |
+| All tests on the merged state | **not all: 78 of 146 tests, 12:15 to 12:36 UTC, on `68b620f`.** **76 passed, 2 failed, none "not tested", 1,269 s** (340 s of it compiling). `mods/whole_phone`: passed (20 checks, 144.8 s). The two were run one after the other, on a phone that `test.py` had switched on itself. **Failed:** `mods/whole_phone_together`, the fault below, WS2's; here already at its first page, because it was the first start on a new phone. And `mods/whole`: two shaders took 41 and 45 s while the phone started beside it; **alone it passes, 45.3 s** (12:37), and `test.py` no longer starts a phone beside others. The new order (phone after all others) has only been run with a double, not yet with the real phone. **Not run on the merged state: `world` (33) and `matter` (35)**; there was no time left, because I had switched the phone off by mistake and waited 10 minutes for it again. Their files are WS6's v0.0.29, byte for byte, and they use `vk_pipeline.c`, which is mine. The whole run belongs before my landing, and `land.py` does it |
 
-**What the gap means for older numbers.** `mods/whole_phone` and `mods/whole_phone_together` are in the base since 0.0.24. Every whole run since then that had no phone on counted two too many: "139 tests, all passed" was 137 passed and 2 not tested. That holds for the runs of all chats, not only for mine. All other tests were looked at for a way out before their end:
+**What the gap means for older numbers.** `mods/whole_phone` and `mods/whole_phone_together` are in the base since 0.0.23 at the latest. Every whole run since then that had no phone on counted two too many: "139 tests, all passed" was 137 passed and 2 not tested. That holds for the runs of all chats, not only for mine. All other tests were looked at for a way out before their end:
 
 - Six tests of mine (`app/check`, `desktop`, `lost`, `shell`, `taps`, `audio/game`) and WS2's `mods/whole`, `mods/whole_together` leave at once where there is no Linux. All our runs are on Linux, so there they really tested. They say "not tested: " now
 - `session/crash_test.goose:65` (WS8) leaves where a second process cannot be started, with other words. On Linux it runs. **For WS8:** let it print `not tested: ` there
 - Some tests do less when a variable is set (`AGON_ONLY`, `AGON_LOOK` and others). A whole run takes these variables away now, and says so
-- `app/runner` is new: small tests of its own, played by the real `test.py`. Four old faults, put back on purpose, were each noticed: "not tested" as passed, exit code 0 for it, phone tests side by side, a phone that stays on
+- `app/runner` is new: small tests of its own, played by the real `test.py`. Four old faults, put back on purpose, were each noticed: "not tested" as passed, exit code 0 for it, phone tests side by side, a phone that stays on (tried with the first form, 11:46; the second form passes the same tests and one more)
 
 **Why `whole_phone_together` failed: the test leaves the game by itself.** The menu is not lost, as I wrote at 11:38; the game is not in front any more.
 
