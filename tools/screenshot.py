@@ -260,7 +260,11 @@ class Screen:
     def close(self):
         self.x.XCloseDisplay(self.display)
         self.server.terminate()
-        self.server.wait(10)
+        try:
+            self.server.wait(30)                         # 10 s were not enough on a busy computer, and then a test failed that was over already
+        except subprocess.TimeoutExpired:
+            self.server.kill()
+            self.server.wait()
 
 
 # ── The program on it ───────────────────────────────────────────────────────────────────

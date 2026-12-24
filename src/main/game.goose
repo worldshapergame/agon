@@ -84,10 +84,12 @@ export fn agon_screen_begin() {
 export fn agon_frame_end() {
     if check::is_open() { check::frame(dt); gfx::frame_end(); hear(true); return; }
     ui::camera(u, view); player::draw(p, s, view, u);
-    if LAND { world::prepare_frame(w, view, player::hidden(p, s)); picture = render::frame(r, w, m, c, view, dt); }
-    else {                                                    // nobody sees the land, so its pages are not made: that is work in every picture, 69 MB, and two large shaders before the first one
-        if !w.ready { world::create(w, 0, 0); }
-        w.anchor = view.anchor;                               // for what asks about places in the picture
+    // Nobody sees the land yet (LAND), or its shaders are still being made (world::warm): then nothing of it is calculated. It would be work in every picture, 69 MB, and taps lost while the first
+    // picture waits. The page stands before the test scene until then.
+    if LAND && world::warm() { world::prepare_frame(w, view, player::hidden(p, s)); picture = render::frame(r, w, m, c, view, dt); }
+    else {
+        if !w.ready { world::create(w, w.style, w.seed); }    // as prepare_frame does it: whoever asks for places in the world gets an answer
+        w.anchor = view.anchor;
         check::behind(dt, app::room(g));
     }
     ui::draw(u); gfx::frame_end();

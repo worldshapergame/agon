@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -38,6 +39,7 @@ import steps
 ROOT = steps.ROOT
 OUT = steps.BUILD / 'test'
 LIMIT = 120
+RUNNING = threading.Semaphore(2)    # so many tests run at once, because some of them measure; one more is compiled meanwhile, with less right to the processor
 LONGER = {'app/check': 270}      # seconds; it measures for one minute when it is alone, and up to twice as long beside another test on a slow computer
 
 
@@ -74,7 +76,7 @@ def compile_goose(file, box, tools):
     whole = [*command, '-std=gnu11', '-O1', '-ffp-contract=off', '-w', '-o', target, source, *own, *(program.headers() if own else []), archive, libraries / 'libSDL3.so.0', libraries / 'libiconv.so.2',
              '-lm', '-lpthread', '-ldl', f'-Wl,-rpath,{libraries}']
     if not steps.fresh(target, [source, *own, archive], whole):
-        steps.run(whole, 'compiling the C of the test')
+        steps.run([*(['nice', '-n', '5'] if sys.platform == 'linux' else []), *whole], 'compiling the C of the test')
         steps.made(target, [source, *own, archive], whole)
     return target
 
@@ -94,7 +96,8 @@ def one(test, tools):
     if not (box / 'assets').exists():
         (box / 'assets').symlink_to(steps.BUILD / 'assets')
     try:
-        run = subprocess.run(command, capture_output=True, text=True, errors='replace', timeout=LONGER.get(name, LIMIT), cwd=box / 'run', env=environment(box / 'files'))
+        with RUNNING:
+            run = subprocess.run(command, capture_output=True, text=True, errors='replace', timeout=LONGER.get(name, LIMIT), cwd=box / 'run', env=environment(box / 'files'))
         output = run.stdout + run.stderr
         return name, run.returncode == 0 and not re.search(r'vulkan check|ERROR: vulkan', output), time.time() - start, output
     except subprocess.TimeoutExpired as late:
@@ -149,7 +152,7 @@ def main():
         remember = OUT / 'failed.txt'
         late = set(remember.read_text().split() if remember.exists() else []) & {name for name, _ in find([])}
         tests, done = sorted(find(args), key=lambda t: t[0] not in late), 0
-        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        with concurrent.futures.ThreadPoolExecutor(3) as pool:
             for name, passed, seconds, output in pool.map(lambda t: one(t, tools), tests if not (stop and failed) else []):
                 print(f'{"ok     " if passed else "FAILED "} {name} ({seconds:.1f} s)', flush=True)
                 done, failed = done + 1, failed + (not passed)
