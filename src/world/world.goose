@@ -174,7 +174,7 @@ fn ray_from(w: const World&, from: core::FinePos, d: float3, reach: f32) -> RayH
     let h, hit = ray(w, from, float3 { 0.0, 0.0, 0.0 }, d, reach);
     return h, hit;
 }
-fn preview(w: World&, stroke: u32, e: const Edit&) { show_preview(w, stroke, e); }         // only in the picture, until the real one arrives; again with the same number: other values, a stroke keeps its points
+fn preview(w: World&, stroke: u32, e: const Edit&, of: core::EditId = core::EditId { .. }) { show_preview(w, stroke, e, of); }    // only in the picture, until the real one arrives; again with the same number: other values, a stroke keeps its points; of: goes on where this real stroke ends
 fn preview_point(w: World&, stroke: u32, p: const StrokePoint&) { longer_preview(w, stroke, p); }          // the stroke under the finger grows
 fn preview_piece(w: World&, id: core::PieceId, to: const Piece&) { }   // a piece under the finger, drawn here
 fn preview_end(w: World&, stroke: u32) { end_preview(w, stroke); }

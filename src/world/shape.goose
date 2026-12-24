@@ -12,7 +12,8 @@ namespace world;
 let E_LO: i64 = 0;      let E_HI: i64 = 3;      let E_SUB: i64 = 6;     // its place: cell of level 0 in two halves, 1/32768 cell
 let E_ORDER: i64 = 9;                          // place in the list of edits
 let E_WHAT: i64 = 10;                          // operation, shape, level + 64, coarsest level where it counts + 64: 8 bits each
-let E_EDIT: i64 = 11;   let E_RECIPE: i64 = 12;
+let E_EDIT: i64 = 11;   let E_RECIPE: i64 = 12;       // E_EDIT: its slot in `kept`
+let ONLY_SHOWN: u32 = 2147483648;              // in E_EDIT: a preview, which only the picture knows
 let E_HALF: i64 = 13;                          // half the size of the box in which it changes something, 1/32768 cell of its level
 let E_BLEND: i64 = 16;  let E_STRENGTH: i64 = 17;      // 1/32768 cell of its level; decimal, 0 to 1
 let E_SIZE: i64 = 18;                          // by shape; a stroke: where its first point lies, and how many points there are, with its number in the stroke << 8
@@ -94,7 +95,7 @@ fn write_entry(w: World&, at: i64, e: const Edit&, shape: i32, place: Spot, half
     }
     put(w, at + E_ORDER, order);
     put(w, at + E_WHAT, (number_of(e.op) | (shape << 8) | ((level + 64) << 16) | ((coarsest + 64) << 24)) as! u32);
-    put(w, at + E_EDIT, slot as u32);
+    put(w, at + E_EDIT, if w.kept[slot].shown { slot as u32 | ONLY_SHOWN } else { slot as u32 });
     put(w, at + E_RECIPE, e.recipe);
     put(w, at + E_BLEND, core::whole(blend * unit, 1073741824.0) as i32);
     put(w, at + E_STRENGTH, clamp01((e.strength / 65536.0) as f32));

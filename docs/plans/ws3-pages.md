@@ -194,3 +194,14 @@ A stroke becomes a real edit only when the session says so: at once on the own d
 ones arrive and the previews end; about 11 µs a frame. 2,000 strokes that were given up leave no word of memory and no pixel behind.
 
 Smooth, Sharpen and Grab have no preview yet, because they do nothing yet.
+
+**Who calls it** (2026-12-24). `src/session/shown.goose`: once in a picture `session::show_own` goes through the own commands that have no answer yet and shows strokes and shapes (not
+yet: matter, pieces, changes of old edits). So whoever draws only calls `session::submit`. Three things that had to be right:
+
+- **One half real, the other half not.** While one draws, the host answers the beginning of the stroke. A second stroke on top would be one soft edge on another. So the preview moves to
+  the place of the real stroke in the order: both are parts of one stroke, on both halves, and where they lie on each other nothing changes. Its parts have numbers from 2^20 on.
+- **It keeps its first points** until the whole stroke is answered. Making the rest anew in every tick was more than one picture can hold: up to 1,600 of 57,600 pixels were one tick late.
+- **The newest change first.** Three changed boxes per level are made in the same picture. The real end of a stroke shows nothing new, the preview does; it is told last and made first.
+
+`world/strokes`: a guest draws three strokes at once and a ball, the host answers after 170 ms. Compared with drawing without a way: on average 14 of 57,600 pixels differ, 216 at worst (a tip that
+comes one picture later); without previews 5,756 and 8,935. It costs 8 µs in a picture. A shape that the host refuses is gone with the answer.
