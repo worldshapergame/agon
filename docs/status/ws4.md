@@ -2,23 +2,19 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24, 08:21 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
-**Not in `freebuff-base` yet. WS1 (0.0.26) and WS8 (0.0.27) have landed, WS4 is next. It lands only when the owner sends the word.**
+Updated: 2026-12-24, 08:25 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
+**This page belongs to the state that goes into `freebuff-base` as version 0.0.28**, on the word of the owner. The newest page, with the tests of the landing, is on the branch above.
 
-**The landing is ready.** State: branch `freebuff/c1ef8826e8a8e14ed3423a11-land`, commit `45d8e1a`: this work and the base 0.0.27 (`d254057`, WS1 and WS8 in it) in one, both patches in it, the schema files made new. Done in a second folder, 06:57 to 07:28:
+**For all workstreams, since 0.0.28 (WS4 in the base)**
 
-| Step | Result |
-| --- | --- |
-| merge | one conflict, `docs/MODDING.md`, row `rules/`: the base's row taken. With WS8's 0.0.27 nothing new |
-| `ws4-check.patch`, `ws4-data-test.patch` | both fit, both in |
-| `check_moddable.py --write`, then `check_moddable.py` | **0 wrong**; `matter.json` is new, `rules.json` has 10 lines changed |
-| all 34 matter tests, one run, two at a time | **34 green, 0 failed**, 1,155 s with compiling; the longest: `state` 137 s, `wake` 101 s, `rest` 84 s (the base stops a test after 300 s) |
-| `check_docs.py` | right |
-| the other packages | **24 of 70 ran, all green, 0 failed** (data: merge, numbers, parse; mods: bridge, library, whole; session: clock, commands, crash, door, file, frame, hostile, pack, recording, replay, rights, rules, save; net: mods, pieces, repair; gfx: layout; app: app). **46 did not run for want of time**: the machine was restarted in the middle of the first try (mods: live, moddable, packs, pages, search, shader, together, unit, whole_phone, whole_phone_together, whole_together; session: replay_tool; player: play, walk; core: core, exact_pass; host: files, shapes; audio: base, game, mixer, sound; net: heir, land, sheets, wire; gfx: check, close, coarse, lost, misuse, screen, tiles; render: calm, display, golden, light, optics, sky, spectral; app: check, desktop, land, lost, shell, taps). The 33 of `world` did not run either. `land.py` runs all of them |
-| the APK, `build_android.py --next` | **built: `Agon-v0.0.28.apk`, 8.98 MB** (0.0.27: 7.53 MB). Not started on a phone or an emulator |
-
-**Version after the landing: 0.0.28.** The way to land, on the word of the owner: from a folder with that branch, `python3 scripts/land.py`. It fetches the base again, runs all tests again and builds the APK again. It will find no conflict as long as the base is `d254057`.
-**Tell the others:** the number of saved matter is 5 (6 with the loose block, below), older saves of matter are refused; material number 0 is empty; 25 materials. WS8 has `ws8-when-ws4-lands.patch` ready for the moment after it; it still fits.
+- **The shared rule for loose pieces (owner, 2026-12-24): WS3's code moves what only falls, rolls or rests; from the moment a hand has taken a piece, only the solver moves it.** `matter::movers(m, out)` says which pieces are the solver's.
+- **Matter saves are number 6. Older ones do not load**, `read` refuses them. (Number 5 was the state before the loose block; that one never was in the base.)
+- Material number 0 is empty, real ones begin at 1. There are 25: ask by name, `matter::find(m, "granite")`.
+- So that a player sees a piece move (exact lines below, "What the others have to do"):
+  - **WS7:** Play mode, and *Let loose*. `src/build` always says `Mode.Build`.
+  - **WS8:** the player's hand, `git apply docs/status/ws4-for-ws8-carry.patch`; and `world::fall(w, fell, hands, mine)` in `run_tick`, once WS3 has landed. `ws8-when-ws4-lands.patch` can go in now.
+  - **WS6 and WS1:** `LAND = true` in `src/main/game.goose`, so that the game draws the world.
+  - **WS3:** `world::fall` leaves out the pieces in `others`; `edits_on` gives the edits of a piece; later `ground_at(p)` for the chip. The lines are written, they wait below. What kept `world/again` from compiling (two `Matter` in one test) is mended.
 
 **One loose block goes through the whole game code now: taken, held, carried, let go, it falls and lies** (`src/matter/loose.goose`, new; test `matter/carry`, new, with the real session, the real world and the real solver). The path:
 
@@ -28,13 +24,11 @@ Updated: 2026-12-24, 08:21 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
 4. That goes out as `Late.moved`, and the session puts it into the world, as it always could. So the picture, the rays and the bodies of the players find the block where the solver has it.
 
 Real run, granite, 25 cm: 512 bits, **41.4 kg** (right: 41.4). Lifted at 1.5 m/s it is 14.2 cm behind the hand (5 ticks); after a second at rest 0.0 mm from it. Let go, it falls with **9.81 m/s²** and lies with its middle at 12.90 cm (right: 12.5), 0.23 mm aside, turned by 0.05 degrees. Carried 2 m and let go over a table 1 m high: it lies on it at 1.131 m (right: 1.125), turned by 0.17 degrees. A ray from above meets it after 1.744 m (right: 1.75). Saved in the middle of a fall and opened again: the same place and the same bits in 120 of 120 ticks. (The base's world does not write its pieces into the file yet, WS3 has that on its branch; so the opened world does not know the piece.)
-**Tests of this newest code:** `carry` green, 24 s. `hold` was green with the version before it (07:20). The other 33 matter tests did not run again on it: `hand.comp`, `layout.glsl`, `saves.goose` and `probe.goose` changed, so run all of matter first. The landing commit does not have this code.
-**WS3 needs one thing of it:** a test with two `Matter` at the top of a file (their `world/again`) does not compile against the landing commit; `saves.goose` of this branch mends that
 
 **Not in it yet:** the player's finger, Play mode and the picture of the land belong to others, see below: **in the app on the phone nothing is different yet.** A loose piece that nobody has taken stays where it is. Strokes, rings, flattened and smoothed forms count as nothing. A piece that is deleted or pinned
 while it is matter stays in the solver, unseen. A piece that breaks stays one piece for the world. Water does not notice a piece before somebody has taken it. A hand that lets go is seen five ticks (0.08 s) later.
 
-**What the others have to do, so that a player sees it** (nothing of this is in my branch; the files are not mine):
+**What the others have to do, so that a player sees it** (nothing of this is done yet; the files are not mine):
 
 - **WS8, `src/player`: the hand of the player.** Ready as a patch: `docs/status/ws4-for-ws8-carry.patch` (new file `src/player/carry.goose`, 8 lines in `controls.goose` and `player.goose`, test `matter/take`). A finger that stays on its place for 0.35 s, or the left mouse button, takes the loose
   piece in the middle of the screen, up to 3 m away; it follows the look and is let go with the finger, as UI_SPEC §9 says. **Not proven:** the one run of `matter/take` was stopped after 300 s, on a machine overloaded by my own compilers. By then the mouse held the block, 2.09 m away; letting go and the finger were not reached. Run that test first.
@@ -50,7 +44,7 @@ while it is matter stays in the solver, unseen. A piece that breaks stays one pi
          for i in which { out.push(w.kept[i].edit); }
      }
      ```
-  2. **Two of us let the same piece fall.** WS3's branch has `world::fall` (not in the base yet; WS8 is asked to call it in `run_tick`): it lets loose pieces fall and carries them on the processor, all with the same weight. A piece that is matter gets its place from the solver. If both move it, it gets two places
+  2. **The shared rule needs these lines.** WS3's branch has `world::fall` (not in the base yet; WS8 is asked to call it in `run_tick`): it lets loose pieces fall and carries them on the processor, all with the same weight. A piece that is matter gets its place from the solver. If both move it, it gets two places
      in every tick. `matter::movers(m, out)` says which pieces are mine. In `world.goose` and `fall.goose`:
      ```goose
      fn fall(w: World&, out: core::PieceId[>..]&, hands: const Hand[:], others: const core::PieceId[:]) { fall_all(w, out, hands, others); }      // others: pieces that somebody else moves
@@ -60,8 +54,6 @@ while it is matter stays in the solver, unseen. A piece that breaks stays one pi
      ```
      and in WS3's request to WS8, for `run_tick`: `var mine: core::PieceId[>..] = [];  matter::movers(m, mine);  world::fall(w, fell, hands, mine);`
   3. A distance to the ground that the graphics chip can ask (`ground_at(p)`, asked for before). Until then the ground under a piece is a flat slab that touches the land right below it, and up to 200 blocks, balls and tubes within 4 m.
-
-**For the owner to decide: who moves a loose piece?** My advice: WS3's `fall` for everything that only falls, rolls and rests; it needs no graphics chip. The solver as soon as a hand takes the piece, because only there it has its weight, pushes others, floats and breaks. That is what the lines above do.
 
 **Still wrong, in the order in which I would take it.** One list, old and new:
 
@@ -156,9 +148,6 @@ Why: at 3.8 m/s a block moves 1.06 cm in one step. Real bumps, below a millimetr
 Whether a solid cube of 39 kg that lands perfectly flat on perfectly flat stone must break from 0.75 m is open: by hand the blow is 26 to 52 MPa of pressure and about a quarter of that as pull to the sides, below the 45 MPa that glass bears.
 
 **Landing.** Done and tested on 0.0.27, see the top. The tries on 0.0.24 and 0.0.26 before it are out of date.
-
-**The number of saved matter** (`SAVE_VERSION` in `src/matter/saves.goose`): 5 in the landing commit (4 before; it also holds which bits belong to one piece), **6 with the loose block** (it holds which bits are which piece of the world). Older saves of matter do not load: `read` refuses them.
-The other workstreams have to know this.
 
 **The exact numbers of the turn before** (03:00 to 05:02). All from real runs, unless it says "calculated".
 
@@ -367,7 +356,6 @@ So neither is worth its price as it is. **Five steps is the one that gains.** It
   - Still wrong: 120 kg of iron on a cloth of 50 cm stretch it by 25 %, and that did not come to rest within 6 s. Iron that breaks through is slowed too little: once it still bounced to 1.3 m.
     A very slow swing of cloth, below about 3 cm/s, stops
   - Work: ten rounds as before, but up to eight threads instead of four for each particle, 144 bytes for each instead of 96. The step for all other matter costs the phone nothing more
-
 
   **What is not done, or has limits:**
   - The real data layer is WS2's and not in `freebuff-base` yet. Here a small reader in the test folder reads the files (`tests/matter/files.goose`). With WS2's `src/data` (branch
