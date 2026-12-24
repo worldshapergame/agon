@@ -191,7 +191,9 @@ fn damaged_memory() {
     order_rule("copies", 0.0);
     session::begin_round(pair::s, -1);
     assert(!session::memory_parcel(pair::s, pair::s2.me, round));           // nobody may go on without the owner, nobody may keep a copy: nobody needs it
-    order_rule("goes_on", 1.0);
+    order_rule("goes_on", 1.0);                                             // now the game itself sends what there is
+    session::keep(pair::s, "mod:rain", "since two");                         // so something new, for the round of this test
+    session::keep(pair::s, "mod:score", "Ana 12, Ben 9");
     session::begin_round(pair::s, -1);
     assert(session::memory_parcel(pair::s, pair::s2.me, round));
     var taken = 0;
@@ -207,6 +209,6 @@ fn damaged_memory() {
     assert(session::take_parcel(pair::s2, pair::s2.me, round));
     session::use_memory(pair::s2);
     var rain: u8[>..] = [];
-    assert(session::kept(pair::s2, "mod:rain", rain) && rain[..] == "since noon" && pair::s2.keeps.len == pair::s.keeps.len);
+    assert(session::kept(pair::s2, "mod:rain", rain) && rain[..] == "since two" && pair::s2.keeps.len == pair::s.keeps.len);
     print("3000 damaged rounds of what mods remember: ", 3000 - taken, " refused, the others changed only what mods remember; nothing crashed");
 }
