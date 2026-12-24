@@ -129,10 +129,16 @@ class Play:
         self.until(lambda: self.has('Start') or self.has('Continue'), 'the start page', 60)
         self.until(lambda: list(self.files.glob('worlds/*.agon')), 'the first world', 30)
         self.until(lambda: any('ask.comp' in line for line in self.game.lines) or time.time() > self.born + 6, 'the shaders', 30)       # taps get lost meanwhile
-        begun = time.time()
-        self.game.tap('Continue' if self.has('Continue') else 'Start')
-        self.until(lambda: not (self.has('Start') or self.has('Continue')), 'the world without a page')
-        return begun
+        gone = lambda: not (self.has('Start') or self.has('Continue'))
+        for turn in range(4):                                     # on a computer without a graphics chip one picture can take seconds, and a tap in it gets lost
+            begun = time.time()
+            self.game.tap('Continue' if self.has('Continue') else 'Start')
+            while time.time() < begun + 4 and not gone():
+                time.sleep(0.01)
+            if gone():
+                return begun
+            print('  NOTE: the start page did not hear a tap; tapped again')
+        raise AssertionError(f'the start page stays; there are {list(self.game.buttons())}')
 
     def marks(self):
         """Everything that can be tapped now, from top to bottom, also when two have the same name."""

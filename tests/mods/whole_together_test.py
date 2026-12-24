@@ -2,7 +2,7 @@
 """Two whole games play together with mods (WS2), in two real windows on this computer: Ana opens her world, Ben comes with no mods at all, gets
 hers, sees what they do, and changes along when she saves a file. Real session, real net, real mods: no doubles.
 
-It needs the program with mods (docs/status/ws2-for-ws1.patch) and a page to open and join a world (docs/status/ws2-for-ws8.patch). Without them
+It needs the program with mods (docs/status/ws2-for-ws1.patch) and a page to open and join a world (WS8, version 0.0.16). Without them
 it says so and tests nothing.
 
   whole_together_test.py --show      also prints both logs
@@ -15,8 +15,8 @@ import time
 import whole_test as whole
 from whole_test import ROOT, OUT, Play, well
 
-if 'Join this address' not in (ROOT / 'src/net/net.goose').read_text():
-    print('not tested: nobody can open or join a world yet (docs/status/ws2-for-ws8.patch is not in src/ yet)')
+if not any('Join this address' in file.read_text() for file in (ROOT / 'src/net').glob('*.goose')):
+    print("not tested: nobody can open or join a world yet (it needs WS8's version 0.0.16)")
     sys.exit(0)
 
 # The world counts. Every screen shows the number on a button, says what it sees, and tells the world when somebody taps it.
@@ -62,6 +62,16 @@ def together(play):
     raise AssertionError(f'the page Play together does not open; there are {list(play.game.buttons())}')
 
 
+def join(ben):
+    together(ben)
+    x, y = ben.has('Address')
+    ben.game.tap(x, y + 12)
+    time.sleep(0.3)
+    ben.game.type('127.0.0.1')
+    time.sleep(0.3)
+    ben.game.tap('Join this address')
+
+
 def main():
     whole.build_pc.linux()
     ana_files, ben_files = OUT / 'ana', OUT / 'ben'
@@ -90,13 +100,7 @@ def main():
 
         ben.turn_on('mine', 'mine')
         ben.says('ben.mine: mine 100')
-        together(ben)
-        x, y = ben.has('Address')
-        ben.game.tap(x, y + 12)
-        time.sleep(0.3)
-        ben.game.type('127.0.0.1')
-        time.sleep(0.3)
-        ben.game.tap('Join this address')
+        join(ben)
         ana.until(lambda: ana.has('Let in'), 'the question of the game whether somebody may come in')
         ana.game.tap('Let in')
         begun = time.time()
@@ -104,6 +108,9 @@ def main():
         ben.picture('question')
         own = max(int(line.split()[-1]) for line in ben.game.lines if 'ben.mine: mine ' in line)
         well('Ben is asked first, after', not sees(ben), f'{(time.time() - begun) * 1000:.0f} ms')
+        ben.game.tap('Always trust mods from')
+        ben.until(lambda: ben.has('Mods with graphics code'), 'what the switch does not cover')
+        ben.picture('trust')
         begun = time.time()
         ben.game.tap('Join')
         ben.until(lambda: sees(ben), 'the counter of Ana on the screen of Ben', 30)
@@ -150,6 +157,29 @@ def main():
         line = len(ben.game.lines)
         time.sleep(1.2)
         well('Ben leaves, and has only his own mod again', not sees(ben, line) and not list((ben_files / 'mods').glob('me.*')) and any('ben.mine: mine' in x for x in ben.game.lines[line:]))
+
+        # A new mod of Ana, and Ben comes again. He trusts her now: no question.
+        extra = ana_files / 'mods/me.extra'
+        extra.mkdir()
+        (extra / 'world.goose').write_text(MINE.replace('mine', 'extra'))
+        time.sleep(1)
+        ana.turn_on('extra', 'extra')
+        ana.says('me.extra: extra 20')
+        line = len(ben.game.lines)
+        begun = time.time()
+        join(ben)
+        asked = False
+        while not sees(ben, line):
+            asked = asked or bool(ben.has('Not now'))
+            if ana.has('Let in'):
+                ana.game.tap('Let in')
+            assert time.time() - begun < 30, f'Ben does not come in again; there are {list(ben.game.buttons())}'
+            time.sleep(0.1)
+        got = list((ben_files / 'cache/guest').iterdir())
+        well('Ben comes again and trusts Ana now: he gets her new mod without a question, after', not asked and len(got) > 2, f'{(time.time() - begun) * 1000:.0f} ms')
+        together(ben)
+        ben.game.tap('Leave')
+        time.sleep(1)
         line = len(ana.game.lines)
         ana.until(lambda: sees(ana, line), 'the counter of Ana, who plays on')
         codes = ana.close(), ben.close()
