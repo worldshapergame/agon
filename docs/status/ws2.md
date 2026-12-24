@@ -16,27 +16,30 @@ One cause of lost taps and one of lost letters are found, both in the stand-in `
 **Not landed.** `scripts/land.py` ran four times on 2026-12-24 between 01:24 and 01:49 UTC, and each time one test stopped it: `app/check`, `app/shell`, `app/shell`, `audio/game`. It is
 one fault, and it is in the base 0.0.18 without any work of WS2 too (`app/check` and `app/shell` failed there on this computer at 01:38 UTC): the real `world` waits for its
 shaders in the first picture, 8 to 11 seconds on a computer without a graphics chip, and the tests give the start page 10 seconds. All 72 tests of the base 0.0.17 with WS2's work had
-passed at 01:21 UTC. `docs/status/ws2-for-ws1-and-ws3-start.patch` repairs it.
+passed at 01:21 UTC. `docs/status/ws2-for-ws1-and-ws3-start.patch` repairs it, in two places: the start page does not wait for the world (`world::built()`), and a shader that a picture
+waits for is made at once instead of after all others in the queue (`native/vk/vk_pipeline.c`). In the joined copy with the patch, `app/shell` passed at 02:15 UTC (with the first half only),
+and the page Check this computer waited 77 ms at most for a shader instead of 9,638 ms (02:19 UTC). `audio/game` was not run again with the patch.
 
 **Next, in this order:**
 
-1. **Landing.** First `ws2-for-ws1-and-ws3-start.patch` has to be in the base (WS3: `src/world/pages.goose`, WS1: one line of `src/main/game.goose`). Then run `scripts/land.py`.
+1. **Landing.** First `ws2-for-ws1-and-ws3-start.patch` has to be in the base (WS3: `src/world/pages.goose`; WS1: one line of `src/main/game.goose`, and `native/vk/vk_pipeline.c`). Then run `scripts/land.py`.
    This branch holds unlanded work of WS1, WS3, WS4, WS6 and WS8 since 02:03 UTC. Landing it brings all of that too. To land WS2 alone, begin at `7c3e513`.
    Without `ws2-for-ws1.patch` the landed game shows the page Mods, but runs no code of mods.
 2. Shader hooks: the places where the engine calls them (`ws2-for-ws6.patch` has the sky; the rest is listed in `docs/MODDING.md` §23), the numbers `MAT_…` in the job
    (`src/mods/hooks.goose`), passes of mods.
 3. What stands under "Half done" and "Not built": engine patches, the editor.
 
-**The patches of WS2 for others.** All fit on this branch as it is (checked with `git apply --check`, 2026-12-24 02:03 UTC). The whole game runs mods only with the first two.
+**The patches of WS2 for others.** All seven fit on this branch, one after the other in this order but the numbers last (tried 2026-12-24 02:20 UTC). The whole game runs mods only with the first two.
 
 | Patch | For | What it does |
 | --- | --- | --- |
 | `ws2-for-ws1.patch` | WS1 | the build with `agonc` and `libagonmod`, starting the compiler on Android, closing the page Mods |
 | `ws2-for-ws3.patch` | WS3 | a mod that changes a number no longer makes the land new |
-| `ws2-for-ws1-and-ws3-start.patch` | WS3, WS1 | `world::built()`: the start page answers while the driver still builds the shaders of the world |
+| `ws2-for-ws1-and-ws3-start.patch` | WS3, WS1 | `world::built()`: the start page answers while the driver still builds the shaders of the world. A shader that a picture waits for is made before all others |
 | `ws2-for-ws1-taps.patch` | WS1 | the stand-in `ui`: a button is known by the title of its panel, not by how many panels came before; a tap on a field does not bring the old text back |
 | `ws2-for-ws1-licences.patch` | WS1 | the page Licences shows TinyCC and glslang, which come with `ws2-for-ws1.patch`. Their licences ask for that text wherever they are given on |
 | `ws2-for-ws6.patch` | WS6 | the renderer calls the hook `sky`, and finds a pass by the name of its shader |
+| `ws2-for-ws1-matter-numbers.patch` | WS1 | only together with WS4's `a479567`: `tests/app/report.py` gets WS4's three new known numbers (`docs/status/ws4.md`). `app/check` fails without them |
 
 On this branch alone `whole_test.py`, `whole_together_test.py` and `whole_phone_test.py` say "not tested".
 
@@ -113,12 +116,12 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 
     git clone https://github.com/worldshapergame/agon build/others/all, there: git checkout -B whole origin/<this branch>
     git merge origin/freebuff/<branch> for each other workstream with newer work (list: git branch -r)
-    git apply docs/status/ws2-for-*.patch (all six; leave out what the base has already)
+    git apply docs/status/ws2-for-*.patch (all seven; leave out what the base has already)
     python3 scripts/build_pc.py linux, then: python3 tests/mods/whole_test.py --pictures and python3 tests/mods/whole_together_test.py --pictures
     python3 tools/phone.py on android-16 (it builds the APK), then: python3 tests/mods/whole_phone_test.py --pictures, then: python3 tools/phone.py off
 
 The build takes two and a half minutes. This branch holds since 02:03 UTC, 2026-12-24: WS1 `8370ea9`, WS3 `9e455be`, WS4 `a479567`, WS6 `dec7fa8`, WS8 `9ee7fb4` and
-`freebuff-base` `7b5dc58` (0.0.18). So the joined copy is this branch and the six patches, nothing else. `docs/status/ws4-check.patch` is applied to `src/main/check.goose` (WS1's file),
+`freebuff-base` `7b5dc58` (0.0.18). So the joined copy is this branch and the seven patches, nothing else. `docs/status/ws4-check.patch` is applied to `src/main/check.goose` (WS1's file),
 because the program does not type-check without it. 14 packages are real; `logic`, `ui`, `build` and `solid` are still stand-ins.
 The program for Windows was built with the patch before the base 0.0.17; nobody has started it.
 

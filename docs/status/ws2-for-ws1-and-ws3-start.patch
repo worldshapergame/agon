@@ -1,5 +1,5 @@
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index a5fa40d..ff9a243 100644
+index 20ccca2..95d2727 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -1461,6 +1461,7 @@ fn preview(w: World&, stroke: u32, e: const Edit&);              // only in the
@@ -10,11 +10,32 @@ index a5fa40d..ff9a243 100644
  fn prepare_frame(w: World&, view: const core::View&, hidden: core::PieceId);   // windows and pages (§6); hidden: the own body
  fn statistics(w: const World&) -> Statistics;
  struct Statistics { pages: i32 = 0, asked: i32 = 0, baked: i32 = 0 }
+diff --git a/native/vk/vk_pipeline.c b/native/vk/vk_pipeline.c
+index b784ae2..14ab85a 100644
+--- a/native/vk/vk_pipeline.c
++++ b/native/vk/vk_pipeline.c
+@@ -384,6 +384,16 @@ bool pipeline_bind(VkCommandBuffer cmd, const Handle *h, Bytes push, bool graphi
+     if (SDL_GetAtomicInt(&p->state) == 0) {
+         uint64_t start = SDL_GetTicks();
+         SDL_LockMutex(mutex);
++        Pipeline **at = &first;                         // a picture waits for this one: if the thread has not begun it, it is made here and now, before all that nobody waits for
++        while (*at && *at != p) at = &(*at)->next;
++        if (*at) {
++            *at = p->next;
++            SDL_UnlockMutex(mutex);
++            bool fine = make(p);
++            SDL_LockMutex(mutex);
++            cache_grew = true;
++            SDL_SetAtomicInt(&p->state, fine ? 1 : 2);
++        }
+         while (SDL_GetAtomicInt(&p->state) == 0) SDL_WaitCondition(changed, mutex);
+         SDL_UnlockMutex(mutex);
+         if (SDL_GetTicks() - start > 20) host_logf(1, "waited %d ms for the shader %s", (int)(SDL_GetTicks() - start), p->name);
 diff --git a/src/main/game.goose b/src/main/game.goose
-index 959eacb..699ac9a 100644
+index 12289d9..e3497e9 100644
 --- a/src/main/game.goose
 +++ b/src/main/game.goose
-@@ -79,7 +79,7 @@ export fn agon_screen_begin() {
+@@ -84,7 +84,7 @@ export fn agon_screen_begin() {
  export fn agon_frame_end() {
      if check::is_open() { check::frame(dt); gfx::frame_end(); hear(true); return; }
      ui::camera(u, view); player::draw(p, s, view, u);
