@@ -23,6 +23,8 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4743920-20261224-1439-android11-v30-sideways.png`](4743920-20261224-1439-android11-v30-sideways.png): no text
+- [`4743937-20261224-1422-android11-v30-five-random-worlds.png`](4743937-20261224-1422-android11-v30-five-random-worlds.png): no text
 - [`4744101-20261224-1138-android11-slow-driver-world-5-before-and-after.png`](4744101-20261224-1138-android11-slow-driver-world-5-before-and-after.png): Virtual Android 11 with one processor core, a pretended driver that gives up after 2.0 s, world 5, first start. Left: WS6 6b2cfc9 (v0.0.29), the driver gave up while the land was made. Right: the new first look of WS3, the picture stayed.
 - [`4744152-20261224-1047-render-weak-virtual-phone-left-while-loading.png`](4744152-20261224-1047-render-weak-virtual-phone-left-while-loading.png): Virtual phone: the land loads; the home button, and Android ends the app; the next start draws the whole light again (before: the low light in every later start). Right: after two real crashes in a row, the simplest picture and the card that offers the log
 - [`4744160-20261224-1039-android11-slow-driver-one-piece-and-small-pieces.png`](4744160-20261224-1039-android11-slow-driver-one-piece-and-small-pieces.png): Virtual Android 11 with one processor core, a pretended driver that gives up after 2.0 s, world 6. Left: land and light of the first picture in one piece, the driver gave up. Right: all in small pieces, the picture stayed.
@@ -112,5 +114,3 @@ Rules:
 - [`4745449-20261223-1310-android16-check-this-phone-done.png`](4745449-20261223-1310-android16-check-this-phone-done.png): Android 16: the page Check this phone after its minute. All tests are ok, the world is the same as on the PC after 180 ticks. The speeds are those of software graphics.
 - [`4745449-20261223-1310-android16-start-under-camera-hole.png`](4745449-20261223-1310-android16-start-under-camera-hole.png): Android 16 (virtual phone, 1080 x 2400, software graphics): the first page of the APK. The title stays below the camera hole.
 - [`4745449-20261223-1310-android16-turned-beside-camera-hole.png`](4745449-20261223-1310-android16-turned-beside-camera-hole.png): The same page on the phone turned by 90 degrees: the wide layout stays right of the camera hole.
-- [`79fefe0-20261224-1422-v30-phone-android11-five-random-worlds.png`](79fefe0-20261224-1422-v30-phone-android11-five-random-worlds.png): no text
-- [`79fefe0-20261224-1439-v30-phone-android11-sideways.png`](79fefe0-20261224-1439-v30-phone-android11-sideways.png): no text

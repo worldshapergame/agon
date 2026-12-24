@@ -17,7 +17,7 @@ Updated: 2026-12-24 14:58 UTC. **In the base as v0.0.30, commit `79fefe0`, lande
   The log names a new longest piece only when it is a quarter and 50 ms longer than the last one named, so the true longest can be up to about 1.3 s for v0.0.30 (and 4.5 s for v0.0.29). Still under the 2 s of the Adreno's driver.
 - **The very first starts on a new virtual phone do not count:** 13.5 s and 2.67 s were seen there. Its driver makes its own code when a shader is used for the first time. A real phone's driver does that differently; whether a first start there has such a piece is not known.
 - The times are longer than in older tables, because the landed app is made for ARM and this phone has to translate it.
-- **Held sideways** (one start): picture 1 after 56.5 s, longest piece 1.02 s, the land is complete up to both edges (`images/79fefe0-20261224-1439-v30-phone-android11-sideways.png`).
+- **Held sideways** (one start): picture 1 after 56.5 s, longest piece 1.02 s, the land is complete up to both edges (`images/4743920-20261224-1439-android11-v30-sideways.png`).
 - **Updating** over v0.0.29 works: *Continue* opens the same world at the same place (looked at before and after).
 - **A quick turn is still untested.** Tried three times; in the last try a picture before and one after showed that the view had not turned, because the phone had gone back to upright and the finger was outside of its screen. The two tries before had no picture from before, so they prove nothing.
 
@@ -30,7 +30,7 @@ The cure, line 38: `fn place() -> agon::Pos {{ return agon::pos(100.0, 2000.0, 1
 A second, smaller thing: in a new folder, where the software driver has not stored any shaders yet, the same test stopped 2 of 2 times later on, "waited in vain" (lines 271 and 264), because one picture took up to 16.6 s while a shader was made. The third run passed. That was v0.0.29 without this branch.
 
 **For the owner, still untested:** a quick turn in the first moment after the start (the first look is narrower now, so the land at the sides can be coarse for a moment), and all of this on a real phone. Sideways is tested now, on the virtual phone.
-**For WS8, not urgent:** a new game always looks to -z. Of 1,000 random worlds 93 have rock nearer than 5 m straight ahead (12 nearer than 2 m), and the picture then shows nothing but rock; 67 of the 93 are free for more than 30 m to the back or to a side. `ground` in `src/session/session.goose` could also choose the way to look. Seen on the phone: the fourth picture in `images/79fefe0-20261224-1422-v30-phone-android11-five-random-worlds.png`.
+**For WS8, not urgent:** a new game always looks to -z. Of 1,000 random worlds 93 have rock nearer than 5 m straight ahead (12 nearer than 2 m), and the picture then shows nothing but rock; 67 of the 93 are free for more than 30 m to the back or to a side. `ground` in `src/session/session.goose` could also choose the way to look. Seen on the phone: the fourth picture in `images/4743937-20261224-1422-android11-v30-five-random-worlds.png`.
 **For WS6, still open:** the longest pieces are `primary` (up to 1.02 s) and `bounce` (0.97 s) now, on the slow virtual phone. Not urgent; how to cut it is in "For WS6: exact lines".
 
 **What came with it:** the first look at the land counts its work on the chip and makes only what the picture needs (v0.0.29 could still lose the chip there: "The newest version of WS6 in four worlds"); the land comes back after a crash of the driver; pieces are saved; falling, carrying and copying of pieces, which wait for WS8.
