@@ -30,7 +30,7 @@
 - Pictures: `images/4744347-…-render-phone-three-tries-loading-line-below-the-note.png`, `images/4744347-…-render-phone-loading-line-counts-with-a-slow-driver.png`
 - To do the trial again: `ws6-tools/trial/` (`make.py` puts the slow driver into a copy of `vk_pipeline.c`; it is never committed)
 
-**All tests, one run, `8463d6c` on base v0.0.27 (`d254057`), begun 08:10:** still running when this was written
+**All tests, one run, `8463d6c` on base v0.0.27 (`d254057`), begun 08:10, 983 s:** 118 tests, **117 passed, 1 failed**. The one was `render/store`, my own new test: it ended while a shader was still being made. Repaired in `79feff5`, passes alone with the checker on; not run again with all others
 
 - Before that a run on `61a8376` was cut off by a restart of the runner after 66 tests: 65 passed, `mods/whole_together` failed. That one opens two whole games. It had never run with the land drawn, and it found this:
   **without a graphics chip a guest fell behind the host for good.** A picture of the land takes about a second there, and a guest may catch up at most 8 ticks for each picture. Now the world gets twice the time of a picture before
