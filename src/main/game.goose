@@ -134,7 +134,7 @@ fn line_at() -> f32 { return host::safe_insets().y + (if g.note.len > 0 { 108.0 
 fn say_wait() {
     let all = host::screen(); let made, many = render::made(r); let seconds = floor((host::now_ms() - opened_at) / 1000.0) as! i64;
     if made != counted { counted = made; var line: u8[>..] = []; format(line, "land: ", made, " of ", many, " shaders after ", seconds, " s"); host::log(1, line); }
-    if seconds < 1 { return; }                                // a phone that has them all needs no text
+    if seconds < 1 && made == many { return; }                // a phone that has them all needs no text. Else it stands in the first picture already: some drivers show no second one before all is made
     waited = true;
     var text: u8[..200] = "The light is loading\n"; format(text, made, " of ", many, " parts ready, ", seconds, " s. This can take minutes.");
     let wide = min(440.0, all.w - 24.0);
