@@ -31,7 +31,7 @@ struct Early {
 }
 
 // Its shader is the first that the renderer asks for: it is there long before the others
-fn early_open(e: Early&) { if e.pipeline.generation == 0 { e.pipeline = gfx::graphics("render/final.vert", "render/early.frag"); } }
+fn early_open(e: Early&) { if e.pipeline.generation == 0 { e.pipeline = gfx::graphics("render/final.vert", "render/early.frag", 4); } }
 
 fn early_shape(e: Early&, wide: i32, high: i32) {
     if e.window == [wide, high] || wide <= 0 || high <= 0 { return; }
@@ -128,14 +128,14 @@ fn early_work(r: Renderer&, e: Early&, w: const world::World&, view: const core:
     }
     return e.whole;
 }
-fn early_show(e: Early&) {                                                 // always a picture: the land, or the sky before it; only black as long as even its own shader is not made
+fn early_show(e: Early&, dark: f32 = 0.0) {                                                 // always a picture: the land, or the sky before it; only black as long as even its own shader is not made
     gfx::screen_begin();
     let done, worked = gfx::is_ready(e.pipeline);
     if !done || !worked || e.size[0] == 0 { return; }
     if e.changed { gfx::write_texture(e.texture, e.pixels[..e.size[0] as i64 * e.size[1] * 4]); e.changed = false; }
-    let nothing: u8[] = [];
+    let push = [dark];                                                    // down to this part of the height it is darker, behind the line of text
     gfx::put(40, e.texture);
-    gfx::draw(e.pipeline, nothing, 3);
+    gfx::draw(e.pipeline, bytes_of(push), 3);
     if e.whole { e.shows += 1; }
 }
 // The real picture may take over: the land was on the screen, so that the player looks at it while a slow driver makes its first real one

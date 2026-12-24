@@ -5,7 +5,8 @@
 layout(location = 0) in vec2 place;
 layout(location = 0) out vec4 shown;
 layout(binding = AT_PICTURE + 8) uniform sampler2D picture;
+layout(push_constant) uniform Push { float dark; };                         // down to this part of the height stands the line that counts the shaders; 0: there is none
 void main() {
-    float dark = 0.7 * (1.0 - smoothstep(0.14, 0.28, place.y));                // behind the line that counts the shaders, so that it can be read before a bright sky
-    shown = vec4(textureLod(picture, place, 0.0).rgb * (1.0 - dark), 1.0);
+    float less = dark > 0.0 ? 0.7 * (1.0 - smoothstep(dark, dark * 1.8, place.y)) : 0.0;             // so that it can be read before a bright sky
+    shown = vec4(textureLod(picture, place, 0.0).rgb * (1.0 - less), 1.0);
 }

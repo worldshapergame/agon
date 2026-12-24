@@ -101,7 +101,7 @@ export fn agon_frame_end() {
     if early() {
         let had = r.early.whole;
         if render::early_work(r, r.early, w, view, m.now, if had { 8.0 } else { 60.0 }) && !had { var line: u8[>..] = []; format(line, "land: first drawn by the processor, ", round(host::now_ms() - opened_at), " ms after Start, ", r.early.rays, " rays"); host::log(1, line); }
-        render::early_show(r.early);
+        render::early_show(r.early, (line_at() + 70.0) / max(host::screen().h, 1.0));
     }
     else if ready && !covered {
         how_long(); session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people(); picture = render::frame(r, w, m, c, view, dt);
@@ -130,14 +130,15 @@ fn made() -> bool {
 }
 var asked = false;                var frames: i64 = 0;              var entered = false;              var began_at = 0.0;               var opened_at = 0.0;              var drawn: i64 = 0;                var waited = false;               var counted: i64 = -1;
 fn wait_begins() { opened_at = host::now_ms();  entered = false;  drawn = 0;  counted = -1;  waited = false;  if LAND { render::early_again(r.early); } }
+fn line_at() -> f32 { return host::safe_insets().y + (if g.note.len > 0 { 108.0 } else { 12.0 }); }      // a note of `app` stands above: the line goes below it
 fn say_wait() {
     let all = host::screen(); let made, many = render::made(r); let seconds = floor((host::now_ms() - opened_at) / 1000.0) as! i64;
     if made != counted { counted = made; var line: u8[>..] = []; format(line, "land: ", made, " of ", many, " shaders after ", seconds, " s"); host::log(1, line); }
     if seconds < 1 { return; }                                // a phone that has them all needs no text
     waited = true;
     var text: u8[..200] = "The light is loading\n"; format(text, made, " of ", many, " parts ready, ", seconds, " s. This can take minutes.");
-    let wide = min(440.0, all.w - 24.0); let edges = host::safe_insets();
-    if ui::card(u, core::Rect { x: (all.w - wide) * 0.5, y: edges.y + 12.0, w: wide, h: 82.0 }, "") { ui::label(u, text); ui::card_end(u); }       // no title, so no cross: it is no page and holds nobody up
+    let wide = min(440.0, all.w - 24.0);
+    if ui::card(u, core::Rect { x: (all.w - wide) * 0.5, y: line_at(), w: wide, h: 82.0 }, "") { ui::label(u, text); ui::card_end(u); }       // no title, so no cross: it is no page and holds nobody up
 }
 // How long a player waits for the land: in the log, and once on the screen if it was long.
 fn how_long() {
