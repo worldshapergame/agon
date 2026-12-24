@@ -38,6 +38,7 @@ root struct Pages {
     frame: u32 = 0, world: u32 = 0, version: u32 = 0, renewed: u32 = 0, clears: i64 = -1,       // renewed: for which opening of the chip the pages were made
     sharp: f32 = 2.0, finest_sharp: f32 = 1.4, swept: u32[2] = [0; 2],       // sharp: P_SHARP in pages.glsl; it changes by itself, see `listen`; swept: how many bricks and lists were seen lately when they were last counted
     windows: Window[32] = [Window { .. }; 32],
+    looks: i64 = 0, looked: u32 = 0, at_leisure: bool = false, pieces: i64 = 1, share: i32 = 4,       // (WS6) the first look, see look_around
     tickets: u32[..8] = [], counts: u32[8] = [0; 8], done: Statistics = Statistics { .. },
 }
 var pages = Pages { .. };
@@ -45,6 +46,7 @@ var pages = Pages { .. };
 fn limits(l: Limits) {                         // before the first frame, or it begins anew
     if pages.ready { gfx::destroy(pages.memory); gfx::destroy(pages.pool); }
     pages.ready = false;
+    pages.looked = 0;
     pages.limits = l;
 }
 
@@ -214,6 +216,7 @@ fn make_pages(w: World&, view: const core::View&) {
     }
     gfx::write_buffer(pages.memory, (P_LEVEL * 4) as u64, bytes_of(levels));
 
+    if jump { pages.looks = 0;  pages.pieces = 1;  pages.share = 1;  allow(1); }                          // (WS6)
     gfx::pass("pages");
     gfx::barrier();
     gfx::run(pages.plan, [], 1);
@@ -226,7 +229,9 @@ fn make_pages(w: World&, view: const core::View&) {
     gfx::barrier();
     sweep();
     work();
-    if jump { look_around(view); }
+    if pages.looks < ROUNDS * PIECES { look_around(view, if pages.at_leisure { pages.pieces } else { ROUNDS * PIECES }); }
+    if pages.looks == ROUNDS * PIECES { pages.looked = w.number; }
+    keep_pace();
     let ticket = gfx::read_later(pages.memory, (P_SPARE * 4) as u64, ((P_COUNTS - P_SPARE + 8) * 4) as u64);
     if pages.tickets.len == 8 { remove_at(pages.tickets, 0); }
     pages.tickets.push(ticket);
@@ -246,10 +251,18 @@ fn work() {
     for q in [Q_PAGES_NOW, Q_PAGES] { let one = [q]; gfx::run_indirect(pages.bake, bytes_of(one), pages.memory, ((P_QUEUES + q * 8) * 4) as u64); }
     gfx::barrier();
 }
-// After a jump nothing is known: rays look around and ask, and what they ask for is made, a few times over, before the first picture.
+// After a jump nothing is known: rays look around and ask, and what they ask for is made, a few times over, before the first picture. (WS6) All of it in one
+// piece of work takes a weak chip seconds, and the drivers of phones give up on a piece after about two. So a piece makes a quarter of what a usual frame makes,
+// and is handed over by itself. The game sets `at_leisure`: then the pieces are spread over some frames, one at first, more as soon as the chip has shown that it
+// is quick; `known` says when it is done. Else, as in tests, all are made before `prepare_frame` returns.
 struct Glance { right: f32[4] = [0.0; 4], up: f32[4] = [0.0; 4], ahead: f32[4] = [0.0; 4] }
-let ROUNDS: i64 = 48;                          // each makes as much as a usual frame, and is handed over by itself: drivers of phones end a piece of work that takes too long (about 2 s)
-fn look_around(view: const core::View&) {
+let ROUNDS: i64 = 12;                          // so often the rays ask
+let PIECES: i64 = 16;                          // and so many pieces of work follow each time
+let LOOK_MS: f32 = 120.0;                      // of the chip's time in a frame, in many short pieces, while only the coarse land and a line of text are seen
+let PACE_MS: f32 = 10.0;                       // and later: what takes longer makes less in a frame, down to a quarter
+fn known(w: const World&) -> bool { return pages.ready && pages.looked == w.number; }
+fn looked_share() -> i64, i64 { return pages.looks / PIECES, ROUNDS; }         // for the line that counts what is ready
+fn look_around(view: const core::View&, most: i64) {
     let half = sqrt((1.0 - core::exact_cos(view.fov_y_rad)) / (1.0 + core::exact_cos(view.fov_y_rad)));                // tan of half the angle
     let f = view.forward;
     let u = view.up;
@@ -258,9 +271,10 @@ fn look_around(view: const core::View&) {
     let wide = tall * 2.2;                     // as wide as any screen
     var g = Glance { right: [r[0] * wide, r[1] * wide, r[2] * wide, 0.0], up: [u.x * tall, u.y * tall, u.z * tall, 0.0], ahead: [f.x, f.y, f.z, tall / 270.0] };
     gfx::flush();
-    for i in 0..ROUNDS {
-        if i & 3 == 0 {                        // what they ask for takes up to four rounds to make
-            g.up[3] = i / 4;
+    for n in 0..most {
+        if pages.looks == ROUNDS * PIECES { break; }
+        if pages.looks % PIECES == 0 {
+            g.up[3] = pages.looks / PIECES;
             gfx::run(pages.ask, gfx::flat(g), 30, 20);
             gfx::barrier();
         }
@@ -269,7 +283,33 @@ fn look_around(view: const core::View&) {
         sweep();
         work();
         gfx::flush();
+        pages.looks += 1;
     }
+    if pages.looks == ROUNDS * PIECES && !pages.at_leisure { pages.share = 4;  allow(4); }
+}
+fn allow(quarters: i32) {                      // so many quarters of the usual work in one go
+    for i in 0..4 {
+        let usual = if i & 1 == 0 { pages.limits.blocks } else { pages.limits.pages };
+        let most = [(if usual * quarters < 4 { 1 } else { usual * quarters / 4 }) as! u32];
+        gfx::write_buffer(pages.memory, ((P_QUEUES + i * 8 + 7) * 4) as u64, bytes_of(most));
+    }
+}
+fn keep_pace() {                               // how long the chip took, a few frames ago, decides how much it gets now
+    if !pages.at_leisure { return; }
+    var times: gfx::PassTime[>..] = [];
+    gfx::times(times);
+    var ms: f32 = -1.0;
+    for &t in times { if t.name == "pages" { ms = t.ms; } }
+    if ms < 0.0 { return; }
+    if pages.looks < ROUNDS * PIECES {
+        if ms < LOOK_MS * 0.5 && pages.pieces < 64 { pages.pieces *= 2; }
+        if ms > LOOK_MS * 1.5 && pages.pieces > 1 { pages.pieces /= 2; }
+        return;
+    }
+    let before = pages.share;
+    if ms < PACE_MS * 0.4 && pages.share < 4 { pages.share *= 2; }
+    if ms > PACE_MS && pages.share > 1 { pages.share /= 2; }
+    if pages.share != before { allow(pages.share); }
 }
 fn tell_edits(w: World&, first: i32, eye: const Spot&) {
     var at_once: u32[256] = [0; 256];          // see P_AT_ONCE_IN in pages.glsl

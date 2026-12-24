@@ -23,6 +23,9 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744203-20261224-0956-android11-driver-gave-up-continue.png`](4744203-20261224-0956-android11-driver-gave-up-continue.png): Virtual Android 11 at 1280 x 2772, after two pretended crashes and "Back to the start page": the world is there, "Continue, World 1"
+- [`4744203-20261224-0956-android11-driver-gave-up-send-a-report.png`](4744203-20261224-0956-android11-driver-gave-up-send-a-report.png): Virtual Android 11 at the size of the Xiaomi (1280 x 2772), WS3's patch for a crashed driver, the driver was made to give up in the first real picture: "Send a report" opens the sharing window of Android
+- [`4744203-20261224-0956-android11-driver-gave-up-the-card.png`](4744203-20261224-0956-android11-driver-gave-up-the-card.png): Virtual Android 11 at the size of the Xiaomi (1280 x 2772), WS3's patch for a crashed driver, the driver was made to give up in the first real picture: the card that the player sees
 - [`4744267-20261224-0852-search-finds-the-planted-culprit.png`](4744267-20261224-0852-search-finds-the-planted-culprit.png): In a window on the PC, the pass "bounce" was made to crash: the table of the search names it, and the try without it stays
 - [`4744285-20261224-0834-after-a-loss-no-land-before-the-repair.png`](4744285-20261224-0834-after-a-loss-no-land-before-the-repair.png): In a window on the PC, 27 s after a pretended loss and "Try again", before the repair in src/world/pages.goose: sky and flat ground, no land
 - [`4744285-20261224-0834-driver-gave-up-the-card.png`](4744285-20261224-0834-driver-gave-up-the-card.png): In a window on the PC, a pretended loss of the graphics driver (WS3, test copy): the card "The picture stopped", with the rough view behind it
