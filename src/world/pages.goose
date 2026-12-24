@@ -257,7 +257,7 @@ fn work() {
 struct Glance { right: f32[4] = [0.0; 4], up: f32[4] = [0.0; 4], ahead: f32[4] = [0.0; 4] }
 let ROUNDS: i64 = 12;                          // so often the rays ask
 let PIECES: i64 = 16;                          // and so many pieces of work follow each time
-let LOOK_MS: f32 = 40.0;                       // of the chip's time in a frame, while nobody sees the land yet
+let LOOK_MS: f32 = 120.0;                      // of the chip's time in a frame, in many short pieces, while only the coarse land and a line of text are seen
 let PACE_MS: f32 = 10.0;                       // and later: what takes longer makes less in a frame, down to a quarter
 fn known(w: const World&) -> bool { return pages.ready && pages.looked == w.number; }
 fn looked_share() -> i64, i64 { return pages.looks / PIECES, ROUNDS; }         // for the line that counts what is ready

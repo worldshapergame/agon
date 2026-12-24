@@ -45,7 +45,7 @@ export fn agon_frame_begin() -> bool {
     if app::wants_check(g) != check::is_open() { if check::is_open() { check::close(); } else { check::open(); } }
     if wish == app::Wish.Quit { return false; }
     if app::untested(g) { app::tested(g, gfx::check_self()); }                  // first start, or another driver (§11 rule 9); takes seconds, so before a world begins
-    if wish != app::Wish.Stay { follow(); wish = app::Wish.Stay; }
+    if wish != app::Wish.Stay { if wish == app::Wish.Save { left_in_peace(); }  follow(); wish = app::Wish.Stay; }
     if check::is_open() { return true; }                      // the page Check this phone stands in place of everything else
     net::poll(n, s, host::now_ms());
     ui::begin(u, lists.events, host::screen(), host::safe_insets(), host::scale());
@@ -123,7 +123,7 @@ export fn agon_frame_end() {
     keep();
     if mods::poll() { reload_all(); }                         // files saved, switches used, builds finished
 }
-export fn agon_close() { if LAND && r.care.pictures > 4 && !r.care.held { note_step(false); } net::leave(n, s); if app::in_world(g) { session::save(s, w, m, c); } app::close(g, filled); host::close_app(); }
+export fn agon_close() { left_in_peace(); net::leave(n, s); if app::in_world(g) { session::save(s, w, m, c); } app::close(g, filled); host::close_app(); }
 
 fn reload_all() {
     matter::reload(m, d); logic::reload(c, d); world::reload(w, d); session::reload(s, d); player::reload(p, d);
@@ -251,6 +251,12 @@ fn say_report() {
 fn say_step() { var line: u8[>..] = []; render::care_say(r, line); host::log(1, line); }
 var noted: i64 = -1;                                          // if a first picture takes the whole game with it, the next start knows
 fn begun() { if noted != r.care.level && !r.care.held { noted = r.care.level;  note_step(true); } }
+// Somebody closes Agon or looks at another app: if Android ends it now, that was no picture that took the game with it
+fn left_in_peace() {
+    if !LAND || noted < 0 || r.care.held { return; }
+    if r.care.pictures > 5 { note_step(false); } else { host::storage_write("cache/light.txt", ""); }
+    noted = -1;                                               // and the next picture notes its beginning again
+}
 fn note_step(begun: bool) { host::storage_write("cache/light.txt", render::care_notes(r, begun)); }
 fn other_step(lost: bool) {
     let before = said;  said = r.care.level;

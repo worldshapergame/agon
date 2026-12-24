@@ -15,6 +15,7 @@ struct Weak {                                          // light/: `weak`
     first_pictures: i32 = 90,                          // so many pictures are handed to the chip pass by pass, so that no piece of work is long
     piece_ms: f32 = 8.0,                               // and later as many passes together as took this long in the pictures before
     good_pictures: i32 = 60,                           // after so many pictures it is noted that this chip can do it
+    good_ms: f32 = 2500.0,                             // or after so many milliseconds of its work, but not before the 6th picture: a slow chip is not a bad one
     slow_ms: f32 = 150.0,                              // a chip that needs longer than this for a picture
     slow_pictures: i32 = 30,                           // so many times one after the other goes over to `low`; 0: never
     bricks: i32 = 16384, lists: i32 = 1024,            // the land near the eye, with `low`: ready pieces, and lists of them
@@ -27,6 +28,7 @@ fn describe(s: const Weak&, name: const u8[:]) -> data::Field {
     if name == "first_pictures" { return field(data::Unit.None, 0.0, 100000.0, "Weak chips", "So many pictures at the beginning are handed to the chip in small pieces"); }
     if name == "piece_ms" { return field(data::Unit.None, 0.0, 1000.0, "Weak chips", "Later the passes of a picture go to the chip together until they take so many milliseconds"); }
     if name == "good_pictures" { return many(1.0, 100000.0, "Weak chips", "After so many pictures the game remembers that the chip can do it"); }
+    if name == "good_ms" { return many(1.0, 1000000.0, "Weak chips", "Or after so many milliseconds of the chip's work for real pictures"); }
     if name == "slow_ms" { return many(1.0, 100000.0, "Weak chips", "A chip that needs more milliseconds than this for a picture is slow"); }
     if name == "slow_pictures" { return field(data::Unit.None, 0.0, 100000.0, "Weak chips", "So many slow pictures one after the other go over to the light of `low`; 0: never"); }
     if name == "bricks" { return many(2048.0, 262144.0, "Weak chips", "So many pieces of the land near the eye are kept ready with `low`"); }
@@ -42,6 +44,7 @@ struct Care {
     why: u8[..160] = "",                               // in plain words, for the player and the log
     shown: i64 = 0, waiting: f32 = 0.0,                // real pictures since the chip was opened; milliseconds of work that were recorded and not handed over yet
     pictures: i64 = 0, slow: i64 = 0,                  // real pictures at this step, and how many of the last ones were slow
+    worked: f32 = 0.0,                                 // milliseconds of the chip for them
     held: bool = false,                                // this chip has drawn enough of them
     driver: u8[..200] = "",                            // whose notes these are: another driver begins anew
 }
@@ -61,7 +64,7 @@ fn step_down(r: Renderer&, to: i64, why: const u8[:]) {
     r.care.level = min(to, 2);
     r.care.why.clear();
     for c in why { if r.care.why.len < 160 { r.care.why.push(c); } }
-    r.care.pictures = 0;  r.care.slow = 0;  r.care.held = false;
+    r.care.pictures = 0;  r.care.slow = 0;  r.care.worked = 0.0;  r.care.held = false;
 }
 
 // Before `create`: what this chip has, and what was noted when Agon ran here before. `notes`: see care_notes
@@ -115,13 +118,16 @@ fn care_broken(r: Renderer&) -> bool {
     step_down(r, r.care.level + 1, "There is not enough graphics memory for this light.");
     return true;
 }
+// Enough real pictures were seen
+fn can_do(r: const Renderer&) -> bool { return r.care.pictures >= r.weak.good_pictures || (r.care.pictures > 5 && r.care.worked >= r.weak.good_ms); }
 // After each real picture; `ms`: what the chip needed for one. 1: from now on it is known that this chip can do it, 2: it was too slow too often and went one step down
 fn care_picture(r: Renderer&, ms: f32) -> i64 {
     r.care.pictures += 1;
     r.care.shown += 1;
     r.care.slow = if ms > r.weak.slow_ms { r.care.slow + 1 } else { 0 };
     if r.care.level == 0 && r.weak.slow_pictures > 0 && r.care.slow >= r.weak.slow_pictures && !by_processor() { step_down(r, 1, "The full light is too slow on this graphics chip."); return 2; }
-    if r.care.held || r.care.pictures < r.weak.good_pictures { return 0; }
+    if ms > 0.0 { r.care.worked += ms; }
+    if r.care.held || !can_do(r) { return 0; }
     r.care.held = true;
     return 1;
 }

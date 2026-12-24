@@ -76,6 +76,14 @@ fn main() {
     assert(begun_with(d, "0 begun", true) == 1 && begun_with(d, "1 begun", true) == 2 && begun_with(d, "2 begun", true) == 2);
     assert(begun_with(d, "2 held", false) == 0 && begun_with(d, "x", true) == 0 && begun_with(d, "", true) == 0);
 
+    // A chip is known to be good after enough pictures; a slow one after a few that took it long. Then the next start keeps the whole light
+    fn known_after(ms: f32) -> i64 {
+        var r = render::Renderer { .. };
+        for i in 1..200 { if render::care_picture(r, ms) == 1 { return i; } }
+        return 0;
+    }
+    assert(known_after(10.0) == 60 && known_after(100.0) == 25 && known_after(1250.0) == 6 && known_after(0.0) == 60);
+
     // The whole light
     var styles: setting::Named[>..] = [];
     setting::read_styles("../../../../mods/agon.base/terrain/hills.json", styles);

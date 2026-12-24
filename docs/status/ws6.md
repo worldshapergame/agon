@@ -1,6 +1,14 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 09:20 UTC)
+## Handover (read this first; refreshed 2026-12-24, 09:48 UTC)
+
+**Small steps for everybody, and an app for the real phone (2026-12-24, 09:26 to 10:25 UTC).** Still on the base **v0.0.27** (`d254057`); nothing is landed.
+
+- **The first look at the land goes to the chip in 192 small pieces** (12 rounds of 16, `look_around` in `src/world/pages.goose`), each at most a quarter of what a usual picture makes, each handed over by itself.
+  They are spread over frames while the coarse land and the loading line are seen: one piece in the first frame, then as many as the chip can do in about 0.12 s. No chip gets a big piece before it is known what it can do
+- **Every pass of the light goes by itself** in the first 90 pictures. Later short passes go together until they take 8 ms (`hand_over` in `src/render/weak.goose`, `piece_ms` in `weak.json`)
+- **The log is a file on Android too**: `log.txt`, and `log-before.txt` from the start before. The phone's own Files app shows them under *Agon*. A card *Send the log?* joins both and opens Android's share page. It comes when a chip gave up, and in the TEST app also 25 s after the first real picture (`report` in `weak.json`, 0 in the trunk)
+- **A healthy slow chip is no longer taken for a bad one.** Before, "this chip can do it" was noted after 60 pictures. Whoever closed Agon earlier got the low light next time. Now 6 pictures and 2.5 s of the chip's work are enough (`good_ms`), and closing or leaving Agon is no longer read as a crash (`left_in_peace` in `src/main/game.goose`)
 
 **A weak or crashing graphics chip no longer ends the game (2026-12-24, 08:28 to 09:20 UTC).** Branch `freebuff/d4565e630e4e1c82f33b4191`, still on the base **v0.0.27** (`d254057`): the new base of WS4 was not there yet at 09:25
 
@@ -60,7 +68,9 @@ The simplest step is 17.8 of 255 beside the whole light: no shadows, flat light,
   end of memory), `vk_resource.c` (`resources_again`: a thing that finds no room after a loss is gone, before the whole game ended), `abi.h` and `src/gfx/gfx.goose` (`DeviceInfo` has 122 bytes, before 82), `tests/host/shapes_test`, the block in `docs/ARCHITECTURE.md`
 - **WS2, `tests/mods/whole_test.py`:** new `answer()` (line 158): after a key or a tap it waits until other buttons are there, before 0.4 s. `page()` and `world()` use it. Why: without a chip a picture of the land takes a second, and a key pressed twice closed the page again
 - **WS2, `tests/mods/whole_together_test.py`:** `together()` uses `answer()`; `join()` waits for "Join World" before it taps the address, because the page moves up at that moment; the two numbers are compared when Ben says a new one, and he has up to 30 s to catch up. **The limit is the same: 60 ticks**
-- **WS3, `src/world/pages.goose`:** one line, `gfx::flush()` at the end of each round of `look_around`. Your branch has a better one (48 small pieces): in a conflict take yours
+- **WS3, `src/world/pages.goose`:** the first look in 192 small pieces, spread over frames (`look_around`, `keep_pace`, `allow`, `known`, `looked_share`; in `Pages`: `looks`, `looked`, `at_leisure`, `pieces`, `share`). Your branch `c697a76` has 48 rounds in one frame.
+  In a conflict keep mine for `look_around`, because yours puts all of it into one frame, and keep your `renewed` (`if pages.renewed != gfx::renewals() …`): a chip that was opened again needs it
+- **WS1, `native/platform/log.c` and `main.h`:** the log is a file on Android too, and the one of the start before is kept as `log-before.txt`
 
 ---
 
