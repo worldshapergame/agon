@@ -30,7 +30,16 @@ fn tick(s: session::Session&, w: world::World&, m: matter::Matter&, c: logic::Ci
 fn begin(s: session::Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&, file: const u8[:], rows: data::Row<matter::MaterialRecipe>[>..]&) {
     matter::create(m, 60000);
     matter::materials_take(m, rows);
-    assert(session::open(s, w, m, c, d, file, false));
+    if session::open(s, w, m, c, d, file, false) { return; }
+    print(file, " does not open: ", s.trouble);                             // which part it was
+    let at = session::index_before(file, s.held, session::bytes_in(file, s.held));
+    print("index at ", at, ", state ", session::load_state(s, w, m, c, at), ", tick ", s.tick, ", shapes ", w.kept.len);
+    var bytes: u8[>..] = [];
+    s.file.clear();  s.file.append(file);
+    print("load again ", session::load_state(s, w, m, c, at), ", matter part there ", session::part_of(s, "matter", session::NOWHERE, bytes), " ", bytes.len, " bytes, read ", matter::read(m, bytes));
+    bytes.clear();  print("logic part there ", session::part_of(s, "logic", session::NOWHERE, bytes), " ", bytes.len, " bytes, read ", logic::read(c, bytes));
+    bytes.clear();  print("world part there ", session::part_of(s, "world", session::REST_KEY, bytes), " ", bytes.len, " bytes, read ", world::read(w, bytes));
+    assert(false);
 }
 fn ::main() {
     assert(gfx::init(true));
