@@ -1,16 +1,16 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, @@TIME@@ UTC)
+## Handover (read this first; refreshed 2026-12-24, 12:46 UTC)
 
-**A plain picture for Philipi's phone (11:31 to @@TIME@@ UTC), not landed.** Base v0.0.29 (`dc95afe`), branch `freebuff/d4565e630e4e1c82f33b4191`. The app: `artifacts/@@APK@@`, made from the commit in its name.
-In that commit two switches in `mods/agon.base/light/weak.json` are on, `"plain": 1` and `"report": 25`; the commit after it sets both to 0 again, so nothing of it is on by default.
+**A plain picture for Philipi's phone (11:31 to 12:46 UTC), not landed.** Base v0.0.29 (`dc95afe`), branch `freebuff/d4565e630e4e1c82f33b4191`. The app: `artifacts/Agon-v0.0.29-TEST-plain-<commit>.apk`, made from the commit in its name.
+In that commit two switches in `mods/agon.base/light/weak.json` are on, `"plain": 1` and `"report": 40`; the commit after it sets both to 0 again, so nothing of it is on by default.
 
 - **The plain picture** (`src/render/plain.goose`, `shaders/render/plain.comp`; `"plain": 1`, read when Agon starts): one ray for each pixel, then its colour, the sun, the sky and haze by one short formula. No wavelengths, no shadows, no light from other surfaces,
   no light that is learned, no lines of light, nothing remembered from picture to picture. Water and glass let the ray straight through and mirror only the sky. It asks for 4 shaders of the renderer instead of 22 (with those of the land 14 instead of 32), and for 3 images instead of 20
 - **Its size follows the chip**: 540, 720, 900 or 1080 pixels along the short side, never less than 540. It begins with 900. More than 18 ms for a picture (the mean of 40): one size less; a size that would stay below 14 ms: one more (`plain_fit`)
 - **The step-down is honest now** (`care_warm`, `care_picture` in `src/render/weak.goose`): slow pictures count only in a warm game. Warm means: all shaders are made, also those that come later, the first look at the land near the eye is done, and 10 s have passed since (`settle`).
   Leaving Agon begins the 10 s anew. A chip that gives up still counts at once. The log says when the game got warm and how many slow pictures did not count
-- **The card with the log has two buttons**: *Download* puts `agon-log <date> <time>.txt` into the phone's Downloads folder (no permission needed; on a PC into the user's Downloads folder), *Share* opens Android's share page. In a test build the card comes back 3 minutes after a download
+- **The card with the log has two buttons** (it comes 40 s after the first picture in the TEST app): *Download* puts `agon-log <date> <time>.txt` into the phone's Downloads folder (no permission needed; on a PC into the user's Downloads folder), *Share* opens Android's share page. In a test build the card comes back 3 minutes after a download
 - **The log says how the game runs** (only if `report` is above 0): every 10 s the pictures per second, the longest wait, the size, and what each pass of the chip took
 
 **Seen on the virtual phone (Android 16, no graphics chip, 1080 x 2400; app data cleared before each start)**
@@ -20,12 +20,14 @@ In that commit two switches in `mods/agon.base/light/weak.json` are on, `"plain"
 | driver with a filled store | 150 ms, 5 in a row | 7 in a row, 674 ms | 23 s | the full light stayed through the cold start; the old rule would have dropped it at the 5th picture, 16 s. Then 5 slow pictures in the warm game: one step down at 27.6 s, rightly |
 | the same | 600 ms, a single one | none | 20.7 s | the full light for all 78 s; the note says `0 held` |
 | store half filled | 600 ms, 2 in a row | 5 in a row, 2,985 ms | 28 s | the full light stayed through the cold start, one step down after two pictures over 600 ms in the warm game |
-@@COLD5@@
+| **a true first start: the driver's store empty, two APKs being built beside it** | 1,200 ms, a single one | 2 in a row, **40,374 ms** | 110 s (picture 1 began after 55 s) | **the full light stayed, to the end of the run at 185 s; the note says `0 held`** |
 In these runs `"software": 1` judges the driver without a chip like a real one (else it never steps down by its speed), and a small mod on the phone set the limits and `"plain": 0`. The base game's limits are 150 ms, 30 in a row.
 
+- Pictures: `images/*-render-weak-phone-cold-start-keeps-full-light.png` (the 78 s run) and `images/*-render-weak-phone-true-first-start-keeps-full-light.png` (after 185 s)
+- One more run broke off when this machine stood still from 12:16 to 12:39 UTC; it counts for nothing
 - **Download, by hand on the same phone:** the card came, a tap on *Download*, and Android's own list of downloads has `agon-log 2026-12-24 11-54.txt`, 2,618 bytes, owner `com.brainiac.agon`, not pending. Picture: `images/*-main-phone-download-the-log.png`
-- **The plain picture** on the phone: `images/*-render-plain-virtual-phone.png`. The virtual phone draws it in @@PLAINMS@@
-- **Tests touched, each run once at the end:** @@TESTS@@. The whole suite was not run: nothing lands this turn
+- **The plain picture** on the phone: the one of the download, and `images/*-render-plain-beside-the-processors-picture.png` from the test. On this driver without a chip a picture of 900 x 2000 takes 0.3 to 0.5 s, so it says nothing about a real chip
+- **Tests touched, each run once at the end:** `render/plain` (new, 41.6 s), `render/weak` (31.1 s), `render/light` (6.7 s): 3 tests, all passed, 353 s; the schema of the data: 0 wrong. The whole suite was not run: nothing lands this turn
 
 **What I changed in files of others for this, and why** (the owner asked for the button)
 - **WS1, `platform/android/java/AgonActivity.java`** (`download`: MediaStore, the way since Android 10), **`native/platform/android.c`, `main.h`** (`android_download`), **`window.c`, `native/abi.h`, `src/host/host.goose`, the contract in `docs/ARCHITECTURE.md`** (`host::download(name, as_name, mime) -> bool`), **`src/main/game.goose`** (the card, `write_log`, `download_log`, the lines *warm* and *pace*)
