@@ -35,8 +35,13 @@
 - All tests, `032baf3`, 06:19: 91 of 114 ran, 87 passed, 4 failed. 23 of WS3's world tests did not run: I stopped there, because others waited for the lock
 - `render app mods/moddable mods/whole` on `beb8d36`, 06:42: 21 tests, 15 passed, 6 failed. All six were mine: `render/display`, `optics`, `sky` and `spectral` did not compile (`early.goose` used `clock` without
   importing `os`), `app/shell` (the cross of the loading line counted as an open page), `mods/moddable` (`mods/sdk/schemas/light.json` was older than the code)
-- After the repair, 06:45: `render/display`, `optics`, `sky` and `spectral` pass, each run alone. `app/shell` and `mods/moddable`: see the next lines
-- `app/shell` and `mods/moddable`: repaired, the run is on its way (06:47)
+- After the repair, 06:45: `render/display`, `optics`, `sky` and `spectral` pass, each run alone.
+  Then as one real test run of the repaired state: `app/shell` 36.4 s, `render/display`, `optics`, `sky`, `spectral`, `early`: **6 tests, all passed** (06:48). `check_moddable.py`: 0 wrong (06:47)
+- WS3's 23 world tests and `mods/moddable` were started at 06:49; result not in yet
+- The loading line without a cross, seen on the PC (06:48): `images/4744390-20261224-0649-render-loading-line-without-a-cross-pc.png`. With four compilers beside it the first land came 2.2 s after *Start*; alone it was 0.5 to 0.6 s.
+  Until then the start page stays on the screen
+- **The base is v0.0.26 now** (`6981ac3`, WS1). A merge into this branch was tried without changing files: two conflicts, `src/main/game.goose` (WS1's `together()` and `world::create` beside my early picture) and `images/INDEX.md`.
+  Not merged: all numbers above belong to the base v0.0.24. **Before landing: merge, solve these two, run all tests again**
 - The phone went away once after the trial, while a compiler ran beside it. Not looked into
 - **WS2, WS8:** `mods/whole` failed once in a fresh copy: WS3's new shaders had to be made for the first time, the program stood still for a minute, and the test waits 15 s.
   With the shaders made it passed (06:38, 73.0 s)

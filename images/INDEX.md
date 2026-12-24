@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744390-20261224-0649-render-loading-line-without-a-cross-pc.png`](4744390-20261224-0649-render-loading-line-without-a-cross-pc.png): The start page and the loading line after Start at 2, 4 and 8 s, PC without a graphics chip, phone-shaped window: no cross any more, a dark band behind the text, the land by the processor gets finer. Hills from the base v0.0.24, light and first picture WS6.
 - [`4744405-20261224-0634-render-after-start-on-phone-three-tries.png`](4744405-20261224-0634-render-after-start-on-phone-three-tries.png): Virtual phone, commit beb8d36, shaders stored: the first moment after Start, then the real picture of three tries, seen 7.1, 6.5 and 8.2 s after the tap
 - [`4744405-20261224-0634-render-loading-line-on-phone-with-a-slow-driver.png`](4744405-20261224-0634-render-loading-line-on-phone-with-a-slow-driver.png): Virtual phone whose driver was slowed down on purpose to 118 s for all shaders: the tap, then 2, 23, 34 and about 100 s later. The land is drawn by the processor, the line counts, never black. (The words You can look around were wrong and are changed since)
 - [`4744433-20261224-0606-render-land-by-the-processor-from-half-a-second.png`](4744433-20261224-0606-render-land-by-the-processor-from-half-a-second.png): PC, after the tap on Start: 0.3 s, 0.5 s, 2.3 s, 7 s, and the real picture after 12 s. The land is drawn by the processor until all shaders are made. Fault in this first try: the line of text runs off the screen, the colours are too pale
