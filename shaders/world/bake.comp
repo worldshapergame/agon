@@ -76,6 +76,7 @@ void main() {
     float v[9], dull[9];                       // distances to all matter, and to what light does not go through
     for (int y = 0; y < 9; y++) {
         w_here = y;
+        world_join(m[y]);
         float next = w_clears == 0 ? abs(m[y].d) : w_nearest();                // where water and stone meet there is a surface too
         next = clamp(next, 0.0, W_REACH) / m[y].steep * (m[y].d < 0.0 ? -1.0 : 1.0);
         atomicMin(k_low, int(next * 4096.0));

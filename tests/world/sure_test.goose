@@ -16,11 +16,13 @@ fn value(w: const world::World&, s: const world::Spot&, level: i32, detail: i32)
 fn main() {
     var wrong: i64 = 0;
     var places: i64 = 0;
-    for seed in 0..12 {
+    for seed in 0..14 {
         for n in 0..3 {
             setting::begin((n + 31 + seed * 100) as u32);
             var w = world::World { .. };
             world::create(w, 0, 1);
+            setting::pieces = if seed < 8 { 0 } else { 3 };            // the last ones with pieces
+            setting::open_pieces(w);
             let about = [0.2, 3.0, 40.0][n];
             let middle = world::moved(world::Spot { .. }, [0, (about * 32768.0) as! i64, 0]);
             for i in 0..60 {
