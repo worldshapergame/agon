@@ -18,6 +18,7 @@ import .search;
 import .code;
 import .hooks;
 import .live;
+import .today;
 import .turns;
 import .bridge;
 import .together;
@@ -395,11 +396,10 @@ fn idle_code(all: Reach&, m: const Installed&) -> u8[>..] {
     let why = no_code_because(all);
     return if why.len > 0 { with(t(all, "idle_because", "Its code does not run: {1}"), why) } else { t(all, "idle", "Its code does not run.") };
 }
-// The same for its shader hooks. agonc names the hooks that nothing in this version calls (a note about a file in shaders/).
+// The same for its shader hooks. That nothing calls a hook yet is told by today_sentence().
 fn idle_graphics(all: Reach&, m: const Installed&) -> u8[>..] {
     if !m.shaders || !is_on(m.id) || trouble_of(m.id).len > 0 { return str(); }
     var why = no_code_because(all);
-    for &s in said { if !s.error && s.id == m.id && s.file.starts_with("shaders/") { why = str(s.file, ": ", s.text); } }
     if chip_refused { why = t(all, "chip_refused", "the graphics chip does not take it"); }
     if why.len > 0 { return with(t(all, "idle_graphics", "Its graphics code does not run: {1}"), why); }
     return if hook_work != HookWork.Nothing || hook_wanted != hook_answered { t(all, "graphics_coming", "Its graphics code is being made ready.") } else { str() };
@@ -452,6 +452,7 @@ fn rows_mods(all: Reach&) {
         let wrong = count_wrong(all);
         if wrong > 0 { put_way(View.Conflicts, with(t(all, "wrong", "Conflicts and mistakes: {1}"), str(wrong))); }
         let why = no_code_because(all);
+        if !world_is_drawn() { say_text(t(all, "not_drawn", "This version of Agon does not show the world yet. What mods change in it cannot be seen.")); }
         if why.len > 0 && unit_runs { say_text(with(t(all, "some_code", "Not all code of mods runs now: {1}"), why)); }
         if why.len > 0 && !unit_runs { say_text(with(t(all, "no_code", "No code of mods runs now: {1}"), why)); }
     }
@@ -461,9 +462,10 @@ fn rows_mods(all: Reach&) {
         let m .= installed[at];
         if selecting { put_toggle(Act.Select, one_line(m), is_selected(m.id), m.id); continue; }
         put_toggle(Act.Switch, one_line(m), is_on(m.id), m.id);
-        var wrong = wrong_with(all, m);
-        if wrong.len == 0 { wrong = idle_code(all, m); }
-        if wrong.len == 0 { wrong = idle_graphics(all, m); }
+        say_text(idle_code(all, m));
+        say_text(idle_graphics(all, m));
+        say_text(today_sentence(all, at));
+        let wrong = wrong_with(all, m);
         let text: u8[>..] = if wrong.len > 0 { str(m.name, ": ", wrong) } else { with(t(all, "more", "More about {1}"), m.name) };
         put_button(Act.OpenMod, text, m.id);
     }
@@ -535,6 +537,7 @@ fn rows_mod(all: Reach&) {
     say_text(wrong_with(all, m));
     say_text(idle_code(all, m));
     say_text(idle_graphics(all, m));
+    say_text(today_sentence(all, at));
     if m.code && is_on(m.id) && runs_code(m.id) {
         var old = false;
         for &s in said { if s.error && s.id == m.id { old = true; } }

@@ -18,8 +18,8 @@ struct Work {                                                     // one table w
 fn build(d: const Store&, kind: const u8[:], only: const u8[:], map: const Map&, start: const u8[:], lines: Line[>..]&, out: u8[>..]&) -> bool {
     let folder, stem, one_file = split_once(kind, '/');
     let number = find_kind(d, folder);
+    noting = reader_of(kind, only, map);                          // first: also a folder that nobody has yet is one that the game reads
     if number == 0 { return false; }
-    noting = reader_of(kind, only, map);
     drop_notes() { n => n.reader == noting };                     // what it noted the last time
     var m: u8[>..] = [];                                          // also those that are taken out later, because others may be `like` them
     var slot: i32[>..] = [];

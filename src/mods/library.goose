@@ -17,6 +17,7 @@ struct Installed {
     tags: data::Span = data::Span { .. },                         // of its author and automatic ones, with spaces between
     code: bool = false, shaders: bool = false, patches: bool = false,
     changed: i64 = 0, bytes: i64 = -1,                            // bytes: -1: nobody asked yet
+    uses: u8 = 0,                                                 // what its code calls, see today.goose; 0: nobody looked yet
     guest: bool = false,                                          // it came with a visit to another player's world: only for that world, unless the player keeps it
     problem: u8[..160] = "",                                      // why it cannot be used
 }

@@ -82,6 +82,17 @@ fn changes(d: const Store&) -> u32 { return d.changes; }          // grows whene
 fn problems(d: const Store&) -> const Problem[:] { return noted; }
 fn is_unread(d: const Store&, problem: i64) -> bool { return notes[problem].path != 0; }     // problems()[problem] is about a field that no reader knows so far; one may still come
 fn conflicts(d: const Store&) -> const Conflict[:] { return d.conflicts; }
+// Which items of this folder does the game read? "*": all. "layout": only those. "": no part of the game asks for the folder, so what lies in it does nothing.
+fn read_items(kind: const u8[:]) -> u8[..96] {
+    var some: u8[..96] = [];
+    for &r in readers {
+        let folder, _, _ = split_once(r.kind, '/');
+        if folder != kind { continue; }
+        if r.only.len == 0 || r.only[0] == '-' { some.clear(); say(some, "*"); return some; }
+        if find(some, r.only) < 0 { say(some, if some.len > 0 { " " } else { "" }, r.only); }
+    }
+    return some;
+}
 fn world_hash(d: const Store&) -> u64 { return d.world; }    fn screen_hash(d: const Store&) -> u64 { return d.screen; }
 fn source(d: const Store&, i: i32) -> Source { return if i >= 0 && i < d.sources.len { d.sources[i] } else { Source { .. } }; }
 fn owner(d: const Store&, name: const u8[:]) -> i32 {             // the mod an item belongs to: "philipi.honey:honey"; 0: the base game

@@ -316,17 +316,18 @@ fn stepping() {                                                   // the cross, 
 
 fn until_shown(text: const u8[:]) { let began = host::now_ms(); while !is_there(text) && host::now_ms() - began < 5000.0 { frame(); sleep_ms(1); } shows(text); }
 // This program has neither agonc nor mod.c: no code of a mod can run here, and the pages have to say so. What mod.c would tell is told by hand then.
+fn until_hidden(text: const u8[:]) { let began = host::now_ms(); while is_there(text) && host::now_ms() - began < 5000.0 { frame(); sleep_ms(1); } hides(text); }
 fn honest_about_code() {
     put("mods/ana.clock/mod.json", "{ 'name': 'Clock', 'version': '1.0.0', 'author': 'Ana' }");
     put("mods/ana.clock/world.goose", "fn on_tick() {}\n");
     mods::scan();
     until_shown("More about Clock");                              // off: nothing to say
-    shows("Jam: Its graphics code does not run: the compiler is missing in this version of Agon");          // on, and it has a shader
+    shows("Its graphics code does not run: the compiler is missing in this version of Agon");          // on, and it has a shader
     press("Clock 1.0.0");
-    shows("Clock: Its code is being made ready and does not run yet.");
-    until_shown("Clock: Its code does not run: the compiler is missing in this version of Agon");
+    shows("Its code is being made ready and does not run yet.");
+    until_shown("Its code does not run: the compiler is missing in this version of Agon");
     shows("No code of mods runs now: the compiler is missing in this version of Agon");
-    press("Clock: Its code does not run: ");
+    press("More about Clock");
     titled("Clock");
     assert(is_flipped("On"));
     shows("Its code does not run: the compiler is missing in this version of Agon");
@@ -339,23 +340,23 @@ fn honest_about_code() {
     while is_there("Its code does not run") && host::now_ms() - began < 5000.0 { frame(); sleep_ms(1); }
     hides("Its code does not run");
     press("Back");
-    shows("More about Clock");
+    hides("Its code does not run");
     shows("Not all code of mods runs now: ");                     // the newest job had no answer
     mods::attached(false);                                        // it ended
-    until_shown("Clock: Its code does not run: ");
+    until_shown("Its code does not run: ");
 
     let key = str(mods::wanted_key);                              // a unit from the cache, and a game without mod.c: nobody ever asks for it
     host::storage_write(str("cache/code/", key, "/said.txt"), "\n");
     host::storage_write(str("cache/code/", key, "/unit.c"), "int x;");
     mods::answered_key.clear();
-    until_shown("Clock: Its code does not run: this version of Agon has no part that runs it");
+    until_shown("Its code does not run: this version of Agon has no part that runs it");
     assert(mods::next_unit() == "int x;");                        // somebody asks
-    until_shown("Clock: Its code is being made ready and does not run yet.");
+    until_shown("Its code is being made ready and does not run yet.");
     mods::built("", "no memory");                                 // refused: made once more, then it is told
-    until_shown("Clock: Its code does not run: ");
+    until_shown("Its code does not run: ");
     mods::built("mod 0 ana.clock\n", "");
     mods::attached(true);
-    until_shown("More about Clock");
+    until_hidden("Its code");
     mods::fault(0, 0, "goose runtime error: index 7 out of bounds (length 3) (m0/world.goose:1)");
     until_shown("Clock: It was stopped: world.goose line 1: index 7 out of bounds (length 3)");
     press("Clock: It was stopped");
@@ -367,6 +368,33 @@ fn honest_about_code() {
     until_shown("More about Jars");
     hides("Clock 1.0.0");
     print("ok      a mod whose code does not run says so, in the list and on its own page, with the reason");
+}
+
+// What the game has no part for yet is told before a mod is turned on. This program reads matter/ (boils()), and no other folder.
+fn honest_about_today() {
+    shows("This version of Agon does not show the world yet.");
+    put("mods/ana.ice/mod.json", "{ 'name': 'Ice', 'version': '1.0.0', 'author': 'Ana' }");
+    put("mods/ana.ice/parts/fan.json", "{ 'add': { 'fan': {} } }");
+    put("mods/ana.ice/shaders/finish.glsl", "// none");
+    put("mods/ana.smoke/mod.json", "{ 'name': 'Smoke', 'version': '1.0.0', 'author': 'Ana' }");
+    put("mods/ana.smoke/world.goose", "fn on_part(p: agon::Part, t: agon::Tick) { agon::pour(p.at, 0.1, \"smoke\"); }\n");
+    mods::scan();
+    until_shown("Ice 1.0.0");
+    shows("Does nothing yet in this version of Agon: parts, shaders/finish.glsl");
+    shows("A part of it does nothing yet in this version of Agon: parts");       // its code; there are materials here
+    let begun = data::read_items("matter");
+    assert(begun == "*" && data::read_items("tools").len == 0);
+    press("More about Ice");
+    titled("Ice");
+    shows("Does nothing yet in this version of Agon: parts, shaders/finish.glsl");
+    fits_on_the_screen("a mod that does nothing yet");
+    press("Delete Ice");
+    press("Delete");
+    press("More about Smoke");
+    shows("A part of it does nothing yet in this version of Agon: parts");
+    press("Delete Smoke");
+    press("Delete");
+    print("ok      what this version has no part for is told, also for a mod that is off");
 }
 
 fn bin() {
@@ -528,7 +556,7 @@ fn templates() {                                                  // those of mo
 fn ::main() {
     start();
     if args()[1] == "first" {
-        make(); settings(); questions(); conflicts(); packs(); finding(); stepping(); honest_about_code(); bin(); sharing();
+        make(); settings(); questions(); conflicts(); packs(); finding(); stepping(); honest_about_code(); honest_about_today(); bin(); sharing();
     } else { second(); }
     frame();
     runs("ana.jars ana.lava-lamp ana.jam");

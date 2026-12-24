@@ -266,6 +266,20 @@ def language(words):
             '// This file is made by scripts/check_moddable.py --write.\n{\n  "add": {\n' + lines + '  },\n}\n')
 
 
+def nothing_yet(write):
+    """src/mods/today.goose tells players which hooks and functions do nothing yet. Both lists come from the code, so the page never says it of something that works."""
+    hooks = {m for file in sorted((ROOT / 'shaders').rglob('*')) if file.is_file() for m in re.findall(r'^\s*#include "(?:\.\./)?mod/(\w+)\.glsl"', text_of(file), re.M)}
+    sides = {'ui': ('line', 'ring', 'text_at'), 'render': ('lamp',)}
+    empty = [('light' if name == 'lamp' else name) for package, names in sides.items() for name in names
+             if any(re.search(rf'^fn {name}\([^\n]*\) \{{ *\}}', text_of(file), re.M) for file in (contracts.TREE / 'src' / package).glob('*.goose'))]
+    path = ROOT / 'src/mods/today.goose'
+    old = text_of(path)
+    new = re.sub(r'(let HOOKS_CALLED = )"[^"]*"', rf'\g<1>"{" ".join(sorted(hooks))}"', old)
+    new = re.sub(r'(let CALLS_EMPTY = )"[^"]*"', rf'\g<1>"{" ".join(sorted(empty))}"', new)
+    the_made_files({path: new}, write)
+    return f'nothing yet: hooks that are called: {", ".join(sorted(hooks)) or "none"}; functions without a body: {", ".join(sorted(empty)) or "none"}'
+
+
 def the_made_files(made, write):
     for path, text in made.items():
         old = text_of(path) if path.exists() else ''
@@ -380,6 +394,7 @@ def main():
     problems = contracts.check()
     if problems:
         sys.exit('\n'.join(problems))
+    print(nothing_yet('--write' in sys.argv))
     there = [p for p in contracts.allowed() if (ROOT / contracts.entry(p)).exists()]
     templates = [f for f in sorted((SDK / 'templates').glob('*')) if f.is_dir()]
     examples = [f for f in sorted((ROOT / 'mods/examples').glob('*')) if f.is_dir()]
