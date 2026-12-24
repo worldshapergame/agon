@@ -748,6 +748,7 @@ void main() {
     bit_store(i, o);
     if (EDGE == 1) at[i] = place; else at[i].x = place.x;         // the rest did not change, so it does not have to wait in slow memory
     int next = step_ + here.every;
+    if (fill >= 0.0) alone_ = thinned(fill);
     if (next < STEPS) announce(i, o, place, l, level, here, next);
 }
 #endif

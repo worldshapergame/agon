@@ -226,7 +226,7 @@ fn check_in(m: Matter&, scene: i32, ticks: i32, mixed: bool) -> Work {
 // ── For the page "Check this phone" ─────────────────────────────────────────────────────────────
 
 // The hash that every device must get from check(scene, 40). Proven on two graphics drivers: docs/status/ws4.md.
-fn check_known(scene: i32) -> u64 { return if scene == 0 { 0xbb18e48fe5c5c8b9 } else if scene == 1 { 0xc6b7f6cc0e91ae77 } else { 0x876f94700bc02f38 }; }
+fn check_known(scene: i32) -> u64 { return if scene == 0 { 0x431812c8839a51e5 } else if scene == 1 { 0x64aef7d148180cb8 } else { 0x876f94700bc02f38 }; }
 // What matter really costs on this device: water, fire and solids at once, about 3,800 particles. Call cost_start once, then
 // cost_run(m, 8, 8), cost_run(m, 16, 8) and so on, and measure the time around each: divided by 8 it is the time of one tick.
 fn cost_start(m: Matter&) {

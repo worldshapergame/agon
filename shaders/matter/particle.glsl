@@ -273,6 +273,10 @@ void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, f
 }
 // Tells the grid about a particle for the step `target`: on its own grid and, near a coarser level, also on that one.
 // Its share grows from 0 to 1 across the band; the pressure is the same on both grids (plan §5).
+// One bit thick, a solid has no neighbour that shares its push across the board. There one step holds less of it: 2 x shape + press + 2/3 has to stay below 4, and the stiffest
+// has 4.7: such a board flew apart in the air by itself. So where it is thin (its surroundings are 0.28 full, 0.57 in a board of two bits) it pushes with 0.6 of that.
+float alone_ = 1.0;
+float thinned(float fill) { float k = 0.6 + 2.0 * (fill - 0.35); return k < 0.6 ? 0.6 : k > 1.0 ? 1.0 : k; }
 void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int target) {
     float mass = float(o.mass) * P16, slow = exact_dot(o.v, o.v), damage = damage_of(o.wear);
     float room = mass * l.room, weight = here.weight * law_weight(l, o.J), conduct = 0.0;
@@ -295,6 +299,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
         shape = l.shape + a * (up.shape * here.stiffer - l.shape);
         press = l.press + a * (up.press * here.stiffer - l.press);
     }
+    if (l.shape > 0.0 && !tied(o.extra)) { shape = shape * alone_; press = press * alone_; }
     if (a < 1.0) {
         Law q = l;
         q.shape = shape; q.press = press;
