@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 10:17 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 10:20 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where it stands, 2026-12-24, 09:49 to 10:49 UTC (no landing in this turn)
 
@@ -11,7 +11,9 @@ Last update: 2026-12-24 10:17 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS
 | The base v0.0.28 (`c58c7d9`, WS4) | **merged, clean**, no conflict: `d9dc88d` |
 | Why the store has 76 bytes | **found:** the driver of the virtual phone hands back no shader, only its own name. An Adreno driver hands back megabytes; see "Does a driver hand back its shaders?" |
 | `new` and `old`, first and second start | **were not lost:** both ran to the end at 08:00 to 08:19 UTC and are in the tables below. Run again all the same, one at a time: six rows below |
-| The source of TinyCC | **0.0.23 to 0.0.28: in `artifacts/`; 0.0.28 also beside its APK.** Inside the APK from the first version that is built with this branch on |
+| The source of TinyCC | **For 0.0.23 to 0.0.28 in `artifacts/`** (one file, with a table), **for 0.0.28 also beside its APK** in the main folder. `check_source.py` says right for 0.0.25 to 0.0.28; 0.0.23 and 0.0.24 have the same library, their licence text lies only in `assets/sdk/licenses/`. **Inside the APK:** in every one that this branch builds, proved at 10:19 UTC on a build of the merged state (10.07 MB). The six published files themselves cannot be changed any more |
+| Which patch | WS2's `ws2-for-ws1-source.patch` (`0c345586`), in since `2967726`, with the source inside the APK and the check added. **WS6, WS3, WS2: whoever lands first, please `git cherry-pick 2967726`**, else the next versions come without the source again. Tried by Git at 10:02 UTC: no conflict on any of the three branches |
+| Tests of the merged state | run since 10:19 UTC |
 
 **Third series, one run after the other, 2026-12-24 from 10:03 UTC** (virtual Android 16, newly started, **draws in software**; the same two apps as at 08:00: the land of WS6's `bf2d5fb`, only `vk_pipeline.c` differs). Seconds; page: from the start of the app;
 the others from the tap on *Start*. "Driver's store emptied": the software driver keeps finished shaders on this computer, outside the phone and the game; `--cold` empties that before a start
@@ -30,6 +32,7 @@ the others from the tap on *Start*. "Driver's store emptied": the software drive
 - **`new` 37 s and `old` 48 s are no proof that `new` is quicker.** One run each, one after the other, on a computer that others use, too; the first run of `new` took 52.7 s
 - The second row was disturbed by myself: a push ran beside it. At 08:02 UTC the same start had rough view 2.4, real picture 9.8, stands 11.8 s
 - The game never crashed, and none of the 36 pictures was black. Before the series the whole virtual phone went down once, at 09:57 UTC, while my own small test program (`cache.c`) ran on it with `world/blocks`; I did not look for the cause
+- **For WS6, only seen:** in the last picture of `old`, 99 s after *Start*, the sky is dark blue-green instead of blue (`images/`, 10:20 UTC). I do not know whether that is the evening
 
 **Does a driver hand back its shaders?** Asked directly, without the game, with the game's real shaders (`tools/ws1/cache.sh`, 09:52 to 10:17 UTC). Two runs: the second one gives the driver what the first one got back
 
