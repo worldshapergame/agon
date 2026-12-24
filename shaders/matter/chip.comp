@@ -1,0 +1,37 @@
+#version 450
+// shaders/matter/chip.comp (WS4): the single operations that the solver rests on, one by one, for the page "Check this phone". src/matter/chip.goose calculates the same on
+// the processor. So a phone whose matter comes out differently says by itself which operation it was.
+// 0 calculates and writes     1 reads what 0 wrote, as the passes of the solver do
+// build: PASS=0,1
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x = 64) in;
+#include "layout.glsl"
+
+layout(std430, binding = AT_CHECK) buffer Told { ivec4 told[]; };             // a buffer of its own, not the matter of a game
+const int MANY = 4096;          // threads. In told[]: eight rows of MANY
+void main() {
+    int i = int(gl_GlobalInvocationID.x), t = int(gl_LocalInvocationIndex), g = int(gl_WorkGroupID.x);
+    if (i >= MANY) return;
+    uint r = uint(i + 1) * 2654435769u;
+    int x = int(r) >> (i & 7);
+#if PASS == 0
+    float f = float(int(r >> 8)) * P24 - 0.5;                                   // -0.5 to 0.5, 24 bits
+    vec4 v = vec4(f, f * 0.37, 1.0 - f, f * f), w = v * 0.7310586 + v.wzyx * f;
+    told[i] = ivec4(floatBitsToInt(float(x)), floatBitsToInt(float(r)), floatBitsToInt(real_of(x)), floatBitsToInt(f * 0.4142136 + 12582912.0));
+    told[MANY + i] = floatBitsToInt(w);
+    told[2 * MANY + i] = ivec4(near(f * 1.0e6), int(f * 2.0e9), bitCount(r), findLSB(r));
+    told[3 * MANY + (i >> 2)][i & 3] = int(r);                                  // four threads share a row, each has one value of it
+    told[4 * MANY + i] = ivec4(int(r), i, x, 7);                                // written and read back at once
+    ivec4 back = told[4 * MANY + i];
+    told[5 * MANY + i] = ivec4(back.x + back.y, back.z + back.w, 0, 0);
+    told[6 * MANY + i] = ivec4(int(r), 0, 0, 0);
+#else
+    // All threads read one place, then the first one clears it.
+    int place = 6 * MANY + g * 64;
+    int seen = told[place].x;
+    barrier();
+    if (t == 0) told[place].x = 0;
+    told[5 * MANY + i].z = seen;
+    told[5 * MANY + i].w = atomicExchange(told[7 * MANY + (i & 255)].x, i + 1);       // a list for every 16th thread, as particles hang themselves into the list of a cell
+#endif
+}
