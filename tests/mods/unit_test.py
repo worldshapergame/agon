@@ -356,6 +356,19 @@ def same_text(r):
     return 'agonc writes the same C text as on this PC'
 
 
+def in_a_row(r):
+    """Many jobs in one program, as in the game: right ones, wrong ones, and all come out as if they were alone."""
+    good = {n: jobs.read(ROOT / 'mods/examples' / n) for n in EXAMPLES}
+    bad = {'test.bad': {'world.goose': 'fn on_tick(m: Mod&) { let x: i32 = "no"; }\n'}}
+    folders = [jobs.make(r.box / f'row{i}', bad if i % 3 == 1 else good) for i in range(12)]
+    done = subprocess.run([*r.before, r.agonc, 'code', *folders], capture_output=True, text=True, timeout=100, env=r.env)
+    codes = [line.rsplit(' ', 1)[1] for line in done.stdout.splitlines() if ': code ' in line]
+    assert len(codes) == 12 and len({c for i, c in enumerate(codes) if i % 3 != 1}) == 1 and codes[0] == '0', done.stdout[-2000:]
+    texts = {(f / 'unit.c').read_bytes() for i, f in enumerate(folders) if i % 3 != 1}
+    assert len(texts) == 1 and len(texts.pop()) > 1000
+    return '12 jobs in one program, one after the other, every third with a mistake'
+
+
 def times(r):
     """How long it takes with 20 mods."""
     many = {f'time.m{i}': mods.COUNTER for i in range(14)} | {n: jobs.read(ROOT / 'mods/examples' / n) for n in EXAMPLES}
@@ -373,7 +386,7 @@ def main():
     began = time.time()
     r = Runner(system)
     print(f'built in {time.time() - began:.0f} s')
-    checks = [examples, geyser, everything, bad_ones, bad_start, needing, bad_unit, refused] + ([] if system == 'linux' else [numbers, same_text])
+    checks = [examples, geyser, everything, bad_ones, bad_start, needing, bad_unit, refused, in_a_row] + ([] if system == 'linux' else [numbers, same_text])
     failed = False
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         for check, job in [(c, pool.submit(c, r)) for c in checks]:

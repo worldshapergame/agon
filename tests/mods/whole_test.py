@@ -160,11 +160,13 @@ class Play:
         for _ in range(6):
             if self.has('Sort: '):
                 return
-            if self.has('Mods'):
+            go, begun = self.has('Mods'), time.time()
+            if go:
                 self.game.tap('Mods')
             else:
                 self.game.key('Escape')
-            time.sleep(0.4)
+            while time.time() < begun + (2.5 if go else 0.4) and not self.has('Sort: '):      # beside other work a picture can take long, and Esc would close the page again
+                time.sleep(0.05)
         raise AssertionError(f'the page Mods does not open; there are {list(self.game.buttons())}')
 
     def world(self):

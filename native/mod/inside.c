@@ -34,8 +34,8 @@ static bool here(void) { return working && GetCurrentThreadId() == worker; }
 static pthread_t worker;
 static bool here(void) { return working && pthread_equal(pthread_self(), worker); }
 #endif
-static void (*tell)(void *to, const char *text, size_t length);
-static void *tell_to;
+static void (*hears)(void *to, const char *text, size_t length);
+static void *hears_to;
 static int32_t result;
 
 void agonc_leave(void) { GO_BACK(way_back); }
@@ -47,7 +47,7 @@ static size_t out(const void *text, size_t length, FILE *to) {
     if (to != stdout && to != stderr) return (fwrite)(text, 1, length, to);
     bool was = agonc_held;
     agonc_held = true;                                            // the game keeps the text: it asks for memory
-    if (tell && length) tell(tell_to, text, length);
+    if (hears && length) hears(hears_to, text, length);
     agonc_held = was;
     return length;
 }
@@ -80,6 +80,7 @@ static void memory_back(void *p) { agonc_busy = true; (free)(p); agonc_busy = fa
 #define AddVectoredExceptionHandler(first, handler) ((void)(handler), (void *)1)      // one handler for all of it, below
 #define RemoveVectoredExceptionHandler(handler) ((void)0)
 #define Sleep(time) ends()                                        // it waits for ever when a program ends for the second time
+#define ExitProcess(code) return EXCEPTION_CONTINUE_SEARCH        // only in gs_fault_filter, and on_fault below goes on from there
 #else
 #define sigaction(signal, new, old) ((void)(new), 0)
 #define pause() ends()
@@ -98,6 +99,7 @@ static void memory_back(void *p) { agonc_busy = true; (free)(p); agonc_busy = fa
 #undef AddVectoredExceptionHandler
 #undef RemoveVectoredExceptionHandler
 #undef Sleep
+#undef ExitProcess
 #undef sigaction
 #undef pause
 
@@ -114,6 +116,8 @@ static void say_which(const uint8_t *hit) {
 #ifdef _WIN32
 static LONG CALLBACK on_fault(EXCEPTION_POINTERS *e) {
     DWORD what = e->ExceptionRecord->ExceptionCode;
+    if (what == EXCEPTION_ACCESS_VIOLATION && e->ExceptionRecord->NumberParameters > 1 && gs_fault_filter(e) == EXCEPTION_CONTINUE_EXECUTION)
+        return EXCEPTION_CONTINUE_EXECUTION;                      // no mistake: on Windows Goose's lists get their memory here, piece by piece
     if (!here() || (what != EXCEPTION_ACCESS_VIOLATION && what != EXCEPTION_STACK_OVERFLOW && what != EXCEPTION_ILLEGAL_INSTRUCTION && what != EXCEPTION_INT_DIVIDE_BY_ZERO
                     && what != EXCEPTION_IN_PAGE_ERROR)) return EXCEPTION_CONTINUE_SEARCH;
     faulted = true;
@@ -178,7 +182,7 @@ static int32_t run(const char *job, const char *folder, void (*say)(void *, cons
     if (broken) return AGONC_BROKEN;
     snprintf(what, sizeof what, "%s", job);
     snprintf(where, sizeof where, "%s", folder);
-    tell = say; tell_to = to; result = AGONC_FAILED;
+    hears = say; hears_to = to; result = AGONC_FAILED;
     faulted = agonc_busy = agonc_held = agonc_stopping = false;
 #ifdef _WIN32
     worker = GetCurrentThreadId();
@@ -203,7 +207,7 @@ static int32_t run(const char *job, const char *folder, void (*say)(void *, cons
 #ifndef _WIN32
     if (!broken) sigaltstack(&old, NULL);
 #endif
-    tell = NULL;
+    hears = NULL;
     return result;
 }
 

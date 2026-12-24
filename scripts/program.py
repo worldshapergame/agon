@@ -9,14 +9,14 @@ import shutil
 import sys
 from pathlib import Path
 
-sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent / 'native/mod')]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build_shaders
 import contracts
 import fetch_toolchain
 import steps
-import build as mod_build               # native/mod/build.py (WS2): agonc and libagonmod
 
 ROOT, BUILD = steps.ROOT, steps.BUILD
+MODS = ROOT / 'native/mod/build.py'      # of WS2. Everything for the code of mods is built as soon as this file is there
 GAME = BUILD / 'gen/game.c'
 MOST_LISTS = 512                       # every growable list reserves address space; a phone has 512 GB of it (§9.2 step 3)
 RESERVE = ['--stack-reserve', '256M']
@@ -26,7 +26,7 @@ DECIDES = [f'src/{p}' for p in ('core', 'world', 'solid', 'matter', 'logic', 'se
           [f'shaders/{p}' for p in ('common', 'world', 'solid', 'matter')] + \
           [f'mods/agon.base/{k}' for k in ('matter', 'parts', 'tools', 'builds', 'rules', 'worlds', 'terrain')]
 # Error texts name source files: from the root folder on, never with the folders of the computer that built it.
-OPTIMISE = ['-std=gnu11', '-O2', '-DAGON_MODS', '-ffp-contract=off', '-fvisibility=hidden', f'-ffile-prefix-map={ROOT}=.']
+OPTIMISE = ['-std=gnu11', '-O2', *(['-DAGON_MODS'] if MODS.exists() else []), '-ffp-contract=off', '-fvisibility=hidden', f'-ffile-prefix-map={ROOT}=.']
 WARN = ['-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-missing-field-initializers']
 
 
@@ -81,10 +81,20 @@ def headers():
     return ['-I', fetch_toolchain.path('vulkan-headers') / 'include', '-I', fetch_toolchain.path('sdl') / 'include']
 
 
+def mod_programs(system):
+    """The compiler for the code of mods and the library that runs what it made, for one system: linux, windows, android, emulator. None as long as WS2's files are not there."""
+    if not MODS.exists():
+        return []
+    sys.path[:0] = [str(MODS.parent)] if str(MODS.parent) not in sys.path else []
+    import build
+    return build.build(system)
+
+
 def native(folder, command, without=()):
     """Compiles the C of native/ for one platform. Returns the object files."""
     sources = [f for top in FOLDERS for f in sorted((ROOT / 'native' / top).rglob('*.c')) if f.relative_to(ROOT / 'native').as_posix() not in without]
-    sources.append(ROOT / 'native/mod/mod.c')                       # the other files in that folder belong to agonc and libagonmod
+    if MODS.exists():
+        sources.append(MODS.with_name('mod.c'))                     # the other files in that folder belong to agonc and libagonmod
     return steps.compile_c(sources, folder, [*command, *OPTIMISE, *headers()], lambda f: ['-w'] if 'third' in f.parts or 'gen' in f.parts else WARN)
 
 

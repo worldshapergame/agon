@@ -10,6 +10,8 @@ They find the project folder by themselves. First `mkdir -p /tmp/ws1`: pictures 
 | `phonecheck11.py file.apk`, `update11.py file.apk` | the real APK on the virtual Android 11 (`python3 tools/phone.py on android-11` first): new, or as an update |
 | `early.py` | on the running virtual phone: a first start, left by Back in the first seconds, while shaders are made; how Android notes the end |
 | `phonesound.py` | on the running virtual phone: when Android has the loudspeaker open for Agon: after a tap, behind another app, after a quiet minute |
+| `phonebench.py` | on the running virtual phone: how long a first and a second start of an APK take until the page stands and moves, waits for shaders, times of the pictures, memory |
+| `tickbench.py` | on the running virtual phone: *Check this phone* with several APKs in turns, two minutes for each round when the computer is busy; only differences larger than those between two rounds of the same file count |
 | `pages16b.py file.apk seconds picture` | the start page on the running virtual phone |
 | `pkg3.py linux\|windows` | unpacks a PC package and plays its check to the end |
 | `zoom.py`, `pair.py`, `worst.py`, `diff.py` | enlarge a part of a picture; the same part of two; where two differ most; what differs |
@@ -17,6 +19,7 @@ They find the project folder by themselves. First `mkdir -p /tmp/ws1`: pictures 
 | `adr.sh shader.spv` | what a shader costs on an Adreno 810: instructions, registers, waves at once; `AS=1` shows the machine code. Use `build/shaders/`, not `build/layouts/` |
 | `adr.c`, `mesa-get.sh`, `mesa-build.sh` | what `adr.sh` needs: the small program, and how Mesa 26.3.3 (Turnip) was fetched and built. About 4 minutes on 4 cores: `bash tools/ws1/mesa-get.sh && bash tools/ws1/mesa-build.sh`, then `bash tools/ws1/adr-make.sh`; the result lies in `build/adreno/`, not in Git |
 | `blocks.py as.txt` | that machine code in pieces between its jumps, with the cost of each |
+| `parts_test.goose` | what each part of a tick costs, all ways in turns; how to run it stands in its head |
 | `lists_test.goose`, `simcells.py`, `simfinal.py` | write out what lies in the cells of the solver scene, and count the work of one step from it |
 | `traffic.py [tick …]` | from the same lists: megabytes that a step moves through memory, and waves of instructions |
 | `same.py folder folder` | two versions of the solver: all particles at four moments, bit for bit, from the lists of each |
