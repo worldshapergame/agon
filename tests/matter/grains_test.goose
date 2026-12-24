@@ -22,6 +22,9 @@ fn main() {
     matter::materials_take(m, rows);
     let water, w = matter::find(m, "water");  let sand, s = matter::find(m, "sand");  let gravel, g = matter::find(m, "gravel");
     assert(w && s && g);
+    // Who gets the number when it is poured: what is heavier than water. Snow does not, it floats (measured with the number: in 1.3 s it went 10 cm down)
+    let snow, there = matter::find(m, "snow");
+    assert(there && matter::stroke_piece(m, sand, [0.0; 3], 1.0, 1.0) == matter::GRAINS && matter::stroke_piece(m, gravel, [0.0; 3], 1.0, 1.0) == matter::GRAINS && matter::stroke_piece(m, snow, [0.0; 3], 1.0, 1.0) == 0);
     // Three basins in a row, 50 x 50 cm, with 31 cm of water; a cube of 12.5 cm lies on top of the water in the middle
     var first: i64[4] = [0; 4];  var from: i64 = 0;
     for i: i64 in 0..3 {

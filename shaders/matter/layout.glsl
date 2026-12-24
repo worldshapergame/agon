@@ -225,7 +225,7 @@ const uint IS_BIG = INDEX + 1u;                         // marks beside the numb
 const uint IS_FIRM = INDEX * 4u + 4u;                    // it has a shape: no liquid and no gas
 const uint IS_WHOLE = INDEX * 8u + 8u;                   // a solid in one piece: no grains, no liquid, no gas. The ground stops it in the nodes (step.comp, PASS 2)
 const uint IS_WET = INDEX * 16u + 16u;                   // a liquid: where it meets a solid in one piece it has a motion of its own, as another solid has (step.comp, PASS 5)
-const int GRAINS = 1;                                    // the piece of all sand, gravel and snow that is poured: where water is between the grains, they have a motion of their own (step.comp, PASS 5)
+const int GRAINS = 1;                                    // the piece of all sand and gravel that is poured (not of snow: it floats): where water is between the grains, they have a motion of their own (step.comp, PASS 5)
 // Water holds back a grain that falls through it by 9.81 / 0.126 of its speed per second: then a grain of 1 mm falls with 0.126 m/s, as it does in nature (Ferguson and Church, 2004:
 // w = R g D^2 / (18 v + root(0.75 R g D^3)), R = 1.65).
 const float WATER_HOLDS = 77.857;

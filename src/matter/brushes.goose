@@ -71,12 +71,13 @@ fn brushes_take(m: Matter&, tick: i64, all: const Brush[:]) {
 fn push_whole(out: u32[>..]&, x: i32) { out.push(x as! u32); }
 struct Stroke { tick: i64 = 0, at: f64[3] = [0.0; 3], r: f64 = 0.0, recipe: u32 = 0, piece: i32 = 0 }
 let GOES_ON: i64 = 30;                         // ticks
-let GRAINS: i32 = 1;                           // all sand, gravel and snow that is poured (layout.glsl): in water it has a motion of its own. Pieces begin with 2
+let GRAINS: i32 = 1;                           // all sand and gravel that is poured (layout.glsl): in water it has a motion of its own. Pieces begin with 2
 let PIECES: i32 = 4095;                        // numbers for them; after that they come again (layout.glsl: piece_of)
 fn stroke_piece(m: Matter&, recipe: u32, at: f64[3], r: f64, h: f64) -> i32 {
     let what = matter::recipe(m, recipe);
     let grains = what.friction_angle > 0.0 && what.yield_stress == 0.0 && what.damage_threshold == 0.0;
     if beside_water(what) && m.pieces == 0 { m.pieces = 1; }
+    if grains && what.rest_density <= 1030.0 { return 0; }                               // snow floats: it goes with the water. With a motion of its own it would sink, water does not lift grains there
     if grains { if m.pieces == 0 { m.pieces = GRAINS; }  return GRAINS; }
     if what.shear_modulus <= 0.0 || what.stretch_limit > 0.0 { return 0; }               // water and cloth
     var piece: i32 = 0;

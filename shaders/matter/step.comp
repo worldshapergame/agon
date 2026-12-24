@@ -373,7 +373,7 @@ void main() {
     if (mb.w > 0 && !still_b) vb = exact_rcp(float(mb.w)) * vec3(mb.xyz);
     float fill = node[n].w;
     if (grains_a) {
-        // Water between grains: both keep their own motion, and only the difference is held back. So sand sinks, snow rises, and water seeps through a heap.
+        // Water between grains: both keep their own motion, and only the difference is held back. So sand sinks, and water seeps through a heap. Not for grains lighter than water: nothing lifts them here (brushes.goose).
         if (ma.w > 0 && mb.w > 0) {
             float k = solid_b ? 1.0e6 : WATER_HOLDS * STEP_TIME * float(level_of(region_level(int(brick[(n >> 9) * BRICK].x >> 15))).every);       // beside a block they stick together, as before
             float share = still_a ? 0.0 : still_b ? 1.0 : float(mb.w) * exact_rcp(float(ma.w) + float(mb.w));       // of what the grains lose or get: what is held does not move
