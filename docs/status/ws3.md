@@ -5,7 +5,7 @@
 Updated: 2026-12-24 08:58 UTC. The owner said: **do not land** until they give the word. The order is WS4 (`cc8ef49` or newer), WS6, then WS3. Nothing runs in the background.
 
 **Open: what kills the Adreno 810.** An APK that searches by itself is in `artifacts/`; **it needs one run on the real phone**, nobody else can answer it. All about it: "The driver of the real phone gives up" below. When the table is here: read which try stayed first and in which pass the others ended, and pass that to WS6 (lines for each case are there).
-**State: ready to land on the word.** The base v0.0.27 (`d254057`) is merged in. Changed in the code since `0d47afc`: only `src/world/pages.goose` (the land comes back after a crash of the driver; the first look goes to the chip in 48 small pieces) and the new test `world/lost`. All world tests run with it now. The tests of the other packages did not run; a landing runs them all. **Before landing:** `git rm artifacts/Agon-v0.0.27-SEARCH-not-the-base-ws3.apk`.
+**State: ready to land on the word.** The base v0.0.27 (`d254057`) is merged in. Changed in the code since `0d47afc`: only `src/world/pages.goose` (the land comes back after a crash of the driver; the first look goes to the chip in 48 small pieces) and the new test `world/lost`. **38 of 38 world tests passed** with exactly this code (`3f8a788`, 08:47 to 08:57, 560 s). The tests of the other packages did not run; a landing runs them all. **Before landing:** `git rm artifacts/Agon-v0.0.27-SEARCH-not-the-base-ws3.apk`.
 `LAND = true` alone in the base does not draw the land: dropped ("The phone", point 8).
 
 
@@ -187,7 +187,7 @@ In the first pictures of try 0 the pass `learn 1` takes seconds on the virtual p
 
 - **After a crash of the driver the land never came back.** Agon opened the chip again, but the memory of the pages was empty and counted as made: sky and flat ground, also after 40 s, in a window with a pretended loss. The new test `world/lost` shows it: before the repair 48 of 48 rays saw a hole, after it 0, when the same world goes on and when it is opened again. `LAND` is still off in the base, so nobody had seen it.
 - **The first look goes to the chip in 48 small pieces** instead of one big one, each with the work of a usual frame, the same rays and at most the same number of pages. That is try 2 of the search. The search asks with rays in all 48 pieces, this branch only in every fourth, so its pieces are never heavier than those of try 2.
-  Price, old and new running at the same time (`world/live`, 12 jumps of up to 1,000,000 km): 41.5 s before, 43.7 s now, 0 holes in both. A first version asked 48 times and was more than twice as slow; the measurement found it. All world tests are running with it now.
+  Price, old and new running at the same time (`world/live`, 12 jumps of up to 1,000,000 km): 41.5 s before, 43.7 s now, 0 holes in both. A first version asked 48 times and was more than twice as slow; the measurement found it. **38 of 38 world tests passed** with exactly this code (`3f8a788`, 08:47 to 08:57, 560 s).
 
 ### For WS6: exact lines (`src/render/render.goose` of `bf2d5fb`)
 
