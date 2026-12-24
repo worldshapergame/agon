@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 04:28 UTC)
+## Handover (read this first; refreshed 2026-12-24, 04:46 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
@@ -9,8 +9,16 @@
   script: see the request to WS1 about `land.py`
 - **Rules of the owner:** commit and push after each piece, at least every 20 minutes; after 70 minutes stop and write the report
 - **Order of landings, set by the owner on 24 December (03:52):** (1) the repaired `land.py`, alone and small; (2) WS1, and nobody else during that time; (3) then this branch, after the whole suite on its newest
-  state. The yes for (3) is given. State of (1): branch `<this branch>-landpy`, three runs so far. 03:56: 53 tests passed, then WS3 landed 0.0.22 and the run was worth nothing. 04:08: stopped at `world/clear`,
-  the time limit again (131 s beside another test, nothing wrong found; 84 s alone, says WS2, whose branch raises the limit to 300 s). 04:26: running
+  state. The yes for (3) is given. State of (1), branch `<this branch>-landpy`, four runs:
+
+  | Began | What happened |
+  | --- | --- |
+  | 03:56 | 53 tests passed, then WS3 landed 0.0.22: stopped |
+  | 04:08 | `world/clear` stopped by the time limit after 131 s beside another test. Nothing wrong found; 84 s alone, says WS2. Since 0.0.23 the limit is 300 s |
+  | 04:26 | **92 tests, all passed, 940 s**, the APK built; in that minute WS2 landed 0.0.23. The new script saw it and pushed nothing, as it should |
+  | 04:42 | on 0.0.23, which has 109 tests, because WS2 is in it |
+- **Is anything in the base a copy of work that its owner had not landed?** Looked at every file and every long line of the base 0.0.23 (04:43): no. `native/platform/compile.c` is the same as on WS1's branch, but WS2 wrote
+  it (its patch of 23 December, 22:44), and WS1 had taken this patch early. In the game two comment lines in `rules/world.json` were written first by WS4; WS8 took them over on 23 December, 22:09
 - **Decided by the owner on 24 December:** there is no extra server. The host's device does the meeting part, players join its address. A rented server may come later, for playing with
   strangers. And the grey land (no. 8 below) is not WS8's any more: the list of what it is not went to the Architect and to WS6
 - **For WS1: two small patches, please take them** (both need `net::to_world` and `session::settings`, which are in the base since this landing)
