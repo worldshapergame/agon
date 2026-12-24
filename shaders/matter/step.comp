@@ -539,14 +539,13 @@ void warm_up(int i, inout Bit o, int level, Law l, float warm, float low, vec4 a
         burns = burns * breath * (around_ < 0.0 ? 0.0 : around_ > 1.0 ? 1.0 : around_);
         d = d + w.gain * burns;
     }
-    // Melting and freezing take and give heat without a change of temperature.
-    if (w.melt > 0.0) {
-        float width = exact_rcp(l.melt_range), from = (t - l.melt) * l.melt_range;
-        from = from < 0.0 ? 0.0 : from > 1.0 ? 1.0 : from;
-        float whole_ = t + from * w.melt + d, low = l.melt, high = l.melt + width + w.melt;     // heat content in K
-        t = whole_ <= low ? whole_ : whole_ >= high ? whole_ - w.melt : low + (whole_ - low) * width * exact_rcp(width + w.melt);
-    } else t = t + d;
+    t = warmed(l, w, t, d);
     if (t < 1.0) t = 1.0;
+    // It has melted and is another matter from now on: snow is water. Its mass stays, so it needs less room
+    if (l.shape > 0.0 || w.melt > 0.0) {
+        uvec4 later = rule[law_at(level, recipe) + 8];
+        if (later.y != 0u && t >= real(later.z)) { o.kind = kind_of(int(later.y) - 1, region); o.wear = o.wear & 0xffff0000; o.J = 1.0; o.b = Sym(vec3(1.0), vec3(0.0)); o.heat = t; return; }
+    }
     bool room = work[W_ROOM] != 0u;
     // Boiling: what is too hot leaves as gas, and takes the heat along.
     if (!gas && w.boil > 0.0 && t > l.boil) {

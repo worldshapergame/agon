@@ -8,7 +8,7 @@ import std;
 namespace files;
 
 struct Scan { text: const u8[:], at: i64 = 0 }
-struct Wish { item: i64 = 0, burns: i64 = 0, name: u8[..48] = "" }        // burns_to: who is meant, known when all files are read
+struct Wish { item: i64 = 0, burns: i64 = 0, name: u8[..48] = "", what: i32 = 0 }        // who is meant, known when all files are read. what: 0 burns_to, 1 reacts with, 2 reacts into
 
 fn blank(s: Scan&) {
     while s.at < s.text.len {
@@ -54,6 +54,13 @@ fn put_text<T>(v: T&, t: const u8[:]) -> bool {
     const if same<T, f32> { v = number(t) as! f32; return true; }
     else const if same<T, u8[..32]> { v = t; return true; }
     else const if same<T, u8[..64]> { v = t; return true; }
+    else const if same<T, f32[8]> {             // [1, 2, 3, ...]
+        var s = Scan { text: t };
+        sign(s, '[');
+        for i in 0..8 { v[i] = number(plain(s)) as! f32; }
+        sign(s, ']');
+        return true;
+    }
     else const if same<T, u8[4]> { for i in 0..3 { v[i] = hex(t[1 + i * 2]) * 16 + hex(t[2 + i * 2]); } v[3] = 255; return true; }
     else { return false; }
 }
@@ -97,7 +104,7 @@ fn read(dir: const u8[:], out: data::Row<matter::MaterialRecipe>[>..]&) -> bool 
                 else if field == "burns_to" {
                     row.value.burns_to.clear();
                     let me = out.len;
-                    for &w in wishes { if w.item == me { w.item = -1; } }
+                    for &w in wishes { if w.item == me && w.what == 0 { w.item = -1; } }
                     sign(s, '[');
                     while peek(s) != ']' {
                         sign(s, '[');
@@ -107,6 +114,22 @@ fn read(dir: const u8[:], out: data::Row<matter::MaterialRecipe>[>..]&) -> bool 
                     }
                     sign(s, ']');
                 }
+                else if field == "reacts" {              // [["with", above, "into", heat], ...]; nobody is "like" one that reacts
+                    row.value.reacts.clear();
+                    sign(s, '[');
+                    while peek(s) != ']' {
+                        var x = matter::Reaction { .. };
+                        sign(s, '[');
+                        wishes.push(Wish { item: out.len, burns: row.value.reacts.len, name: text(s), what: 1 });
+                        x.above = number(plain(s)) as! f32;
+                        wishes.push(Wish { item: out.len, burns: row.value.reacts.len, name: text(s), what: 2 });
+                        x.heat = number(plain(s)) as! f32;
+                        row.value.reacts.push(x);
+                        sign(s, ']');
+                    }
+                    sign(s, ']');
+                }
+                else if peek(s) == '[' { let from = s.at;  skip(s);  put(row.value, field, s.text[from..s.at]); }
                 else { put(row.value, field, if peek(s) == '"' { text(s) } else { plain(s) }); }
             } }
             sign(s, '}');
@@ -116,7 +139,11 @@ fn read(dir: const u8[:], out: data::Row<matter::MaterialRecipe>[>..]&) -> bool 
     for w in wishes {
         if w.item < 0 { continue; }
         var found = false;
-        for &o, i in out { if o.name == w.name { out[w.item].value.burns_to[w.burns].recipe = i as u32;  found = true; } }
+        for &o, i in out { if o.name == w.name {
+            let r .= out[w.item].value;
+            if w.what == 0 { r.burns_to[w.burns].recipe = i as u32; } else if w.what == 1 { r.reacts[w.burns].with = i as u32; } else { r.reacts[w.burns].into = i as u32; }
+            found = true;
+        } }
         assert(found);
     }
     return true;

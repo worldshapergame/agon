@@ -18,11 +18,11 @@ struct One {
 fn all_of(out: One[>..]&) {
     for n in ["granite", "glass", "ice", "wood", "ember", "rubber", "iron", "copper"] { out.push(One { name: n }); }
     for n in ["cloth", "rope", "wire"] { out.push(One { name: n, kind: Kind.Thin }); }
-    for n in ["soil", "sand", "ash"] { out.push(One { name: n, kind: Kind.Grains }); }
+    for n in ["soil", "sand", "ash", "gravel", "grass", "snow"] { out.push(One { name: n, kind: Kind.Grains }); }
     for n in ["water", "oil", "lava"] { out.push(One { name: n, kind: Kind.Liquid }); }
     for n in ["steam", "air", "plasma", "smoke"] { out.push(One { name: n, kind: Kind.Gas }); }
     for &o in out {
-        if o.name == "ice" { o.kelvin = 250.0; }
+        if o.name == "ice" || o.name == "snow" { o.kelvin = 250.0; }
         if o.name == "lava" { o.kelvin = 1600.0; }
         if o.name == "steam" { o.kelvin = 420.0; }
         if o.name == "air" { o.kelvin = 500.0; }
@@ -46,6 +46,20 @@ fn values_right(m: const matter::Matter&) {
     assert(m.recipes[e].burns_to[0].recipe == a && m.recipes[r].burns_to[1].recipe == s);          // rope is like cloth
     assert(m.recipes[c].melt_start == 1356.0 && m.recipes[c].boil_start == 2835.0 && m.recipes[c].emissivity == 0.6);              // copper is like iron
     assert(m.recipes[p].boil_start == 0.0 && m.recipes[p].molar_mass > 0.0289 && m.recipes[p].color[0] == 0xb7);   // plasma is like air
+    // The land names these (mods/agon.base/terrain), the picture dresses them (light/ground.json): each has a number of its own, and none has 0, which is air to the world
+    var seen: u32[>..] = [0];
+    for n in ["granite", "soil", "sand", "grass", "gravel", "snow", "water"] {
+        let k, known = matter::find(m, n);
+        assert(known);
+        for old in seen { assert(old != k); }
+        seen.push(k);
+    }
+    let snow, _ = matter::find(m, "snow");  let water, _ = matter::find(m, "water");  let grass, _ = matter::find(m, "grass");  let soil, _ = matter::find(m, "soil");
+    assert(m.recipes[snow].reacts.len == 1 && m.recipes[snow].reacts[0].with == snow && m.recipes[snow].reacts[0].into == water && m.recipes[grass].burns_to[0].recipe == soil);
+    // See-through are water, ice and glass, and nothing else. What a metre takes: the renderer's numbers (src/render/optics.goose)
+    for &r, i in m.recipes { assert(matter::lets_light(r) == (r.name == "Water" || r.name == "Ice" || r.name == "Glass") || i == 0); }
+    let glass, _ = matter::find(m, "glass");
+    assert(m.recipes[water].absorption[7] == 0.312 as f32 && m.recipes[glass].absorption[3] == 3.7469 as f32 && m.recipes[glass].roughness == 0.0);
     let again, by_title = matter::find(m, "Wood");
     assert(by_title && again == i);
 }
@@ -61,6 +75,7 @@ fn numbers_right(m: const matter::Matter&) {
     } }
 }
 
+fn place_in(rows: const data::Row<matter::MaterialRecipe>[:], name: const u8[:]) -> u32 { for i in 0..rows.len { if rows[i].name == name { return i as u32; } }  return 0xffff; }
 // A file is changed while the world runs: other order of the rows, a new material, one that is gone, and granite that melts at 200 K.
 fn reload_right(rows: const data::Row<matter::MaterialRecipe>[:]) {
     var m = matter::Matter { .. };
@@ -86,11 +101,12 @@ fn reload_right(rows: const data::Row<matter::MaterialRecipe>[:]) {
     other.insert_at(3, data::Row<matter::MaterialRecipe> { name: "honey", from: 1, value: matter::MaterialRecipe { name: "Honey", viscosity: 10.0 } });
     for &row in other {
         if row.name == "granite" { row.value.melt_start = 200.0;  row.value.melt_end = 201.0; }
-        for &b in row.value.burns_to { let meant = rows[b.recipe].name;  for &o, i in other { if o.name == meant { b.recipe = i as u32; } } }
+        for &b in row.value.burns_to { b.recipe = place_in(other, rows[b.recipe].name); }
+        for &x in row.value.reacts { x.with = place_in(other, rows[x.with].name);  x.into = place_in(other, rows[x.into].name); }
     }
     matter::materials_take(m, other);
     let honey, there = matter::find(m, "honey");
-    assert(there && honey == 21 && m.recipes.len == 22);                                 // the new one is the last
+    assert(there && honey == 25 && m.recipes.len == 26);                                 // the new one is the last
     let a, _ = matter::find(m, "granite");
     let b, _ = matter::find(m, "wood");
     let c, still = matter::find(m, "air");
@@ -120,14 +136,14 @@ fn main() {
     var m = matter::Matter { .. };
     if real { matter::reload(m, d); } else { matter::materials_take(m, rows); }
     print(if real { "read by the data layer: " } else { "the data layer is only a stand-in here, so the reader of the tests read: " }, m.recipes.len, " materials");
-    assert(m.recipes.len == 21 && m.names.len == 21);
+    assert(rows.len == 24 && m.recipes.len == 25 && m.names.len == 25);              // 24 materials; number 0 is nobody's
     values_right(m);
     numbers_right(m);
     if real {                                                      // both readers say the same
         for &p in data::problems(d) { if starts_with(p.file, "matter/") { print("problem: ", p.file, " ", p.line, ": ", p.text);  assert(false); } }
         var other = matter::Matter { .. };
         matter::materials_take(other, rows);
-        for &n, i in m.names { let k, there = matter::find(other, n);  assert(there);  var x = other.recipes[k];  var y = m.recipes[i];  x.burns_to.clear();  y.burns_to.clear();  assert(x == y); }
+        for &n, i in m.names { let k, there = matter::find(other, n);  assert(there);  var x = other.recipes[k];  var y = m.recipes[i];  x.burns_to.clear();  y.burns_to.clear();  x.reacts.clear();  y.reacts.clear();  assert(x == y); }
         let field, known = data::field_of<matter::MaterialRecipe>("viscosity");
         assert(known);
         let w, _ = matter::find(m, "water");
@@ -141,12 +157,12 @@ fn main() {
     // 2. A block of each, 25 cm wide, falls 6 cm. What does it do in a second?
     var all: One[>..] = [];
     all_of(all);
-    assert(all.len == 21 && gfx::init(true));
+    assert(all.len == 24 && gfx::init(true));
     reload_right(rows);
     matter::create(m, 20000);
-    matter::ground_box(m, [-2.0, -1.0, -2.0], [16.0, 0.0, 8.0]);
-    for i in 0..8 { matter::ground_box(m, [i * 2.0 - 1.125, 0.0, -1.0], [i * 2.0 - 0.875, 0.5, 5.0]); }     // walls between them, half a metre high
-    for i in 0..4 { matter::ground_box(m, [-1.0, 0.0, i * 2.0 - 1.125], [13.0, 0.5, i * 2.0 - 0.875]); }
+    matter::ground_box(m, [-2.0, -1.0, -2.0], [16.0, 0.0, 10.0]);
+    for i in 0..8 { matter::ground_box(m, [i * 2.0 - 1.125, 0.0, -1.0], [i * 2.0 - 0.875, 0.5, 7.0]); }     // walls between them, half a metre high
+    for i in 0..5 { matter::ground_box(m, [-1.0, 0.0, i * 2.0 - 1.125], [13.0, 0.5, i * 2.0 - 0.875]); }
     for &o, i in all {
         let id, there = matter::find(m, o.name);
         assert(there);
@@ -167,7 +183,7 @@ fn main() {
     }
     print(ticks, " ticks with ", all.len * 512, " particles in ", host::now_ms() - start, " ms");
     matter::look(m, bits, words);
-    var mass: i64[21] = [0; 21];
+    var mass: i64[25] = [0; 25];
     for b in bits { mass[b.recipe] += b.mass; }
     for &o in all {
         for b in bits { if b.mark >= o.first && b.mark < o.first + o.count {

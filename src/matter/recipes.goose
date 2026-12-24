@@ -145,6 +145,13 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
         if b.recipe as i64 >= all.len { continue; }
         if all[b.recipe].boil_start <= 0.0 { gives = b.recipe as i32 + 1; } else { into = b.recipe as i32 + 1;  keep = b.share; }
     }
+    // What it turns into by itself, once it is warm enough and all of it has melted: a reaction with its own kind. Snow becomes water, with a third of the room.
+    var turns: i32 = 0;                        // recipe + 1; 0: into nothing
+    var from_heat: f64 = 0.0;
+    for x in r.reacts {
+        if x.with as i64 >= all.len || x.into as i64 >= all.len || all[x.with].name != r.name { continue; }
+        turns = x.into as i32 + 1;  from_heat = most(x.above, if r.latent_heat_melt > 0.0 { r.melt_start + wide } else { 0.0 });
+    }
     let mass_of_gas = 0.125 * 1000.0 * 8.314462618 / (AIR_PRESSURE * most(r.molar_mass, 0.001));  // cells per unit of mass and kelvin
     return [
         (125.0 / rho) as f32, shape as f32, press as f32, (if shear > 0.0 { solid_flow } else { liquid_flow }) as f32,
@@ -157,6 +164,6 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
         burn as f32, keep as f32, whole_number(into), whole_number(gives),
         cool as f32, (if r.latent_heat_melt > 0.0 { r.latent_heat_melt / most(r.heat_capacity, 1.0) } else { 0.0 }) as f32,
             (if r.boil_start > 0.0 { most(r.latent_heat_vapor / most(r.heat_capacity, 1.0), 1.0) } else { 0.0 }) as f32, calm as f32,
-        bed_of(r, h) as f32, 0.0, 0.0, 0.0,
+        bed_of(r, h) as f32, whole_number(turns), from_heat as f32, 0.0,
     ];
 }

@@ -8,7 +8,7 @@
 //   lamps         that somebody has set with lamp_set, the six that bring the most to this sensor, if nothing is before them
 //   surfaces      what they send back of all this: ground and matter, once, as much as their color is bright. Like the sky it counts as on a surface
 //                 that lies flat and faces up: walls and ceilings light a sensor, the floor below it does not
-// Glass, water, ice (tag "clear") and gas let light through. What is nearer to the sensor than its `reach` belongs to the sensor and is not seen.
+// Glass, water, ice, whatever is see-through (materials.goose, lets_light) and gas let light through. What is nearer to the sensor than its `reach` belongs to the sensor and is not seen.
 //
 // This is a lot of work for each sensor, so they take turns: in one tick one sensor is calculated, with more than 32 of them two, with more than 64 three,
 // never more than four. Each has its turn every 16 ticks (0.27 s), or as soon as all the others have had theirs: 32 sensors every 32 ticks, 1,024 every 256.
@@ -205,7 +205,7 @@ fn lights_send(m: Matter&, tick: i64) {        // before the passes of a tick wi
     for i in m.lights { w.push(i as! u32);  w.push(0);  w.push(0);  w.push(0); }
     gfx::write_buffer(m.gpu.links, L_SKY as u64 * 16, bytes_of(w));
     w.clear();
-    for r in m.recipes { w.push(half_up(least(1.0, r.emissivity) * 65535.0) as! u32 | (if has_tag(r, "clear") { 65536 } else { 0 }) | half_up(sends_back(r.color) * 4095.0) as! u32 << 17); }
+    for r in m.recipes { w.push(half_up(least(1.0, r.emissivity) * 65535.0) as! u32 | (if lets_light(r) { 65536 } else { 0 }) | half_up(sends_back(r.color) * 4095.0) as! u32 << 17); }
     while w.len % 4 != 0 { w.push(0); }
     if w.len > 0 { gfx::write_buffer(m.gpu.links, L_LOOKS as u64 * 16, bytes_of(w[..least(w.len, 4096) as! i64])); }
     lamps_send(m);

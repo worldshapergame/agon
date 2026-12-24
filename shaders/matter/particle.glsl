@@ -51,7 +51,7 @@ Law law_load(int level, int recipe) {
     return Law(a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w, c.x, c.y, c.z, c.w, d.x, d.y, d.z, d.w, e.x, e.y, e.z, e.w, 0.0);
 }
 
-#if defined(HEAT) && HEAT == 1
+#if defined(BRUSHES) || (defined(HEAT) && HEAT == 1)
 // ---- what heat does to it (once per tick) ------------------------------------------------------------------------------------
 struct Warmth {
     float spread, capacity;   // share of a difference in temperature that is gone after a tick; heat it holds, relative to water
@@ -64,6 +64,14 @@ Warmth warmth_load(int level, int recipe) {
     int i = law_at(level, recipe) + 5;
     vec4 a = real(rule[i]), b = real(rule[i + 1]), c = real(rule[i + 2]);
     return Warmth(a.x, a.y, a.z, a.w, b.x, b.y, int(rule[i + 1].z) - 1, int(rule[i + 1].w) - 1, c.x, c.y, c.z, c.w);
+}
+// Its temperature after it got the heat of d kelvin. Melting and freezing take and give heat without a change of temperature.
+float warmed(Law l, Warmth w, float t, float d) {
+    if (w.melt <= 0.0) return t + d;
+    float width = exact_rcp(l.melt_range), from = (t - l.melt) * l.melt_range;
+    from = from < 0.0 ? 0.0 : from > 1.0 ? 1.0 : from;
+    float whole_ = t + from * w.melt + d, low = l.melt, high = l.melt + width + w.melt;         // heat content in K
+    return whole_ <= low ? whole_ : whole_ >= high ? whole_ - w.melt : low + (whole_ - low) * width * exact_rcp(width + w.melt);
 }
 // A gas particle stands for all the gas that streams through its place while it is there. It gives as much heat as they.
 const float CARRIES = 200.0, MOST_CONDUCT = 0.012;

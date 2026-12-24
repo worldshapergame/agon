@@ -5,6 +5,7 @@
 // build: PASS=0,1,2
 #extension GL_GOOGLE_include_directive : require
 layout(local_size_x = 64) in;
+#define BRUSHES
 #include "particle.glsl"
 #include "walls.glsl"
 
@@ -53,9 +54,12 @@ void main() {
             o.mass = near(float(o.mass) * was.room * intBitsToFloat(d.x));
             if (o.mass < 1) o.mass = 1;
             o.kind = kind_of(b.y, region);
-            o.b = Sym(vec3(1.0), vec3(0.0)); o.J = 1.0; o.wear = o.wear & 0xffff0000; o.extra = d.y;
+            Law now = law_load(level, b.y);
+            // As stiff, as heavy and as strong as before: only its look is another. Then it keeps its shape, its cracks and its fibre
+            bool looks = was.shape == now.shape && was.press == now.press && was.room == now.room && was.yield_ == now.yield_ && was.crack == now.crack && was.pull == now.pull;
+            if (!looks) { o.b = Sym(vec3(1.0), vec3(0.0)); o.J = 1.0; o.wear = o.wear & 0xffff0000; o.extra = d.y; }
         }
-        if (b.x == HEATS) { o.heat = o.heat + float(b.w) * P8; if (o.heat < 1.0) o.heat = 1.0; }
+        if (b.x == HEATS) { int r = recipe_of(o.kind); o.heat = warmed(law_load(level, r), warmth_load(level, r), o.heat, float(b.w) * P8); if (o.heat < 1.0) o.heat = 1.0; }
         if (b.x == CHARGES) { float q = float(o.charge) + float(c.w); o.charge = q > 2.0e9 ? 2000000000 : q < -2.0e9 ? -2000000000 : o.charge + c.w; }
         if (b.x >= PUSH && !held(o.wear)) {             // strongest in the middle, nothing at the rim
             float back = intBitsToFloat(d.z), much = (1.0 - d2 * back * back) * exact_rcp(here.speed);
