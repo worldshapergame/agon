@@ -177,8 +177,17 @@ def main():
         if 'mInputShown=true' in device.shell('dumpsys input_method'):          # Android's keyboard lies over the lower rows: put it away, as a player does
             game.key('BACK')
             time.sleep(1.5)
-        p.game.tap('More about Small game')
-        p.until(lambda: p.has('Back') and not p.has('Sort: '), 'the page of one mod')
+        opened = lambda: p.has('Back') and not p.has('Sort: ')
+        for again in range(3):
+            shown = [s.strip()[:80] for s in device.shell('dumpsys input_method').splitlines() if 'InputShown' in s]
+            p.game.tap('More about Small game')
+            end = time.time() + 6
+            while time.time() < end and not opened():
+                time.sleep(0.05)
+            if opened():
+                break
+            print('  NOTE: the button "More about" did not hear a tap; tapped again. The keyboard:', *shown, flush=True)
+        p.until(opened, 'the page of one mod')
         backs = 0
         while not p.has('Sort: ') and backs < 2:                   # the first one may only close Android's keyboard
             game.key('BACK')

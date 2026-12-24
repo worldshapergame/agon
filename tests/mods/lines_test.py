@@ -27,6 +27,7 @@ def main():
             shutil.copytree(ROOT / 'mods/examples' / name, box / 'mods' / name)
         with w.Play(box, (wide, high)) as p:
             p.until(lambda: p.has('Start') or p.has('Continue'), 'the start page', 60)
+            time.sleep(1.5)                                       # the first picture is still black
             p.picture(f'lines-{wide}-start')
             p.start()
             menu = lambda: p.has('Settings') and p.has('Mods')    # the one inside the world

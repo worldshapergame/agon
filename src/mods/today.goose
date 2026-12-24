@@ -10,7 +10,7 @@ import .code;
 namespace mods;
 
 let HOOKS_CALLED = "";                                            // the hooks that a shader of the engine includes, from shaders/
-let CALLS_EMPTY = "light line ring text_at";                      // functions of the contract whose other side has no code yet, from ui and render
+let CALLS_EMPTY = "light line ring";                              // functions of the contract whose other side has no code yet, from ui and render
 
 struct Need { call: u8[..16], tag: u8[..16] }
 let NEEDS: Need[] = [                                             // calls that need materials or parts, whatever else the code does
@@ -50,7 +50,7 @@ fn idle_today(all: Reach&, at: i64) -> u8[>..], bool {
             let folder = if tag == "materials" { "matter" } else if tag == "parts" { "parts" } else { "builds" };
             if m.uses & use_bit(tag) != 0 && data::read_items(folder).len == 0 && !tagged(m, str("has:", tag)) { add_word(out, t(all, str("brings_", tag), tag)); }
         }
-        if m.uses & use_bit("marks") != 0 { add_word(out, t(all, "marks", "lines, letters and lamps in the world")); }
+        if m.uses & use_bit("marks") != 0 { add_word(out, t(all, "marks", "lines, rings and lamps in the world")); }
     }
     return out, !works;
 }
