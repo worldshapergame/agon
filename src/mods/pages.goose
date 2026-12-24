@@ -49,7 +49,7 @@ struct Waiting { id: u8[..48] = "", name: u8[..32] = "", value: u8[..120] = "", 
 struct Step { view: View = View.Mods, id: u8[..48] = "", file: u8[..64] = "" }                            // a page, and which mod or pack it shows
 var view = View.Mods;             var way: Step[>..] = [];        // where Back leads
 var widgets: Widget[>..] = [];    var foot = 0;                   // the last `foot` of them stand at the bottom, under the thumb
-var stale = true;                 var made_at: f64 = 0.0;         var made_for: u32 = 0;
+var stale = true;                 var made_at: f64 = 0.0;         var made_for: u32 = 0;          var made_tight = false;
 var drafts: Draft[>..] = [];
 var words_typed: u8[..120] = "";  var sort_by = Sort.Name;
 var open_mod: u8[..48] = "";      var open_file: u8[..64] = "";   var open_pack_now = Pack { .. };
@@ -136,12 +136,13 @@ fn end_of_list(at: i64) { foot = widgets.len - at; }              // what was pu
 
 let BESIDE: f32 = 236.0;                                          // width of the lower buttons, where they stand at the side
 fn is_low() -> bool { let s = host::screen(); return s.w > s.h && s.h < 600.0; }      // a phone held sideways: few rows, but much room beside them
+fn is_tight() -> bool { return is_low() && host::safe_insets().w > host::screen().h * 0.3; }      // and with Android's keyboard over the lower half: only what is searched and found
 fn sheet() -> core::Rect {                                        // like the pages of `app`: at the bottom, in a wide window at the right edge
     let s = host::screen();
     let i = host::safe_insets();
     let wide = s.w > s.h;
     let room_w = s.w - i.x - i.z - 24.0;
-    let room_h = s.h - i.y - i.w - 24.0;
+    let room_h = s.h - i.w - (if is_tight() { 16.0 } else { i.y + 24.0 });      // tight: up to the edge, no camera is there when it is held sideways
     let w = min(room_w, if is_low() { room_w } else if wide { 420.0 } else { 560.0 });
     let h = min(room_h, if wide { room_h } else { max(s.h * 0.8, 360.0) });
     return core::Rect { x: i.x + 12.0 + (room_w - w) * (if wide { 1.0 } else { 0.5 }), y: s.h - i.w - 12.0 - h, w: w, h: h };
@@ -210,8 +211,9 @@ fn pages_frame(all: Reach&) {                                     // while the p
 }
 fn make_rows(all: Reach&) {
     let now = host::now_ms();
-    if !stale && made_for == changes && now - made_at < REFRESH { return; }
+    if !stale && made_for == changes && made_tight == is_tight() && now - made_at < REFRESH { return; }
     stale = false;
+    made_tight = is_tight();
     made_at = now;
     made_for = changes;
     widgets.clear();
@@ -454,7 +456,7 @@ fn rows_mods(all: Reach&) {
             put_button(Act.ManyShare, t(all, "many_share", "Share as files"));
             put_button(Act.ManyDelete, t(all, "many_delete", "Delete them"));
         }
-    } else {
+    } else if !made_tight {                                       // the first mod that was found stands right under the search then
         put_way(View.Filter, t(all, "filter", "Show only"));
         put_button(Act.NextSort, with(t(all, "sort", "Sort: {1}"), sort_name(all, sort_by)));
         let wrong = count_wrong(all);
