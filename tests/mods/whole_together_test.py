@@ -49,10 +49,21 @@ def sees(play, after=0):
     return (int(found[-1][1]), float(found[-1][2])) if found else None
 
 
+def shown(lines):
+    """Every page that these lines of the log tell of, with its buttons."""
+    pages = []
+    for line in lines:
+        if line.endswith('buttons:'):
+            pages.append([])
+        elif pages and (m := re.search(r'^(?:agon: |[DIWE] )(.*?) \t(-?\d+) (-?\d+)$', line)):
+            pages[-1].append(m[1][:24])
+    return pages
+
+
 def together(play):
     """From wherever we are to the page Play together."""
     there = lambda: play.has('Open this world') or play.has('Stop sharing') or play.has('Leave')
-    taps = 0
+    taps, first, born = 0, len(play.game.lines), time.time()
     begun = time.time()                                            # the world is still arriving: its page has only the button Cancel, and stays
     while play.has('Cancel') and not there() and time.time() < begun + 40:
         time.sleep(0.05)
@@ -61,7 +72,7 @@ def together(play):
     for _ in range(12):
         if there():
             if taps > 1:
-                print(f'  NOTE: the button "Play together" was tapped {taps} times until its page opened')
+                print(f'  NOTE: the button "Play together" was tapped {taps} times until its page opened, {time.time() - born:.1f} s; the game showed:', shown(play.game.lines[first:]))
             return
         if play.has('Play together'):
             taps += 1

@@ -1,6 +1,6 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-24, 02:24 UTC. Branch `freebuff/6d31ffee3ac72679abf98ae5`, with `freebuff-base` 0.0.18 and the newest work of WS1, WS3, WS4, WS6 and WS8 merged in.
+Updated: 2026-12-24, 03:35 UTC. This branch holds the joined work of six workstreams, for trying out only. **What lands is `freebuff/6d31ffee3ac72679abf98ae5-land`**: WS2 alone on the newest base. WS3 repaired the start in 0.0.19.
 
 ## Start here
 
@@ -36,7 +36,7 @@ and the page Check this computer waited 77 ms at most for a shader instead of 9,
 | `ws2-for-ws1.patch` | WS1 | the build with `agonc` and `libagonmod`, starting the compiler on Android, closing the page Mods |
 | `ws2-for-ws3.patch` | WS3 | a mod that changes a number no longer makes the land new |
 | `ws2-for-ws1-and-ws3-start.patch` | WS3, WS1 | `world::built()`: the start page answers while the driver still builds the shaders of the world. A shader that a picture waits for is made before all others |
-| `ws2-for-ws1-taps.patch` | WS1 | the stand-in `ui`: a button is known by the title of its panel, not by how many panels came before; a tap on a field does not bring the old text back |
+| `ws2-for-ws1-taps.patch` | WS1 | two quick taps both count, also when a page is just appearing (`src/host/host.goose`, the stand-in `ui`), with the test `tests/app/taps_test.py`. See "Lost taps" below |
 | `ws2-for-ws1-licences.patch` | WS1 | the page Licences shows TinyCC and glslang, which come with `ws2-for-ws1.patch`. Their licences ask for that text wherever they are given on |
 | `ws2-for-ws6.patch` | WS6 | the renderer calls the hook `sky`, and finds a pass by the name of its shader |
 | `ws2-for-ws1-matter-numbers.patch` | WS1 | only together with WS4's `a479567`: `tests/app/report.py` gets WS4's three new known numbers (`docs/status/ws4.md`). `app/check` fails without them |
@@ -102,12 +102,17 @@ Do not start several of the Python tests side by side by hand: two of them build
 - A mistake in a shader hook: the hook of this mod goes out of the picture until it is repaired. Code of mods keeps its last good version, hooks do not yet.
 - World code that calls `note`, `tell` or `sound` too often is not slowed down yet (`MULTIPLAYER.md` §12).
 - "Always trust" covers mods with code, but never mods with graphics or engine code. `docs/MULTIPLAYER.md` §12, 3 says how.
-- Lost taps. Three causes are found, all in the stand-in `ui` (`scripts/standin/ui.goose`), each shown by a small program or a picture:
+- Lost taps. Four causes are found, all where touches are handed out (`src/host/host.goose`) or in the stand-in `ui` (`scripts/standin/ui.goose`). All are repaired in
+  `ws2-for-ws1-taps.patch`, which brings its own test (`tests/app/taps_test.py`):
     1. A button is known by a number that counts the panels before it. When a panel comes or goes between press and release, the tap is lost. The start page does this itself: a message
-       takes the place of its first small panel (`src/app/pages.goose`, `start_page`). Panels of mods do it when a world arrives. Repaired in `ws2-for-ws1-taps.patch`.
-    2. Letters typed in the same picture as a tap on a field that already has the keyboard are replaced by the old text (1 of 16 searches here). Repaired in the same patch.
-    3. A press in the very first picture of a new page is not taken by it. Not repaired.
-  Whether 1 is what happened on the virtual phone is likely, but nobody has seen it there.
+       takes the place of its first small panel (`src/app/pages.goose`, `start_page`). Panels of mods do it when a world arrives.
+    2. Letters typed in the same picture as a tap on a field that already has the keyboard are replaced by the old text (1 of 16 searches here).
+    3. **Two quick taps in one picture.** `ui` knows one touch per picture. When the first finger goes up and the next one comes down in the same picture, the second press moves the first
+       tap away and is ignored itself: both are lost. Now a new touch after a finished one waits for the next picture (`host::poll`).
+    4. **A press on a page that is just being drawn for the first time.** `ui` asked only the panels of the picture before whether the finger is on a panel. The new page was not among them,
+       so nothing heard the tap, and `app` could even take it for a tap beside the page and close it. A page with a list also had its lower buttons in the wrong place in this one picture.
+  Measured with two quick taps in the real game (start page, *Worlds*, then *New world* 0 to 100 ms later), 2026-12-24: before the repair 22 of 40 pairs went wrong, in 11 of them both
+  taps were lost; from 100 ms on all were right. After it all 24 of 24 count (03:12 UTC).
 - The pages were seen drawn by WS1's small stand-in for `ui`, in a window of 900 x 700 and on a virtual phone (411 x 914 points). There the search field reaches 6 points
   into the button below it, because the stand-in gives a field with its name 70 points and my rows have 56. The real `ui` (WS7) does not exist yet.
 - Whether a panel of a mod is folded is forgotten when the game ends.
