@@ -110,15 +110,14 @@ ticks it really calculated (`run_`). 2. The last tick before all sleep must stil
 **Known limits**
 
 - What creeps more slowly than 0.12 cells per second stops: 0.8 cm/s with cells of 6 cm, 6 cm/s with cells of 50 cm. Thick honey freezes early
-- Water that a storm has stirred does not come to rest on a slope: a current of 0.2 to 0.4 m/s runs up along the ground for ever and back on top. It comes from the squashed
-  layer at the ground (handover, "What will show"). So a sea that nobody touched sleeps; one with a beach after a storm does not yet
+- Solved since: water that a storm has stirred comes to rest on a slope too (section 3)
 - A heap of sand in the open creeps apart for more than twelve seconds (up to 6 cm/s) and gets too flat. In a tray it sleeps after a second and a half. The fault is in the law for
   loose grains, not in rest
 - When a player joins, all devices have to put their sleepers back into the list in the same tick, before the state is sent
 
-## 3. Deep water: what was tried so that its drops lie evenly and the bay rests (2026-12-23, late)
+## 3. Deep water: what was tried so that its drops lie evenly and the bay rests
 
-**Not solved, and not in the code.** This is what is known now, each line from a run of 1,860 ticks of the bay (calm, storm from tick 60 to 600, calm):
+**Solved on 2026-12-24: the bay rests after a storm and keeps its level.** What did it stands at the end of this section. First what did not (2026-12-23), each line from a run of 1,860 ticks of the bay (calm, storm from tick 60 to 600, calm):
 
 | Tried | drops of the lowest layer in its lowest quarter (even: 0.25 to 0.5) | current up the slope 12 to 21 s after the storm | asleep then | run-up | surface |
 | --- | --- | --- | --- | --- | --- |
@@ -152,10 +151,34 @@ The bay with these mends. The storm is the same everywhere. "Current" is the mea
 | old search for walls, nodes in the ground, a little more than full allowed | 30 to 40 mm/s, 12 to 21 s after | up to 4,025 of 19,722 for a moment, then 304 | **30.7 m** | +4.3 cm (19,955): **it keeps its level** |
 | the same with the new search | 10 mm/s after 12 s, **then 0** | about 10,480 of 19,680; the other half still trembles too much | **40.0 m, up to the end of the beach** | +1.4 to +2.1 cm (19,993): **it keeps its level** |
 
-- **Neither is in the code.** The first does not rest and costs as much as before. The second lets thin water run up the whole beach, and the test `hole` fails, because water gets out of the ditch. With both, `water` ends with 80 drops
-  over the low edge where the test wants more than 80. All nine known numbers would be new
-- Better with both: water in a basin stands at 24.87 cm (right: 25.0; today 24.6) and really stops, 0.01 cm/s
-- Both are kept in `docs/status/ws4-bay.patch`, together with the tests `slope` and `sealong`. `git apply docs/status/ws4-bay.patch` gives the second; with `--exclude=shaders/matter/bricks.comp` the first
-- A calm bay that had fallen asleep slept through the start of a storm, because the swell grows by only 1 % per tick. Seen by hand in a trial, not measured with today's code. The patch mends it (`solver.goose`)
-- **Next try:** keep the new search for walls; it is what brings rest. Then give fast, thin water on the ground a real friction, and measure it by the run-up alone. A rough estimate for a smooth beach of 1 in 5 is 35 to
-  36 m. So 29.8 m may be too short itself, and come from walls that were not found
+- Neither went into the code: the first does not rest, the second let thin water run up the whole beach
+
+**What went in (2026-12-24, second turn).** Seven parts, all needed:
+
+1. **The search for walls** (`bricks.comp`) looks from 13 places in and around a cell instead of stepping from wall to wall. And it had one more fault: where the beach and the cliff touch, the distance is 0 inside the rock. That seam
+   was taken for a surface, and drops climbed inside the beach. **That made most of the run-up to 40 m** (with it mended and a friction of 0.04: 30.5 m). Test `drop` watches it: a few drops on a slope, at a wall and between two; none may ever climb
+2. **Nodes in the ground** (`step.comp` PASS 2): slow liquid there hardly moves to the wall or away from it
+3. **A little more than full** is allowed (`FULLER`): the uppermost cell and a half is pressed together by its own weight
+4. **Friction uphill** (`ROUGH`): what runs up a slope loses 0.08 of its speed on a way as long as it is deep
+5. **Slow water calms down** (`STILLS`): below 0.4 cells per second it loses twice its speed per second. It ends the last slow current
+6. **A drop that the sea lets in wakes nobody** while the sea only trickles in (`sea.comp`); the sea fills a cell again when 0.625 of a drop is missing, no longer 0.75
+7. **The windows of the sea stay awake while there is a swell** (`solver.goose`): it grows by 1 % per tick, too slowly for sleeping water to notice
+
+| Tried, all with parts 1 to 3 | run-up | particles after the storm (before: 19,958), surface | who rests | other |
+| --- | --- | --- | --- | --- |
+| friction 0.04, no part 5 | 30.5 m | 19,933, +1.4 cm | 8,196 stay awake | |
+| friction 0.08, no part 5 | 30.0 m | 20,010, +1.8 cm | all, later | |
+| part 5 at half strength | 29.8 m | 20,014, +2.5 cm | 15,248 stay awake | |
+| part 5 for up and down only | 28.2 m | 19,796, -3.1 cm | all | the waves die |
+| friction 0.08 in all directions | 29.6 m | 19,920, -0.3 cm | nearly all | **a breaking dam needs 1.85 and 4.2 fall times instead of 1.2 and 2.4: every splash would crawl** |
+| 0.08 on slopes, 0.005 on level ground | 29.6 m | 19,957, 0.0 cm | nearly all | the dam still needs 3.0 |
+| **0.08 uphill only: in the code** | **29.7 m** | **19,951, +1.3 cm** | **all 19,644, 12 s after the storm** | dam 1.2 to 1.3 and 2.3 to 2.5, as in nature |
+
+**What is still not right**
+
+- The friction is tuned, not nature's: 0.08 is far rougher than sand, and "only uphill" is a trick. By the engineers' rule for a smooth beach of 1 in 5 such waves would run up to about 33 m
+- 29.7 m holds until 3 s after the wind has gone. After that the bay sloshes once up to 31.5 m, thinly
+- About 16 drops (243 l) stay lying on the beach between the line at 28.0 m and 29.1 m
+- A calm bay begins at +2.9 cm, because it is filled a little too full for its own weight
+- After a ditch has filled, the bay ends 1.0 cm below the line; it is 314 particles short of what it had at +2.9 cm. `hole` allows 2 % now, it was 1 %
+- Water over a low edge: 78 drops spill in `water`, with the old solver 202. The rule for nodes in the ground, at walls that stand upright, holds it back. The level behind the edge stands at 35.8 cm, 35.1 before

@@ -53,12 +53,17 @@ fn main() {
     print("before ", still.mass / 65536, " particles of water at ", still.level * 100.0, " cm, now ", last.mass / 65536, " at ", last.level * 100.0, " cm");
     print("in the storm ", skipped * 100.0, " % of the particles sleep");
     print(ticks, " ticks in ", host::now_ms() - start, " ms");
+    // The drops at the ground lie evenly again. For a long time nearly all of the lowest half metre lay squashed in its lowest 12 cm once deep water had moved
+    var low = 0;  var deep = 0;
+    for b in bits { if b.at[0] > 10.0 && b.at[0] < 18.0 && b.at[2] > 2.0 && b.at[1] < -3.5 { deep += 1;  if b.at[1] < -3.875 { low += 1; } } }
+    print("of ", deep, " drops in the lowest 50 cm of the deep water ", low, " lie in the lowest 12 cm");
     matter::solver_close(m);
     assert(abs(still.level) < 0.03 && still.uneven < 0.05 && still.speed < 0.08);     // the still sea is flat, at its line, and rests
     assert(shore > 29.4 && shore < 29.8 && land > 0.9 && back < 29.0);                // the shore is at 28 m: up the beach and back
     assert(high > 0.8);                                                               // the swell is 0.6 m high above the line: it splashes higher
     assert(abs(last.level) < 0.025);                                                  // the level is at the sea's line
     assert(abs((last.mass - still.mass) as f64) < still.mass * 0.015);                // and so is the amount
+    assert(deep > 400 && low * 2 < deep);
     assert(slept > 0.9);                                                              // and the bay sleeps again
     c_close();                                 // or a shader that is still being built in the background is cut off
 }
