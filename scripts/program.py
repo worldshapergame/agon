@@ -149,6 +149,7 @@ def licences():
         'miniz': (third / 'miniz-LICENSE.txt').read_text(),
         'stb': (third / 'stb_image.h').read_text().rpartition('/*')[2].replace('*/', ''),       # the same in all three files
         'mingw-w64': (toolchain('zig') / 'lib/libc/mingw/COPYING').read_text(errors='replace'),  # start-up code in the Windows program
+        **mod_build.licences(),                                                      # TinyCC, glslang: inside agonc and libagonmod
     }
     for name, text in texts.items():
         if len(text) < 400:
