@@ -1,0 +1,118 @@
+#version 450
+// shaders/matter/ties.comp (WS4): threads of cloth and rope. docs/ARCHITECTURE.md §4.4: up to four neighbours keep their distance.
+// The grid is too coarse to know threads: with the law alone cloth tears like dough. So those that belong to a cloth or a rope have a number,
+// and a row in ties[] says which numbers they are tied to. Numbers never change; the places of particles do.
+// After every step their motion is mended so that no thread gets longer: together, in rounds. All read what the last round left
+// and write only their own row, so the order does not matter. A thread remembers how hard it pulled: in the next step it begins with that.
+// 0 who is where: once in a tick, for all particles     1 take: place and motion into the row
+// 2 pull: one round (flag_: its number; round 0 only repeats the pull of the last step)     3 give: the motion back; what is pulled too hard tears
+// build: PASS=0,1,2,3
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x = 64) in;
+#include "particle.glsl"
+
+const float LONG = 0.5;       // a thread, in cells: particles are born half a cell apart
+ivec4 tie(int n, int k) { return link[TIES + n * TIE + k]; }
+vec4 numbers(ivec4 v) { return intBitsToFloat(v); }
+// What two that are tied have to agree on, or they would not pull alike: the smaller number of both.
+float smaller(int row, int to_, int k) {
+    float a = intBitsToFloat(link[row + 1][k]), b = intBitsToFloat(link[TIES + ((to_ & 0xffff) - 1) * TIE + 1][k]);
+    return b < a ? b : a;
+}
+
+#if PASS == 0
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= int(work[W_COUNT])) return;
+    ivec4 g = state[value_of(i, 6)];
+    if (g.x > 0 && tied(g.w)) link[TIES + tie_of(g.w) * TIE + 2].w = i + 1;
+}
+#endif
+
+#if PASS == 1
+void main() {
+    int n = int(gl_GlobalInvocationID.x), row = TIES + n * TIE, i = link[row + 2].w - 1;
+    if (i < 0) return;
+    ivec4 g = state[value_of(i, 6)];
+    link[row + 3].w = 0;
+    if (g.x <= 0 || g.w != (IS_TIED | n) || recipe_of(g.y) != link[row + 1].z) { link[row + 2].w = 0; return; }      // burned, or another one stands there now
+    int region = region_of(g.y), every = level_of(region_level(region)).every;
+    ivec3 key = ivec3(region_key(region, 0).x, region_key(region, 1).x, region_key(region, 2).x);
+    link[row + 2].xyz = state[value_of(i, 0)].xyz + (key << 28);                  // runs over far away; differences stay right
+    // The share that each one gives way: the light one more. Held: none.
+    link[row + 3] = ivec4(state[value_of(i, 1)].xyz, step_ % every == 0 ? floatBitsToInt(held(g.z) ? 0.0 : 65536.0 * exact_rcp(float(g.x))) : -1);
+}
+#endif
+
+#if PASS > 1
+// How far apart two will be after this step, if nothing pulls.
+bool apart(ivec4 at_, ivec3 v, int other, int k, out vec3 d, out float gives) {
+    ivec4 to = tie(other, 2), w = tie(other, k);
+    d = vec3(0.0); gives = 0.0;
+    if (to.w <= 0 || w.w < 0) return false;
+    d = vec3(to.xyz - at_.xyz) * P20 + vec3(w.xyz - v) * P24;
+    gives = intBitsToFloat(w.w);
+    return true;
+}
+#endif
+
+#if PASS == 2
+const float ROUND = 0.4;      // of what is wrong; four threads pull at one particle at the same time, so not all of it
+void main() {
+    int n = int(gl_GlobalInvocationID.x), row = TIES + n * TIE, from = 3 + (flag_ & 1), to = 4 - (flag_ & 1);
+    ivec4 at_ = link[row + 2], me = link[row + from];
+    if (at_.w <= 0 || me.w < 0) { link[row + to] = ivec4(me.xyz, -1); return; }
+    float own = intBitsToFloat(me.w);
+    ivec4 to_ = link[row];                              // whose number, 16 bits | over how many it reaches - 1
+    vec4 pulls = numbers(link[row + 5]);
+    vec3 v = vec3(0.0);
+    for (int k = 0; k < 4; k++) {
+        if (to_[k] <= 0) continue;
+        vec3 d;
+        float gives;
+        if (!apart(at_, me.xyz, (to_[k] & 0xffff) - 1, from, d, gives) || own + gives <= 0.0) { pulls[k] = 0.0; continue; }
+        float far2 = exact_dot(d, d) + 1.0e-9, one = exact_rsq(far2), pull = pulls[k];
+        if (flag_ == 0) pulls[k] = pull = pull * smaller(row, to_[k], 3);
+        else {
+            pull = pull + ROUND * (far2 * one - LONG * float((to_[k] >> 16) + 1)) * exact_rcp(own + gives);
+            if (pull < 0.0) pull = 0.0;                 // a thread cannot push
+            float more = pull - pulls[k];
+            pulls[k] = pull;
+            pull = more;
+        }
+        v += (own * pull * one) * d;
+    }
+    link[row + 5] = floatBitsToInt(pulls);
+    v = vec3(me.xyz) * P24 + v;
+    link[row + to] = ivec4(whole(v, 0.9, 16777216.0), me.w);
+}
+#endif
+
+#if PASS == 3
+void main() {
+    int n = int(gl_GlobalInvocationID.x), row = TIES + n * TIE;
+    ivec4 at_ = link[row + 2], me = link[row + 3];
+    if (at_.w <= 0 || me.w < 0) return;
+    int i = at_.w - 1, e = entry_of(i, 0), torn = 0;
+    vec4 pulls = numbers(link[row + 5]);
+    if (intBitsToFloat(me.w) > 0.0) {
+        state[value_of(i, 1)].xyz = me.xyz;
+        entry[e + 16].xyz = floatBitsToUint(vec3(me.xyz) * P24);                  // it stands in the lists of the next step already
+    }
+    for (int k = 0; k < 4; k++) {
+        int to_ = link[row][k], other = to_ & 0xffff;
+        if (other <= 0) continue;
+        // Both ends calculate the same pull and the same length. It tears when it is pulled too hard, and when the rounds could not hold it.
+        // The length is that between the places where they are: what the motion says now, the grid still has to allow.
+        ivec4 end = tie(other - 1, 2);
+        vec3 d = vec3(end.xyz - at_.xyz) * P20;
+        float most_ = smaller(row, other, 0) * LONG * float((to_ >> 16) + 1);
+        if (end.w > 0 && pulls[k] <= smaller(row, other, 1) && exact_dot(d, d) <= most_ * most_) continue;
+        link[row][k] = 0; link[row + 5][k] = 0;
+        torn++;
+    }
+    if (torn == 0) return;
+    int s = value_of(i, 6), wear = state[s].z;
+    state[s].z = (wear & 0xffff0000) | min((wear & 0xffff) + torn * 16384, 65535);
+}
+#endif

@@ -44,7 +44,11 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
     let rho = most(r.rest_density, 0.01);
     let hard = rho * u * u;                    // pascal; what a step can move
     let bulk = r.bulk_modulus as f64;
-    let shear = r.shear_modulus as f64;
+    // Threads (ties.goose) hold what is thin, and tear at its stretch_limit. What is left for the grid is how hard it is to bend: as a
+    // sheet one particle thick that bends just as hard.
+    let thin = r.stretch_limit > 0.0;
+    let thick = 0.5 * h;
+    let shear = if thin { most(4.0 * r.bend_stiffness / (thick * thick * thick), 0.0001 * hard) } else { r.shear_modulus as f64 };
     let shape = least(8.0 * shear / hard, STIFFEST);
     let shear_here = shape * hard / 8.0;
     let press = least(4.0 * bulk / hard, if shear > 0.0 { 1.0 } else { 3.0 });
@@ -66,7 +70,7 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
     var help = 0.0;
     var tire = 0.0;
     var tough = 0.0;
-    if r.damage_threshold > 0.0 && shape > 0.0 {
+    if r.damage_threshold > 0.0 && shape > 0.0 && !thin {
         let share = most(r.damage_threshold, least(0.5, r.damage_threshold * sqrt(shear / shear_here)));
         crack = shape_of_stretch(share, poisson);
         help = 7.3 * sine;                     // pressure closes cracks: stone carries far more than it can be pulled
@@ -113,7 +117,7 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
         yields as f32, grow as f32, (if shear == 0.0 { 1.0 } else if grains { 1.0 + r.cohesion / bulk_here } else { 3.9 }) as f32,
             (if shear == 0.0 { 0.0 } else if grains { sine / sqrt(1.0 - sine * sine) } else { 0.5 }) as f32,
         crack as f32, opens as f32, tire as f32, help as f32,
-        (if r.anisotropy > 0.0 { 1.0 / (across * across) } else { 0.0 }) as f32, tough as f32, r.melt_start, (1.0 / wide) as f32,
+        (if r.anisotropy > 0.0 && !thin { 1.0 / (across * across) } else { 0.0 }) as f32, tough as f32, r.melt_start, (1.0 / wide) as f32,
         r.thermal_expansion, if r.boil_start > 0.0 { r.boil_start } else { 0.0 }, mass_of_gas as f32, liquid_flow as f32,
         spread as f32, capacity as f32, (if burns { r.ignition_temperature as f64 } else { 0.0 }) as f32, gain as f32,
         burn as f32, keep as f32, whole_number(into), whole_number(gives),

@@ -6,8 +6,13 @@ import solid;
 import world;
 import .solver;
 import .recipes;
+import .materials;
+import .ties;
 import .scenes;
 import .sea;
+import .saves;
+import .brushes;
+import .feel;
 namespace matter;
 
 let no_materialrecipe = MaterialRecipe { .. };
@@ -71,15 +76,22 @@ root struct Matter {
     awake: i32 = 0,                            // particles that are awake, four ticks ago
     // private from here
     gpu: Solver = Solver { .. }, going_on: Late1[16] = [Late1 { .. }; 16], last: Work = Work { .. }, fault: u32 = 0,
-    recipes: MaterialRecipe[>..] = [], recipes_new: bool = true,
+    recipes: MaterialRecipe[>..] = [], recipes_new: bool = true, names: u8[..48][>..] = [] /* of the items in matter/, by recipe number: a saved world must keep them */,
     areas: Area[>..] = [], areas_new: bool = true, origin: core::CellPos = core::CellPos { .. },
-    births: i32[>..] = [], shapes: world::Edit[>..] = [], ground_new: bool = true,
+    births: i32[>..] = [], ties: i32[>..] = [] /* cloth and rope: ties.goose */, ties_sent: i32 = 0, shapes: world::Edit[>..] = [], ground_new: bool = true,
     eyes: Eye[>..] = [], sources: Source[>..] = [], finest: f32 = 1.0, budget: f32 = 1.0,
     limit: i32 = 0 /* particle steps per tick, 0: none */, loads: Load[16] = [Load { .. }; 16], begun: bool = false,
     rules: Rules = Rules { .. }, seed: u64 = 0, now: i64 = 0,
     rests: bool = true /* false: nothing ever rests */, sleeps: bool = true /* false: it is held but stays in the list; for tests, the result is the same */, stirs: Stir[>..] = [], runs: i32 = 0 /* ticks that were calculated */, changed: i64 = -1 /* tick of the last command that matter at rest feels */, quiet: i64 = -1 /* since this tick nothing is awake; -1: something is */,
     looked: f64[>..] = [], rules_were: f64[8] = [0.0; 8], last_share: i32 = 0, last_less: i32 = 0,
     windows: Window[>..] = [], swell: f64 = 0.0 /* m, follows the rule sea_waves slowly */,
+    began: i64 = -1 /* the first tick with matter */, steady: bool = false /* ticks come from step: results count four ticks later, never earlier */, needs: Need[>..] = [], came: u8[>..] = [] /* news that came with a saved world */,
+    acts: u32[>..] = [], brushes: i32 = 0, poured: i32 = 0,       // brushes of this tick (brushes.goose), and particles they pour
+    // sensors of this tick, those whose answers are on their way, answers and events that `late` has not given out yet (feel.goose)
+    senses: u32[>..] = [], sense_count: i32 = 0, asked: Asked[>..] = [], felt: Felt[>..] = [], happened: Happened[>..] = [], listens: bool = true /* events */,
+    // a save under way (saves.goose): of which tick, how often it was asked for, its first two parts, tickets, answers
+    save_open: bool = false, save_tick: i64 = -1, save_asked: i32 = 0, save_head: u8[>..] = [], save_news: u8[>..] = [], save_count: u32 = 0,
+    save_state: u32 = 0, save_work: u32 = 0, save_top: u32 = 0, save_state_is: u8[>..] = [], save_work_is: u8[>..] = [], save_top_is: u8[>..] = [], save_rows: u32[>..] = [], save_rows_is: u8[>..] = [],
 }
 enum BrushKind { Pour, Take, Turn, Heat, Charge, Push, Pull }
 struct Brush {                                                   // one action on matter, whole numbers
@@ -111,16 +123,19 @@ struct Sample {
 
 fn create(m: Matter&, most_awake: i32) { if !m.gpu.open { solver_open(m); } }          // sizes the buffers for this device
 fn reload(m: Matter&, d: const data::Store&) {                      // matter/ recipes, and what rules/ says about matter
+    var all: data::Row<MaterialRecipe>[>..] = [];
+    if data::table(d, "matter", all) { materials_take(m, all); }
     var rows: data::Row<Rules>[>..] = [];
-    if data::table(d, "rules", rows) { for &row in rows { if row.name == "world" { set_rules(m, row.value); } } }
+    if data::table(d, "rules/world", rows) { for &row in rows { if row.name == "world" { set_rules(m, row.value); } } }
 }
 fn set_rules(m: Matter&, r: Rules) { m.rules = r;  m.recipes_new = true;  stir_all(m); }                     // [session] from the next tick on
 fn recipe(m: const Matter&, id: u32) -> const MaterialRecipe& { return if id < m.recipes.len as u32 { m.recipes[id] } else { no_materialrecipe }; }
 fn find(m: const Matter&, name: const u8[:]) -> u32, bool {
-    for i in 0..m.recipes.len { if m.recipes[i].name == name { return i as u32, true; } }
+    for i in 0..m.names.len { if m.names[i].len > 0 && m.names[i] == name { return i as u32, true; } }       // "water", as the files call it
+    for i in 0..m.recipes.len { if m.recipes[i].name == name { return i as u32, true; } }                     // "Water", as people read it
     return 0, false;
 }
-fn describe(r: const MaterialRecipe&, field: const u8[:]) -> data::Field { return data::Field { .. }; }   // unit, range, help (§13)
+// describe(MaterialRecipe): unit, range, help (§13): materials.goose
 
 fn new_recipe(m: Matter&, like: u32, name: const u8[:]) -> u32 {    // [session]
     var r = MaterialRecipe { .. };
@@ -131,27 +146,40 @@ fn new_recipe(m: Matter&, like: u32, name: const u8[:]) -> u32 {    // [session]
     stir_all(m);
     return m.recipes.len as u32 - 1;
 }
-fn set_value(m: Matter&, recipe: u32, field: u16, value: f64) { }   // [session] SI value; every device rounds it alike
+fn set_value(m: Matter&, recipe: u32, field: u16, value: f64) {     // [session] SI value; every device rounds it alike
+    if recipe >= m.recipes.len as u32 { return; }
+    data::set(m.recipes[recipe], field, value);
+    m.recipes_new = true;
+    stir_all(m);
+}
 fn late(m: Matter&, tick: i64, out: Late&) -> bool {
-    if !m.begun || tick < 4 { return true; }
-    var work = Work { .. };
-    let there = m.loads[(tick - 4) % 16].tick == tick - 4 || tick_result(m, tick - 4, false, work);
-    m.awake = m.loads[(tick - 4) % 16].awake;
-    return there;
+    let of = tick - 4;
+    if of < 0 { return true; }
+    if m.began >= 0 && of >= m.began {
+        var work = Work { .. };
+        if m.loads[of % 16].tick != of && !tick_result(m, of, false, work) { return false; }
+        m.awake = m.loads[of % 16].awake;
+    } else { senses_read(m, of, ""); }                              // there was no matter: sensors feel the air
+    late_give(m, of, out);
+    return true;
 }              // [session] what the GPU found out in tick - LATE; false: still on the way
 fn step(m: Matter&, w: const world::World&, tick: i64, acts: const Acts&, senses: const Sense[:], most_awake: i32) {     // [session] six steps of 1/360 s, solids too
-    if m.births.len == 0 && !m.begun { return; }                    // there never was any matter: it costs nothing
-    m.begun = true;
     m.now = tick;
     m.limit = most_awake * 6;                  // a particle of the size of a cell of 6 cm acts six times in a tick
-    budget_follow(m, tick);
+    m.steady = true;
+    if m.begun { budget_follow(m, tick);  areas_follow(m, tick); }
+    brushes_take(m, tick, acts.brushes);
+    senses_take(m, tick, senses);
+    if m.births.len == 0 && !m.begun { return; }                    // there never was any matter: it costs nothing
     tick_run(m, tick, true);
 }
-fn write(m: Matter&, out: u8[>..]&) -> bool { return true; }                     // awake and parked matter, solids in motion; false: still on the way from the GPU
-fn read(m: Matter&, from: const u8[:]) -> bool { return true; }                  // [session]
+// awake and parked matter. Call it again until it says true: it is the state of the first call. false: still on the way from the GPU
+fn write(m: Matter&, out: u8[>..]&) -> bool { return save_write(m, out); }
+fn read(m: Matter&, from: const u8[:]) -> bool { return save_read(m, from); }    // [session] false: damaged, and m stays as it was
 fn hash(m: Matter&, tick: i64) -> u64, bool {                       // of an earlier tick; false: not there yet
     var work = Work { .. };
     if tick < 0 { return 0, false; }
+    if m.began < 0 || tick < m.began { return 0, true; }                 // there was no matter
     tick_result(m, tick, false, work);
     let one = m.loads[tick % 16];
     return if one.tick == tick { one.hash } else { 0 }, one.tick == tick;

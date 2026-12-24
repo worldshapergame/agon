@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 23:37 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
+Updated: 2026-12-24 00:00 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
 **Not in `freebuff-base` yet: the owner asked to wait until the sea is finished.**
 
 **The exact numbers.** "Before rest" is commit `c45d0f4`; since then matter that stands still falls asleep, and that changes the sea a little.
@@ -12,15 +12,15 @@ Updated: 2026-12-23 23:37 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
 | waves run up the beach to | x = 30.0 m | x = 29.8 m | not known; 26.6 m was too short |
 | water left after the storm | 19,924 of 19,958 particles | 19,929 of 19,958 | 19,958 |
 | a ditch of 25 m³ is full after | 3.0 s | 3.0 s | less than 2 s |
-| full run of all matter tests | 12 of 12 green | **15 of 15 green**; 14 tests took 135 s after the image cut, 228 s before it; the last run of 15 took 347 s, because other test runs used the machine too | |
-| `cost`, worst tick, limit 1.5 ms (calculated for a phone) | 1.503 ms, 0.003 too much; so the scene was cut on purpose to 3,812 particles: 1.476 ms | **1.012 ms**, same 3,812 particles, passes in every full run. **Since the image cut 0.905 ms** | |
-| 15,580 particles at once, limit 1.5 ms (calculated for a phone) | 1.6 to 3.9 ms, calculated the old way | **1.56 to 1.89 ms, worst tick 1.74 to 2.15: does not fit yet** (before the image cut 2.04 to 2.30, worst about 2.55) | |
+| full run of all matter tests | 12 of 12 green | **20 of 20 green, 230 s**; the 14 older tests alone took 228 s before the image cut and 135 s after it | |
+| `cost`, worst tick, limit 1.5 ms (calculated for a phone) | 1.503 ms, 0.003 too much; so the scene was cut on purpose to 3,812 particles: 1.476 ms | **1.012 ms**, same 3,812 particles, passes in every full run. **Since the image cut and with the new sand 0.908 ms** | |
+| 15,580 particles at once, limit 1.5 ms (calculated for a phone) | 1.6 to 3.9 ms, calculated the old way | **1.57 to 1.90 ms, worst tick 1.75 to 2.16: does not fit yet** (before the image cut 2.04 to 2.30, worst about 2.55) | |
 
 Two flaws are known: squashed bottom drops in deep water, and a channel over a step that runs at half speed. Which one shows: next table but one.
 
-- **Done:** the whole solver, the sea (piece a), rest (piece b), 21 base materials, fifteen tests, all green in one full run (table below). The nine known numbers are new
+- **Done:** the whole solver, the sea (piece a), rest (piece b), 21 base materials, twenty tests, all green in one full run (table below). The nine known numbers are new
   and equal on lavapipe and SwiftShader. Heat 60 times faster is `heat_speed` in WS8's `mods/agon.base/rules/world.json`; there is only one
-  `world` item now. The files are not read yet: the data layer is a stand-in, so the same values stand in `matter::Rules`
+  `world` item now. `matter::reload` reads it, and the materials, as soon as WS2's data layer is in the base; until then the same values stand in `matter::Rules`
 - **Rest: matter that does not move costs nothing** (`shaders/matter/rest.glsl`, `rest.comp`; how it works: `docs/plans/ws4-sea-and-rest.md` §2).
   Real ms on this machine, not a phone's. Measured again in the last full run, after the image cut and with the new sand:
 
@@ -46,6 +46,7 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   | Scene, about 15,580 particles | before | after |
   | --- | --- | --- |
   | **PC run, real:** ms per tick, this machine, 4 cores that play a graphics chip, each test alone; the machine is shared | 52, 70 and 71 in the mean | **33.9 and 37.6 in the mean** (middle tick 32 to 35, best 23, worst 61) |
+  | the same, both versions side by side in the same minutes, twice, order swapped: middle tick | 55 and 76 | **36 and 43: a third to two fifths less** |
   | water alone, 8,192 | 44 to 50 | 23 to 26 |
   | fire alone, 2,020 | 13 to 14 | 7 to 9 |
   | solids alone, 4,304 | 19 | 10 to 12 |
@@ -68,6 +69,28 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   Two faults in the law for grains, both in `law_keep`: (1) every tremble opened the heap a little for nothing, and closing it again counted as pressure, so the heap pushed itself apart. Now grains
   remember how far they came apart, and first close up again. (2) Grains that lay too far apart to touch still pushed and clung. The cube's heap is still a fifth wider than it should be. It costs
   2 % more arithmetic for each step of a particle
+- **Materials, cloth, brushes, saving, sensors, events** (piece 4 of 4). Each part and the test that proves it:
+
+  | Part | Test | What a real run showed |
+  | --- | --- | --- |
+  | the 21 materials from `mods/agon.base/matter/*.json` | `materials`, one printed line for each of the 21 | 512 particles of each, 1.2 s: solids stay blocks (11.4 to 12.7 cm half width, 10.9 before), soil stands (11.0; it sticks together, a wall of it holds up to 2 m), sand and ash become heaps (16 and 17), water and oil puddles (87), lava flows (60), gases rise (tops at 1 to 3.7 m). No unit of mass lost. Sane numbers on all 24 sizes of cells |
+  | `matter::reload` | `materials` | files read again in another order, one item new, one gone: every recipe keeps its number. A sleeping block of granite wakes when its melting point changes, and has melted a second later |
+  | links: cloth and rope | `cloth` | a cloth of 50 x 50 cm on two corners hangs, longest thread +24.8 % in the fall (limit 25), +13 % at the end; a rope with 4 kg gets 2.9 % longer (limit 12), with 527 kg it tears; iron at 12 m/s goes through a cloth |
+  | brushes, all seven: Pour, Take, Turn, Heat, Charge, Push, Pull | `brush` | half a ball poured: 1,088 particles (right: 1,072), poured again: none added; what was taken is missing to the unit; push by 2 m/s gives 1.998 |
+  | `write` / `read` | `state` | six scenes saved, read in a fresh solver, run on for 30 to 40 ticks: every tick equal, also with sleepers, the sea, and a cloth. 40 of 40 damaged files refused. 1.1 MB for 8,704 particles |
+  | readings | `feel`; also `state` | pressure 90 cm deep 8,567 Pa; a whole bar says 1, one with a gap 0; resting matter is noticed too, and stays free of cost |
+  | events | `feel`; also `state` | 122 hits, 115 broke, 102 fires, 27 melted, 385 boiled in 100 ticks; the same in any order of the particles |
+
+  **What is not done, or has limits:**
+  - The real data layer is WS2's and not in `freebuff-base` yet. Here a small reader in the test folder reads the files (`tests/matter/files.goose`). With WS2's `src/data` (branch
+    `freebuff/6d31ffee3ac72679abf98ae5`) copied in, `materials` and `rules` are green too, and both readers agree in every field. `set_value` could only be tested that way
+  - `probe` still answers nothing. `Sense` does the same job. `Light` always reads 0, because only WS6 knows how bright it is. A place on a piece counts as a place in the world until WS5's pieces are there
+  - Cloth: larger ones stretch too far (75 x 75 cm: 30 % while hanging). It weighs 15 kg/m2, as a carpet does. It never sleeps, and what lies beside it stays awake. There are 16,384 numbers for threads and they are
+    not used again. What a brush pours has no threads. What threads and events cost on a phone is not in the calculated figure; events by hand about 0.03 to 0.05 ms for 10,000 particles, and
+    `m.listens = false` turns them off
+  - Iron and copper falling from 6 cm crack in 36 of 512 particles. They should not
+  - The new shaders ran on lavapipe only, not on SwiftShader
+  - **A fault that is mended now:** what a tick found out took effect as soon as somebody asked for it (`hash`, `write`). Two devices could have drifted apart that way. Now it takes effect four ticks later on every device
 - **What was cut before that; no result changed** (every number of every test is the same as before, to the last digit):
   - every 16th tick the particles are sorted by cell. So neighbours stand together, and a graphics chip fetches what they share only once
   - what 16 particles, or 16 cells, hold of the same kind lies side by side (`value_of`, `entry_of`, `sum_of` in `layout.glsl` and `step.comp`)
@@ -80,7 +103,7 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   "held"; a sum of heat that ran over where a wave hits a wall, so that cold water boiled there (`docs/plans/ws4-sea-and-rest.md`, "Learned")
 - **Changed in tests:** `wet` measures how much the wood cools after the water came (253 K in 5 s), no longer the temperature at the end: without false walls
   the fire burns hotter before (849 instead of 761 K). The scene "as much as surely fits on a phone" has 3,800 particles instead of 4,000
-- **All fifteen tests pass in one full run** (`python3 scripts/test.py --show matter`), no special cases. `cost` passes in it too: the scene was cut
+- **All twenty tests pass in one full run** (`python3 scripts/test.py --show matter`), no special cases. `cost` passes in it too: the scene was cut
   on purpose from 4,000 to 3,812 particles; its worst tick is 0.908 ms, limit 1.5. This number is counted work, not a stopwatch: a busy machine cannot change it
 - **`water` measured wrongly:** it took the mean of the highest drop of every column, so a few drops that lay on the rim, 40 cm higher, lifted "the surface". Now the
   column in the middle counts, and the right height follows from the water that is really left in the basin (31.6 cm; it stands at 33.7). The limit is 2.5 cm now, it was 2:
@@ -102,7 +125,7 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
 **The number from a real phone: what a person must do**
 
 The phone figures above are calculated. One real phone from 2023 settles it. The page *Check this phone* (WS1 made it) already runs the matter test. The app in `freebuff-base` holds an
-**old** solver, though. So use the trial app of this branch: `Agon-try-ws4.apk`. It is not in the repository; the owner has it from this chat (folder `artifacts/`), and "How to build it" is below.
+**old** solver, though. So use the trial app of this branch: `Agon-try-ws4.apk`. It is not in the repository; the owner has it from this chat (folder `artifacts/`, sha256 `1dccc4a3…`), and "How to build it" is below.
 
 1. Charge the phone above 50 %. Then unplug it. Switch battery saver off. Let the phone lie for ten minutes, so that it is cool. Take off a thick case
 2. Copy `Agon-try-ws4.apk` to the phone (cable, cloud folder or messenger). Tap the file. Android asks whether this source may install apps: allow it, then tap *Install*.
@@ -119,11 +142,11 @@ What to read in the file:
   Below 1.5 the goal of 15,500 particles is reached. The calculation says 1.6 to 1.9
 - The same line with 3974 particles. The calculation says 0.7 to 0.8. This one also stands on the page, in the row *Water, fire, solids*
 - The other rows (*Full speed*, *Memory*, *Pictures*) belong to WS1's older test scene. Orange there is no fault of this test
-- The top of the file names the phone and its chip. The calculation is for a Mali-G715 (Pixel 7 Pro, Pixel 8). Another chip gives another number, and that is fine: write down which it was
+- The top of the file names the phone and its chip. The calculation is for a Mali-G715 with 7 cores, the chip in the Pixel 8 and Pixel 8 Pro of 2023. That phone fits best. Another chip gives another number, and that is fine: write down which it was
 
 Agon needs Android 10 or newer. If it does not start, write down the name of the phone and what it showed: that helps too.
 
-The whole page was played to its end here, in a window on this PC with the trial program: three times `ok`, 18 ms for 3,974 particles, 87 ms for 15,918 (four processor cores that play a
+The whole page was played to its end here, in a window on this PC with the trial program: three times `ok`, 11 ms for 3,974 particles, 32 ms for 15,918 (four processor cores that play a
 graphics chip). The APK itself was built, but no real phone and no virtual phone has run it yet.
 
 How to build it (about two minutes, on a computer with this repository):
@@ -140,14 +163,15 @@ python3 scripts/build_android.py --try       # build/Agon-try.apk
 1. **Next cut for speed: slow memory.** A step of a particle keeps 208 bytes there. Calculated gain up to 0.24 ms; then about 1.5 to 1.7 ms in the mean are left
 2. **The false push at a sloping ground under water** (then the drops lie evenly, and the bay rests after a storm). Six ways were measured, table and next try in `docs/plans/ws4-sea-and-rest.md` §3.
    Two of them bring the bay to rest and spread the drops, but the water then stands 5 to 10 cm too low. That breaks the rule that a level keeps its water, so none is in the code
-3. d) the 21 materials from their files, links (cloth, rope), brushes, `matter::write` / `read`, readings, events, `matter::reload`
+3. Cloth that hangs right in larger sizes, and rests. Then iron that does not crack from 6 cm
+4. `probe`; what threads and events cost, into the `cost` test; SwiftShader for the new shaders
 
 **Commands**
 
 ```
 git fetch https://github.com/worldshapergame/agon freebuff/c1ef8826e8a8e14ed3423a11 && git merge FETCH_HEAD
 python3 scripts/test.py --show matter/rest matter/sea matter/water                      # 40 to 60 s each
-python3 scripts/test.py --show matter                                                   # all of matter, 5 to 7 minutes
+python3 scripts/test.py --show matter                                                   # all of matter: 20 tests, about 4 minutes
 python3 scripts/land.py                                                                 # only when the owner wants it in freebuff-base
 ```
 
@@ -161,9 +185,9 @@ the APK on GitHub from the new project.
 
 - **State:** solver, sea and rest work, not in the game yet
 - **Plan:** `docs/plans/ws4-exact-solver-and-levels.md`; section 0 says what differs and what is missing
-- **Gives to others:** `matter` (`create`, `step`, `late`, `hash`, `find`, `recipe`, `new_recipe` work; the rest is still neutral),
+- **Gives to others:** `matter` (everything of the contract works except `probe`),
   `law.glsl`, `layout.glsl`
-- **Needs:** exact distance of WS3 for walls (`shaders/matter/walls.glsl` has a short list of shapes until then); data layer of WS8
+- **Needs:** exact distance of WS3 for walls (`shaders/matter/walls.glsl` has a short list of shapes until then); data layer of WS2
 - **Blockers:** none
 
 ## What the tests show
@@ -172,20 +196,25 @@ Software graphics chip (lavapipe); the milliseconds are real, but of this machin
 
 | Test | What was measured | Result | ms per tick here |
 | --- | --- | --- | --- |
-| `reference` | hash of all particles after 1, 10, 40 ticks in 3 scenes; again with the particles in another order | the 9 known numbers, both times | 24 to 105 |
-| `water` | basin of 25 cm; + half; low edge; block built in | surface 24.6 cm; 37.3 (right: 37.5), drops up to 101 cm; spills, 35.1 cm stay behind an edge of 31; 33.4 (right: 31.6) | 119 |
+| `reference` | hash of all particles after 1, 10, 40 ticks in 3 scenes; again with the particles in another order | the 9 known numbers, both times | 14 to 63 |
+| `water` | basin of 25 cm; + half; low edge; block built in | surface 24.6 cm; 37.3 (right: 37.5), drops up to 101 cm; spills, 35.1 cm stay behind an edge of 31; 33.7 (right: 31.6) | 67 |
 | `rest` | still life and calm bay, before and after; water behind a wall that is taken away, a stone that falls beside sand, three times | everything skipped, table above; the same hashes in every tenth tick, whether asleep, only held, or in another order; the stone wakes only the water, 2,752 particles beside it sleep on | 0.1 |
 | `wake` | an eye that moves along two sizes of cells; a wave into a sleeping bay | cells change their size and sleep again, 0 units of mass lost; the wave needs 94 ticks to the cliff, 89 if nothing may rest, 0.61 and 0.63 m high | 44 |
+| `materials` | the 21 files; reload; one block of each | see piece 4 | |
+| `cloth` | cloth on two corners, ropes with 4 and 527 kg, iron thrown at a cloth | hangs, holds, tears | |
+| `brush` | all seven brushes | see piece 4 | |
+| `state` | saved and read in six scenes, one of them a cloth | every tick equal; 40 of 40 damaged files refused | |
+| `feel` | sensors and events | see piece 4 | |
 | `rules` | one number for all of heat: a glowing stone cools for 8 ticks at `heat_speed` 6, 60, 120 | 0.40, 3.93, 7.79 K. The file `world.json` was not read: the data layer is a stand-in | |
-| `sea` | bay with beach and cliff: calm, storm of 1.2 m waves, calm | waves run up 1.83 m beyond the shore line; 19,929 of 19,958 particles left after it; account exact | 23 |
-| `hole` | a ditch dug into the cliff | full after 3.0 s, 1,625 particles (right: 1,600); the sea gave them | 27 |
-| `fire` | 10 s: wood beside glowing stone; without heat; buried in sand; without fuel | 53 bits of char and still spreading; none; 2 and going out; none | 73 |
-| `wet` | burning boards, water after 2.5 s, dry twin; water on hot stone | 3 new char under water, 99 without; the wood cools by 253 K in 5 s, dry it gets 363 K hotter; water never above 373.5 K, leaves as steam | 65 |
-| `solids` | 9 beams | elastic sags 8.16 cm (textbook 8.62) and goes back; yielding stays bent 4.1 cm; brittle breaks at the root; along the fibre holds, across breaks; tires after 0.9 s; half molten bends almost twice as far | 120 |
-| `sand` | a cube and a tower of sand in the open, 11 s | heaps 330 and 228 mm wide (perfect cones: 269 and 222); everything rests from 7.8 s on | 22 |
-| `falls` | stone 6 cm and 5 m, rubber 1 m, sand | cracks at the bottom only; shatters; jumps back to 41 cm; heap | 59 |
-| `sizes` | the same wave with cells from 4 mm to 1 m; two sizes side by side | same time in units of its fall (1.15 to 1.32); no unit of mass lost | |
-| `budget` | 48,384 particles poured in, limit 4,000 | settles at 4,730 larger ones, 59 % of the allowed work, 0 units of mass lost | 44 |
+| `sea` | bay with beach and cliff: calm, storm of 1.2 m waves, calm | waves run up 1.83 m beyond the shore line; 19,929 of 19,958 particles left after it; account exact | 24 |
+| `hole` | a ditch dug into the cliff | full after 3.0 s, 1,625 particles (right: 1,600); the sea gave them | 26 |
+| `fire` | 10 s: wood beside glowing stone; without heat; buried in sand; without fuel | 64 bits of char and still spreading; none; at most 70 of 512 hot enough to burn, 22 at the end and falling, no char; none | 30 |
+| `wet` | burning boards, water after 2.5 s, dry twin; water on hot stone | 8 new char under water, 104 without; the wood cools by 248 K in 5 s, dry it gets 366 K hotter; water never above 373.5 K, leaves as steam | 44 |
+| `solids` | 9 beams | elastic sags 8.16 cm (textbook 8.62) and goes back; yielding stays bent 3.7 cm; brittle breaks at the root; along the fibre holds, across breaks; tires after 0.9 s; half molten bends almost twice as far | 42 |
+| `sand` | a cube and a tower of sand in the open, 11 s | heaps 330 and 228 mm wide (perfect cones: 269 and 222); everything rests from 7.8 s on | 14 |
+| `falls` | stone 6 cm and 5 m, rubber 1 m, sand | cracks at the bottom only; shatters; jumps back to 41 cm; heap | 39 |
+| `sizes` | the same wave with cells from 4 mm to 1 m; two sizes side by side | same time in units of its fall (1.14 to 1.32); no unit of mass lost | |
+| `budget` | 48,384 particles poured in, limit 4,000 | settles at 4,695 larger ones, 59 % of the allowed work, 0 units of mass lost | 28 |
 | `cost` | everything at once, 15,578 particles / 3,812 particles | see below | 52 to 71 / 16 to 33; eight ticks sent together 14 to 26 |
 
 **The same numbers everywhere.** All nine hashes are equal on two graphics drivers that share no code for this: lavapipe (LLVM)
@@ -241,6 +270,10 @@ of a cell each fetch the same entries again. The new way still cannot replace a 
 - **WS3:** `ground_at(p)` with exact distance and recipe, only `+ - *`; then `shaders/matter/walls.glsl` goes away
 - **WS5:** solid blocks have to look like walls to matter (distance and speed), and give back the push; `law_ask`/`law_keep` in
   `law.glsl` already work for a bond, `law_bond` will only wrap them
+- **Whoever joins world and matter:** `rules/world.json` says `"sea_level": "0 m"` and means the water level of the terrain. `matter::Rules` takes it as a height in the world. Somebody has to convert it
+- **WS2:** `reload` asks the data layer for `matter` and for `rules/world`
+- **WS7, WS8:** what every number of a `Brush` means stands at the top of `src/matter/brushes.goose`. Motion is in 1/16384 m/s, `recipe` 0 in `Take` means everything. `write` ends within one frame when it is asked
+  again and again. `hash` answers "0, there" for a tick without matter
 - **WS8:** `mods/agon.base/matter/*.json` uses `like`, units in text, and `"burns_to": [["ember", 0.25], ["smoke", 0.75]]` (recipe, share)
 
 ## What the documents say differently

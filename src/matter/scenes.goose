@@ -19,7 +19,8 @@ fn place_box(m: Matter&, level: i32, at: i64[3], count: i32[3], recipe: u32, kel
     let u = 16777216.0 / speed_of(level);
     let move: i32[3] = [half_up(speed[0] * u), half_up(speed[1] * u), half_up(speed[2] * u)];
     let heat = half_up(kelvin * 256.0);
-    let extra = if r.anisotropy > 0.0 { fibre_of(r.fiber_dir) } else { 0 };
+    let extra = if r.anisotropy > 0.0 && r.stretch_limit <= 0.0 { fibre_of(r.fiber_dir) } else { 0 };
+    let first = m.births.len / WORDS;
     var key = core::RegionKey { level: level as i8 };
     var slot: i32 = -1;
     for i in 0..count[0] { for j in 0..count[1] { for k in 0..count[2] {
@@ -39,6 +40,7 @@ fn place_box(m: Matter&, level: i32, at: i64[3], count: i32[3], recipe: u32, kel
         m.births.append([x[0], x[1], x[2], ONE,   move[0], move[1], move[2], heat,   0, 0, 0, 0,   0, 0, 0, 0,   0, 0, 0, 0,   ONE, ONE, ONE, 0,
             mass, slot << 16 | (recipe as i32), flaw | age << 16 | (if still { HELD } else { 0 }), extra]);
     } } }
+    if r.stretch_limit > 0.0 { ties_box(m, first, count, tears_at(r, level), longest_of(r)); }
     return count[0] * count[1] * count[2];
 }
 // One tick from beginning to end, with its results. Only for tests and "Check this phone": it waits for the graphics chip.

@@ -110,8 +110,18 @@ const int W_BEDS = W_BED_FREE + BEDS;                 // per sleeping brick: key
 const int BED = 5;
 const int W_BED_TABLE = W_BEDS + BEDS * BED;            // finds a bed: key + 1, bed + 1, which of the eight finer bricks inside sleep
 const int W_REGION = W_BED_TABLE + BED_TABLE * 3;     // per region: the neighbours that its sleepers need, how many sleepers
-const int W_WORDS = W_REGION + REGIONS * 2;
+const int W_TOOK = W_REGION + REGIONS * 2;            // mass that brushes took away, per recipe and level: low, high word
+const int W_WORDS = W_TOOK + RESTS * LEVELS * 2;
+// Behind both halves: a row of TIE values for each particle of a cloth or a rope (ties.comp): the up to four it is tied to: number + 1, and from bit 16 on over how many it reaches - 1 |
+// how many times its length it may get, the pull at which it tears, recipe, how much of its last pull it begins with | where it is, its slot + 1 | motion, how much it gives way | the same for the other round | how hard each thread pulls
+const int TIES = MOST * 7, TIE = 6;
+const int IS_TIED = int(0x80000000u);                   // in the word "fibre or links" of a particle: the rest is its number
+bool tied(int extra) { return extra < 0; }
+int tie_of(int extra) { return extra & 0x7fffffff; }
 const int BORN = 32768;       // half of link[]: from here on it holds what was born; before that what the processor sends
+const int L_ACTS = TIES + 16384 * TIE;  // and behind both halves: brushes of this tick (brush.comp),
+const int L_SENSES = L_ACTS + 1 + 4096 * 4;           // sensors, their answers, events, what is added up for these per brick, and how every particle was before the steps (feel.comp)
+const int L_FELT = L_SENSES + 1 + 2048, L_EVENTS = L_FELT + 2048, EVENTS = 1024, L_BUMPS = L_EVENTS + 1 + EVENTS, L_BEFORE = L_BUMPS + BRICKS * 8;
 
 const uint FAULT_BRICKS = 1u, FAULT_TABLE = 2u, FAULT_USED = 4u, FAULT_POOL = 8u, FAULT_REGION = 16u, FAULT_FULL = 32u,
            FAULT_SUM = 64u;

@@ -132,5 +132,7 @@ ticks it really calculated (`run_`). 2. The last tick before all sleep must stil
 - **The crowded drops are not the cause, they are a result.** A calm bay that is forbidden to rest builds the same current by itself: 36 mm/s after 1 s, 218 after 4 s, 307 after 8 s. Only then do
   the drops crowd (0.50, 0.58, 0.81). So something pushes water up the sloping ground that should not. It also tilts the surface: low in the deep part, high at the shore
 - It is not the rule in `wall_stop` that a stopped drop did not grow: without that rule it is worse (-11 cm), and applied in both directions it changes nothing
+- It is not the density of the copies below the ground either. Water is denser at depth, and the copies are only as dense as the drops they mirror. Correcting that (0.7 %) changes nothing: 298 instead
+  of 305 mm/s after 8 s
 - **Next try:** a small box with a sloping floor and nothing else. Measure the push on one layer of drops: from the copies behind the wall, from the volume, from the weight. The three must cancel. Look
   first at the kink where the slope begins, and at the cells that the slope cuts

@@ -54,7 +54,9 @@ fn main() {
         var m = matter::Matter { .. };
         m.rules = matter::Rules { gravity: 1.0, air_temperature: 1.0, heat_speed: 1.0 };
         matter::reload(m, d);
-        assert(m.rules == usual);
+        var said = usual;
+        said.sea_level = 0.0;                  // what the file says; its zero is the water level of the terrain, which only the world knows
+        assert(m.rules == said);
     }
     else { print("the data layer is only a stand-in here: mods/agon.base/rules/world.json was not read"); }
     c_close();                                 // or a shader that is still being built in the background is cut off

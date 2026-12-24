@@ -1,5 +1,5 @@
---- a/src/main/check.goose	2026-12-23 23:13:32.137975241 +0000
-+++ b/src/main/check.goose	2026-12-23 23:13:32.172952424 +0000
+--- a/src/main/check.goose
++++ b/src/main/check.goose
 @@ -287,6 +287,7 @@
      gfx::check_old_close(old);                 // if the last check was stopped in the middle
      matter::solver_close(stuff);
@@ -8,7 +8,7 @@
      host::log(1, "the check begins");
      start(EXACT);
  }
-@@ -500,19 +501,21 @@
+@@ -500,19 +501,22 @@
  var got: i64 = 0;                              // and those whose results are here
  var seen = matter::Work { .. };                // the last of them
  var faults: u32 = 0;
@@ -21,7 +21,8 @@
      matter::create(stuff, 10000);
      let g .= stuff.gpu;
 -    return gfx::check_ready(g.begin) && gfx::check_ready(g.brick) && gfx::check_ready(g.change) && gfx::check_ready(g.step[1..]) && gfx::check_ready([g.finish]);
-+    return gfx::check_ready(g.begin) && gfx::check_ready(g.brick) && gfx::check_ready(g.change) && gfx::check_ready(g.step[1..6]) && gfx::check_ready(g.step[6..8]) && gfx::check_ready(g.step[10..13]) && gfx::check_ready(g.rest) && gfx::check_ready([g.finish]);
++    return gfx::check_ready(g.begin) && gfx::check_ready(g.brick) && gfx::check_ready(g.change) && gfx::check_ready(g.step[1..]) && gfx::check_ready([g.finish])
++        && gfx::check_ready(g.rest) && gfx::check_ready(g.sea) && gfx::check_ready(g.tie) && gfx::check_ready(g.brush) && gfx::check_ready(g.feel);      // also what these tests do not use: compiling it would take time away from them
  }
  fn stuff_new() {                               // as matter::check_in begins
      matter::solver_empty(stuff);
@@ -32,7 +33,7 @@
      ran = 0;
      got = 0;
      faults = 0;
-@@ -546,7 +549,7 @@
+@@ -546,7 +550,7 @@
  }
  fn matter_at_work() {
      if !stuff_there() { return; }
@@ -41,7 +42,7 @@
      let many = ran - got;
      stuff_fetch(ran);                          // waits until the chip has done what it was asked for: from here on it is measured
      let now = host::now_ms();
-@@ -572,7 +575,10 @@
+@@ -572,7 +576,10 @@
      format(details, ", steps ");          format_flt(details, work_ms[1], 2);
      format(details, ", end ");            format_flt(details, work_ms[2], 2);
      format(details, if faults != 0 { "; FAULTS\n" } else { "\n" });

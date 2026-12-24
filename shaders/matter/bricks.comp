@@ -205,6 +205,7 @@ void main() {
     int level = region_level(region), age = age_of(g.z);
     bool rests = calm_of(g.z) == CALM_FULL;
     if (rests && (flag_ & HAS_STIRS) != 0 && brick_stirs(region, pos >> 23)) { g.z = with_calm(g.z, 0); rests = false; }
+    if (rests && tied(g.w)) { g.z = with_calm(g.z, CALM_FULL - 1); rests = false; }           // threads keep their places in the list: ties.comp
     if (!rests && age < AGE_MOST) g.z += 65536;         // who rests does not get older: nobody would count it while it sleeps
     state[s + 96] = g;
     Level here = level_of(level);
@@ -235,11 +236,11 @@ void main() {
         if (a > 1.0) a = 1.0;
         flags |= IS_SHARED;
         atomicMax(work[W_ARGS_EDGE], uint(i >> 6) + 1u);
-        if (ratio > 2.12 && (age >= 30 || (age >= 8 && ratio > 3.0)) && !held(g.z) && !rests) flags |= IS_UP;     // much too fine: soon
+        if (ratio > 2.12 && (age >= 30 || (age >= 8 && ratio > 3.0)) && !held(g.z) && !rests && !tied(g.w)) flags |= IS_UP;     // much too fine: soon
         int h = ask(up, (pos + region_half(region) * 268435456) >> 1, reach * 0.5 + 1.5, does);
         place.y = uint(max(h, 0));
         place.z = floatBitsToUint(a);
-    } else if (ratio < 0.94 && age >= 30 && !held(g.z) && !rests) {
+    } else if (ratio < 0.94 && age >= 30 && !held(g.z) && !rests && !tied(g.w)) {
         ivec3 half_ = pos >> 27;                        // which half of this region: 128 cells
         int down = region_down(region, half_);
         if (down >= 0) {

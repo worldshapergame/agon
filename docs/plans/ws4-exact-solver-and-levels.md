@@ -9,13 +9,17 @@ file says how WS4 builds its part, what other packages can call, and how each pi
 State: 2026-12-23. The solver runs whole on the graphics chip; numbers of every test are in `docs/status/ws4.md`.
 
 **Built as planned:** state and exact rule (§3), one law (§4), size levels with shares, joining and splitting (§5), the tick (§6),
-heat, fire, boiling (§7). The sea: `ws4-sea-and-rest.md`. **Not built yet:** rest and sleep, links for cloth and rope, `law_bond` for WS5,
-brushes, `write`/`read`, readings and events, reading the materials from the data files, the empty `hook_matter`.
+heat, fire, boiling (§7). The sea, rest and sleep: `ws4-sea-and-rest.md`. Materials from files and `reload` (`materials.goose`), cloth and rope (`ties.goose`, `ties.comp`), brushes
+(`brushes.goose`, `brush.comp`), saving (`saves.goose`), sensors and events (`feel.goose`, `feel.comp`). **Not built yet:** `law_bond` for WS5, `probe`, the empty `hook_matter`.
 
 What turned out different while building, and why:
 
 | Point | Now |
 | --- | --- |
+| Cloth and rope | the grid is too coarse to know threads: with the law alone cloth tears like dough. So each particle has a number that sorting never changes, and up to four threads. After every step ten rounds mend the motion so that no thread gets longer. Each round reads what the last one left and writes only its own row, so the order does not matter |
+| When a tick's results take effect | four ticks later, on every device. Before, they took effect as soon as somebody asked, and two devices could drift apart |
+| Loose grains | remember how far they came apart, and close up again before they push. Too far apart they neither push nor cling. Else a heap creeps on for ever |
+| Mirror images | only nodes that somebody reads are calculated. Half of all used cells hold nothing but images, and nobody reads there |
 | Mirror images at walls | up to 2.0 cells away, and only while the thing comes nearer or presses. The extra weight in images only for liquids: it lifted solids off the floor and made them shake |
 | Friction at walls | from pressure, or at least the particle's own support. The stretch along the wall is scaled with it: else the shape remembers a stretch that never happened, and grows for ever |
 | Cracks | limit = crack - help x (volume - 1); what the load is over the limit opens the crack; the rest of the limit shrinks with it, so the stretch gathers in one place and the crack runs |

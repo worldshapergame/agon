@@ -1,0 +1,136 @@
+#version 450
+// shaders/matter/feel.comp (WS4): what sensors want to know, and what happened that somebody could hear. src/matter/feel.goose.
+// 0 before the steps: motion and mass of every particle     1 after them: who hit something, broke, burned or changed between solid, liquid and gas?
+//   It is added up per brick, so a splash is one event and not a thousand     2 how many of these are there
+// 3 they go into the list for the processor, and the sums are empty again     4 sensors: every particle, awake or asleep (step_ 1), adds what it is
+// All of it whole-number sums: no order shows.
+// build: PASS=0,1,2,3,4
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x = 64) in;
+#include "particle.glsl"
+
+// Per brick 8 kinds, for each: how often, strength added up, strongest one (15 bits) and its recipe, -
+const int HIT = 0, BROKE = 1, FIRE = 2, MELTS = 3, FREEZES = 4, BOILS = 5, CONDENSES = 6;
+const float HARD = 1.0;       // m/s that it loses within a tick: less is no hit
+const int BROKEN = 64225;     // of 65536
+int phase_of(Law l) { return l.drag > 0.0 ? 2 : l.shape > 0.0 ? 0 : 1; }
+Law law_now(Bit o, int level) { return law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16); }
+void bump(int cell, int kind, int strength, int recipe) {
+    int j = L_BUMPS + (cell >> 9) * 8 + kind;
+    atomicAdd(link[j].x, 1); atomicAdd(link[j].y, strength);
+    atomicMax(link[j].z, (strength > 32767 ? 32767 : strength) << 16 | recipe);
+}
+
+#if PASS < 2
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= int(work[W_COUNT])) return;
+    uvec4 place = at[i];
+    int j = L_BEFORE + i;
+#if PASS == 0
+    link[j] = ivec4(0);
+    if ((place.w & IS_ALIVE) == 0u || (place.w & (IS_STILL | IS_GONE)) != 0u) return;
+    Bit o = bit_load(i);
+    Law l = law_now(o, int(place.w & IS_LEVEL));
+    // mass (24 bits), phase, broken, 1: it is there
+    link[j] = ivec4(near(o.v * 16777216.0), (o.mass & 0xffffff) << 4 | phase_of(l) << 2 | ((o.wear & 0xffff) >= BROKEN ? 2 : 0) | 1);
+#else
+    ivec4 was = link[j];
+    if ((was.w & 1) == 0) return;
+    Bit o = bit_load(i);
+    int recipe = recipe_of(o.kind), level = region_level(region_of(o.kind)), before = was.w >> 4 & 0xffffff;
+    if ((place.w & IS_ALIVE) == 0u) return;             // it burned or boiled away to nothing
+    int cell = int(place.x);
+    vec4 burns = real(rule[law_at(level, recipe) + 5]);
+    if (burns.z > 0.0 && o.mass < before) bump(cell, FIRE, 1, recipe);
+    Law l = law_now(o, level);
+    int phase = was.w >> 2 & 3, now = phase_of(l);
+    if (now > phase) bump(cell, now == 2 ? BOILS : MELTS, 1, recipe);
+    else if (now < phase) bump(cell, phase == 2 ? CONDENSES : FREEZES, 1, recipe);
+    else if (now == 1 && burns.z <= 0.0 && o.mass < before) bump(cell, BOILS, 1, recipe);
+    if ((was.w & 2) == 0 && (o.wear & 0xffff) >= BROKEN) bump(cell, BROKE, 1, recipe);
+    vec3 v = vec3(was.xyz) * P24;
+    float a = exact_dot(v, v), b = exact_dot(o.v, o.v), speed = level_of(level).speed;
+    if (now == 2 || a <= b) return;
+    float lost = (a * exact_rsq(a) - (b > 1.0e-14 ? b * exact_rsq(b) : 0.0)) * speed;
+    if (lost > HARD) bump(cell, HIT, near(within(lost * float(o.mass) * P16 * 16.0, 1000000.0)) + 1, recipe);
+#endif
+}
+#endif
+
+#if PASS == 2 || PASS == 3
+void main() {
+    int j = int(gl_GlobalInvocationID.x);
+    ivec4 b = link[L_BUMPS + j];
+    if (b.x == 0) return;
+#if PASS == 2
+    atomicAdd(link[L_EVENTS].x, 1);
+#else
+    link[L_BUMPS + j] = ivec4(0);
+    // Too many for the list? Then every second one, or every fourth, …: chosen by their place in the world.
+    int all_ = link[L_EVENTS].x, fewer = 0;
+    while ((all_ >> fewer) > EVENTS / 2 && fewer < 16) fewer++;
+    uint key = brick[(j >> 3) * BRICK].x, h = uint(j & 7);
+    int region = int(key >> 15);
+    for (int c = 0; c < 3; c++) { uvec2 w = region_key(region, c); h = exact_stir(exact_stir(h, w.x), w.y); }
+    if ((exact_calm(exact_stir(h, key & 0x7fffu)) & ((1u << fewer) - 1u)) != 0u) return;
+    int n = atomicAdd(link[L_EVENTS].y, 1);
+    if (n < EVENTS) link[L_EVENTS + 1 + n] = ivec4(int(key), (b.x > 0xffffff ? 0xffffff : b.x) << 3 | (j & 7), b.y, b.z);
+#endif
+}
+#endif
+
+#if PASS == 4
+// Per sensor two values: place in cells of level 0 from the origin, reach | the other end, what. And two for the answer:
+//   how much of the ball it fills (1/65536) | value x that, added up in four parts of 16 bits       or: how near, or which parts of the line it covers
+const int HEAT_ = 0, LIGHT = 1, FILL = 2, PRESSURE = 3, NEAR_ = 4, WHOLE = 5;
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= int(step_ == 0 ? work[W_COUNT] : work[S_TOP])) return;
+    if (step_ == 1) { if (work[W_BED_OF + i] == 0u) return; i += MOST; }
+    if (state[value_of(i, 6)].x <= 0) return;
+    Bit o = bit_load(i);
+    int region = region_of(o.kind), level = region_level(region), count = link[L_SENSES].x;
+    float speed = level_of(level).speed, size = level_of(level).cell * 16.0, mass = float(o.mass) * P16;
+    vec3 p = region_origin(region) + size * (vec3(o.pos) * P20);
+    Law cold = law_load(level, recipe_of(o.kind)), l = law_warm(cold, o.heat, mass);
+    for (int k = 0; k < count; k++) {
+        ivec4 a = link[L_SENSES + 1 + k * 2], b = link[L_SENSES + 2 + k * 2];
+        int to = L_FELT + k * 2, what = b.w & 255;
+        float r = intBitsToFloat(a.w), reach = r > 0.43 * size ? r : 0.43 * size;
+        vec3 d = p - intBitsToFloat(a.xyz);
+        if (what == WHOLE) {
+            if (l.shape <= 0.0 || (o.wear & 0xffff) >= BROKEN) continue;
+            vec3 line = intBitsToFloat(b.xyz) - intBitsToFloat(a.xyz);
+            float long2 = exact_dot(line, line) + 1.0e-12, back = exact_rcp(long2), t = exact_dot(d, line) * back;
+            vec3 off = d - t * line;
+            if (exact_dot(off, off) > reach * reach) continue;
+            int parts_ = b.w >> 8;
+            float half_ = 0.55 * size * exact_rsq(long2), first = (t - half_) * float(parts_), last = (t + half_) * float(parts_);
+            for (int c = first < 0.0 ? 0 : int(first); c < parts_ && float(c) < last; c++) {
+                int bit_ = 1 << (c & 31);
+                if (c < 32) atomicOr(link[to].x, bit_); else if (c < 64) atomicOr(link[to].y, bit_); else if (c < 96) atomicOr(link[to].z, bit_); else atomicOr(link[to].w, bit_);
+            }
+            continue;
+        }
+        float d2 = exact_dot(d, d);
+        if (d2 > reach * reach) continue;
+        if (what == NEAR_) {
+            if (l.drag > 0.0) continue;
+            float far_ = d2 > 1.0e-12 ? d2 * exact_rsq(d2) * exact_rcp(reach) : 0.0;
+            atomicMax(link[to].x, near(65536.0 * (1.0 - (far_ > 1.0 ? 1.0 : far_))));
+            continue;
+        }
+        float ball = 4.18879 * r * r * r, part_ = mass * l.room * size * size * size * exact_rcp(ball > 1.0e-6 ? ball : 1.0e-6);
+        int much = near((part_ > 1.0 ? 1.0 : part_) * 65536.0);
+        if (much < 1) much = 1;
+        atomicAdd(link[to].x, much);
+        if (what != HEAT_ && what != PRESSURE) continue;
+        uint value = uint(near(o.heat * 256.0));
+        if (what == PRESSURE) value = uint(near(within(0.25 * l.press * (125.0 * exact_rcp(cold.room)) * speed * speed * (exact_rcp(o.J) - 1.0), 1.0e9)) + 1073741824);
+        uint upper = uint(much) * (value >> 16), lower = uint(much) * (value & 0xffffu);
+        atomicAdd(link[to].y, int(upper & 0xffffu)); atomicAdd(link[to].z, int(upper >> 16));
+        atomicAdd(link[to].w, int(lower & 0xffffu)); atomicAdd(link[to + 1].x, int(lower >> 16));
+    }
+}
+#endif
