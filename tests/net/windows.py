@@ -166,11 +166,6 @@ def lan():
     cables.Device('ana', 1, 'good')
     cable = cables.Device('ben', 11, 'wi-fi')
     ana, ben = named('ana'), named('ben')
-
-    def read(p, text, seconds=30):                                   # until the page of p shows it; how long that took
-        start = time.time()
-        p.wait(lambda: any(text in x for x in p.game.buttons()), f'"{text}"', seconds)
-        return time.time() - start
     ana.tap('New world')
     ana.types('Name', 'dunes', 12)
     ana.tap('Create')
@@ -191,16 +186,15 @@ def lan():
     ben.page('Play together')
     ben.wait(lambda: ben.has('ana') and ben.has('ben'), 'both names')
 
+    out = time.time()                                                # how fast the game says it is in the numbers of lan.py; a tool cannot read the small second line, so here are pictures
     cable.unplug()
-    out = time.time()
-    print(f'the cable of ben is out: after {read(ben, "no answer for"):.1f} s his page says so, after {read(ana, "no answer for") + time.time() - out:.1f} s at most that of ana')
+    time.sleep(4.3)
     ben.picture('4-cable-out-guest')
     ana.picture('5-cable-out-host')
     time.sleep(max(0.0, out + 20 - time.time()))
     cable.plug()
-    back = time.time()
-    ben.wait(lambda: not any('no answer for' in x for x in ben.game.buttons()), 'the connection', 60)
-    print(f'the cable was out for {back - out:.1f} s. In again: {time.time() - back:.1f} s later the game hears the host')
+    print(f'the cable of ben was out for {time.time() - out:.1f} s')
+    time.sleep(1.3)
     ben.picture('6-back')
     assert ben.has('ana') and ana.has('ben'), 'both are still in the same world'
 

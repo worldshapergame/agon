@@ -23,6 +23,8 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744576-20261224-0343-together-cable-out.png`](4744576-20261224-0343-together-cable-out.png): Two real games, each in a network of its own (WS8, windows.py --lan). From the left: the cable of ben is out, his page and that of ana; the connection is back; he has left and joined again over a line of 256 kbit/s: already in the world after 0.8 s; and his page there.
+- [`4744582-20261224-0337-together-blue-next-step.png`](4744582-20261224-0337-together-blue-next-step.png): Play together in two real windows (WS8), always before and after: the list of worlds, the page of the host, the page of a person. Blue is now only the next step, and the address field begins with the own network.
 - [`4744643-20261224-0236-together-mods-list.png`](4744643-20261224-0236-together-mods-list.png): Two real games with WS2's mods in a trial copy: Ben waits for the host's yes, Ben is in the world, and the question about the mods of Ana's world. The land behind is a flat grey plane, a known fault
 - [`4744659-20261224-0220-together-clearer-words.png`](4744659-20261224-0220-together-clearer-words.png): The pages of Play together with the new words, from two real games: a world nearby, the host alone, the host with Ben, the page of Ben, and Ben after he was blocked
 - [`4744659-20261224-0220-together-names-over-heads.png`](4744659-20261224-0220-together-names-over-heads.png): Two real games in a trial copy of everybody's newest branches: Ana alone, Ben joins, Ben has tapped Go to ana, Ana has tapped Go to ben. The names hang over the heads. No hills and no bodies to see: the renderer still draws its own stand-in world, not the real land the players stand on

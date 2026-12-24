@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 03:15 UTC)
+## Handover (read this first; refreshed 2026-12-24, 03:50 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
@@ -17,9 +17,10 @@
   patch -p1 < docs/status/ws8-names-over-heads.patch    # the stand-in of ui: names over heads
   ```
   Both fit your `7e54447` and your `f2adfaf` (tried dry at 03:25). They ran in two real windows of the joined copy
-- **New between 02:43 and 03:15**
+- **New between 02:43 and 03:50** (on this branch, not in the base)
   1. **Blue is only the next step** (plan `ws8-sheets.md` §2c): *Join dunes*, *Join this address*, *Let in*, *Go to Ana*, *Open this world to others*. *Stop sharing*, *Leave*, *Back* are quiet
-     now and stand alone below the page. **The address field begins with the own network** (*10.7.0.*), so it is seen as a field, and only the last number has to be typed. `net/sheets` passed (67 s, 03:33)
+     now and stand alone below the page. **The address field begins with the own network** (*10.7.0.*), so it is seen as a field, and only the last number has to be typed. `net/sheets` passed (67 s, 03:33).
+     Two real windows went through all pages (62 s, exit code 0). Before and after: `images/4744582-20261224-0337-together-blue-next-step.png`
   2. **A silent line is said aloud** after 3 s. Found with a cable that stayed out: for 34 s the game had said nothing. Then every 15 s with the time that is left, and "The connection is back"; the list says "no answer for 12 s" instead of the milliseconds
   3. **A slow friend no longer holds up the others at the door.** Found with `lan.py`: Dan on Wi-Fi waited 2.7 to 2.9 s, because the host waited until Cleo (256 kbit/s) had read her whole
      state. Now up to 6 states lie side by side (`Session.images`, `tests/session/door_test.goose`). Now Dan is in after 0.2 s while Cleo reads. In the test five guests come to a world of 603 KB, the slow one
@@ -35,7 +36,13 @@
      | the host's cable out for 8 s | all three waited 8.0 to 8.1 s, same world |
      | the host's cable stays out, others may go on | Ana led after 5.1 s, found at her own address |
 
-  5. **Repair only what is wrong, first half:** @REPAIR@
+     Two whole games (`windows.py --lan`, joined copy, 03:43, both ended with exit code 0, no world was another one): Ben sees the world of Ana by himself, types only the last number of her address and
+     is in after less than 1.7 s; his cable is out for 20 s: both pages say it, and the same world goes on; he leaves and comes back over 256 kbit/s and over Wi-Fi: 3.9 s each, 3 of them the waiting of the
+     test. Picture: `images/4744576-20261224-0343-together-cable-out.png`
+  5. **Repair only what is wrong, first half** (plan `ws8-packets-and-joining.md` §6f, `src/session/repair.goose`, `tests/net/repair_test.goose`). It needs nothing from WS4: the guest names the regions
+     and the files of pieces that it has, by their hashes, and the host leaves these out. In the test one shape is wrong: 328,512 bytes instead of 624,928, right again after 0.22 s instead of 0.43 s,
+     22 regions and pieces stayed. What still comes whole: matter, circuits, and what belongs to no region (300 KB of the 328 are one placed piece). If a second difference comes within 10 s, everything is
+     sent. Found on the way: equal regions of two devices have equal hashes, but not equal bytes (another order), so only the hash counts
 - **Numbers of 01:35 to 02:45** (each from a run on 24 December, on 4 cores, debug build; *joined copy* is a trial copy of the
   game made of everybody's newest branches: 14 real packages)
 
@@ -55,15 +62,15 @@
 
   | No. | What is wrong | Who can cure it |
   | --- | --- | --- |
-  | 1 | The game of the base does not show *Play together* at all (`HAS_NET = false`, also in 0.0.18) | WS1 has put `ws8-for-ws1.patch` into its branch (`731badf`), an older form of it. Still missing there: `ws8-for-ws1-rest.patch` |
+  | 1 | The game of the base does not show *Play together* at all (`HAS_NET = false`, also in 0.0.21) | WS1: `ws8-for-ws1.patch` is in its branch (`f2adfaf`), it waits for WS1's landing. After it `ws8-for-ws1-rest.patch` |
   | 2 | Name, volume and layout of the controls are lost with every start | name: `ws8-for-ws1-rest.patch`; the others: WS1 and WS2 |
   | 3 | Names over heads are not drawn: `ui::text_at` is empty in the stand-in | WS1 or WS7: `ws8-names-over-heads.patch`, tried in two real windows; fits WS1's `731badf`, too |
   | 4 | The host's whole **device** is gone (switched off, out of the Wi-Fi) and only one guest is left: it waits for a minute. When only the game died: 5 s | on purpose: one alone cannot know whether its own line is broken |
-  | 5 | A world that differs comes again as a whole, not only the wrong part | WS8, waits for `matter::write` for single regions (WS4) |
+  | 5 | A world that differs: the matter, and what belongs to no region, come again as a whole | WS4: `matter::write` for single regions, plan `ws8-packets-and-joining.md` §6f, half 2 |
   | 6 | Gravity, air, heat and sea of a saved world do not reach the matter | patch `ws8-when-ws4-lands.patch` is ready, waits for WS4 in the base |
   | 7 | Whoever joins while a piece is being placed waits for its file, 2.7 s for 100 KB on a bad line. The page says so | WS8 |
-  | 8 | **With `LAND = true` nobody sees hills or other players' bodies in the game,** only a flat grey plane under a sky, in my trial copy. Tried twice: with WS6's `dec7fa8`, which still drew a stand-in world, and at 02:32 with their newest `b07a911`, which reads WS3's real land, and WS3's `7a1443c`: the same picture. Checked: the players stand on the ground to 4 mm, 214 to 239 m below zero, the camera is with them. WS6's note says that its own test of the land passes. **The cause is not found.** Not the reason: the anchor of the camera far away at 0/0/0; with an anchor beside the player it is the same (02:40). Not measured: whether the pages of the land were ready. This computer has no graphics chip, the picture had about a minute, and it may only have needed longer: to try first, with `world::statistics(w)` in the log of every picture | WS6 with WS3, or whoever switches `LAND` on |
-  | 9 | Nobody has tried it on real phones, on Windows or in a real network | the owner, WS1 |
+  | 8 | With `LAND = true` nobody sees hills or other players' bodies in the game, only a flat grey plane under a sky, in my trial copy. **Not WS8's any more** (owner, 24 December). What it is not: the anchor of the camera, the height of the players (4 mm above the ground), WS6's `dec7fa8` or `b07a911`. Not measured: whether the pages of the land were ready | Architect, WS6 |
+  | 9 | Nobody has tried it on real phones, on Windows or over radio (Wi-Fi). The networks of `lan.py` are real for the program (addresses, cables, a switch, lost packets), but they lie in one computer | the owner, WS1 |
 - **New on 24 December, 01:33 to 02:43**
   1. **Go to Ana** (plan `ws8-sheets.md` §2b no. 6): from the page of a person, for the host and for guests; two metres beside her, never behind a wall
   2. **Clearer words on the page.** Seen in the pictures: nothing said that a tap on *dunes* joins it, and the big button *Open this world* right below looked like the way in. Now: *Join dunes*,
@@ -77,8 +84,8 @@
      Control: without this line `net/sheets` fails at exactly that place
   7. **My branch and WS1's newest (`731badf`) fit together** (02:26): only `images/INDEX.md` conflicts, and that file is made by a tool (`python3 tools/screenshot.py --index`). With
      `ws8-for-ws1-rest.patch` and `ws8-names-over-heads.patch` the whole program type-checks. It was not run in this form. These two patches need my branch: `net::to_world` is new
-- **How the pages look** (pictures `images/4744659-…`): clean, readable, in one line, everything in reach of the thumb, upright and wide. Not good yet: the only blue button is always the last one,
-  so *Stop sharing* and *Back* catch the eye most (this comes from WS1's stand-in of `ui`); and the empty field for an address is hardly to be seen as a field
+- **How the pages look** (picture `images/4744582-…`): clean, readable, in one line, everything in reach of the thumb, upright and wide. The first blue thing the eye meets is now what most people came for.
+  Still not perfect: the button alone below the page has its text at the left, the others below a page of WS1 in the middle (that is how the stand-in of `ui` paints a quiet button)
 - **New since 0.0.16 (on my branch only; the owner has said: do not merge into the base)**
   1. **What mods remember goes to the next host** (plan §6e, `src/session/memory.goose`, `tests/net/heir_test.goose`). Every 10 s what has changed goes to every guest; whoever is
      handed the world gets the newest at once. In the test, on a line that loses one packet in 20: 200 KB arrived everywhere; the host vanished: the next one remembered everything up to
@@ -174,8 +181,8 @@
   1. When WS4 is in the base: `patch -p1 < docs/status/ws8-when-ws4-lands.patch`. Then `session` hands gravity, the warmth of the air, `heat_speed` and the sea to the matter before a step,
      when one of them has changed: by the command `Rule`, by undo, or because a saved world has others. Without it WS4's matter keeps what it read from the data. Tested with the toy matter
      in the joined copy (`session/commands`); it does not build without WS4's `matter::Rules`
-  2. Sending and repairing one region alone. **Waits for WS4:** `matter::write` gives only the whole matter, and a region without its matter would be wrong again at once. What I need:
-     `matter::write(m, only: RegionKey[:], out)`, like `world` has it. Until then the whole world comes once more, as today (right again after about half a second)
+  2. Repairing only what is wrong, second half. **Waits for WS4:** `matter::write(m, only: RegionKey[:], out)`, like `world` has it, and how many regions around belong to it. Until then all
+     matter comes once more (1.1 MB for 8,704 particles). Also open: placed pieces belong to no region, so they come again, too; the same list of hashes could spare whoever comes back later most of the world
   3. ~~*Jump to them*~~: done, *Go to Ana*
 - **To go on:** (two real windows, once the patch for WS1 is in: `python3 tests/net/windows.py`, with `--wide`, `--memory`, `--memory --kill`)
   ```bash

@@ -195,16 +195,17 @@ with the tick. A guest gets them with the state when it joins. After that it kno
 Parcel of the session: 9 a part of a round: size of the round, place of this part, bytes (64 KB at most). A round: how many sections; for each its name, then 0 (as
 before) or its size plus one, and its bytes.
 
-## 6f. Repair only what is wrong (planned, not begun)
+## 6f. Repair only what is wrong (`src/session/repair.goose`; half 1 is done, half 2 waits for WS4)
 
-Today a guest whose world differs gets the whole world again. Nearly all of it is right: usually one region differs. What to do, in two halves:
+Until 24 December a guest whose world differed got the whole world again. Nearly all of it is right: usually one region differs. In two halves:
 
 **Half 1 needs nothing from WS4.** The host leaves out what the guest has already.
 1. The guest writes in parcel 4 what it has, at the tick in which it asks: for each region its key and its hash (`world::regions`), and the hashes of its files of pieces (`Session.pieces`). It keeps
    the bytes of these regions (`world::write`) until the answer is there. 16 bytes for each region: 145 regions are 2.3 KB.
 2. The host takes the snapshot as now. For this guest the image has all entries of the index, but the bytes of a region or a piece are left out where the hash is the one that the guest has named.
    So this image is for this guest alone and is never handed to another (`Image.only`).
-3. The guest puts its own bytes at the empty places and then opens the state as now. If something is missing (it should not), it asks for everything.
+3. The guest puts its own bytes at the empty places and then opens the state as now. Two devices may write the parts of an equal region in another order: the hash of the content counts, not the bytes.
+   If the state cannot be opened, or if a second difference comes within 10 s, the guest names nothing and gets everything.
 4. Session, circuits and the **whole matter** still travel. So nothing can be wrong at the border between new and old. That two different regions have
    the same hash by chance does not happen: 64 bits.
 5. The same list of hashes helps who comes back after a longer break, and who joins a world of which it has a copy.
@@ -212,7 +213,7 @@ Today a guest whose world differs gets the whole world again. Nearly all of it i
 **Half 2 waits for WS4:** the matter of single regions, `matter::write(m, only, out)`, as `world` has it. A state of 8,704 particles is 1.1 MB, more than most regions together, so with real
 matter this half counts most. Matter moves over borders in every tick, so a region of matter is right only together with its neighbours: WS4 has to say how many rings of regions belong to it.
 
-Check: `tests/net/wire_test.goose` changes one cell of the guest by hand. Measure the bytes that the repair costs, before and after, and that every tick after it is equal; then `nettest.py --spoil`.
+Check: `tests/net/repair_test.goose`: one shape of the guest is changed by hand: 328,512 bytes instead of 624,928, every tick after it equal; the same with a guest that kept other bytes than it has named.
 
 ## 7. Interfaces
 
