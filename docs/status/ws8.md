@@ -1,10 +1,32 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 00:50 UTC)
+## Handover (read this first; refreshed 2026-12-24, 01:37 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
 - **Rules of the owner since 23:30:** commit and push every 20 minutes; after 80 minutes stop and write the report; **do not merge into `freebuff-base`** (0.0.16 was landed before that)
+- **Numbers now** (each from a run between 00:09 and 00:49 on 24 December, on 4 cores, debug build; *joined copy* is a trial copy of the game made of everybody's branches)
+
+  | Check | Result |
+  | --- | --- |
+  | Whole suite, `scripts/test.py` | 56 of 57 passed in 848 s. `net/wire` failed: a mistake in the test, cured, passes |
+  | `net/heir`, `net/mods`, `net/pieces`, `net/wire`, `net/sheets` after the last change | all passed, 67 to 76 s each |
+  | `nettest.py --short`, `--spoil`, `--away` | all worlds equal; 45 wrong ticks after a change by hand, then right again; the next host leads 5.2 s after a `kill -9` |
+  | `nettest.py --pieces` | 4 of 9 runs wrong before the cure (no. 8 in the next list), 4 of 4 right after it |
+  | Two real windows, joined copy | every page upright and wide, exit code 0 |
+  | The memory of a mod, two real windows | host closed at 1800: goes on from 1803 after 0.3 s. Host killed at 1500: goes on from 1119 after 58 s |
+- **Faults and gaps now** (first the ones that a player meets)
+
+  | No. | What is wrong | Who can cure it |
+  | --- | --- | --- |
+  | 1 | The game of the base does not show *Play together* at all (`HAS_NET = false`, also in 0.0.18) | WS1: take `ws8-for-ws1.patch` |
+  | 2 | Name, volume and layout of the controls are lost with every start | name: the same patch; the others: WS1 and WS2 |
+  | 3 | The host's game is killed and only **one** guest is left: it stands still for 58 s before it goes on (with two or more guests 5.2 s) | WS8; on purpose so far: one alone cannot know whether its own line is broken |
+  | 4 | Then up to 10 s of what mods remember are lost | WS8; more often costs more bytes |
+  | 5 | A world that differs comes again as a whole, not only the wrong part | WS8, waits for `matter::write` for single regions (WS4) |
+  | 6 | Gravity, air, heat and sea of a saved world do not reach the matter | patch `ws8-when-ws4-lands.patch` is ready, waits for WS4 in the base |
+  | 7 | Whoever joins while a piece is being placed waits for its file, 2.7 s for 100 KB on a bad line. The page says so now | WS8 |
+  | 8 | Nobody has tried it on real phones, on Windows or in a real network | the owner, WS1 |
 - **New since 0.0.16 (on my branch only; the owner has said: do not merge into the base)**
   1. **What mods remember goes to the next host** (plan §6e, `src/session/memory.goose`, `tests/net/heir_test.goose`). Every 10 s what has changed goes to every guest; whoever is
      handed the world gets the newest at once. In the test, on a line that loses one packet in 20: 200 KB arrived everywhere; the host vanished: the next one remembered everything up to
