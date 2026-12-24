@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 09:59 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 10:06 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where it stands, 2026-12-24, 09:49 to 10:49 UTC (no landing in this turn)
 
@@ -10,14 +10,21 @@ Last update: 2026-12-24 09:59 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS
 | --- | --- |
 | The base v0.0.28 (`c58c7d9`, WS4) | **merged, clean**, no conflict: `d9dc88d` |
 | Why the store has 76 bytes | **found:** the driver of the virtual phone hands back no shader, only its own name. An Adreno driver hands back megabytes; see "Does a driver hand back its shaders?" |
-| `new` and `old`, first and second start | **were not lost:** both ran to the end at 08:00 to 08:19 UTC and are in the tables below. A third series runs now |
+| `new` and `old`, first and second start | **were not lost:** both ran to the end at 08:00 to 08:19 UTC and are in the tables below. A third series runs now, each row is written here as soon as its run ends |
 | The source of TinyCC | **0.0.23 to 0.0.28: in `artifacts/`; 0.0.28 also beside its APK.** Inside the APK from the first version that is built with this branch on |
+
+**Third series, one run after the other, 2026-12-24 from 10:03 UTC** (virtual Android 16, newly started, **draws in software**; the same two apps as at 08:00: the land of WS6's `bf2d5fb`, only `vk_pipeline.c` differs). Seconds; page: from the start of the app;
+the others from the tap on *Start*. "Driver's store emptied": the software driver keeps finished shaders on this computer, outside the phone and the game; `--cold` empties that before a start
+
+| Code | Start | Driver's store emptied | Page | Rough view | Real picture begins | It stands | Our store |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **new** | first | was empty | 6.5 | 4.1 | 11.7 | 52.7 | 76 bytes |
 
 **Does a driver hand back its shaders?** Asked directly, without the game, with the game's real shaders (`tools/ws1/cache.sh`, 09:52 to 10:0x UTC). Two runs: the second one gives the driver what the first one got back
 
 | Driver | Shaders | First time | Handed back | Second time |
 | --- | --- | --- | --- | --- |
-| The virtual phone's | is asked next | | | |
+| The virtual phone's | is asked after the series | | | |
 | Software driver of this computer (lavapipe 25.2.8) | `world/blocks` | 1.6 s | **32 bytes: its name, no shader** | 1.7 s, nothing gained |
 | **Mesa's driver for an Adreno 810** (Turnip 26.3.3, the chip only played) | `world/blocks`, `world/bake` | **21.6 s** | **1,113,726 bytes** | **0 ms** |
 | the same | the 83 others of `render`, `world`, `matter` | **63.5 s** | **4,463,278 bytes** | **1 ms** |
