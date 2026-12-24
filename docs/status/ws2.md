@@ -1,6 +1,6 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-24, 07:50 UTC. In the base from WS2: the workstream itself (0.0.23, commit `31e3a28`) and the licence texts (0.0.25, commit `194cff6`).
+Updated: 2026-12-24, 08:14 UTC. In the base from WS2: the workstream itself (0.0.23, commit `31e3a28`) and the licence texts (0.0.25, commit `194cff6`).
 **Not in the base yet, waiting for the owner's word, both with the base 0.0.27 joined in:**
 
 - `freebuff/6d31ffee3ac72679abf98ae5-inside` (`9a06872`): the compiler inside the game, whole sentences on every page, the page Mods that says what does nothing yet. Its state before the base was joined in is `ab56f7d`.
@@ -160,9 +160,10 @@ There are two branches. `…-inside` is the compiler inside the game with the ba
    `python3 scripts/contracts.py check` (8 s), then `python3 scripts/test.py --stop mods/unit mods/inside mods/moddable mods/lines mods/whole mods/pages`, then `python3 tests/mods/unit_test.py windows` (it is not among the tests of the landing).
 6. **The arm64 app:** `python3 scripts/build_android.py --try`, `python3 tools/phone.py on android-11`, then with `AGON_SLOW=3`: `python3 tests/mods/whole_phone_test.py --pictures` (20 checks) and
    `python3 tests/mods/sideways_phone_test.py --pictures` (12 checks), then `python3 tools/phone.py off`. **Never two builds of one folder at the same time:** at 06:57 UTC that packed old game code into the app, and nothing complained.
-7. **Land:** `python3 scripts/land.py`. It merges once more, runs all tests (115 now, about 26 minutes), builds the APK with the next number and moves the base. **Nothing else runs on the computer meanwhile.**
-   Rehearsed on the base 0.0.27 between 07:20 and 07:46 UTC, on `e276fae`: 114 of 115 tests passed in 1,545 s. `mods/pages` failed: its old rule wanted every card as wide as a list, and the lower buttons stand in a
-   narrower column now. The rule is changed (`f6eba88`), and the test passed at 07:46 UTC. Only that test and this file changed since the run, nothing of the game.
+7. **Land:** `python3 scripts/land.py`. It merges once more, runs all tests (115 now; 16 to 26 minutes, as the computer is), builds the APK with the next number and moves the base. **Nothing else runs on the computer meanwhile.**
+   **Rehearsed on the base 0.0.27: 115 of 115 tests passed in one run, 969 s** (2026-12-24, 07:55:59 to 08:12:08 UTC, commit `0c34558`, no file changed before or after, nothing else on the computer).
+   A run before it (07:20 to 07:46, on `e276fae`) had 114 of 115: `mods/pages` failed, because its old rule wanted every card as wide as a list, and sideways the lower buttons stand in a narrower column. The rule was changed
+   (`f6eba88`), not the game, and the run above is the proof with the new rule. (A run begun at 07:52 was broken off by WS2 after three minutes, without a failure: a file was changed by mistake while it ran.)
 8. **The version:** one more than the base that it lands on. **0.0.31**, if WS4, WS6 and WS3 land once each before; 0.0.28, if it were the next one.
 9. **After it:** put `agonmod-source-v<version>.zip` beside the APK (see above), start exactly this APK on the virtual phone, and look at the page Mods.
 
