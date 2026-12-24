@@ -199,7 +199,7 @@ def main():
     if any(a.startswith('-') for a in args):
         sys.exit(__doc__)
     if not args:                                         # some tests do less, or something else, when a variable says so (AGON_ONLY, AGON_LOOK, …). Not when everything is tested
-        for name in [n for n in os.environ if n.startswith('AGON_') and n not in ('AGON_HEAVY', 'AGON_TOOLCHAIN', 'AGON_PHONE_CORES')]:
+        for name in [n for n in os.environ if n.startswith('AGON_') and n not in ('AGON_HEAVY', 'AGON_TOOLCHAIN', 'AGON_PHONE_CORES', 'AGON_SLOW')]:
             print(f'{name} is set: not looked at in a whole run', flush=True)
             del os.environ[name]
     failed, untested, slow, done, virtual = [], [], [], 0, None
