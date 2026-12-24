@@ -1,6 +1,10 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 03:01 UTC)
+## Handover (read this first; refreshed 2026-12-24, 03:51 UTC)
+
+**State at 03:51.** Everything up to `7a08f7f` (03:00) was pushed, nothing was lost. **The one job now: draw the world in the game** (`LAND` in
+`src/main/game.goose` is still false, so the game shows the solver's scene and not the land). Order: merge the base (v0.0.21), WS2's sky hook, land and bodies
+and sky in the game, pictures on the virtual phone and on the PC. `matter::sun_way` is not in the base, only on WS4's branch `c1ef8826…`
 
 | Number (all run on 2026-12-23 and 24) | Before | Now |
 | --- | --- | --- |
