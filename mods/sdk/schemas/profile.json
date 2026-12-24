@@ -1,0 +1,49 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Agon data folder profile/",
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "$schema": {
+   "type": "string"
+  },
+  "add": {
+   "description": "New items",
+   "additionalProperties": {
+    "$ref": "#/definitions/item"
+   },
+   "type": "object"
+  },
+  "change": {
+   "description": "Items that exist, or tag:metal for all with this tag",
+   "additionalProperties": {
+    "$ref": "#/definitions/item"
+   },
+   "type": "object"
+  },
+  "remove": {
+   "description": "Items to take out",
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ },
+ "definitions": {
+  "number": {
+   "anyOf": [{"type": "number"}, {"type": "string"}, {"type": "object", "additionalProperties": false, "properties": {"times": {"type": ["number", "string"]}, "plus": {"type": ["number", "string"]}, "at_least": {"type": ["number", "string"]}, "at_most": {"type": ["number", "string"]}}}]
+  },
+  "item": {
+   "type": ["object", "string", "number"],
+   "additionalProperties": false,
+   "properties": {
+    "like": {"type": "string", "description": "Copy this item first"},
+    "name": {"type": ["string", "number", "array", "object"], "maxLength": 24},
+    "color": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "language": {"type": ["string", "number", "array", "object"], "maxLength": 8},
+    "ask": {"type": "boolean"},
+    "keep_open": {"type": "boolean"}
+   }
+  }
+ }
+}

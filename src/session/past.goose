@@ -1,8 +1,8 @@
 // src/session/past.goose (WS8): the orders of the last ticks as bytes: for guests that missed some, for the next host, for replays.
 //
 // Two blocks of 18,000 ticks take turns, so at least the last five minutes are always there, once they have passed: a broken connection is
-// kept for one, and an autosave comes every minute, so that a recording can begin there. Every 60 ticks a mark says where the players'
-// last poses were, so that reading can begin there.
+// kept for one, and an autosave comes every minute, so that a recording can begin there. Every 60 ticks a mark keeps the trail, which is what
+// the short forms of orders are compared with, so that reading can begin there.
 import std;
 import core;
 import binary;
@@ -14,17 +14,17 @@ let MARK: i64 = 60;
 fn forget_past(s: Session&) {
     s.past.clear();  s.older.clear();  s.lists.clear();  s.older_lists.clear();
     s.past_first = s.tick + 1;  s.older_first = s.tick + 1;
-    s.trail = Trail { .. };  s.ahead_trail = Trail { .. };
-    for &p in s.crowd { s.trail.at[p.who.slot] = p.at;  s.ahead_trail.at[p.who.slot] = p.at; }
     s.marks.clear();  s.older_marks.clear();
+    s.mixes.clear();  s.older_mixes.clear();
 }
 fn keep_list(s: Session&, t: i64) {
     if s.lists.len >= BLOCK {
         s.older.clear();  s.older.append(s.past);
         s.older_lists.clear();  s.older_lists.append(s.lists);
         s.older_marks.clear();  s.older_marks.append(s.marks);
+        s.older_mixes.clear();  s.older_mixes.append(s.mixes);
         s.older_first = s.past_first;
-        s.past.clear();  s.lists.clear();  s.marks.clear();
+        s.past.clear();  s.lists.clear();  s.marks.clear();  s.mixes.clear();
         s.past_first = t;
     }
     if s.lists.len % MARK == 0 { s.marks.push(s.trail); }
@@ -37,6 +37,14 @@ fn packed(s: const Session&, tick: i64) -> const u8[:], bool {
     if tick >= s.older_first && tick < s.older_first + s.older_lists.len { return part(s.older, s.older_lists, tick - s.older_first), true; }
     return s.past[0..0], false;
 }
+// `Session.mix` after that tick: the same on two devices only if they have run the same orders up to there. False: too old, or it has not run.
+fn mix_at(s: const Session&, tick: i64) -> u64, bool {
+    if tick == s.tick { return s.mix, true; }
+    if tick >= s.past_first && tick < s.past_first + s.mixes.len { return s.mixes[tick - s.past_first], true; }
+    if tick >= s.older_first && tick < s.older_first + s.older_mixes.len { return s.older_mixes[tick - s.older_first], true; }
+    return 0, false;
+}
+fn oldest_list(s: const Session&) -> i64 { return if s.older_lists.len > 0 { s.older_first } else { s.past_first }; }
 fn part(bytes: const u8[:], starts: const i64[:], i: i64) -> const u8[:] { return bytes[starts[i]..if i + 1 < starts.len { starts[i + 1] } else { bytes.len }]; }
 
 // Guest: the list of the next tick as bytes. False: damaged.
@@ -61,7 +69,7 @@ fn list(s: const Session&, tick: i64) -> const Order[:], bool {                 
     return listed[..], true;
 }
 var passed: Order[>..] = [];
-// Where the last poses of the players were before the list of this tick: what is needed to read it. False: too old.
+// The trail before the list of this tick: what is needed to read it. False: too old.
 fn trail_before(s: const Session&, tick: i64) -> Trail, bool {
     if tick == s.past_first + s.lists.len { return s.trail, true; }
     let new = tick >= s.past_first;

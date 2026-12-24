@@ -56,6 +56,8 @@ extern fn c_poll(out: RawEvent[>..]&) = "host_poll";
 extern fn c_event_text(id: u32, out: u8[>..]&) = "host_event_text";
 extern fn c_window(out: Window&) = "host_window";
 extern fn c_frame_time() -> f32 = "host_frame_time";
+extern fn c_wish_hz(hz: f32) = "host_wish_hz";
+extern fn c_display_hz() -> f32 = "host_display_hz";
 extern fn c_now_ms() -> f64 = "host_now_ms";
 extern fn c_clock() -> i64 = "host_clock";
 extern fn c_date(time: i64, out: u8[>..]&) = "host_date";
@@ -70,7 +72,9 @@ extern fn c_storage_write(name: const u8[:], data: const u8[:]) -> bool = "host_
 extern fn c_storage_write_later(name: const u8[:], data: const u8[:]) = "host_storage_write_later";
 extern fn c_storage_list(dir: const u8[:], out: u8[>..]&) -> i32 = "host_storage_list";
 extern fn c_storage_time(name: const u8[:]) -> i64 = "host_storage_time";
+extern fn c_storage_path(name: const u8[:], out: u8[>..]&) -> bool = "host_storage_path";
 extern fn c_storage_remove(name: const u8[:]) -> bool = "host_storage_remove";
+extern fn c_storage_move(from: const u8[:], to: const u8[:]) -> bool = "host_storage_move";
 extern fn c_share_file(name: const u8[:], mime: const u8[:]) = "host_share_file";
 extern fn c_pick_file() = "host_pick_file";
 extern fn c_zip_make(dir: const u8[:], file: const u8[:]) -> bool = "host_zip_make";
@@ -84,6 +88,7 @@ extern fn c_compile_done(id: i32, messages: u8[>..]&, worked: bool&) -> bool = "
 extern fn c_device_name(out: u8[>..]&) = "host_device_name";
 extern fn c_log(level: i32, msg: const u8[:]) = "host_log";
 extern fn c_close_app() = "host_close_app";
+extern fn c_leave() = "host_leave";
 
 var window = Window { .. };                    // as of the last poll
 
@@ -92,11 +97,30 @@ fn init() -> bool {
     c_window(window);
     return true;
 }
-fn poll(out: Event[>..]&) {                    // drains queued events
+var later: Event[>..] = [];                    // what waits for the next picture
+
+// Drains queued events. A picture knows one touch: a finger that comes down after another one went up waits for the next picture, with all that follows.
+// When a picture takes long, two quick taps come together. Then the second one would move the first one away, and both would be lost.
+fn poll(out: Event[>..]&) {
     var raw: RawEvent[>..] = [];
     c_poll(raw);
     c_window(window);
-    for &e in raw { translate(e, out); }
+    var all: Event[>..] = [];
+    all.append(later);
+    later.clear();
+    for &e in raw { translate(e, all); }
+    var ended = false;  var waits = false;
+    for &e in all {
+        var stays = false;
+        match e {
+            PointerUp p => { ended = true; },
+            PointerDown p => { waits = waits || ended; },
+            File f => { stays = true; },         // its text is gone after the next poll
+            Link l => { stays = true; },
+            _ => {},
+        }
+        if waits && !stays { later.push(e); } else { out.push(e); }
+    }
 }
 fn translate(e: const RawEvent&, out: Event[>..]&) {
     let p = Pointer { id: e.id, x: e.v[0], y: e.v[1], pressure: e.v[2], tool: e.tool };
@@ -134,7 +158,9 @@ fn scale() -> f32 { return window.scale; }                               // pixe
 fn safe_insets() -> float4 {                                             // left, top, right, bottom (points)
     return float4 { window.insets[0], window.insets[1], window.insets[2], window.insets[3] };
 }
-fn refresh_hz() -> f32 { return window.hz; }
+fn refresh_hz() -> f32 { return window.hz; }                             // pictures per second now: the display's own rate or a whole part of it
+fn wish_hz(hz: f32) { c_wish_hz(hz); }                                   // what the player wants (60 without a word): never fewer, and evenly
+fn display_hz() -> f32 { return c_display_hz(); }
 fn is_pc() -> bool { return window.pc; }
 fn haptic(strength: f32, ms: f32) { c_haptic(strength, ms); }
 fn gyro(on: bool) { c_gyro(on); }
@@ -147,7 +173,9 @@ fn storage_write(name: const u8[:], data: const u8[:]) -> bool { return c_storag
 fn storage_write_later(name: const u8[:], data: const u8[:]) { c_storage_write_later(name, data); }     // copies, writes in the background
 fn storage_list(dir: const u8[:], out: u8[>..]&) -> i32 { return c_storage_list(dir, out); }            // names, one per line; folders end in "/"
 fn storage_time(name: const u8[:]) -> i64 { return c_storage_time(name); }                              // last change, for hot reload; 0: not there
+fn storage_path(name: const u8[:], out: u8[>..]&) -> bool { return c_storage_path(name, out); }          // the whole path, for code that opens its files itself (session); makes the folder
 fn storage_remove(name: const u8[:]) -> bool { return c_storage_remove(name); }                         // only inside Agon's own folder; a folder with everything in it
+fn storage_move(from: const u8[:], to: const u8[:]) -> bool { return c_storage_move(from, to); }        // another name or folder, both inside Agon's own; never over a file that is there
 fn share_file(name: const u8[:], mime: const u8[:]) { c_share_file(name, mime); }                       // Android share sheet; PC: shows the file in its folder
 fn pick_file() { c_pick_file(); }                                        // system file picker; answer: Event.File
 fn zip_make(dir: const u8[:], file: const u8[:]) -> bool { return c_zip_make(dir, file); }              // a folder as .agonmod or .agonpack
@@ -171,3 +199,4 @@ fn compile_done(id: i32, messages: u8[>..]&) -> bool, bool {             // fini
 fn device_name(out: u8[>..]&) { c_device_name(out); }
 fn log(level: i32, msg: const u8[:]) { c_log(level, msg); }              // 0: detail, 1: information, 2: warning, 3: error
 fn close_app() { c_close_app(); }
+fn leave() { c_leave(); }                                                // phone: back to the home screen, the game stays where it is; PC: nothing

@@ -1,0 +1,10 @@
+// mods/philipi.frost/tools/ice_brush.json
+{
+  "add": {
+    "ice_brush": {
+      "name": "Ice brush", "like": "heat_down", "icon": "snowflake", "color": "#8FD3FF",
+      "kelvin_per_second": -400,
+      "radius": { "start": "30 cm", "min": "5 cm", "max": "4 m" },
+    },
+  },
+}

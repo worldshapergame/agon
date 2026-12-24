@@ -1,0 +1,16 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// picture only
+// shaders/world/ask.comp (WS3): after a jump nothing is known around the eye. Before the first picture, these rays look around and ask for
+// what the picture will need. src/world/pages.goose runs it a few times in turn with blocks.comp and bake.comp.
+#define TRACE_ALL                              // every one of these rays asks
+#include "trace.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(push_constant) uniform Push { vec4 right, up, ahead; }; // half the picture to the right and up, a metre ahead; ahead.w: width of a ray at a metre; up.w: number of this round
+
+void main() {
+    vec2 g = fract(vec2(0.7549, 0.5698) * (up.w + float(gl_LocalInvocationIndex) * 0.37));                 // everywhere in its tile
+    vec2 p = (vec2(gl_GlobalInvocationID.xy) + g) / vec2(gl_NumWorkGroups.xy * 8u) * 2.0 - 1.0;
+    TraceMet met;
+    trace_find(vec3(p_f(P_EYE), p_f(P_EYE + 1u), p_f(P_EYE + 2u)), normalize(ahead.xyz + right.xyz * p.x + up.xyz * p.y), 0.0, 1.0e9, ahead.w, 0u, met);
+}

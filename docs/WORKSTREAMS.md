@@ -31,10 +31,11 @@ a ceiling.
     this phone" when speed is claimed. What you did not run, you say.
 11. **Docs in the same change as the code.**
 12. **Landing.** `python3 scripts/land.py` is the only way into the common base `freebuff-base`. It merges
-    the base into your branch, runs all tests, raises the version, builds the APK, commits and pushes with
-    `git push /workspace/repo.git HEAD:refs/heads/freebuff-base` (fast-forward only). If another chat was
-    faster, it starts again. Land small and often. Until WS1 has written the script, do the same steps by
-    hand.
+    the base into your branch, runs all tests, raises the version, builds the APK, commits and moves
+    `freebuff-base` on GitHub forward (fast-forward only): every chat has a machine of its own, so the branch
+    on GitHub is what all of them share. If another chat was faster, it starts again. Land small and often.
+    What lands is exactly the commit that was tested, from any folder; if something else changes in that folder
+    meanwhile, nothing lands. To go on working during a landing, land from a second folder (`git worktree add`).
 13. **Shared machine.** Two cores and 4 GB for everybody. The toolchain lies once in `/tmp/agon-toolchain/`;
     heavy steps wait for its lock; tests run two at a time. Never stop programs of others.
 

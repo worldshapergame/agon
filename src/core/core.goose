@@ -38,6 +38,13 @@ struct View {
     ortho: bool = false, ortho_height: f32 = 10.0,
 }
 
+struct Profile {                                       // the player: data kind `profile`, item `player`; read by app, player, net and ui
+    name: u8[..24] = "", color: u32 = 0xffe58a2e,      // alpha, blue, green, red
+    language: u8[..8] = "en",                          // a file of `text`
+    ask: bool = true,                                  // before someone joins
+    keep_open: bool = true,                            // others may continue in my world when I leave
+}
+
 // ── Places ──────────────────────────────────────────────────────────────────────────────
 
 fn metres(p: CellPos, anchor: CellPos) -> float3 {     // exact to screen: the lower corner of the cell

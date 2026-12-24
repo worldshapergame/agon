@@ -16,6 +16,7 @@ import fetch_toolchain
 import steps
 
 ROOT, BUILD = steps.ROOT, steps.BUILD
+MODS = ROOT / 'native/mod/build.py'      # of WS2. Everything for the code of mods is built as soon as this file is there
 GAME = BUILD / 'gen/game.c'
 MOST_LISTS = 512                       # every growable list reserves address space; a phone has 512 GB of it (§9.2 step 3)
 RESERVE = ['--stack-reserve', '256M']
@@ -24,7 +25,8 @@ FOLDERS = ('platform', 'vk', 'audio', 'net', 'third', 'gen')
 DECIDES = [f'src/{p}' for p in ('core', 'world', 'solid', 'matter', 'logic', 'session')] + ['native/exact'] + \
           [f'shaders/{p}' for p in ('common', 'world', 'solid', 'matter')] + \
           [f'mods/agon.base/{k}' for k in ('matter', 'parts', 'tools', 'builds', 'rules', 'worlds', 'terrain')]
-OPTIMISE = ['-std=gnu11', '-O2', '-ffp-contract=off', '-fvisibility=hidden']
+# Error texts name source files: from the root folder on, never with the folders of the computer that built it.
+OPTIMISE = ['-std=gnu11', '-O2', *(['-DAGON_MODS'] if MODS.exists() else []), '-ffp-contract=off', '-fvisibility=hidden', f'-ffile-prefix-map={ROOT}=.']
 WARN = ['-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-missing-field-initializers']
 
 
@@ -55,7 +57,8 @@ def game():
     goose, root = fetch_toolchain.goose(), contracts.TREE / 'src/main/game.goose'
     command = [goose, '--standalone', *RESERVE, '--color', 'never', '--header', GAME.with_suffix('.h'), '-o', GAME, root]
     inputs = [*sorted((contracts.TREE / 'src').rglob('*.goose')), goose]
-    if steps.fresh(GAME, inputs, command) and GAME.with_suffix('.h').exists():
+    whole = [*command, 'file names from src/ on']
+    if steps.fresh(GAME, inputs, whole) and GAME.with_suffix('.h').exists():
         return
     text = steps.run([goose, 'check', '--stacks', '--color', 'never', root], 'checking the game', cwd=contracts.TREE)
     lists = sum(int(n) for n in re.findall(r'^main program: (\d+) data stacks \+ (\d+) global', text, re.M)[0])
@@ -63,7 +66,8 @@ def game():
         raise steps.Failed(f'the game has {lists} growable lists; a phone has room for {MOST_LISTS} (docs/ARCHITECTURE.md §9.2 step 3)')
     GAME.parent.mkdir(parents=True, exist_ok=True)
     steps.run(command, 'compiling the game with Goose', cwd=contracts.TREE)
-    steps.made(GAME, inputs, command)
+    GAME.write_text(GAME.read_text(encoding='utf-8').replace(contracts.TREE.as_posix() + '/', ''), encoding='utf-8')
+    steps.made(GAME, inputs, whole)
 
 
 def prepare():
@@ -77,9 +81,20 @@ def headers():
     return ['-I', fetch_toolchain.path('vulkan-headers') / 'include', '-I', fetch_toolchain.path('sdl') / 'include']
 
 
+def mod_programs(system):
+    """The compiler for the code of mods and the library that runs what it made, for one system: linux, windows, android, emulator. None as long as WS2's files are not there."""
+    if not MODS.exists():
+        return []
+    sys.path[:0] = [str(MODS.parent)] if str(MODS.parent) not in sys.path else []
+    import build
+    return build.build(system)
+
+
 def native(folder, command, without=()):
     """Compiles the C of native/ for one platform. Returns the object files."""
     sources = [f for top in FOLDERS for f in sorted((ROOT / 'native' / top).rglob('*.c')) if f.relative_to(ROOT / 'native').as_posix() not in without]
+    if MODS.exists():
+        sources.append(MODS.with_name('mod.c'))                     # the other files in that folder belong to agonc and libagonmod
     return steps.compile_c(sources, folder, [*command, *OPTIMISE, *headers()], lambda f: ['-w'] if 'third' in f.parts or 'gen' in f.parts else WARN)
 
 
@@ -106,6 +121,18 @@ def link_linux(target, objects, libraries, command):
         steps.made(target, objects, whole)
 
 
+def windows():
+    """The compiler for Windows PCs, and the folder with SDL3."""
+    return [*steps.zig(), '-target', steps.WINDOWS, '-fno-sanitize=undefined'], fetch_toolchain.path('sdl-windows') / 'x86_64-w64-mingw32'
+
+
+def link_windows(target, objects, sdl, command, window=True):
+    whole = [*command, '-s', '-o', target, *objects, sdl / 'lib/libSDL3.dll.a', '-liphlpapi', '-lws2_32', '-lole32', *(['-Wl,--subsystem,windows'] if window else [])]
+    if not steps.fresh(target, objects, whole):
+        steps.run(whole, f'linking {Path(target).name}')
+        steps.made(target, objects, whole)
+
+
 # ── The files that come with the game: assets/ ──────────────────────────────────────────
 
 def packed():
@@ -117,7 +144,30 @@ def packed():
             files[f'{inside}/{file.relative_to(ROOT / folder).as_posix()}'] = file
     for name in ('README.md', 'THIRD_PARTY.md', 'version.txt'):
         files[f'docs/{name}'] = ROOT / name
+    for file in licences():
+        files[f'docs/licenses/{file.name}'] = file
     return files
+
+
+def licences():
+    """The licence text of everything that ships (THIRD_PARTY.md §1), one file each. The About page shows them."""
+    third, toolchain = ROOT / 'native/third', fetch_toolchain.path
+    sys.path.insert(0, str(ROOT / 'native/mod'))
+    import build                                                                     # native/mod/build.py (WS2)
+    texts = {
+        'Goose': (toolchain('goose') / 'LICENSE').read_text(),
+        'SDL3': (toolchain('sdl') / 'LICENSE.txt').read_text(),
+        'Monocypher': (third / 'monocypher-LICENSE.txt').read_text(),
+        'miniz': (third / 'miniz-LICENSE.txt').read_text(),
+        'stb': (third / 'stb_image.h').read_text().rpartition('/*')[2].replace('*/', ''),       # the same in all three files
+        'mingw-w64': (toolchain('zig') / 'lib/libc/mingw/COPYING').read_text(errors='replace'),  # start-up code in the Windows program
+        **build.licences(),                                                          # TinyCC, glslang: inside agonc and libagonmod
+    }
+    for name, text in texts.items():
+        if len(text) < 400:
+            raise steps.Failed(f'the licence text of {name} is missing')
+        steps.write(BUILD / f'gen/licenses/{name}.txt', text.strip() + '\n')
+    return [BUILD / f'gen/licenses/{name}.txt' for name in texts]
 
 
 def assets(folder=BUILD / 'assets'):

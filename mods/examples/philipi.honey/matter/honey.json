@@ -1,0 +1,14 @@
+// mods/philipi.honey/matter/honey.json
+{
+  "add": {
+    "honey": {
+      "like": "water",            // start from water, then change only what differs
+      "name": "Honey",
+      "color": "#E8A317",
+      "rest_density": 1420,       // a plain number is in SI units: kg/m³
+      "viscosity": "10 Pa·s",     // or write the unit yourself (water is 0.001)
+      "melt_start": "-40 °C",
+      "melt_end": "-30 °C",
+    },
+  },
+}

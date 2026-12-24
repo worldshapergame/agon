@@ -108,10 +108,16 @@ names, so fields can be added anywhere later.
 `AGONREPLAY`, version, simulation id, snapshot, then per tick the packed list, and every 30 ticks the check values that this
 device calculated. `tools/replay.py FILE` runs it without a window and compares the values. In the finished game it is part of a bug report.
 
-**Packed orders.** Per tick: number of groups; per group: slot, first number, count; per command: one byte kind (upper bit: refused, with a
-reason), then its fields. Whole numbers are variable length (zigzag, 7 bits per byte), short texts carry their length. A pose
-is written as difference to that player's last pose in the list before, so it takes about 10 bytes instead of 30. A version
-number stands in front of every history; an unknown version is refused.
+**Packed orders** (`pack.goose`). A list is a row of groups, one per player: a byte with the slot and how many orders follow, the first number if it is not
+the next one of this player, then the orders. An empty tick has no byte at all. An order is a byte that says what follows, then its fields. Whole
+numbers have variable length (zigzag, 7 bits per byte), short texts carry their length.
+
+- **Short forms** for what comes 30 times a second: the place of a player, a point of a stroke, the hand that carries something. They hold only the
+  difference to the last one of this player, or to going on like the last one, whichever is shorter: three numbers of 0, 5, 8, 10, 13 or 16 bits each. So a
+  pose takes 4.4 bytes on average, a point 5.0, carrying 3.7, with the head of the group (before: 17, 16, about 30).
+- What they are compared with is the **trail**: per player the last number, place, step, look, stroke, piece in the hand. It is part of every snapshot and
+  recording, so whoever begins there reads and writes the same bytes. That matters, because the bytes of every list go into the check value.
+- A version number stands in front of every history; an unknown version is refused.
 
 ## 8. Verification
 
@@ -121,7 +127,7 @@ move and answer four ticks later, wires), and a check value over all of it. The 
 | Test | What it shows |
 | --- | --- |
 | `tests/session/commands` | every command does what §12.1 says, is refused for the right reason, and undo and redo give back exactly the same check value |
-| `tests/session/pack` | every command survives packing; random bytes and cut lists never crash and never give a value out of range |
+| `tests/session/pack` | every command and every one of the 94 short forms survives packing; random bytes and cut lists never crash and never give a value out of range; the sizes of `MULTIPLAYER.md` §4 |
 | `tests/session/replay` | 3,000 random ticks of 4 players, recorded and run again from the start and from a snapshot in the middle: all check values equal. Control: one changed order must be noticed |
 | `tests/session/rights` | what each role may do; range checks; floods are spread, never lost |
 | `tests/session/clock` | ticks per frame at 30, 60, 90, 120, 144 Hz and with hiccups; a guest keeps its distance |

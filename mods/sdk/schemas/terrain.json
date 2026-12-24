@@ -1,0 +1,51 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Agon data folder terrain/",
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "$schema": {
+   "type": "string"
+  },
+  "add": {
+   "description": "New items",
+   "additionalProperties": {
+    "$ref": "#/definitions/item"
+   },
+   "type": "object"
+  },
+  "change": {
+   "description": "Items that exist, or tag:metal for all with this tag",
+   "additionalProperties": {
+    "$ref": "#/definitions/item"
+   },
+   "type": "object"
+  },
+  "remove": {
+   "description": "Items to take out",
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ },
+ "definitions": {
+  "number": {
+   "anyOf": [{"type": "number"}, {"type": "string"}, {"type": "object", "additionalProperties": false, "properties": {"times": {"type": ["number", "string"]}, "plus": {"type": ["number", "string"]}, "at_least": {"type": ["number", "string"]}, "at_most": {"type": ["number", "string"]}}}]
+  },
+  "item": {
+   "type": ["object", "string", "number"],
+   "additionalProperties": false,
+   "properties": {
+    "like": {"type": "string", "description": "Copy this item first"},
+    "name": {"type": ["string", "number", "array", "object"], "maxLength": 48, "description": "a length like \"30 cm\""},
+    "layers": {"anyOf": [{"type": "array", "items": {"type": ["object", "array", "string", "number"], "properties": {"noise": {"type": ["string", "number", "array", "object"], "maxLength": 16, "description": "a length like \"30 cm\""}, "size": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Distance from one hill to the next. a length like \"30 cm\", from 0.01 to 100000000.0"}, "height": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How high the layer rises, or how far it bends the others. a length like \"30 cm\", from 0.001 to 1000000.0"}, "width": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Valley: how wide. Terrace: how much of a step is cliff. Stones: how close. a share like 0.5 or \"50 %\", from 0.01 to 1.0"}, "patch": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Only in patches of about this size; 0: everywhere. a length like \"30 cm\", from 0.0 to 100000000.0"}, "share": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How much of the land the patches cover. a share like 0.5 or \"50 %\", from 0.0 to 1.0"}, "where": {"type": ["object", "array", "string", "number"], "properties": {"code": {"type": ["string", "number", "array", "object"], "maxLength": 96, "description": "a length like \"30 cm\""}, "inputs": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a length like \"30 cm\""}}, "description": "a length like \"30 cm\""}, "material": {"type": ["string", "number", "array", "object"], "maxLength": 48, "description": "a length like \"30 cm\""}}}, "maxItems": 24}, {"type": ["object", "number", "string"]}], "description": "a length like \"30 cm\""},
+    "covers": {"anyOf": [{"type": "array", "items": {"type": ["object", "array", "string", "number"], "properties": {"material": {"type": ["string", "number", "array", "object"], "maxLength": 48, "description": "a length like \"30 cm\""}, "depth": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How deep this material reaches. a length like \"30 cm\", from 0.0 to 1000000000.0"}, "above": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a length like \"30 cm\""}, "below": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a length like \"30 cm\""}, "flatter": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Only on slopes up to this, or from this on; 1 is 45 degrees, from 0.0 to 1000000000.0"}, "steeper": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Only on slopes up to this, or from this on; 1 is 45 degrees, from 0.0 to 1000000000.0"}, "band": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Repeats every so many metres of height, like layers of rock; 0: does not. a length like \"30 cm\", from 0.0 to 1000000.0"}, "share": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a length like \"30 cm\""}}}, "maxItems": 16}, {"type": ["object", "number", "string"]}], "description": "a length like \"30 cm\""},
+    "caves": {"anyOf": [{"type": "array", "items": {"type": ["object", "array", "string", "number"], "properties": {"size": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How far tunnels lie apart. a length like \"30 cm\", from 1.0 to 1000000.0"}, "radius": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Radius of the tunnels. a length like \"30 cm\", from 0.1 to 100000.0"}, "above": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a length like \"30 cm\""}, "below": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a length like \"30 cm\""}, "patch": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Only in patches of about this size; 0: everywhere. a length like \"30 cm\", from 0.0 to 100000000.0"}, "share": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How much of the land the patches cover. a share like 0.5 or \"50 %\", from 0.0 to 1.0"}}}, "maxItems": 4}, {"type": ["object", "number", "string"]}], "description": "a length like \"30 cm\""},
+    "material": {"type": ["string", "number", "array", "object"], "maxLength": 48, "description": "a length like \"30 cm\""},
+    "water_level": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Height of the endless sea. a length like \"30 cm\""},
+    "water": {"type": ["string", "number", "array", "object"], "maxLength": 48, "description": "a length like \"30 cm\""}
+   }
+  }
+ }
+}

@@ -57,6 +57,26 @@ Files as in `ARCHITECTURE.md` §5.1. Decisions that are not written there:
 | Turned displays | `shaders/common/screen.glsl` turns the last pass; number 64 of `bindings.glsl` is a small buffer of `gfx` with the turn and the size | the phone needs no extra copy; screen shaders stay simple |
 | Nobody draws the screen | `frame_end` clears it | never garbage on the screen |
 
+### A driver that gives up (`ARCHITECTURE.md` §5.1: "a lost device is made again")
+
+Drivers hang, get updated, or a graphics card is pulled. Vulkan then says "device lost", and everything on the chip is gone.
+
+1. **`gfx_frame_begin` makes the device again.** Surface, swap chain, memory, pipelines, all of it (`device_gone` and
+   `device_again` in `vk_device.c`). The handles keep their meaning: same sizes, same shaders, same numbers. So no package
+   has to notice.
+2. **What only the processor wrote is still there.** `gfx` keeps a copy of what `write_buffer` and `write_texture` brought, as
+   long as no shader writes to that thing and it has at most 16 MB: fonts, tables, recipes. That a shader writes is read from
+   its SPIR-V: a buffer without `readonly`, an image.
+3. **What shaders calculated is empty.** `gfx::renewals()` counts. When it grows, the root program calls `reload` of every
+   package, which makes such things again, and opens the world from its last exact state. Old tickets of `read_later` never
+   come; their numbers are not used again.
+4. **Not endlessly.** If the device cannot be opened within five seconds, or is lost six times in a minute, Agon says so and
+   ends.
+
+Test: `tests/gfx/lost_test.goose` pretends the loss (`AGON_LOSE`), again and again: contents, order and hashes afterwards, no
+memory that grows, Vulkan's checker silent. Pretended means: the driver is healthy. What a really broken driver does can
+only be seen on a device where it happens.
+
 ## 5. Order of work
 
 | Step | Result | Checked by |

@@ -2,7 +2,7 @@
 // Contract: docs/ARCHITECTURE.md §10.10. How it works: §12 there, docs/plans/ws8-session-core-and-replay.md.
 //
 // Files of this package: act.goose (rights and what each command does), undo.goose, stroke.goose, pick.goose, pack.goose (orders as bytes), frame.goose (exact places),
-// rules.goose, piece.goose (.agonpiece), past.goose (the orders of the last minutes), store.goose, save.goose and far.goose (world files), recording.goose.
+// rules.goose, piece.goose (.agonpiece), past.goose (the orders of the last minutes), store.goose, save.goose and far.goose (world files), recording.goose, join.goose and fetch.goose (for net).
 import std;
 import core;
 import data;
@@ -18,6 +18,7 @@ import .frame;
 import .pack;
 import .act;
 import .undo;
+import .shown;
 import .stroke;
 import .pick;
 import .piece;
@@ -26,6 +27,9 @@ import .store;
 import .save;
 import .far;
 import .recording;
+import .join;
+import .fetch;
+import .memory;
 namespace session;
 
 enum Role { Alone, Host, Guest }
@@ -102,9 +106,11 @@ root struct Session {
     role: Role = Role.Alone,
     ready: bool = false,                                         // a world is open
     me: core::PlayerId = core::PlayerId { .. }, own: u32 = 0,    // who I am, my newest number
+    visits: u8 = 255,                                            // the slot of whom this player wants to go to; `player` does it in the next frame
 
     // the exact state: equal on every device, part of every snapshot
     tick: i64 = 0,                                               // the newest tick that ran
+    data: u64 = 0, no_data: bool = false,                                       // of this device, not of the world: the hash of the data that `reload` read last; no_data: the world changed to other data (UseMods), and they are not here yet
     seed: u64 = 0, style: u32 = 0, mods: u64 = 0, host: core::PlayerId = core::PlayerId { .. }, run: Running = Running.On,
     next_id: u32 = 64, next_world: u32 = 0x80000000, start: core::FinePos = core::FinePos { .. },
     mix: u64 = 0,                                                // folds in every order and what became of it
@@ -130,8 +136,11 @@ root struct Session {
     // for this device, since the last frame
     done: u32[>..] = [], turned_down: Refusal[>..] = [], talks: Order[>..] = [], seen: matter::Event[>..] = [],
 
+    profile: core::Profile = core::Profile { .. },              // what the player calls itself, and whether it wants to be asked: for `net`
+
     // files of pieces
     pieces: Known[>..<] = [], contents: u8[>..] = [],
+    fetches: Fetch[16] = [Fetch { .. }; 16], fetched: u8[>..] = [], errands: Errand[>..<] = [], hinted: u64[>..<] = [],      // files on their way: fetch.goose
 
     // the clock
     due: i32 = 0, last_ms: f64 = -1.0, over: f64 = 0.0, delay: f32 = 0.0, uneven: f32 = 0.0, reserve: f64 = 2.0, since: i32 = 0, even: bool = true,
@@ -139,6 +148,7 @@ root struct Session {
     // what happened: past.goose
     past: u8[>..] = [], older: u8[>..] = [], lists: i64[>..] = [], older_lists: i64[>..] = [], past_first: i64 = 1, older_first: i64 = 1,
     trail: Trail = Trail { .. }, ahead_trail: Trail = Trail { .. }, marks: Trail[>..] = [], older_marks: Trail[>..] = [],
+    mixes: u64[>..] = [], older_mixes: u64[>..] = [],             // `mix` after each of these ticks
     checks: Check[CHECKS] = [Check { .. }; CHECKS], checked: i64 = 0,
 
     // the file: store.goose, save.goose
@@ -148,10 +158,18 @@ root struct Session {
     newest: i64 = -1, chain: i32 = 0, was_old: bool = false, opened: i64 = 0, lost: i32 = 0,
     saving: bool = false, matter_here: bool = false, raw: u8[>..] = [], pending: Pending[>..] = [], at_pending: i64 = 0, at_byte: i64 = 0, record_at: i64 = 0,
     save_tick: i64 = 0, save_name: u8[..48] = "", saved_ms: f64 = -1.0, touched: bool = false,
-    keeps: Kept[>..<] = [], kept_bytes: u8[>..] = [], missing: core::RegionKey[>..] = [],
+    keeps: Kept[>..<] = [], kept_bytes: u8[>..] = [], stamp: i64 = 0, missing: core::RegionKey[>..] = [],      // stamp: counts the changes of kept sections
+    memory: u8[>..] = [], memory_tick: i64 = 0, memory_stamp: i64 = 0, memory_size: i64 = 0, memory_here: bool = false, image_stamp: i64 = 0,       // a round of them: memory.goose
+    copy_to: u8[>..] = [], copying: bool = false, copied: i32 = 0,             // a guest keeps a copy: the file it goes to; 1 it is there, -1 it could not be written
     wish_point: u8[..48] = "", back_to: i64 = -1, has_wish: bool = false, wish_seed: u64 = 0, wish_style: u32 = 0,
     trouble: u8[..160] = "",
 
+    // guests of a host, and a guest itself: join.goose
+    guests: Guest[16] = [Guest { .. }; 16], wish_image: bool = false, no_image: i32 = 0, image_comes: bool = false, image: u8[>..] = [], image_trail: Trail = Trail { .. }, image_me: core::PlayerId = core::PlayerId { .. },
+    arriving: u8[>..] = [], arriving_size: i64 = 0, arriving_tick: i64 = 0, arrived: bool = false, says: u8 = 0,
+    host_checks: Check[>..<] = [], compared: i64 = 0, differed: Verdict[>..] = [], again: bool = false, worlds: i64 = 0,     // again: has asked for the state once more; worlds: how many it has got
+
+    profile_seen: u32 = 0,                                                       // the version of the settings that was read last
     from_data: f64[64] = [0.0; 64],
 }
 
@@ -187,6 +205,13 @@ fn submit(s: Session&, command: Command) -> u32 {                // own number, 
     let o = Order { from: s.me, seq: s.own, command: command, .. };
     if s.role == Role.Guest { add_order(s.waiting, o); } else { s.heard[s.me.slot] = s.own;  add_order(s.inbox, o); }
     return s.own;
+}
+// "Go to Ana": from a page. Only for whoever may fly, because the others are checked for how fast they are. False: not possible.
+fn may_visit(s: const Session&, who: core::PlayerId) -> bool { return s.ready && who.slot < 16 && who.slot != s.me.slot && person(s, who) != null && has(s, s.me, FLY); }
+fn visit(s: Session&, who: core::PlayerId) -> bool {
+    if !may_visit(s, who) { return false; }
+    s.visits = who.slot;
+    return true;
 }
 // A newer place of a player, or of the hand that carries something, makes an older one pointless that nobody has seen yet.
 fn add_order(list: Order[>..<]&, o: const Order&) {
@@ -261,12 +286,22 @@ fn enter(s: Session&, name: const u8[:], right: Right) -> core::PlayerId, bool {
     for slot: u8 in 0..16 {
         if slot >= most { break; }
         let who = core::PlayerId { slot: slot };
-        if person(s, who) != null || is_coming(s, who) { continue; }
+        if person(s, who) != null || is_coming(s, who) || s.guests[slot].how != Coming.No { continue; }
         s.heard[slot] = 0;
         s.inbox.push(Order { from: core::PlayerId { slot: 255 }, command: Command.Join { person: Person { who: who, name: fitted_name(name), right: right, at: beside(s, slot), .. } }, .. });
         return who, true;
     }
     return core::PlayerId { slot: 255 }, false;
+}
+// Whoever leads says how it is called. A new world has only somebody without a name. Nothing happens when everybody knows it already.
+fn introduce(s: Session&, name: const u8[:]) {
+    let me = person(s, s.me);
+    if !me || s.role == Role.Guest || !s.ready { return; }
+    let new = fitted_name(name);
+    if new.len == 0 || me.name == new || is_coming(s, s.me) { return; }
+    var same = copy(me);
+    same.name = new;
+    s.inbox.push(Order { from: core::PlayerId { slot: 255 }, command: Command.Join { person: same }, .. });
 }
 fn is_coming(s: const Session&, who: core::PlayerId) -> bool {
     for &x in s.inbox { if match x.command { Join y => y.person.who.slot == who.slot, _ => false } { return true; } }
@@ -286,6 +321,8 @@ fn beside(s: const Session&, slot: u8) -> core::FinePos {                      /
     return at;
 }
 fn gone(s: Session&, who: core::PlayerId) {                                    // host: gives Leave
+    if who.slot < 16 { s.guests[who.slot] = Guest { .. };  fetch_forget(s, who.slot); }
+    s.inbox.retain() { match it.command { Join y => y.person.who.slot != who.slot, _ => true } };
     if person(s, who) == null { return; }
     s.inbox.retain() { it.from.slot != who.slot };
     s.inbox.push(Order { from: core::PlayerId { slot: 255 }, command: Command.Leave { who: who }, .. });
@@ -341,11 +378,15 @@ fn between_ticks(s: const Session&) -> f32 { return if s.even { 1.0 } else { cla
 var late = matter::Late { .. };                                                 // only filled and emptied inside open_tick
 var acts = matter::Acts { .. };                                                 // only inside run_tick
 
+// Guest: the host's mods have changed, and this device has not read the new data yet. No tick runs with other data than at the host. The host itself
+// never waits, else everybody would stand still: it orders UseMods only when it has the data.
+fn waits_for_data(s: const Session&) -> bool { return s.no_data && s.role == Role.Guest; }
 // Takes in what the chips found out LATE ticks ago and closes the list. False: nothing is due, or something is still on its way.
 fn open_tick(s: Session&, w: world::World&, m: matter::Matter&) -> bool {
-    if !s.ready || s.open || s.due <= 0 { return false; }
+    if s.arrived && !s.open { return true; }                                    // a world from a host: run_tick opens it
+    if !s.ready || s.open || s.due <= 0 || waits_for_data(s) { return false; }
     let t = s.tick + 1;
-    if s.role == Role.Guest && s.ahead_to < t { return false; }
+    if s.role == Role.Guest && (s.ahead_to < t || lacks_piece(s, t)) { return false; }
     if s.begun < t {
         bring_near(s, w);                                                       // regions that lie in the file
         if !world::begin_tick(w, t) { return false; }
@@ -394,14 +435,14 @@ fn take_inbox(s: Session&, t: i64) {
         var n = 0;
         for &o in s.inbox {
             if o.from.slot != slot || is_about_people(o.command) { continue; }
-            if n < 64 { s.now.push(copy(o)); } else { kept.push(copy(o)); }
+            if n < 64 && !waits_for_piece(s, o, t) { s.now.push(copy(o)); } else { kept.push(copy(o)); }
             n += 1;
         }
     }
     s.players = s.now.len;
     for &o in s.inbox {
         if o.from.slot <= 15 || is_about_people(o.command) { continue; }
-        if s.now.len - s.players < 1024 { s.now.push(copy(o)); } else { kept.push(copy(o)); }
+        if s.now.len - s.players < 1024 && !waits_for_piece(s, o, t) { s.now.push(copy(o)); } else { kept.push(copy(o)); }
     }
     s.inbox.clear();
     for &o in kept { s.inbox.push(copy(o)); }
@@ -412,11 +453,15 @@ fn take_ahead(s: Session&, t: i64) {
     s.ahead.retain() { it.tick > t };
     s.players = s.now.len;
 }
+fn answered(s: const Session&, own: u32) -> bool { for &o in s.now { if o.from.slot == s.me.slot && o.seq == own { return true; } }  return false; }
 fn orders(s: Session&) -> Order[:] { return if s.open { s.now[..] } else { s.now[0..0] }; }   // of the open tick; the host's mods may change them or set refused
 
 fn run_tick(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&, signals: logic::Signal[>..]&) {
+    if s.arrived && !s.open { follow(s, w, m, c);  return; }
     if !s.open { return; }
+    use_memory(s);
     let t = s.tick + 1;
+    let led = s.host.slot;
     s.left = WORK;
     work(s, w, m, c);
     keep_list(s, t);                                                            // as it was ordered, before anything is refused here
@@ -439,7 +484,9 @@ fn run_tick(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit
         }
     }
     let mine = s.seats[s.me.slot].last;
-    s.waiting.retain() { it.seq > mine };
+    let other = s.host.slot != led;                                             // a waiting piece is overtaken by later commands. A new host does not know of it: then the answer is no
+    for &o in s.waiting { if other && o.seq <= mine && piece_of(o.command) != 0 && !answered(s, o.seq) { s.turned_down.push(Refusal { own: o.seq, why: Why.Gone }); } }
+    s.waiting.retain() { it.seq > mine || (!other && piece_of(it.command) != 0 && !answered(s, it.seq)) };
     acts.brushes.clear();
     acts.joints.clear();
     let runs = s.run != Running.Off;
@@ -460,13 +507,16 @@ fn run_tick(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit
     }
     s.mix = hash_combine(s.mix, ::hash(s.next_id) ^ ::hash(s.next_world as u64 << 32) ^ ::hash(s.jobs.len << 8));
     s.tick = t;
+    s.mixes.push(s.mix);
     s.open = false;
     s.readings.clear();
     if t % 30 == 0 { s.checks[t / 30 % CHECKS] = Check { tick: t, have: if runs { 9 } else { 15 }, part: [hash_combine(world::hash(w), s.mix), 0, 0, logic::hash(c)] }; }
     ask_checks(s, m);
+    if s.role == Role.Guest { compare_host(s); }
     if s.now.len > 0 { s.touched = true; }                                      // worth an autosave
     if t % 256 == 0 && !s.busy { forget_places(s);  tidy_up(s); }
     put_away(s, w);
+    if s.role == Role.Host && s.host.slot != led && s.host.slot != s.me.slot { set_role(s, Role.Guest);  s.worlds = max(s.worlds, 1);  s.back_to = -1; }      // NewHost: from now on somebody else orders
     if s.back_to >= 0 { back(s, w, m, c); }
 }
 
@@ -505,6 +555,7 @@ fn differs(a: const Check&, b: const Check&) -> i32 {                           
 // A new world with one player, its owner.
 fn begin_world(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&, d: const data::Store&, seed: u64, style: u32) {
     forget(s);
+    put_start(s.held);                                                          // saves of a world without a file stay in memory
     s.seed = seed;
     s.style = style;
     rules_from(d, s.rules);
@@ -516,9 +567,24 @@ fn begin_world(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circ
     s.ready = true;
     s.inbox.push(Order { from: core::PlayerId { slot: 255 }, command: Command.Join { person: Person { name: "", right: Right.Owner, hosting: true, at: s.start, .. } }, .. });
 }
-// The surface in the middle of the world, where the first player starts. Only the host looks for it, once.
+// Where the first player starts: the surface in the middle of the world. Only the host looks for it, once. If a body has no room there
+// (a cliff, a cleft), the nearest place that has some: eight directions, 16 m further each time.
 fn ground(w: const world::World&) -> core::FinePos {
-    var at = core::FinePos { .. };
+    for far in 0..5 {
+        for way in 0..8 {
+            let at = surface(w, core::CellPos { x: far * 256 * ROUND[way], z: far * 256 * ROUND[(way + 2) % 8], .. });
+            for up in 0..5 {                                                    // a slope: up to a metre higher
+                let there = core::FinePos { cell: plus(at.cell, core::CellPos { y: up * 4, .. }), sub: at.sub };
+                if has_room(w, there) { return there; }
+            }
+            if far == 0 { break; }
+        }
+    }
+    return surface(w, core::CellPos { .. });
+}
+let ROUND = [0, 1, 1, 1, 0, -1, -1, -1];
+fn surface(w: const world::World&, from: core::CellPos) -> core::FinePos {
+    var at = core::FinePos { cell: from, .. };
     for i in 0..200 {
         let d = world::distance(w, at);
         if d > -4096 && d < 4096 { break; }                                     // a sixteenth of a cell
@@ -534,9 +600,13 @@ fn forget(s: Session&) {                                                        
     s.newest = -1;  s.chain = 0;  s.was_old = false;  s.opened = seconds();  s.lost = 0;
     s.saving = false;  s.raw.clear();  s.pending.clear();  s.saved_ms = -1.0;  s.touched = false;
     s.wish_point.clear();  s.back_to = -1;  s.pieces.clear();  s.contents.clear();
+    s.fetched.clear();  s.errands.clear();  s.hinted.clear();  for &f in s.fetches { f = Fetch { .. }; }
+    for &g in s.guests { g = Guest { .. }; }  s.wish_image = false;  s.image_comes = false;  s.image.clear();
+    s.copy_to.clear();  s.copying = false;  s.copied = 0;
+    s.arrived = false;  s.says = 0;  s.again = false;  s.host_checks.clear();  s.compared = 0;  s.differed.clear();  s.worlds = 0;
 }
 fn forget_state(s: Session&) {                                                  // the exact state, and what waits for the next tick
-    s.ready = false;  s.tick = 0;  s.mods = 0;  s.host = core::PlayerId { .. };  s.run = Running.On;
+    s.ready = false;  s.tick = 0;  s.mods = 0;  s.no_data = false;  s.host = core::PlayerId { .. };  s.run = Running.On;
     s.next_id = FIRST_ID;  s.next_world = FIRST_WORLD;  s.start = core::FinePos { .. };  s.mix = 0;  s.age = 0;  s.ran = 0;
     s.crowd.clear();  for &x in s.seats { x = Seat { .. }; }
     s.entries.clear();  s.notes.clear();  s.deeds.clear();  s.dabs.clear();  s.tracks.clear();  s.picks.clear();  s.wires.clear();  s.brushes.clear();
@@ -548,9 +618,13 @@ fn forget_state(s: Session&) {                                                  
     s.keeps.clear();  s.kept_bytes.clear();  s.missing.clear();
     s.due = 0;  s.over = 0.0;  s.reserve = 2.0;  s.since = 0;
     for &x in s.checks { x = Check { .. }; }
+    s.trail = Trail { .. };  s.ahead_trail = Trail { .. };
     forget_past(s);
 }
-fn reload(s: Session&, d: const data::Store&) {                                 // rules/, worlds/
+fn reload(s: Session&, d: const data::Store&) {                                 // rules/, worlds/, profile/
+    s.data = data::world_hash(d);
+    if s.data == s.mods { s.no_data = false; }
+    read_profile(s, d);
     var new: f64[64] = [0.0; 64];
     rules_from(d, new);
     for i in 0..rule_count() {
@@ -560,6 +634,14 @@ fn reload(s: Session&, d: const data::Store&) {                                 
         if !s.ready { s.rules[i] = new[i]; }
     }
 }
+fn read_profile(s: Session&, d: const data::Store&) {
+    var own: data::Row<core::Profile>[>..] = [];
+    s.profile = core::Profile { .. };
+    s.profile_seen = data::version(d, "profile");
+    if data::table<core::Profile>(d, "profile", own) { for r in own { if r.name == "player" { s.profile = r.value; } } }
+}
+// Once per frame: a name the player has just typed on the settings page counts at once. `reload` comes only when files or mods have changed.
+fn settings(s: Session&, d: const data::Store&) { if data::version(d, "profile") != s.profile_seen { read_profile(s, d); } }
 // ── For net ─────────────────────────────────────────────────────────────────────────────
 
 fn set_role(s: Session&, role: Role) {                                          // opens the world to others, follows a host, or takes over from one
@@ -584,7 +666,3 @@ fn take_list(s: Session&, tick: i64, orders: const Order[:]) {                  
     for &o in orders { var n = copy(o);  n.tick = tick;  s.ahead.push(n); }
     s.ahead_to = tick;
 }
-fn parcel(s: const Session&, to: core::PlayerId, index: i32, out: u8[>..]&) -> Parcel, bool { return Parcel { .. }, false; }
-fn posted(s: Session&, id: u32) { }                                             // that parcel has arrived
-fn take_parcel(s: Session&, from: core::PlayerId, bytes: const u8[:]) -> bool { return true; }   // used by the next tick; false: damaged
-struct Parcel { id: u32 = 0, urgent: bool = false }

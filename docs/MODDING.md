@@ -31,8 +31,10 @@ Three levels. Use the lowest one that does the job:
 
 ## 1. Your first mod: one folder, one file
 
-**On the phone:** status pill → **Mods** → **Make** → **New mod** → pick a template → type a name.
-The mod opens in the built-in editor and is already running. Even easier: change a material in the
+**On the phone:** status pill → **Mods** → **Make a mod** → type a name → tap **Start with: …**. The new
+mod is already running. Its files are full of remarks that explain each line. The templates: *new material*,
+*change things*, *world rules*, *landscape*, *world code*, *screen code*, *small game*, *translation*
+(`mods/sdk/templates/`). The built-in editor comes later. Even easier: change a material in the
 Inspector and tap **Save as mod** on the history chip; the game writes the folder for you.
 
 **On a PC:** tap **Open mods folder** and create the folder yourself.
@@ -180,9 +182,7 @@ Examples of the other folders (each kind has a complete field list, §11):
 {
   "add": {
     "glug": { "noise": "pink", "low_pass": "900 Hz", "attack": "20 ms", "decay": "300 ms", "pitch": [0.8, 1.2] },
-    "jar":  { "file": "jar.ogg" },
   },
-  "change": { "on_pour": { "honey": "glug" } },
 }
 ```
 
@@ -458,11 +458,17 @@ separate engine build (§24).
 
 - **Mistakes** are shown in plain words with file and line, on the phone too, and the last working
   version keeps running: `world.goose line 9: "pasue" is not a setting. Did you mean "pause"?`
+- **On is not the same as running.** When the code or a shader hook of a mod is on but does not run, its row and its page say so, with the reason: `Its code does not run: …`
+  Code counts as running only when the game really calls it.
 - **Mod log** (Make → Log): what `agon::log` wrote, errors, and the time each mod costs.
 - **Live edit from a PC:** turn on **Edit from computer** in Make, type the shown code into
   `python3 tools/mod.py link CODE`, and files saved on the PC appear in the game on the phone.
 - **Editor help:** `mods/sdk/` contains the API as one readable file and a JSON schema per data
-  folder, so editors complete and check names. Goose's own language server works on mod code.
+  folder (`schemas/rules.json` for `rules/`, `schemas/mod.json` for `mod.json`). An editor that knows JSON
+  schemas completes names, shows what a field means, and marks mistakes. In VS Code: setting `json.schemas`,
+  `{ "fileMatch": ["**/rules/*.json"], "url": "<path to sdk>/schemas/rules.json" }`, and *JSON with
+  Comments* as the language. A folder gets its schema when the part of the game that owns it exists; today
+  these are `light`, `profile`, `rules` and `terrain`. Goose's own language server works on mod code.
 
 `tools/mod.py` on a PC: `new`, `check` (all checks the game does, without the game), `pack`, `link`.
 
@@ -501,8 +507,11 @@ Every area of the game has a data way, a code way and a deep way:
 
 **Rule for all eight workstreams:** a number, colour, text or limit that a player could want to
 change goes into a data table of `mods/agon.base/`, not into engine code. `scripts/check_moddable.py`
-(WS2) lists what each package reads from data and fails the build if a package reads nothing it
-should (§21).
+(WS2) runs `reload` of every package on the real files and lists what each one reads. The tests fail
+when a file of the base game, an example or a template has a mistake, or when the 52 functions differ
+between the places where they stand. A folder that nobody reads yet, a field that no file of the base game
+writes, and a number without unit or help are listed as *missing*; with `--strict` they count as wrong too.
+**After changing a struct of a data folder:** `python3 scripts/check_moddable.py --write` makes its schema again.
 
 ## 10. `mod.json`
 
@@ -539,12 +548,12 @@ struct, so they cannot disagree (§21).
 | `matter/` | materials | everything in `ARCHITECTURE.md` §4.2, `like`, `tags`, `burns_to`, `reacts`; also how it bends and breaks: `toughness`, `fatigue`, `grain`, `fiber_dir` (`ARCHITECTURE.md` §4.8) | WS4 | everyone |
 | `parts/` | parts | `shape`, `pins`, `knobs`, `draws`, `does`, `senses` | WS5 | everyone |
 | `tools/` | tools | `like`, `radius`, `blend`, effect fields, `icon`, `color` | WS7 | everyone |
-| `rules/` | `world`, `player`, `avatar`, `roles`, `limits` | gravity, air, `heat_speed`, day, movement, who may do what, `sea_level`, `breaking`, `loose_falls`, how finely moving matter is calculated (`limits.awake_matter`) | WS8 | everyone |
+| `rules/` | `world`, `player`, `avatar`, `roles`, `limits` | gravity, air, `heat_speed`, day, movement, who may do what, `goes_on` (1: when the owner leaves, the others may play on; it starts at 0), `sea_level`, `breaking`, `loose_falls`, how finely moving matter is calculated (`limits.awake_matter`) | WS8 | everyone |
 | `terrain/` | terrain styles | `layers`, `covers`, `caves`, `water_level` | WS3 | everyone |
 | `builds/` | saved pieces (`.agonpiece`) | made in the game with **Save as piece** | WS7 | everyone |
 | `worlds/` | ready-made worlds (`.agon`) | made in the game | WS8 | everyone |
 | `light/` | `sky`, `sun`, `eye`, `look`, `quality` | haze, sun size and colour, exposure, tone, picture size, rays and bounces | WS6 | screen only |
-| `sounds/` | sounds, `on_…` tables | voice fields or `file` (`.ogg`, `.wav`) | WS1 | screen only |
+| `sounds/` | sounds. Later: `on_…` tables | voice fields. Later: `file` (`.ogg`, `.wav`) | WS1 | screen only |
 | `ui/` | `theme`, `layout`, `pie_…`, panels | colours, sizes, slices, rows | WS7 | screen only |
 | `controls/` | actions | `gesture`, `key`, `mouse`, `sends` | WS7 | screen only |
 | `text/` | one file per language | key → text | WS7 | screen only |
@@ -654,6 +663,10 @@ fn line(a, b, color)        fn ring(at, normal, radius, color)      fn text_at(a
 fn light(at, color, lumens) fn play(sound, at, volume = 1)          fn send(name, value, at, text)
 ```
 
+Your panels stand at the left edge, one below the other. The game does this, and it works on a phone and on a PC. The cross of a panel folds it to its title;
+tapped again, it opens. While a page like *Mods* or *Settings* is open, panels that would cover it wait until the page is closed: then `ui.card` is false, and what
+stands inside its braces does not run. So do not calculate anything important in there.
+
 `look` and `on_event` describe matter as it was four ticks (67 ms) ago, because it is computed on the GPU.
 `surface` and `ray` for terrain and shapes are up to date.
 
@@ -677,7 +690,7 @@ Three sorts of tags, all searchable the same way:
 | Sort | Who sets it | Examples |
 | --- | --- | --- |
 | **Author tags** | the mod's `tags` | `matter` `physics` `heat` `electricity` `logic` `building` `tools` `terrain` `world` `gamemode` `light` `graphics` `sound` `ui` `controls` `language` `performance` `library` `fun`, or any other word |
-| **Automatic tags** | the game, from the content, so they are always true | `has:materials` `has:parts` `has:code` `has:shaders` `has:patches` · `for:everyone` or `for:me` · `needs:someone.jars` · `author:philipi` · `version:1.2.0` · `game:0.6` · `api:1` · `permission:engine` · `size:small` |
+| **Automatic tags** | the game, from the content, so they are always true | `has:materials` `has:parts` `has:code` `has:shaders` `has:patches`, `for:everyone` or `for:me`, `needs:someone.jars`, `author:philipi`, `version:1.2.0`, `game:0.6`, `api:1`, `permission:engine`, `size:small` |
 | **Your labels** | the player, private | `favourite`, `testing`, folders |
 
 ---
@@ -690,27 +703,27 @@ rows, the world stays visible behind it. The same screen on a phone and on a PC.
 ## 16. Mods: find, switch, order
 
 ```
-┌────────────────────────────────────────────────────────────┐
-│   Mods          Packs          Make                      ✕ │
-│  [ Search: honey tag:matter                    ]   Sort ▾  │
-│  (On 5) (Updates 1) (Conflicts 1) (matter) (tools) (ui) (+)│
-│ ────────────────────────────────────────────────────────── │
-│  ▣  Honey          1.0.0  Philipi   matter food      [on ] │
-│  ▣  Geyser         1.2.0  Philipi   nature code      [on ] │
-│  ▣  Night vision   0.3.0  Ana       graphics shader  [off] │
-│       needs game 0.7                                       │
-│ ────────────────────────────────────────────────────────── │
-│  Pack: Volcano night ▾                  [ Import ] [ New ] │
-└────────────────────────────────────────────────────────────┘
++------------------------------------------------------------+
+|   Mods          Packs          Make                      ✕ |
+|  [ Search: honey tag:matter                    ]   Sort ▾  |
+|  (On 5) (Updates 1) (Conflicts 1) (matter) (tools) (ui) (+)|
+| ---------------------------------------------------------- |
+|  ▣  Honey          1.0.0  Philipi   matter food      [on ] |
+|  ▣  Geyser         1.2.0  Philipi   nature code      [on ] |
+|  ▣  Night vision   0.3.0  Ana       graphics shader  [off] |
+|       needs game 0.7                                       |
+| ---------------------------------------------------------- |
+|  Pack: Volcano night ▾                  [ Import ] [ New ] |
++------------------------------------------------------------+
 ```
 
 - **On and off** with one switch. It takes effect at once if hot reload can do it (§7), otherwise the
   world reloads in a few seconds. Turning a mod on offers to turn on what it `needs`; turning one off
   names the mods that depend on it.
 - **Search** as you type in name, author, text and tags. Chips do the same without typing. Filters
-  combine: `tag:matter author:philipi is:on has:code needs:… game:… api:… permission:… label:…
-  pack:… size:<1MB cost:>0.5ms`. `is:` knows `on`, `off`, `update`, `conflict`, `error`, `mine`,
-  `new`, `unused`. A filter can be saved as a chip.
+  combine: `tag:matter author:philipi is:on has:code size:<1MB cost:>0.5ms`, also `for: needs: game:
+  api: version: permission: label: pack:`. A `-` in front means without: `-has:code`. `is:` knows `on`,
+  `off`, `update`, `conflict`, `error`, `mine`, `new`, `unused`. A search can be saved as a chip.
 - **Sort** by name, last changed, last used, author, size, cost, or **load order**.
 - **Load order** view shows the switched-on mods from first to last; drag to move. Later mods win.
   Mods are kept after what they `need`; a move that would break that is refused with the reason.
@@ -733,6 +746,14 @@ rows, the world stays visible behind it. The same screen on a phone and on a PC.
   the bin).
 - **Many at once:** hold a row to select several, then on, off, label, add to pack, share, delete.
 
+**How it looks today.** `ui` can only put things under each other so far. Until it can put them side by side (asked of WS7):
+
+- A mod takes two rows: its switch, and "More about Honey". The three pages stand as buttons at the bottom.
+- **Load order:** tap a mod, then *Earlier* or *Later*. **Many at once:** the button *Select several*.
+- **Filters** are a page of their own, *Show only*, with a switch for each word and how many mods have it. For "without", type a `-` in
+  front of the word in the search.
+- There are no pictures yet.
+
 ## 17. Packs
 
 A pack is a fixed list of mods with exact versions, their order, their settings and the conflict
@@ -746,8 +767,8 @@ choices. One pack is active at a time. **My mods** is the pack you start with.
   for someone who has the mods. **Import** by opening the file, from the share sheet, from the file
   picker, or by dropping it on the window on a PC. Before anything is stored, the import page shows
   the mods, their permissions and what you already have.
-- **A world remembers its pack.** Opening it with another pack active asks once: use the world's pack
-  or the current one. **In multiplayer** the host's pack is used by everyone and your own comes back
+- **A world remembers its pack.** When mods of it are off now, opening the world asks once: use the world's
+  pack or the current one. **In multiplayer** the host's pack is used by everyone and your own comes back
   when you leave.
 
 ```json
@@ -818,12 +839,12 @@ slow, only for hanging.
 ## 21. From folder to running
 
 ```
-scan folders and packs ─► check mod.json ─► order (needs, after, player's order)
-      │
-      ├─ data ──► merge field by field in load order ──► typed tables ──► matter, parts, tools, …
-      ├─ code ──► agonc: scan ─► one Goose program for all code mods ─► C ─► TinyCC in memory ─► attach
-      ├─ shaders ► agonc: insert hook calls ─► glslang ─► exact pass ─► SPIR-V ─► new pipelines in the background
-      └─ patches ► agonc: patched engine source ─► C ─► rebuild only what changed ─► attach
+scan folders and packs -> check mod.json -> order (needs, after, player's order)
+      |
+      |- data -> merge field by field in load order -> typed tables -> matter, parts, tools, …
+      |- code -> agonc: scan -> one Goose program for all code mods -> C -> TinyCC in memory -> attach
+      |- shaders -> agonc: insert hook calls -> glslang -> exact pass -> SPIR-V -> new pipelines in the background
+      `- patches -> agonc: patched engine source -> C -> rebuild only what changed -> attach
 ```
 
 - **Typed tables from one struct.** A kind is a plain Goose struct with default values. The loader
@@ -831,8 +852,12 @@ scan folders and packs ─► check mod.json ─► order (needs, after, player'
   and send it. A `describe` function next to the struct gives unit, range, scale and help text; from
   it come the Inspector rows, the JSON schema and the reference page. Adding a field to the struct
   makes it moddable everywhere. `scripts/check_moddable.py` compares the structs with `agon.base`.
-- **Goose version trap:** in v2026.6 `const for` over fields has two bindings, `<N, A>`. The
-  three-binding form in newer docs does not compile with the pinned release.
+- **Several readers of one folder.** `light/` has items of different sorts, and each package takes only
+  what it needs, with a struct of its own. A field is wrong only when nobody who reads this item knows it.
+  `data::item(d, "light", "sky", sky)` is the exact way: then `scale` in `sky` is a mistake, although
+  `quality` has such a field. With `data::table` for the whole folder that mistake stays unseen.
+- **Goose version trap:** in v2026.6 `const for` over fields has two bindings, `<N, A>`, not three as in
+  newer docs, and may make at most 100,000 nodes in the whole program.
 - Every step is cached by the hash of its input, so starting with an unchanged pack does no work.
   Machine code is never written to disk; it is made again from the cached C in milliseconds.
 - **Two hashes** describe a set: the *world hash* (everything that must be equal for all players) and
@@ -853,11 +878,10 @@ scan folders and packs ─► check mod.json ─► order (needs, after, player'
   alternates: engine phase, mod handlers, engine phase. Inside a handler, the `mx_*` functions the mod
   calls are exports of the engine, which is resting at that moment. They reach the engine's state through
   `mods::Reach` (`ARCHITECTURE.md` §10.9).
-- **Guard.** Each loop round counts down (`#define for(...)` in front of the generated C). Data stacks
-  are reserved small, so runaway memory hits a guard page. Failed checks, guard hits and deep
-  recursion jump back to the main loop, never through engine code. Each mod's handler is its own
-  guarded call; after a fault the healthy mods' `State` is saved, the unit is rebuilt without the
-  broken mod and the state is put back.
+- **Guard.** Each loop round counts down (`#define for(...)` in front of the generated C). A list may
+  grow to 16 MB, then it hits a guard page. Failed checks, guard hits and deep recursion jump back to
+  the main loop, never through engine code. Each handler is its own guarded call. A mod with a fault is
+  skipped at once; the unit is rebuilt without it, and the others keep their `State`.
 - **Hot reload** = build the new unit beside the old one, save `State`, `goose_exit`, attach the new one,
   `goose_init`, load `State`. Compiling happens in `agonc`, a child process, the same way on phone and PC.
   Android lets an app start programs only from its own library folder, so it is packed as `libagonc.so`
@@ -865,12 +889,31 @@ scan folders and packs ─► check mod.json ─► order (needs, after, player'
 
 ## 23. Shaders on the device
 
-Engine shaders are prebuilt and embedded. Only when a hook or patch is active is the affected shader
-compiled on the device, with **glslang**, the same front end that `glslc` uses for the engine. The hook
-points are normal calls in the engine shaders (`hook_surface(s, p)`), empty without mods. The loader renames
-each mod's function and calls them in order. `matter.glsl` hooks change the simulation, so they go through
-the exact pass (`ARCHITECTURE.md` §11): it makes every `+ − ×` give the same bits on all devices and names
-the line of anything it cannot promise. Buffer access is robust (`robustBufferAccess`), loops get a bound.
+Engine shaders are prebuilt and embedded. Only when a hook is active are the shaders with this hook compiled again on the device,
+with **glslang** 16.7.0, the same front end that `glslc` uses for the engine. `agonc shader <folder>` does it, a program of its own,
+so a mistake in a mod or in the compiler cannot hurt the game (`native/mod/shaders.cpp`). The text of all engine shaders lies inside it.
+
+1. An engine shader with a hook includes `mod/<hook>.glsl` and calls the function, for example `hook_sky(b, way)`. In the engine this
+   file is empty, so a hook costs nothing without mods.
+2. With mods, `agonc` puts their functions in the place of that file and calls them in load order. Every name a mod declares gets a
+   number in front, so two mods can use the same names. Field names stay.
+3. All loops of a mod together end after 1,000 rounds in one call of its function: a graphics chip that never answers would end the game.
+   Reading and writing outside of a buffer does nothing bad (`robustBufferAccess`).
+4. `matter.glsl` hooks change the simulation, so they go through the exact pass (`ARCHITECTURE.md` §11): it makes every `+ − ×` give the
+   same bits on all devices and names the line of anything it cannot promise.
+5. A mod with a mistake is left out, with its file, its line and a plain sentence. All others are built without it. Its hook is out of the
+   picture until it is repaired; an older version of it does not stay, as it does with code.
+6. The result lies in `cache/shaders/`, so the next start does not compile. The driver makes the new pipelines in the background. The
+   picture goes on as it was until all of them are ready, then they change between two pictures (`src/mods/hooks.goose`).
+
+A hook cannot use `layout`, `buffer`, `uniform`, `shared`, `barrier`, `imageStore`, `atomic…`, `#include` or `#extension`, and nothing that
+begins with `hook_`. It may use the engine's own functions of that shader, but those can change with every version of the game.
+
+**What is there and what is not (2026-12-24).** All six hooks compile, alone and with several mods. The renderer calls `sky` when
+`docs/status/ws2-for-ws6.patch` is in it; on a PC its five shaders are built again in about half a second. **No shader of the landed engine calls a hook
+yet.** Still missing: the calls for `surface`, `volume` and `finish` (WS6), `matter` (WS4) and `ui` (WS7); the numbers `MAT_…`, which `agonc`
+takes from its job but the game does not write yet; passes of your own (`shaders/passes/`); and new pipelines for shaders that are not compute shaders,
+which `finish` needs for its place in the picture (`uv`).
 
 ## 24. Engine patches at almost full speed
 
@@ -894,39 +937,39 @@ and light, so patches of the heavy parts cost nothing extra.
 ```
 <Agon data>/
   me/                            your settings, as data files; always loaded last
-  mods/<author.name>/            your own, editable mods (visible in the phone's Files app, on PC a normal folder)
+  mods/<author.name>/            your own, editable mods (visible in the phone's Files app, on PC a normal folder).
+                                 A folder you put here while the game runs is in the list at once
   store/<hash>.agonmod           imported and downloaded mods, never changed, shared between packs
   packs/<name>.json              packs
-  mods.json                      labels, folders, saved filters, settings of mods
+  mods.json                      labels, saved filters, and hosts whose mods you always trust
   cache/                         merged tables, generated C, SPIR-V; can be deleted at any time
 ```
 
 A `.agonmod` is a zip of the folder, a `.agonpack` a zip of `pack.json`, a picture and `.agonmod`
 files. Hashes are BLAKE2b over the sorted file list and contents.
 
-## 26. Tested during planning, and still open
+## 26. Tested, and still open
 
-Run in the planning sandbox (Linux x86-64; arm64 under emulation, not a real phone):
+By `tests/mods/unit_test.py`, as Linux code, as arm64 Android code in an emulated processor and as Windows code in Wine:
 
 | Question | Result |
 | --- | --- |
-| Can Goose mod code be compiled in memory and call the running engine? | Yes, on x86-64 and emulated arm64. Compile of a small mod about 2 ms; an engine query about 6 ns. |
-| Out of bounds, endless loop, runaway memory in a mod | Stopped with a message (`mod.goose:11`), engine keeps running, a good mod runs afterwards. Endless loop stopped after 32 ms, memory after 9 ms. |
+| Can Goose mod code be compiled in memory and call the running engine? | Yes. 20 mods on the build machine: Goose to C 0.19 s, C to machine code 19 ms, one frame 0.045 ms. |
+| Do the code examples in §5 work? | Yes, and all 52 functions arrive with exact values. |
+| Mistakes in a mod | Stopped with a message, the other mods go on: out of bounds, division by zero, `assert`, `abort`, endless loops, runaway memory, and functions that call each other without end (Windows code: after 5 to 15 ms, about 157,000 calls, 16 MB of stack). |
 | Hot reload to a different build | Works; engine state untouched. `State` saved by field name survives added, removed and reordered fields. |
-| Do the examples in §5 work? | All of them were loaded by a prototype of the loader and type-checked with Goose v2026.6. The geyser and the thermometer were also run against a stand-in engine. |
-| Is the engine's API enough for the whole mod API? | Yes. All 52 functions and the input of all handlers were written once as a test against the contracts of `ARCHITECTURE.md` §10 and type-checked together, last with version 4. This found about 15 missing pieces, which are now in the contracts. |
-| How long does Goose take? | 2,000 lines 0.02 s, 10,000 lines 0.14 s, 40,000 lines 0.53 s and 131 MB (synthetic code, `-O0`, x86-64). So a full engine rebuild for patches is realistic. |
-| Patch one engine function, keep the rest optimised, same live state | Works in a small example: the changed function and its three callers were rebuilt, everything else reused, results correct. |
+
+During planning (Linux x86-64):
+
+| Question | Result |
+| --- | --- |
+| How long does Goose take? | 2,000 lines 0.02 s, 10,000 lines 0.14 s, 40,000 lines 0.53 s and 131 MB (synthetic code, `-O0`). So a full engine rebuild for patches is realistic. |
+| Patch one engine function, keep the rest optimised, same live state | Works in a small example: the function and its three callers were rebuilt, the rest reused. |
 | Speed of TinyCC code | 3 times slower in a simple number loop, 8 times in a heavy solver, compared with `gcc -O3`. |
-| Android allows code made in memory | The platform policy allows it for normal apps (`execmem`, meant for JIT compilers). |
+| Does Android allow code made in memory? | For normal apps, yes (`execmem`, meant for JIT compilers). |
 
-Open, to be answered first by WS2 on real devices:
+Still open:
 
-1. In-memory code and the fault guard on a real phone and on Windows (unwinding through generated
-   code is different there).
-2. Very deep recursion that uses up the native stack.
-3. Size of glslang in the app and compile time of the engine's largest shader on a phone.
-4. `agonc` started as a child process on a real phone. The author ships the Goose compiler for
-   arm64 Macs, so the CPU is no obstacle. An own arm64 Linux build was tried here and failed because
-   the cross compiler (zig 0.17.1) crashed on it; use the NDK's clang.
-5. The patch method with the real engine, including structs and enums.
+1. In-memory code, the fault guard and `agonc` as a child process on a real phone and a real Windows PC.
+2. Size of glslang in the app and compile time of the engine's largest shader on a phone.
+3. The patch method with the real engine, including structs and enums.

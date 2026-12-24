@@ -1,0 +1,16 @@
+// mods/philipi.honey/terrain/valleys.json
+{
+  "add": {
+    "honey_valleys": {
+      "name": "Honey valleys", "like": "hills",
+      "layers": [
+        { "noise": "ridge", "size": "800 m", "height": "220 m" },
+        { "noise": "smooth", "size": "60 m", "height": "8 m", "where": "= slope < 0.5" },
+      ],
+      "covers": [
+        { "material": "soil", "depth": "40 cm" },
+        { "material": "honey", "below": "-4 m" },
+      ],
+    },
+  },
+}

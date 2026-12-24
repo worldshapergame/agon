@@ -7,6 +7,9 @@
 
 A stand-in is the block of the document with bodies that return neutral values, so that the whole program compiles
 and starts while packages are still missing. All builds and tests compile build/tree, never src/ directly.
+A package may have a stand-in that really does something, scripts/standin/<package>.goose, so that others can see and test
+their work. What it says replaces the neutral text of the same name, the rest stays neutral. It has to keep the contract, and
+is used only as long as src/<package>/ has no entry file.
 """
 import re
 import shutil
@@ -191,6 +194,45 @@ def write(path, text):
         path.write_text(text, encoding='utf-8', newline='\n')
 
 
+def items(text):
+    """Yields (kind, name, text) of everything at the top level of a file: imports, the comment lines before a thing, functions
+    with their bodies."""
+    string, comment = re.compile(STRING), re.compile(r'//[^\n]*')
+    i = start = 0
+    while i < len(text):
+        depth, body = 0, False
+        while i < len(text):
+            if m := string.match(text, i) or comment.match(text, i):
+                i = m.end()
+                continue
+            c = text[i]
+            i += 1
+            depth += (c in '([{') - (c in ')]}')
+            body = body or (c == '{' and depth == 1)
+            if depth == 0 and (c == ';' or (c == '}' and not re.match(r'\s*;', text[i:]) and not re.match(r'(let|var)\b', bare(text[start:i]).strip()))):
+                break
+        while i < len(text) and text[i] in ' \t' or comment.match(text, i):
+            i = comment.match(text, i).end() if comment.match(text, i) else i + 1
+        piece = text[start:i].strip('\n')
+        m = re.match(r'(?:export (?:"\w+" )?|recursive )?(fn|root struct|struct|enum|let|var|import|namespace) ([\w:.]+)', bare(piece).strip())
+        if piece.strip():
+            yield (m[1], m[2]) if m else ('', ''), piece
+        start = i
+
+
+def working(package, neutral=''):
+    """The text of a stand-in: the one of scripts/standin/ with whatever it does not say itself from the neutral one."""
+    file = ROOT / 'scripts/standin' / f'{package}.goose'
+    if not file.exists():
+        return neutral
+    own = file.read_text(encoding='utf-8')
+    said = {key for key, _ in items(own)}
+    missing = [(key, text) for key, text in items(neutral) if key not in said and key[0] not in ('', 'namespace')]
+    imports = [bare(text).strip() for key, text in missing if key[0] == 'import']
+    at = own.index(f'namespace {package};')
+    return own[:at] + ''.join(i + '\n' for i in imports) + own[at:].rstrip() + '\n\n' + '\n'.join(text for key, text in missing if key[0] != 'import') + '\n'
+
+
 def tree():
     """Makes build/tree with src/ and tests/. Returns the packages that are stand-ins."""
     files, standins, keep = blocks(), [], set()
@@ -200,7 +242,7 @@ def tree():
             continue
         if package == 'main':
             sys.exit(f'{file} is missing')
-        write(TREE / file, StandIn(package, files[file]).source())
+        write(TREE / file, working(package, StandIn(package, files[file]).source()))
         keep.add(TREE / file)
         standins.append(package)
     for top in ('src', 'tests'):
@@ -221,22 +263,31 @@ def tree():
 
 # ── comparing a real package with its block ──────────────────────────────────────────────
 
+STRING = r'"""(?:.|\n)*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])\''
+
+
+def bare(text):
+    """Without comments; a "//" inside a text stays."""
+    return re.sub(STRING + r'|//[^\n]*', lambda m: '' if m[0].startswith('//') else m[0], text)
+
+
 def plain(text):
     """One line without comments and with single spaces, so that layout does not matter."""
-    text = re.sub(r'//[^\n]*', '', text)
+    text = bare(text)
     text = re.sub(r'\s+', ' ', text)
     return re.sub(r' ?([(){}\[\],;:<>&?=]) ?', r'\1', text).replace(',}', '}').replace(',)', ')').strip()
 
 
 def declarations(text):
     """{(kind, name): [plain text, ...]} of a file or block; functions without their bodies."""
-    text = re.sub(r'//[^\n]*', '', text)
+    text = bare(text)
     found, i, depth = {}, 0, 0
+    string = re.compile(STRING)
     start = re.compile(r'(?:export (?:"\w+" )?|recursive )?(fn|root struct|struct|enum|let|var) ([\w:]+)')
     while i < len(text):
         c = text[i]
-        if c == '"':
-            i = text.index('"', i + 1) + 1
+        if c in '"\'' and (m := string.match(text, i)):
+            i = m.end()
             continue
         if c in '{(':
             depth += 1
@@ -249,8 +300,8 @@ def declarations(text):
         j, d = m.end(), 0
         while j < len(text):
             c = text[j]
-            if c == '"':
-                j = text.index('"', j + 1) + 1
+            if c in '"\'' and (inner := string.match(text, j)):
+                j = inner.end()
                 continue
             if d == 0 and (c == ';' or (c == '{' and m[1] == 'fn')):
                 break
@@ -268,7 +319,7 @@ def compare(package, files):
     that the block calls private need not be there."""
     want = declarations('\n'.join(files[entry(package)]))
     have = {}
-    for path in sorted((ROOT / 'src' / package).glob('*.goose')):
+    for path in sorted((ROOT / 'src' / package).glob('*.goose')) if (ROOT / entry(package)).exists() else [TREE / entry(package)]:
         for key, texts in declarations(path.read_text(encoding='utf-8')).items():
             have.setdefault(key, []).extend(texts)
     problems = []
@@ -302,7 +353,7 @@ def layers():
     pattern = re.compile(r'(?<![\w:])(' + '|'.join(sorted(set(changers))) + r')\s*\(') if changers else None
     for path in sorted((ROOT / 'src').rglob('*.goose')):
         package = path.relative_to(ROOT / 'src').parts[0]
-        code = re.sub(r'//[^\n]*', '', path.read_text(encoding='utf-8'))
+        code = bare(path.read_text(encoding='utf-8'))
         if package == 'main':
             continue
         for other in re.findall(r'^\s*import (\w+)', code, re.M):
@@ -333,7 +384,7 @@ def check(quiet=False):
     problems = layers()
     for file in files:
         package = file.split('/')[1]
-        if package not in standins and file == entry(package):
+        if file == entry(package) and (package not in standins or working(package)):
             problems += compare(package, files)
     if message := type_check(TREE / entry('main')):
         problems.append(message)

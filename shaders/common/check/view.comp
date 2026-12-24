@@ -2,62 +2,111 @@
 #extension GL_GOOGLE_include_directive : require
 // build: PART=0,1,2
 // picture only
-// shaders/common/check/view.comp (WS1): shows the reference scene, every particle as a shaded ball. PART 0 empties the picture,
-// 1 draws the balls, the nearest one wins, 2 gives them their colours.
+// shaders/common/check/view.comp (WS1): shows the reference scene, every particle as a shaded ball. PART 0 leaves out what lies deep
+// inside and gives each tile of the picture a list of its balls, 1 finds the nearest ball for each pixel, 2 gives the colours.
+// (Every ball straight into the picture with an atomic maximum was 20 ms of work for an Adreno 810: docs/plans/ws1-speed.md.)
 #include "../bindings.glsl"
-layout(push_constant) uniform Push { vec2 size; vec2 middle; float scale, turn; int count; };      // pixels; pixels per cell
+// Pixels, of the part of the screen where matter can be; pixels per cell; a tile has 1 << shift pixels per side and room for `most` balls;
+// `top` pixels lie above this part, and the whole screen is `tall` pixels high.
+layout(push_constant) uniform Push { vec2 size; vec2 middle; float scale, turn; int count, shift, most; float top, tall; };  // layout: gfx.CheckView
 layout(r32ui, binding = AT_CHECK + 10) uniform uimage2D dots;     // depth 18 bits, light 6, speed 6, kind 2
 
-#if PART == 0
-layout(local_size_x = 8, local_size_y = 8) in;
-void main() { imageStore(dots, ivec2(gl_GlobalInvocationID.xy), uvec4(0)); }
+const vec3 MIDDLE = vec3(16.0, 7.0, 16.0);                         // of what one sees; the box is 32 cells wide
+const float ROUND = 0.45;                                          // cells: half of a ball
+int across() { return int(size.x) + (1 << shift) - 1 >> shift; }   // tiles in a row
+int list_of(int t) { return across() * (int(size.y) + (1 << shift) - 1 >> shift) + t * most; }
 
-#elif PART == 1
+#if PART == 0
 layout(local_size_x = 64) in;
 layout(std430, binding = AT_CHECK) readonly buffer States { ivec4 state[]; };
+layout(std430, binding = AT_CHECK + 6) readonly buffer Nodes { vec4 node[]; };
+layout(std430, binding = AT_CHECK + 9) writeonly buffer Balls { vec4 ball[]; };                    // pixels, depth in cells, colour
+layout(std430, binding = AT_CHECK + 14) buffer Tiles { int tile[]; };                              // for each tile the number of its balls; then the lists
+bool full(vec3 p, float limit) {                                               // dense matter at this place; outside of the box there are only mirror images
+    ivec3 i = ivec3(p);
+    return all(greaterThan(p, vec3(3.0))) && all(lessThan(p, vec3(29.0))) && node[(i.x * 32 + i.y) * 32 + i.z].w > limit;
+}
 void main() {
     int id = int(gl_GlobalInvocationID.x);
     if (id >= count) return;
-    vec3 p = vec3(state[id * 7].xyz) / 1048576.0 - vec3(16.0, 11.0, 16.0);     // cells from the middle of the box
-    float speed = length(vec3(state[id * 7 + 1].xyz)) / 16777216.0 * 360.0 / 16.0;                    // metres per second
-    uint kind = uint(state[id * 7 + 6].y) & 3u;
     float c = cos(turn), s = sin(turn);
-    p = vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x);                       // around the upright axis, then from a little above
+    vec3 p = vec3(state[id * 7].xyz) / 1048576.0, eye = vec3(-0.91 * s, 0.41, 0.91 * c);           // cells; the way towards the eye
+    if (full(p + eye, 0.9) && full(p + eye * 1.6, 0.8)) return;    // at least three layers of balls stand in front of it
+    p -= MIDDLE;
+    float speed = length(vec3(state[id * 7 + 1].xyz)) / 16777216.0 * 360.0 / 16.0;                 // metres per second
+    p = vec3(c * p.x + s * p.z, p.y, c * p.z - s * p.x);           // around the upright axis, then from a little above
     p = vec3(p.x, 0.91 * p.y - 0.41 * p.z, 0.91 * p.z + 0.41 * p.y);
     vec2 at = middle + vec2(p.x, -p.y) * scale;
-    float r = 0.45 * scale;
-    ivec2 lo = max(ivec2(floor(at - r)), ivec2(0)), hi = min(ivec2(ceil(at + r)), ivec2(size) - 1);
+    float r = ROUND * scale;
+    ivec2 lo = max(ivec2(floor(at - r)), ivec2(0)) >> shift, hi = min(ivec2(ceil(at + r)), ivec2(size) - 1) >> shift;
+    ball[id] = vec4(at, p.z + float((state[id * 7].x * 73856093 + state[id * 7].y * 19349663 + state[id * 7].z * 83492791) >> 16 & 1023) * 0.00001, uintBitsToFloat(uint(clamp(speed / 5.0, 0.0, 1.0) * 63.0) << 2 | uint(state[id * 7 + 6].y) & 3u));     // hardly ever two at the same depth, whatever their order in memory; too little to see
     for (int y = lo.y; y <= hi.y; y++) for (int x = lo.x; x <= hi.x; x++) {
-        vec2 o = (vec2(x, y) + 0.5 - at) / r;
-        float d = dot(o, o);
-        if (d > 1.0) continue;
-        vec3 n = vec3(o.x, -o.y, sqrt(1.0 - d));
-        float light = 0.25 + 0.75 * max(dot(n, vec3(-0.41, 0.74, 0.53)), 0.0);
-        uint depth = uint(clamp((p.z + n.z * 0.45) / 64.0 + 0.5, 0.0, 1.0) * 262143.0);
-        imageAtomicMax(dots, ivec2(x, y), depth << 14 | uint(light * 63.0) << 8 | uint(clamp(speed / 5.0, 0.0, 1.0) * 63.0) << 2 | kind);
+        int t = y * across() + x, k = atomicAdd(tile[t], 1);
+        if (k < most) tile[list_of(t) + k] = id;
+    }
+}
+
+#elif PART == 1
+layout(local_size_x = 8, local_size_y = 8) in;                     // one group for each tile
+layout(std430, binding = AT_CHECK + 9) readonly buffer Balls { vec4 ball[]; };
+layout(std430, binding = AT_CHECK + 14) buffer Tiles { int tile[]; };
+shared vec4 near[512];                                             // as many as check_view_part gives a tile
+void main() {
+    int me = int(gl_LocalInvocationIndex), side = 1 << shift - 3, t = int(gl_WorkGroupID.y) * across() + int(gl_WorkGroupID.x), all = min(tile[t], most), list = list_of(t);
+    ivec2 from = (ivec2(gl_WorkGroupID.xy) * 8 + ivec2(gl_LocalInvocationID.xy)) * side;
+    for (int i = me; i < all; i += 64) near[i] = ball[tile[list + i]];
+    barrier();
+    if (me == 0) tile[t] = 0;                                      // for the next picture
+    float small = 1.0 / (ROUND * scale);
+    for (int k = 0; k < side * side; k++) {
+        ivec2 p = from + ivec2(k & side - 1, k >> shift - 3);
+        float top = -1000.0;
+        int who = -1;
+        for (int i = 0; i < all; i++) {
+            vec2 o = (vec2(p) - near[i].xy) * small;
+            float d = 1.0 - dot(o, o);
+            if (d < 0.0) continue;
+            d = near[i].z + sqrt(d) * ROUND;
+            if (d > top) { top = d; who = i; }
+        }
+        uint v = 0u;
+        if (who >= 0) {
+            vec2 o = (vec2(p) - near[who].xy) * small;
+            float light = 0.25 + 0.75 * max(dot(vec3(o.x, -o.y, (top - near[who].z) / ROUND), vec3(-0.41, 0.74, 0.53)), 0.0);
+            v = uint(clamp(top / 64.0 + 0.5, 0.0, 1.0) * 262143.0) << 14 | uint(light * 63.0) << 8 | floatBitsToUint(near[who].w);
+        }
+        if (p.x < int(size.x) && p.y < int(size.y)) imageStore(dots, p, uvec4(v));
     }
 }
 
 #else
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(rgba8, binding = AT_CHECK + 11) writeonly uniform image2D picture;
-float depth_at(ivec2 p) { return float(imageLoad(dots, clamp(p, ivec2(0), ivec2(size) - 1)).x >> 14) / 262143.0 * 64.0; }
+uint dot_at(ivec2 p) { return imageLoad(dots, clamp(p, ivec2(0), ivec2(size) - 1)).x; }
+vec3 behind(vec2 at) {                                              // what is there without matter: the evening, and the ground of the box
+    vec3 colour = mix(vec3(0.0012, 0.0025, 0.0072), vec3(0.0081, 0.0144, 0.0289), (at.y + top) / tall);         // as in show.frag
+    vec2 o = (at - middle) / scale;                                // the way of PART 1 back: a ray through this pixel, towards the eye
+    float c = cos(turn), s = sin(turn);
+    vec3 from = MIDDLE + vec3(c * o.x - s * 0.41 * o.y, -0.91 * o.y, s * o.x + c * 0.41 * o.y), way = vec3(-0.91 * s, 0.41, 0.91 * c);
+    vec3 rise = vec3(-0.6, 0.8, 0.0);                              // floor and slope as in solver.glsl; what the eye meets first counts
+    float flat_at = (3.0 - from.y) / way.y, rise_at = (-12.0 - dot(rise, from)) / dot(rise, way);
+    vec3 p = abs(from + way * max(flat_at, rise_at) - 16.0);
+    float inside = clamp((13.0 - max(p.x, p.z)) * scale * 0.6 + 0.5, 0.0, 1.0);
+    return colour + (rise_at > flat_at ? vec3(0.020, 0.029, 0.046) : vec3(0.011, 0.017, 0.029)) * inside;
+}
+vec3 matter(uint v) {
+    float light = float(v >> 8 & 63u) / 63.0, speed = float(v >> 2 & 63u) / 63.0;
+    uint kind = v & 3u;
+    return light * (kind == 0u ? mix(vec3(0.05, 0.28, 0.62), vec3(0.55, 0.85, 0.95), speed) : kind == 1u ? vec3(0.85, 0.26, 0.12) : vec3(0.80, 0.62, 0.32));
+}
 void main() {
     ivec2 p = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(p, ivec2(size)))) return;
-    float down = (float(p.y) + 0.5) / size.y;
-    vec3 colour = mix(vec3(0.035, 0.05, 0.085), vec3(0.09, 0.12, 0.17), down);
-    uint v = imageLoad(dots, p).x;
-    if (v != 0u) {
-        float light = float(v >> 8 & 63u) / 63.0, speed = float(v >> 2 & 63u) / 63.0;
-        uint kind = v & 3u;
-        colour = kind == 0u ? mix(vec3(0.05, 0.28, 0.62), vec3(0.55, 0.85, 0.95), speed) : kind == 1u ? vec3(0.85, 0.26, 0.12) : vec3(0.80, 0.62, 0.32);
-        float here = float(v >> 14) / 262143.0 * 64.0, hidden = 0.0;           // what stands in front darkens the edges behind it
-        int far = max(int(scale * 0.25), 1);
-        for (int k = 0; k < 4; k++) hidden += clamp(depth_at(p + ivec2(k == 0 ? far : k == 1 ? -far : 0, k == 2 ? far : k == 3 ? -far : 0)) - here - 0.5, 0.0, 2.0);
-        colour *= light * exp(-0.35 * hidden);
-        colour = sqrt(colour);                                                 // about what a display expects
-    }
-    imageStore(picture, p, vec4(colour, 1.0));
+    uint near = dot_at(p), right = dot_at(p + ivec2(1, 0)), below = dot_at(p + ivec2(0, 1)), both = dot_at(p + 1);
+    int empty = int(near == 0u) + int(right == 0u) + int(below == 0u) + int(both == 0u);
+    vec3 colour = vec3(0.0);                                       // each pixel is the mean of the dots at its corners: smooth edges
+    if (empty > 0) colour = behind(vec2(p) + 0.5) * float(empty);
+    if (empty < 4) colour += matter(near) + matter(right) + matter(below) + matter(both);          // an empty one has no light
+    imageStore(picture, p, vec4(sqrt(colour * 0.25), 1.0));        // about what a display expects
 }
 #endif

@@ -44,6 +44,7 @@ struct SDL_Window;
 struct SDL_Window *window_get(void);               // NULL: without a window
 bool window_in_front(void);                        // false: nothing may be drawn now (Android in the background, minimised)
 uint32_t window_surface_age(void);                 // changes when the system took the surface away: make a new one
+void window_tell_rate(void);                       // for each new surface: how many pictures per second it wants (Android)
 bool window_closing(void);                         // the player closed the window, or Android ends the app
 void window_quit(void);
 enum { MESSAGE_BACK = 1, MESSAGE_NETWORK, MESSAGE_FILE };
@@ -57,6 +58,12 @@ bool files_path(Bytes name, bool to_write, char *out, size_t room);   // checks 
 void *files_load(const char *path, size_t *bytes); // from malloc; ends with an extra zero
 bool files_save(const char *path, const void *data, size_t bytes);    // new name first, then renamed
 
+// ── desktop.c: a PC around the window; empty functions on Android ───────────────────────
+bool desktop_first(int count, char **opened);      // false: Agon runs already on this folder and has taken over what to open
+void desktop_look(void);                           // with every poll: what other starts handed over
+void desktop_register(void);                       // file types and agon:// links
+void desktop_show(const char *path);               // opens the folder of a file
+
 // ── squeeze.c ───────────────────────────────────────────────────────────────────────────
 void *squeeze_png(const unsigned char *data, int bytes, int *out_bytes);          // deflate for stb_image_write
 
@@ -64,5 +71,7 @@ void *squeeze_png(const unsigned char *data, int bytes, int *out_bytes);        
 void android_haptic(float strength);
 void android_share(const char *name, const char *mime);
 void android_finish(void);
+void android_leave(void);
 void android_program(const char *name, char *out, size_t room);                   // path of a program inside the APK
+void android_rate(void *window, float hz);
 int android_network(void);
