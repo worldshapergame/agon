@@ -12,7 +12,7 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'scripts'), str(HERE)]
 import whole_test as w
 
 EXAMPLES = ('philipi.fireworks', 'philipi.night-vision', 'philipi.honey', 'philipi.big-brush')
-PAGES = [('Worlds',), ('Worlds', 'New world'), ('Settings',), ('Settings', 'Graphics'), ('Settings', 'Controls'), ('Settings', 'Audio'), ('Settings', 'Playing together'), ('About',), ('About', 'Licences'),
+PAGES = [('Worlds',), ('Worlds', 'New world'), ('Settings',), ('Settings', 'Graphics'), ('Settings', 'Controls'), ('Settings', 'Audio'), ('Settings', 'Playing together'), ('Settings', 'About'), ('Settings', 'About', 'Licences'),
          ('Mods',), ('Mods', 'Search', 'More about'), ('Mods', 'Make a mod')]
 
 
@@ -38,7 +38,13 @@ def main():
                     time.sleep(0.3)
                 there = True
                 for button in page:
-                    there = there and any(p.has(button) or time.sleep(0.1) for _ in range(20))
+                    for _ in range(8):                            # further down in the list, perhaps
+                        if p.has(button) or not there:
+                            break
+                        p.game.move(wide // 2, high // 2)
+                        p.game.wheel(-1)
+                        time.sleep(0.25)
+                    there = there and p.has(button)
                     if there:
                         x, y = p.has(button)
                         p.game.tap(x, y + (16 if button == 'Search' else 0))
