@@ -2,19 +2,51 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24, 08:25 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
-**This page belongs to the state that goes into `freebuff-base` as version 0.0.28**, on the word of the owner. The newest page, with the tests of the landing, is on the branch above.
+Updated: 2026-12-24, 09:19 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
+**The landing as version 0.0.28, on the word of the owner, was still testing when this was written** (09:19): base `d2540573`, both patches, the loose block. Tried three times before: twice `app/check` stopped it (both mended, see WS1 below), once a crash at the end of `world/saved` after 127 green tests (see WS1 below, 2.).
+**Behind the landing, only on the branch above: what is poured finds the ground of the world, and sand and gravel sink in water.** Next part below. It makes the matter saves number 7.
 
 **For all workstreams, since 0.0.28 (WS4 in the base)**
 
 - **The shared rule for loose pieces (owner, 2026-12-24): WS3's code moves what only falls, rolls or rests; from the moment a hand has taken a piece, only the solver moves it.** `matter::movers(m, out)` says which pieces are the solver's.
-- **Matter saves are number 6. Older ones do not load**, `read` refuses them. (Number 5 was the state before the loose block; that one never was in the base.)
+- **Matter saves are number 6. Older ones do not load**, `read` refuses them. (Number 5 was the state before the loose block; that one never was in the base. The next landing makes it 7.)
 - Material number 0 is empty, real ones begin at 1. There are 25: ask by name, `matter::find(m, "granite")`.
 - So that a player sees a piece move (exact lines below, "What the others have to do"):
   - **WS7:** Play mode, and *Let loose*. `src/build` always says `Mode.Build`.
   - **WS8:** the player's hand, `git apply docs/status/ws4-for-ws8-carry.patch`; and `world::fall(w, fell, hands, mine)` in `run_tick`, once WS3 has landed. `ws8-when-ws4-lands.patch` can go in now.
   - **WS6 and WS1:** `LAND = true` in `src/main/game.goose`, so that the game draws the world.
-  - **WS3:** `world::fall` leaves out the pieces in `others`; `edits_on` gives the edits of a piece; later `ground_at(p)` for the chip. The lines are written, they wait below. What kept `world/again` from compiling (two `Matter` in one test) is mended.
+  - **WS3:** `world::fall` leaves out the pieces in `others`; `edits_on` gives the edits of a piece. **The exact lines are written and wait for WS3 below.** (`ground_at(p)` for the chip is not needed any more.) What kept `world/again` from compiling (two `Matter` in one test) is mended.
+
+**What is poured finds the ground now** (not in 0.0.28; `shaders/matter/land.comp` and `src/matter/land.goose`, new; test `matter/ground`, new). For every new brick of the grid (8 x 8 x 8 cells) the graphics chip asks WS3's exact world, `shaders/world/edits.glsl`, how far the ground is at the corners of the cells.
+The walls of each cell come from that. So the land, hills, stones, and all that was built or dug on them hold matter, without a list of shapes. When somebody changes the world, the walls are looked for again, and what rests near the change wakes. Scenes that bring a ground of their own do not get the world as well.
+
+Real run, landscape `hills.json`, everything through `matter::step` as in the game:
+
+| What | Result after 2 s |
+| --- | --- |
+| Sand, 33 l, poured on a slope that rises 0.7 m per metre, from 0.4 m above it | 1092 of 1092 bits there, none in the ground; the lowest 0.6 cm above it |
+| Water, 33 l, on the same slope | 1092 of 1092, none in the ground, all within 10 cm of it; it still runs, 1.5 m/s |
+| Water, 66 l, into a basin of granite, 1 x 1 m inside, built on the land | 2176 of 2176 bits stay in it; its floor is at -6.25 cm, the lowest drop at -5.6 |
+| One second after a wall of the basin was taken away | 482 bits have run out; the formula for a dam that breaks (Ritter: 8/27 x root(g) x depth^1.5) says 520 |
+| One second after a hole, 60 cm wide and 50 deep, was dug under the sand | 1091 of 1092 bits lie in it, the lowest at -48.4 cm |
+
+Found on the way and mended: on stones and rough ground the distance of the world is only nearly one (it grows by 0.7 or 0.9 per cell, not by 1). The search for walls took that for a place between two walls and found none, and water ran up to 20 cm deep into the hill. Such a cell now gets the plane that fits its eight corners best.
+
+Not in it: what is thinner than two cells (12.5 cm) can be missed. Pieces of the world (doors, blocks that lie around) are no ground for poured matter until a hand has taken them. The light sensors and `probe` do not know the land. The time of `land.comp` on a phone is **not measured and not calculated**.
+
+**Sand and gravel sink in water now** (not in 0.0.28; `step.comp`, PASS 5; test `matter/grains`, new). Poured grains get the piece number 1, `matter::GRAINS`. Where water is between them, grains and water have a motion of their own, and each holds the other back: a single grain of 1 mm sinks with 12.6 cm/s (Ferguson and Church 2004).
+Other pieces begin with number 2. Real run, a cube of 12.5 cm on 31 cm of water; the figures are the height of its middle in cm:
+
+| | at the start | 0.7 s | 1.3 s | 2.7 s and later |
+| --- | --- | --- | --- | --- |
+| Sand | 37.5 | 17.0 | 11.2 | 9.9 |
+| Gravel | 37.5 | 16.1 | 11.1 | 10.3 |
+| Sand as it was before | 37.5 | 30.5 | 30.1 | 29.9 |
+
+A dry heap is the same as before, all 768 of 768 grains. **Not right yet:** the lowest layer stops 3.2 cm above the ground, not 1.6; and a heap under water is too steep: 25 cm of sand in 37.5 cm of water still stand 28 cm high after 2.7 s, the same heap dry 14.5 cm (lab run). The reason is not found; I think water and grains do not make room for each other as they should.
+Snow does not get the number: with it, snow sank by 10 cm in 1.3 s, because nothing lifts grains in this motion of their own. Without it, it floats as before (lab run in water of 1 °C).
+
+**Tests on this newer code:** all 37 of `tests/matter` green, in four parts between 08:55 and 09:12, beside the landing (lavapipe). `brush`, `grains` and `ground` ran again after the last change, which gave snow its old way back; 16 others ran only before it. The nine known numbers of `reference` did not change. SwiftShader did not run. The other packages did not run with it.
 
 **One loose block goes through the whole game code now: taken, held, carried, let go, it falls and lies** (`src/matter/loose.goose`, new; test `matter/carry`, new, with the real session, the real world and the real solver). The path:
 
@@ -53,13 +85,22 @@ while it is matter stays in the solver, unseen. A piece that breaks stays one pi
      for i in 0..w.pieces.len { let l .= w.pieces[i];  if l.there && l.p.loose && l.id > 16 && !someone_elses(others, l.id) && (l.calm < CALM || held(hands, l.id)) { which.push(i); } }
      ```
      and in WS3's request to WS8, for `run_tick`: `var mine: core::PieceId[>..] = [];  matter::movers(m, mine);  world::fall(w, fell, hands, mine);`
-  3. A distance to the ground that the graphics chip can ask (`ground_at(p)`, asked for before). Until then the ground under a piece is a flat slab that touches the land right below it, and up to 200 blocks, balls and tubes within 4 m.
+  3. (Not needed any more: `shaders/world/edits.glsl` tells the graphics chip how far the ground is, and `land.comp` asks it.)
+
+- **WS1, three things in files of yours.**
+  1. Changed by the landing: `src/main/check.goose` waits for `g.step[1..16]` instead of `g.step[1..]` (place 16 was empty: `gfx::is_ready: needs a pipeline`; the list itself has no empty place any more on my branch), and `tests/app/report.py` expects the three new results of the solver, the same as in `tests/matter/reference_test.goose`.
+  2. **Please add: a test that ends without `gfx_close` can crash after all its results are right** (signal 11). `exit` takes the driver away while the thread `shaders` still builds one. Seen with `world/saved` in 2 of about 65 runs on the state of the landing, both on a loaded machine, and in 0 of 25 runs on 0.0.27. The gap is old, but the
+     solver has more shaders than before, so it is open for longer. It stopped the landing once. The game is not hit, `main.c` closes the chip. Eleven tests are: `world/saved`, `world/strokes`, `player/play`, `net/heir`, `net/sheets`, and `clock`, `save`, `file`, `recording`, `commands`, `crash` of `session`. **Not tried**, in `native/vk/vk_device.c`, before the last `return true;` of `gfx_init` (with `<stdlib.h>`):
+     ```c
+     static bool asked;
+     if (headless && !asked) { asked = true; atexit(gfx_close); }      // a test may end while a shader is being made
+     ```
+  3. The first pour in the game waits for `land.comp`: 3 s here in software with an empty cache. That is mine to mend, not yours; I only say it because it may show up in your timings.
 
 **Still wrong, in the order in which I would take it.** One list, old and new:
 
-1. **New, found by reading the code, no run:** what is poured in the game (water, sand: a `Brush` with `Fill`) finds no ground. The solver knows only the shapes in `m.shapes`, and in the game nobody fills that list except this turn's code, around a piece that was taken. So poured water would fall
-   through the land. The way: ask for the ground under every brush as `loose.goose` does it for a piece (`land_under`, `loose_built`), or WS3's `ground_at(p)`. First, because without it no player can pour anything.
-2. Sand and other grains that are poured on water hardly sink: 1 cm in 2 s. They share the motion of the water; blocks have one of their own.
+1. (Mended behind the landing: what is poured finds the ground.) Left of it: thin things, pieces as ground, light sensors and `probe`, the time on a phone.
+2. (Mended behind the landing: sand and gravel sink.) Left of it: a heap under water is too steep, and its lowest layer 1.6 cm too high.
 3. Glass that breaks stays standing: the pieces lie 1 to 3 cm apart and do not fly. Between 0.36 and 0.6 m a crack does not run through the block, and the first crack comes at 0.36 m, not at 0.50 m.
 4. A block that lands on the top of a wall 6 cm wide sinks through it, down to the ground, without a crack.
 5. Rubber (1100 kg/m³) goes under and hangs in the water. 1200 kg/m³ hangs 8 cm above the ground, 1350 is slow, 1500 is down after 2.7 s, 2500 after 0.6 s.
@@ -92,7 +133,7 @@ processor time to let the tests finish; the last time both were equal was the tu
 Two more things were changed for sinking: water beside a block that still moves is not made thicker any more (slow water is, on purpose, so that ponds come to rest; ice came from 20.6 to 23.7 cm deep with that), and water between a block and the ground can leave along the ground. Granite lay 8 cm above
 the ground before; after that, and in a basin with more room beside it, it reaches the ground. Which of the two did more was not measured. Scenes without pieces calculate what they did: all nine known numbers are the same.
 **Not right yet in floating:** (a) all three blocks that float lie 1 to 2 cm too deep, a third of a cell. (b) **Rubber (1100 kg/m³), only a tenth heavier than water, goes under and then hangs there** instead of going to the ground: the water does not close over a block that lies less than one bit under the
-surface, and one cell of water above the ground carries what weighs only a little too much. Tried in a lab run with a block of 25 cm in 31 cm of water: 2500 kg/m³ lies on the ground after 0.6 s, 1500 after 2.7 s, 1350 is still on its way then, 1200 hangs 8 cm above the ground. **(c) Loose grains do not sink either:** a heap of sand, 12.5 cm wide, that is poured on water goes down by only 1 cm in 2 s (lab run). Grains have no number of their own and share the motion of the water. Old, and the next thing to mend here. Snow floats, as it should. (d) Oil that lies exactly even below water stays there; in nature the smallest wave turns the two over.
+surface, and one cell of water above the ground carries what weighs only a little too much. Tried in a lab run with a block of 25 cm in 31 cm of water: 2500 kg/m³ lies on the ground after 0.6 s, 1500 after 2.7 s, 1350 is still on its way then, 1200 hangs 8 cm above the ground. (c) Loose grains did not sink either; they do now, see "Sand and gravel sink in water now". (d) Oil that lies exactly even below water stays there; in nature the smallest wave turns the two over.
 (e) A pool that is only one cell (6 cm) wider than the block: the water cannot get past it, and the block sinks very slowly. Tried and thrown away: letting water pass freely at the edges of a block (then ice sinks), and taking only how full a node is as the limit (then water runs into the wood).
 
 **Thick glass** (`law.glsl`, function `blow`; no bumps in the floor). A block that stops at once is pressed with density x speed of sound x speed, however thick it is, and a scratch in it is pulled apart by as much as presses on it (Kirsch). So glass of 44 MPa cracks from
