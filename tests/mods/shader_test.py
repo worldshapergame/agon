@@ -226,6 +226,8 @@ def main():
     rows = [line.split('\t') for line in said.splitlines()]
     check(code == 0 and not made and [r[:4] for r in rows] == [['error', '0', 'shaders/matter.glsl', '2'], ['error', '0', 'shaders/matter.glsl', '3']], f'the exact pass names both lines: {said}')
     print('\n'.join(' | '.join(r[2:]) for r in rows))
+    code, said, made, _ = agonc('nobody calls it', MATTER, 'mod ana.night', hook('finish', NIGHT))
+    check((code, said, made) == (0, 'note\t0\tshaders/finish.glsl\t0\tnothing in this version of Agon calls this hook yet\n', {}), f'a hook that no shader calls is named: {code} {said} {list(made)}')
     code, said, _, _ = agonc('cut off', 'mod ana.night', 'file shaders/finish.glsl 5000')
     check(code == 1 and 'nothing to compile' in said, f'a job that was cut off: {code} {said}')
     sys.exit(f'{len(problems)} problems' if problems else 0)

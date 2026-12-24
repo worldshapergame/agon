@@ -6,6 +6,7 @@ import core;
 import .ask;
 import .index;
 import .number;
+import .piece;
 import .room;
 import .shape;
 namespace world;
@@ -158,7 +159,9 @@ fn maker(w: const World&, n: Near&, at: f32[3]) -> i64 {       // the edit that 
     let d, recipe = ground(w, n.frame, n.evens, c, at, n.wide, n.parts);
     var m = Mix { d: d, recipe: recipe, .. };
     var slot: i64 = -1;
+    var best: i64 = -1;                        // of the pieces that are over
     for &i in n.items {
+        if i.group != m.group { if m.d < m.done { best = slot; } next_group(m, i.group); slot = -1; }
         let part = m.part;
         let old = m.d;
         mix_in(m, i, at);
@@ -166,7 +169,7 @@ fn maker(w: const World&, n: Near&, at: f32[3]) -> i64 {       // the edit that 
         let mine = if i.shape == PLANE || i.shape == END { part } else { shape_distance(i, at) };
         if i.op == ADD && mine < old || i.op == REMOVE && -mine > old || i.op == FLATTEN { slot = w.mem[i.entry + E_EDIT]; }
     }
-    return slot;
+    return if m.group == 0 || m.d < m.done { slot } else { best };
 }
 fn direction(d: float3) -> f64[3], bool {
     let long = sqrt(d.x as f64 * d.x + d.y as f64 * d.y + d.z as f64 * d.z);
@@ -185,7 +188,11 @@ fn ray(w: const World&, from: core::FinePos, start: float3, d: float3, most: f32
     hit.n = h.n;
     hit.recipe = h.recipe;
     hit.at = fine_of(h.at);
-    if h.slot >= 0 { hit.edit = w.kept[h.slot].id; }
+    if h.slot >= 0 {
+        hit.edit = w.kept[h.slot].id;
+        let group = w.kept[h.slot].group as i64;
+        if group > 0 { hit.on = core::PieceId { id: w.pieces[group - 1].id };  hit.at = into_piece(w.pieces[group - 1].p, h.at); }
+    }
     return hit, true;
 }
 

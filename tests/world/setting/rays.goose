@@ -19,6 +19,7 @@ namespace setting;
 let WIDE: i32 = 112;
 let HIGH: i32 = 72;
 let ANGLE: f64 = 0.00214;                      // of a pixel on a phone held sideways: 540 of them are 60 degrees
+var dear = 25.0;                               // so many looks to the sun are the most for a pixel
 var rays_wrong = 0;                            // pictures in which too many rays were
 
 root struct Exact { far: f64[>..] = [], sun: f64[>..] = [] }                // metres, -1: nothing; how far to something that shades it, -1: the sun is seen, -2: turned away from it
@@ -34,7 +35,8 @@ fn exact(w: const world::World&, at: core::FinePos, c: const Camera&, out: Exact
         out.far.push(if met { h.t } else { -1.0 });
         if !met || dot(h.n, sun) <= 0.05 { out.sun.push(-2.0); continue; }
         let off = h.t * c.angle * 1.5 + 0.0002;
-        let s, shaded = world::ray_from(w, world::fine_of(world::moved(world::spot_of(h.at), [(h.n.x * off * 524288.0) as! i64, (h.n.y * off * 524288.0) as! i64, (h.n.z * off * 524288.0) as! i64])), sun, 20000.0);
+        let there = world::moved(world::spot_of(at), [(d.x as f64 * h.t * 524288.0) as! i64, (d.y as f64 * h.t * 524288.0) as! i64, (d.z as f64 * h.t * 524288.0) as! i64]);          // h.at counts in the frame of a piece
+        let s, shaded = world::ray_from(w, world::fine_of(world::moved(if h.on.id == 0 { world::spot_of(h.at) } else { there }, [(h.n.x * off * 524288.0) as! i64, (h.n.y * off * 524288.0) as! i64, (h.n.z * off * 524288.0) as! i64])), sun, 20000.0);
         out.sun.push(if shaded { s.t } else { -1.0 });
     } }
 }
@@ -87,6 +89,6 @@ fn compare_rays(name: const u8[:], w: world::World&, at: core::FinePos, turn: f6
     } }
     print("  ", name, ": ", asked, " rays, ", hits, " meet matter; through ", through, ", early ", early, ", holes ", hole, "; ", suns, " to the sun: wrongly lit ", lit, ", wrongly dark ", dark, "; looks and samples ", seen.looks + seen.samples, ", to the sun ", seen.light);
     if through + early + hole > asked / 2000 || lit + dark > suns / 500 { rays_wrong += 1; print("  WRONG"); }
-    else if seen.looks + seen.samples > 40.0 || seen.light > 25.0 { rays_wrong += 1; print("  WRONG: right, but far too dear"); }
+    else if seen.looks + seen.samples > 40.0 || seen.light > dear { rays_wrong += 1; print("  WRONG: right, but far too dear"); }
 }
 

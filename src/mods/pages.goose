@@ -16,6 +16,7 @@ import .order;
 import .packs;
 import .search;
 import .code;
+import .hooks;
 import .live;
 import .turns;
 import .bridge;
@@ -373,6 +374,37 @@ fn one_line(m: const Installed&) -> u8[>..] {                     // Honey 1.0.0
     each_word(author_tags(m)) { w => if n < 3 { format(out, if n == 0 { " · " } else { " " }, w); } n += 1; };
     return out;
 }
+// Only mod.c knows it: it says mods_attached(true) after a unit began, and the unit names its mods. Everything else is a hope, and no page may show it as more.
+fn runs_code(id: const u8[:]) -> bool {
+    if !unit_runs || fault_of(id) >= 0 { return false; }
+    for &c in coded { if c.id == id { return true; } }
+    return false;
+}
+fn is_coming() -> bool { return is_compiling() || on_its_way || unit_ready && runner_there; }
+// Why this device runs no new code of mods, whatever the mods are; nothing: it can.
+fn no_code_because(all: Reach&) -> u8[>..] {
+    if unit_ready && !runner_there { return t(all, "no_runner", "this version of Agon has no part that runs it"); }
+    for &s in said { if s.error && s.id.len == 0 { return str(s.text); } }
+    return str();
+}
+// A sentence for a mod that is on and has code that does not run now; nothing: it runs.
+fn idle_code(all: Reach&, m: const Installed&) -> u8[>..] {
+    if !m.code || !is_on(m.id) || runs_code(m.id) { return str(); }
+    if fault_of(m.id) >= 0 || trouble_of(m.id).len > 0 { return t(all, "idle", "Its code does not run."); }
+    if is_coming() { return t(all, "compiling", "Its code is being made ready and does not run yet."); }
+    let why = no_code_because(all);
+    return if why.len > 0 { with(t(all, "idle_because", "Its code does not run: {1}"), why) } else { t(all, "idle", "Its code does not run.") };
+}
+// The same for its shader hooks. agonc names the hooks that nothing in this version calls (a note about a file in shaders/).
+fn idle_graphics(all: Reach&, m: const Installed&) -> u8[>..] {
+    if !m.shaders || !is_on(m.id) || trouble_of(m.id).len > 0 { return str(); }
+    var why = no_code_because(all);
+    for &s in said { if !s.error && s.id == m.id && s.file.starts_with("shaders/") { why = str(s.file, ": ", s.text); } }
+    if chip_refused { why = t(all, "chip_refused", "the graphics chip does not take it"); }
+    if why.len > 0 { return with(t(all, "idle_graphics", "Its graphics code does not run: {1}"), why); }
+    return if hook_work != HookWork.Nothing || hook_wanted != hook_answered { t(all, "graphics_coming", "Its graphics code is being made ready.") } else { str() };
+}
+
 // What is wrong with a mod now, in one sentence; "": nothing.
 fn wrong_with(all: Reach&, m: const Installed&) -> u8[>..] {
     let f = fault_of(m.id);
@@ -419,6 +451,9 @@ fn rows_mods(all: Reach&) {
         put_button(Act.NextSort, with(t(all, "sort", "Sort: {1}"), sort_name(all, sort_by)));
         let wrong = count_wrong(all);
         if wrong > 0 { put_way(View.Conflicts, with(t(all, "wrong", "Conflicts and mistakes: {1}"), str(wrong))); }
+        let why = no_code_because(all);
+        if why.len > 0 && unit_runs { say_text(with(t(all, "some_code", "Not all code of mods runs now: {1}"), why)); }
+        if why.len > 0 && !unit_runs { say_text(with(t(all, "no_code", "No code of mods runs now: {1}"), why)); }
     }
     if found.len == 0 && words_typed.len > 0 { say_text(t(all, "none_found", "No mod here fits these words.")); }
     if found.len == 0 && words_typed.len == 0 { say_text(t(all, "none", "There are no mods here yet. Open one that somebody gave you, or make your own.")); }
@@ -426,7 +461,9 @@ fn rows_mods(all: Reach&) {
         let m .= installed[at];
         if selecting { put_toggle(Act.Select, one_line(m), is_selected(m.id), m.id); continue; }
         put_toggle(Act.Switch, one_line(m), is_on(m.id), m.id);
-        let wrong = wrong_with(all, m);
+        var wrong = wrong_with(all, m);
+        if wrong.len == 0 { wrong = idle_code(all, m); }
+        if wrong.len == 0 { wrong = idle_graphics(all, m); }
         let text: u8[>..] = if wrong.len > 0 { str(m.name, ": ", wrong) } else { with(t(all, "more", "More about {1}"), m.name) };
         put_button(Act.OpenMod, text, m.id);
     }
@@ -496,7 +533,14 @@ fn rows_mod(all: Reach&) {
     say_text(text_in(m, "about"));
     put_toggle(Act.Switch, t(all, "on", "On"), is_on(m.id), m.id);
     say_text(wrong_with(all, m));
-    if is_on(m.id) && m.code && is_compiling() { say_text(t(all, "compiling", "Its code is being made ready.")); }
+    say_text(idle_code(all, m));
+    say_text(idle_graphics(all, m));
+    if m.code && is_on(m.id) && runs_code(m.id) {
+        var old = false;
+        for &s in said { if s.error && s.id == m.id { old = true; } }
+        if old { say_text(t(all, "old_code", "It goes on with its last code that had no mistake.")); }
+        if is_compiling() { say_text(t(all, "new_code", "Its new code is being made ready.")); }
+    }
     if m.patches { say_text(with(t(all, "warn_engine", "{1} changes the engine. Only turn this on if you trust {2}."), m.name, m.author)); }
     if m.shaders { say_text(with(t(all, "warn_shaders", "{1} uses its own graphics code."), m.name)); }
     data::each(paper(), paper_of(m, "needs")) { n =>

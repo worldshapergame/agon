@@ -314,6 +314,61 @@ fn stepping() {                                                   // the cross, 
     print("ok      the cross, Back and Esc: one page back, no to a question, and the first page closes");
 }
 
+fn until_shown(text: const u8[:]) { let began = host::now_ms(); while !is_there(text) && host::now_ms() - began < 5000.0 { frame(); sleep_ms(1); } shows(text); }
+// This program has neither agonc nor mod.c: no code of a mod can run here, and the pages have to say so. What mod.c would tell is told by hand then.
+fn honest_about_code() {
+    put("mods/ana.clock/mod.json", "{ 'name': 'Clock', 'version': '1.0.0', 'author': 'Ana' }");
+    put("mods/ana.clock/world.goose", "fn on_tick() {}\n");
+    mods::scan();
+    until_shown("More about Clock");                              // off: nothing to say
+    shows("Jam: Its graphics code does not run: the compiler is missing in this version of Agon");          // on, and it has a shader
+    press("Clock 1.0.0");
+    shows("Clock: Its code is being made ready and does not run yet.");
+    until_shown("Clock: Its code does not run: the compiler is missing in this version of Agon");
+    shows("No code of mods runs now: the compiler is missing in this version of Agon");
+    press("Clock: Its code does not run: ");
+    titled("Clock");
+    assert(is_flipped("On"));
+    shows("Its code does not run: the compiler is missing in this version of Agon");
+    fits_on_the_screen("a mod whose code does not run");
+
+    mods::built("mod 0 ana.clock\n", "");                         // mod.c has the machine code: it still does not run
+    until_shown("Its code does not run: ");
+    mods::attached(true);                                         // now it does
+    let began = host::now_ms();
+    while is_there("Its code does not run") && host::now_ms() - began < 5000.0 { frame(); sleep_ms(1); }
+    hides("Its code does not run");
+    press("Back");
+    shows("More about Clock");
+    shows("Not all code of mods runs now: ");                     // the newest job had no answer
+    mods::attached(false);                                        // it ended
+    until_shown("Clock: Its code does not run: ");
+
+    let key = str(mods::wanted_key);                              // a unit from the cache, and a game without mod.c: nobody ever asks for it
+    host::storage_write(str("cache/code/", key, "/said.txt"), "\n");
+    host::storage_write(str("cache/code/", key, "/unit.c"), "int x;");
+    mods::answered_key.clear();
+    until_shown("Clock: Its code does not run: this version of Agon has no part that runs it");
+    assert(mods::next_unit() == "int x;");                        // somebody asks
+    until_shown("Clock: Its code is being made ready and does not run yet.");
+    mods::built("", "no memory");                                 // refused: made once more, then it is told
+    until_shown("Clock: Its code does not run: ");
+    mods::built("mod 0 ana.clock\n", "");
+    mods::attached(true);
+    until_shown("More about Clock");
+    mods::fault(0, 0, "goose runtime error: index 7 out of bounds (length 3) (m0/world.goose:1)");
+    until_shown("Clock: It was stopped: world.goose line 1: index 7 out of bounds (length 3)");
+    press("Clock: It was stopped");
+    shows("Its code does not run.");
+    press("Delete Clock");
+    press("Delete");
+    titled("Mods");
+    mods::attached(false);
+    until_shown("More about Jars");
+    hides("Clock 1.0.0");
+    print("ok      a mod whose code does not run says so, in the list and on its own page, with the reason");
+}
+
 fn bin() {
     press("More about Far");
     press("Add to a pack");
@@ -473,7 +528,7 @@ fn templates() {                                                  // those of mo
 fn ::main() {
     start();
     if args()[1] == "first" {
-        make(); settings(); questions(); conflicts(); packs(); finding(); stepping(); bin(); sharing();
+        make(); settings(); questions(); conflicts(); packs(); finding(); stepping(); honest_about_code(); bin(); sharing();
     } else { second(); }
     frame();
     runs("ana.jars ana.lava-lamp ana.jam");

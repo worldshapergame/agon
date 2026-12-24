@@ -1,13 +1,12 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 05:34 UTC)
+## Handover (read this first; refreshed 2026-12-24, 05:54 UTC)
 
 **The game draws the world since 04:03 UTC** (`LAND = true` in `src/main/game.goose`): hills from `terrain/hills.json`, grass, soil, gravel, granite and snow in
 their colours, sky, sun by the day, and the bodies of the other players. Pictures: `images/4744556-…-render-game-first-world-pc.png`, `images/4744552-…-render-players-bodies-with-shadows.png`.
 
-- **What the grey plane of WS3 and WS8 was.** Nothing in the picture was broken: the land really was flat. In the base the package `data` is only a stand-in, so nobody reads
-  `terrain/hills.json`, and `world` makes "endless flat ground" of a material without a number. WS8's trial had the same cause if it ran without WS2's data (I did not
-  run their copy). The base v0.0.21 cannot show hills **until WS2 lands**. This branch holds WS2's landing branch (`3177bcb`) for that reason, unchanged
+- **What the grey plane of WS3 and WS8 was.** Nothing in the picture was broken: the land really was flat. In the base v0.0.21 the package `data` was only a stand-in, so nobody read
+  `terrain/hills.json`, and `world` made "endless flat ground" of a material without a number. **WS2's data layer landed with v0.0.23**, so the base can have hills now
 - **The land's materials** (`src/render/land.goose`, `render::dress`, called in `reload_all`): every name of a landscape gets a number and a look. First counts
   `mods/agon.base/light/ground.json` (light that comes back at eight wavelengths; my own estimates of usual values, not measured), then the color of the recipe in `matter/`, else grey.
   Numbers: the solver's if it knows the material, else from 3,840 on. **WS4:** grass, gravel and snow have no recipe yet. Whoever digs there gets a number the solver does not know
@@ -43,8 +42,12 @@ their colours, sky, sun by the day, and the bodies of the other players. Picture
 
 **What stands on which branch**
 
-- `freebuff/d4565e630e4e1c82f33b4191-land`: **my work alone on the base v0.0.21.** It passes the type check there. The land is flat there, because the base has no data layer yet. This is what may land
-- `freebuff/d4565e630e4e1c82f33b4191`: the same and WS2's `3177bcb`, only for looking. All pictures with hills come from here. Never land it: `ws6-tools/ownbranch.sh "message"` makes the clean one from it
+- `freebuff/d4565e630e4e1c82f33b4191`: my work on the base **v0.0.24** (`f466a0e`), merged 05:46. It holds nothing of others that has not landed. **This is what may land, but only after all tests have run on it**
+- `freebuff/d4565e630e4e1c82f33b4191-land`: old, on v0.0.21, from the time when WS2's work was not in the base. Not needed any more
+- What was run on which: the phone, the PC times and 11 of 11 + 5 of 5 tests ran on v0.0.21. What ran after the merge stands in the last line of this part
+- **After the merge (05:46 to 05:53):** the PC program builds and draws the land (`images/…-render-game-world-on-pc-base-0-0-24.png`). Land **65.6 s** after *Start* the first time (WS3's shaders are new in
+  this base, so the driver made them again), **9.0 s** with stored shaders while a compiler ran beside it. **No test and no phone has run on the merged state yet.** Seven tests were started and stopped at the time limit
+  before the first one began: the build of the mods' compiler for the tests takes minutes the first time
 
 **Open, in this order**
 
@@ -70,7 +73,7 @@ their colours, sky, sun by the day, and the bodies of the other players. Picture
 | The same bodies through both doors (`render/door`), run again with v0.0.21 | light 1.001, 95 of 100 squares under 9.35 % | **worse: 0.990 and 12.1 %.** My shaders for it did not change, WS3's `trace.glsl` did |
 | Render tests, on my work alone on the base | 10 of 10 | **11 of 11** (new: `render/people`). App tests there: **5 of 5** |
 
-- **The limit of `render/door`, `render/land`, `render/people` is 300 s now, not 120** (`LONGER` in `scripts/test.py`). With an empty `build/mesa-cache` the software driver first makes about 95 s of machine
+- The limit of all tests is 300 s since v0.0.22 (`LIMIT` in `scripts/test.py`), so my own exception for three tests is gone. With an empty `build/mesa-cache` the software driver first makes about 95 s of machine
   code. With stored shaders they take 49, 57 and 35 s
 
 - **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`7b5dc58`, v0.0.18, with WS3's world) is merged into it; all 8 render tests pass on that

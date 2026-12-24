@@ -87,11 +87,14 @@ fn solid(w: const World&, n: Near&, at: f32[3]) -> f32, f32, u32 {
     let d, recipe = ground(w, n.frame, n.evens, c, at, n.wide, n.parts);
     var m = Mix { d: d, recipe: recipe, .. };
     var s = d;
+    var least = s;                             // of the pieces that are over
     for &i in n.items {
+        if i.group != m.group { least = lesser(least, s); s = AIR; next_group(m, i.group); }
         let before = m.d;
         mix_in(m, i, at);
         if i.last { s = mix_solid(m, before, s, i, flows(w, i.recipe)); }
     }
+    if m.group != 0 { s = lesser(least, s); all_groups(m); }
     return clamp(s, -4.0, 4.0), clamp(m.d, -4.0, 4.0), m.recipe;
 }
 fn flows(w: const World&, recipe: u32) -> bool { return w.liquids.len > 0 && contains(w.liquids, recipe); }
@@ -100,5 +103,6 @@ fn mixed(w: const World&, n: Near&, at: f32[3]) -> Mix {
     let d, recipe = ground(w, n.frame, n.evens, n.last, at, n.wide, n.parts);
     var m = Mix { d: d, recipe: recipe, .. };
     for &i in n.items { mix_in(m, i, at); }
+    all_groups(m);
     return m;
 }

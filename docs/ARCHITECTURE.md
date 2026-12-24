@@ -1438,9 +1438,9 @@ fn settle(w: World&, b: const Brick&);                           // [session] ma
 fn detach(w: World&, id: core::PieceId, cells: const PickedBrick[:], from: core::PieceId, keep: bool,
           rough: i32 = 0, seed: u32 = 0);                        // [session] these cells become a piece; keep: a copy; rough: a crack, its unevenness in cells
 fn bend(w: World&, id: core::PieceId, level: i8, how: const Block&);     // [session] one block of a piece stays bent or worn
-fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool;   // [session] .agonpiece
+fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool;   // [session] content: .agonpiece, not read yet; edits with `on` may come before or after it
 fn set_piece(w: World&, id: core::PieceId, p: const Piece&);     // [session]
-fn remove_piece(w: World&, id: core::PieceId);                   // [session]
+fn remove_piece(w: World&, id: core::PieceId);                   // [session] its edits stay with its number and are there again when it comes back
 fn changed(w: const World&) -> const Change[:];                  // since begin_tick: matter wakes there
 
 fn edit(w: const World&, id: core::EditId) -> Edit, bool;        fn piece(w: const World&, id: core::PieceId) -> Piece, bool;
@@ -1912,6 +1912,9 @@ var reach: Reach? = null;                                        // state is glo
 fn boot(all: Reach&) -> bool;                                    // installed mods, active pack, data; safe start after a crash
 fn poll() -> bool;                                               // true: data changed, packages reload
 fn frame();                                                      // manager, packs and editor pages
+fn steps(events: host::Event[>..]&, open: bool);                 // before `app::events`: Back and Esc go through these pages first (open: the page Mods is)
+fn closes() -> bool;                                             // after `frame`: the cross of the first page was used, the page Mods closes
+fn room(free: core::Rect);                                       // the part of the screen that no page hides: panels of mods stay inside it
 fn sync();                                                       // serve, ask, fetch, switch (MULTIPLAYER.md §12)
 fn manifest(out: u8[>..]&);                                      // ids, versions, hashes, order, shared settings, choices
 ```

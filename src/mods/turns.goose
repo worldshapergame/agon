@@ -492,6 +492,7 @@ export "mods_attached" fn attached(on: bool) {
     filled = false;
     must_place = true;
     unit_runs = on;
+    on_its_way = false;
     arriving = false;
     units_begun += 1;
     if !on && next_coded.len > 0 { return; }                      // it did not start: who had begun is still known, for the next one

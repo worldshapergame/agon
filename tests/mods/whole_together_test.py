@@ -2,7 +2,7 @@
 """Two whole games play together with mods (WS2), in two real windows on this computer: Ana opens her world, Ben comes with no mods at all, gets
 hers, sees what they do, and changes along when she saves a file. Real session, real net, real mods: no doubles.
 
-It needs the program with mods (docs/status/ws2-for-ws1.patch) and a page to open and join a world (WS8, version 0.0.16). Without them
+It needs the program with mods (the normal build has them) and a page to open and join a world (WS8; the main program has to show it: HAS_NET). Without them
 it says so and tests nothing.
 
   whole_together_test.py --show      also prints both logs
@@ -17,6 +17,10 @@ from whole_test import ROOT, OUT, Play, well
 
 if not any('Join this address' in file.read_text() for file in (ROOT / 'src/net').glob('*.goose')):
     print("not tested: nobody can open or join a world yet (it needs WS8's version 0.0.16)")
+    sys.exit(0)
+
+if 'let HAS_NET = false' in (ROOT / 'src/app/app.goose').read_text():
+    print('not tested: the game does not show the page Play together yet (docs/status/ws8-for-ws1.patch is not in src/main/game.goose)')
     sys.exit(0)
 
 # The world counts. Every screen shows the number on a button, says what it sees, and tells the world when somebody taps it.
@@ -49,10 +53,21 @@ def sees(play, after=0):
     return (int(found[-1][1]), float(found[-1][2])) if found else None
 
 
+def shown(lines):
+    """Every page that these lines of the log tell of, with its buttons."""
+    pages = []
+    for line in lines:
+        if line.endswith('buttons:'):
+            pages.append([])
+        elif pages and (m := re.search(r'^(?:agon: |[DIWE] )(.*?) \t(-?\d+) (-?\d+)$', line)):
+            pages[-1].append(m[1][:24])
+    return pages
+
+
 def together(play):
     """From wherever we are to the page Play together."""
     there = lambda: play.has('Open this world') or play.has('Stop sharing') or play.has('Leave')
-    taps = 0
+    taps, first, born = 0, len(play.game.lines), time.time()
     begun = time.time()                                            # the world is still arriving: its page has only the button Cancel, and stays
     while play.has('Cancel') and not there() and time.time() < begun + 40:
         time.sleep(0.05)
@@ -61,7 +76,7 @@ def together(play):
     for _ in range(12):
         if there():
             if taps > 1:
-                print(f'  NOTE: the button "Play together" was tapped {taps} times until its page opened')
+                print(f'  NOTE: the button "Play together" was tapped {taps} times until its page opened, {time.time() - born:.1f} s; the game showed:', shown(play.game.lines[first:]))
             return
         if play.has('Play together'):
             taps += 1
@@ -209,4 +224,5 @@ def main():
     print(f'two whole games together: {whole.done} checks passed')
 
 
-main()
+if __name__ == '__main__':
+    main()

@@ -17,6 +17,9 @@ import steps
 import test as runner
 
 OUT = steps.BUILD / 'mod/test/pages'
+# The C text of the whole game takes one to two minutes with -O1 on a busy computer, and a test has two. Nothing here needs speed.
+run = steps.run
+steps.run = lambda command, *more, **options: run(['-O0' if c == '-O1' else c for c in command], *more, **options)
 
 
 def program():

@@ -27,6 +27,13 @@ def folder(system):
     return steps.BUILD / 'pc' / system
 
 
+def beside(out, system):
+    """The two programs for the code of mods: the compiler, and the library that runs what it made (native/mod/build.py)."""
+    for made in program.mod_build.build(system):
+        steps.write(out / made.name, made.read_bytes())
+        (out / made.name).chmod(0o755)
+
+
 def linux():
     command, libraries = program.linux()
     out, objects = folder('linux'), steps.BUILD / 'obj/linux'
@@ -36,6 +43,7 @@ def linux():
     program.link_linux(out / 'agon', made, libraries, [*command, '-s'])         # without names, a third smaller
     for name in ('libSDL3.so.0', 'libiconv.so.2'):
         steps.write(out / name, (libraries / name).read_bytes())
+    beside(out, 'linux')
     steps.write(out / 'icon.png', icons.make()[1].read_bytes())
     program.assets(out / 'assets')
     return out / 'agon'
@@ -50,6 +58,7 @@ def windows():
     out.mkdir(parents=True, exist_ok=True)
     program.link_windows(out / 'agon.exe', made, sdl, command)
     steps.write(out / 'SDL3.dll', (sdl / 'bin/SDL3.dll').read_bytes())
+    beside(out, 'windows')
     program.assets(out / 'assets')
     return out / 'agon.exe'
 

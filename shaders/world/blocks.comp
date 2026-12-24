@@ -109,7 +109,7 @@ void main() {
             }
             first = false;
         } while (world_more());
-        if (leap) break;
+        if (leap) { w_here = 0; world_join(m[0]); break; }
         if (w_dust > 0) {
             if (w_wide_dust) w_look_for_dust(f, me, 64u);
             memoryBarrierShared();
@@ -123,6 +123,7 @@ void main() {
         for (int y = 0; y < 8; y++) {
             // All of the distance counts against the doubt, not only the 32 cells that are kept: high above cliffs it is still air.
             w_here = y;
+            world_join(m[y]);
             float next = w_clears == 0 ? abs(m[y].d) : w_nearest();            // where water and stone meet there is a surface too
             float d = clamp(next * 8.0, 0.0, 32.0) * (m[y].d < 0.0 ? -1.0 : 1.0), all = min(next * 8.0 / m[y].steep, m[y].free * 8.0), sure = min(all - doubt[y].y * 8.0, PAGE_AWAY.y);
             sure = max(max(sure, min(all - doubt[y].x * 8.0, PAGE_AWAY.x)), 0.0);
