@@ -61,6 +61,12 @@ fn on_ui(l: Local&, ui: agon::Ui&, f: agon::Frame) {
     if f.seconds - l.told > 0.5 { agon::log("longest picture ", l.longest * 1000.0); l.longest = 0.0; l.told = f.seconds; }
 }
 '''
+# Bands of light in the sky: a shader hook. {0} is what the test changes later.
+SKY = '''void mod_sky(inout Bands b, vec3 dir) {{
+    float light = 2.5 * smoothstep(0.2, 1.0, sin(dir.x * 7.0)) * smoothstep(0.02, 0.3, dir.y);
+    b[0].w *= 1.0 + {0};
+}}
+'''
 done = 0
 notes = []
 
@@ -263,6 +269,29 @@ def main():
         p.says('me.probe: repaired', after=line)
         p.until(lambda: not p.has('Conflicts'), 'a page without mistakes')
         well('repaired: the page counts none', True)
+
+        # A mod with a shader hook: the player says yes, the engine's shaders are built again with it, and its mistakes are named.
+        if (ROOT / 'shaders/mod/sky.glsl').exists():
+            (sky := FILES / 'mods/me.aurora/shaders').mkdir(parents=True)
+            (sky / 'sky.glsl').write_text(SKY.format('light'))
+            p.until(lambda: p.has('aurora') or p.has('Aurora'), 'the new mod in the list')
+            p.turn_on('aurora' if p.has('aurora') else 'Aurora', 'aurora')
+            at = p.until(lambda: p.has('Turn on'), 'the question before graphics code runs')
+            p.picture('graphics-question')
+            line, begun = len(game.lines), time.time()
+            game.tap(*at)
+            said = p.says('graphics code of mods', 30, line)
+            well('a shader hook is in the picture after', int(re.search(r'(\d+) shaders', said)[1]) > 0, f'{(time.time() - begun) * 1000:.0f} ms:', said.split('agon: ', 1)[-1])
+            line = len(game.lines)
+            (sky / 'sky.glsl').write_text(SKY.format('lihgt'))
+            said = p.says('sky.glsl line', 20, line)
+            well('a mistake in a hook is named:', 'there is no lihgt here' in said, said.split('agon: ', 1)[-1])
+            line, begun = len(game.lines), time.time()
+            (sky / 'sky.glsl').write_text(SKY.format('light * 2.0'))
+            p.says('graphics code of mods', 30, line)
+            well('repaired: the hook is in the picture again after', True, f'{(time.time() - begun) * 1000:.0f} ms')
+        else:
+            notes.append('no shader of the engine has a hook yet (docs/status/ws2-for-ws6.patch)')
         code = p.close()
         stopped = number(p.says('me.probe: stops at', 1)) if any('stops at' in x for x in game.lines) else -1
         well('the game closes, and the mod heard of it: tick', code == 0 and stopped > 0, f'{stopped:.0f}')

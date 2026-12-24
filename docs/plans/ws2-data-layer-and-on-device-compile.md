@@ -121,7 +121,7 @@ unit.c ─► libagonmod (in the game) ─► TinyCC in memory ─► handlers b
 **The job.** `<folder>/job.txt` has one line per fact: `mod philipi.honey` (the first is number 0, its files lie in `<folder>/0/`),
 `file world.goose`, `setting pause`, `opens fish`, `needs jars someone.jars`. `agonc` answers on stdout with lines
 `error|note <tab> mod number <tab> file <tab> line <tab> sentence` and ends with 0 (`unit.c` is there, perhaps without some mods),
-1 (nothing could be made), 2 (wrong call) or 3 (`shader` and `patch`: not built yet).
+1 (nothing could be made), 2 (wrong call) or 3 (`patch`: not built yet).
 
 **The exchange.** `mod.c` asks the engine what comes next and carries bytes between the two programs. The engine side is eleven exports of
 `src/mods/bridge.goose`: `mods_next`, `mods_answer`, `mods_turn`, `mods_fault`, `mods_kept`, `mods_restored`, `mods_rows`, `mods_unit`,
@@ -167,7 +167,7 @@ unit.c ─► libagonmod (in the game) ─► TinyCC in memory ─► handlers b
 4. The whole game with everything in it, checker, status file, guide.
 
 Later, as `WORKSTREAMS.md` §5 says: shader hooks (step 6, needs the shaders of WS4, WS6 and WS7), patches (step 7), the editor (step 8).
-`agonc shader` and `agonc patch` answer with one clear sentence until then.
+`agonc patch` answers with one clear sentence until then. `agonc shader` works since 2026-12-24 (`MODDING.md` §23).
 
 ## 5. What the documents changed in the first plan
 

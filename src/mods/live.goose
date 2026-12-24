@@ -84,6 +84,7 @@ fn take_over(d: data::Store&) -> bool {
     write_pack(active, text);
     data::open(d, s, text);
     want_code();
+    want_hooks();
     return data::changes(d) != before;
 }
 // All mistakes in data, also those of the game itself: a player cannot repair those, so the page does not list them. The packages read their

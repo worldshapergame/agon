@@ -23,7 +23,11 @@ ROOT, OUT = steps.ROOT, steps.BUILD / 'mod'
 # The source of the pinned Goose, with the TinyCC that belongs to it. To be moved into tools/pins.json (docs/status/ws2.md).
 OWN = {'goose-source': {'version': 'v2026.6', 'group': 'build', 'strip': 1, 'only': ['LICENSE', 'src/*', 'stdlib/*', 'third_party/tinycc/*', 'third_party/cute_spirv/LICENSE*'],
                         'url': 'https://github.com/aardappel/goose/archive/refs/tags/v2026.6.tar.gz',
-                        'sha256': '310b99af2f80c3ec87417c8e3141dd89735492a56730366a0dee119d2910f0e9'}}
+                        'sha256': '310b99af2f80c3ec87417c8e3141dd89735492a56730366a0dee119d2910f0e9'},
+       # The front end that glslc uses, for the shader hooks of mods.
+       'glslang-source': {'version': '16.7.0', 'group': 'build', 'strip': 1, 'only': ['LICENSE.txt', 'glslang/*', 'SPIRV/*'],
+                          'url': 'https://github.com/KhronosGroup/glslang/archive/refs/tags/16.7.0.tar.gz',
+                          'sha256': '68b6beb0d4575fdac61b0530a46a427993543124f751fd08954048b4bf6ec04e'}}
 if fetch_toolchain.pins.__name__ != 'pins_and_own':
     _pins = fetch_toolchain.pins
 
@@ -44,6 +48,11 @@ SYSTEMS = {                                                        # name of the
 
 def source():
     return fetch_toolchain.path('goose-source')
+
+
+def licences():
+    """{name: text} of what lies inside agonc and libagonmod beside Goose, for the page Licences (scripts/program.py)."""
+    return {'TinyCC': (source() / 'third_party/tinycc/COPYING').read_text(errors='replace'), 'glslang': (fetch_toolchain.path('glslang-source') / 'LICENSE.txt').read_text(errors='replace')}
 
 
 def compilers(system):
@@ -94,6 +103,28 @@ def program():
     return target
 
 
+def engine_shaders():
+    """build/mod/gen/engine_shaders.inc: all shaders of the engine as text, for the hooks of mods."""
+    def quoted(text):                                              # Windows compilers want short texts, so one for each line
+        return '\n'.join('"' + line.replace('\\', '\\\\').replace('"', '\\"').replace('??', '?\\?') + '\\n"' for line in text.split('\n'))
+    folder = ROOT / 'shaders'
+    files = sorted(f for f in folder.rglob('*') if f.suffix in ('.comp', '.vert', '.frag', '.glsl') and 'check' not in f.relative_to(folder).parts)
+    rows = ''.join(f'{{"{f.relative_to(folder).as_posix()}",\n{quoted(f.read_text(encoding="utf-8"))}}},\n' for f in files)
+    steps.write(OUT / 'gen/engine_shaders.inc', f'struct EngineShader {{ const char *name, *text; }};\nconst EngineShader ENGINE_SHADERS[] = {{\n{rows}}};\n')
+    return OUT / 'gen'
+
+
+def glslang(system, cxx):
+    """The objects of glslang for one system: no HLSL, no optimizer."""
+    root, gen = fetch_toolchain.path('glslang-source'), OUT / 'gen'
+    major, minor, patch = OWN['glslang-source']['version'].split('.')
+    steps.write(gen / 'glslang/build_info.h', f'#define GLSLANG_VERSION_MAJOR {major}\n#define GLSLANG_VERSION_MINOR {minor}\n#define GLSLANG_VERSION_PATCH {patch}\n#define GLSLANG_VERSION_FLAVOR ""\n')
+    files = [*root.glob('glslang/GenericCodeGen/*.cpp'), *root.glob('glslang/MachineIndependent/**/*.cpp'), root / 'glslang/ResourceLimits/ResourceLimits.cpp',
+             *(root / 'SPIRV' / f'{n}.cpp' for n in ('GlslangToSpv', 'InReadableOrder', 'Logger', 'SpvBuilder', 'SpvPostProcess', 'doc')),
+             root / 'glslang/OSDependent' / ('Windows' if system == 'windows' else 'Unix') / 'ossource.cpp']
+    return [(f, OUT / system / 'glslang' / f'{f.stem}.o', [*cxx, '-std=c++17', '-Os', '-fno-rtti', '-fno-exceptions', f'-I{root}', f'-I{gen}']) for f in sorted(files)]
+
+
 def link(target, objects, command):
     if not steps.fresh(target, objects, command):
         steps.run(command, f'linking {Path(target).name}')
@@ -107,12 +138,17 @@ def agonc(system='linux'):
     folder, goose = OUT / system, source()
     small = ['-ffunction-sections', '-fdata-sections', '-fvisibility=hidden']
     include = [f'-I{goose / "src"}', f'-I{ROOT / "native"}']
-    with concurrent.futures.ThreadPoolExecutor(2) as pool:         # the compiler of Goose is one large file: a minute
+    glsl = fetch_toolchain.path('glslang-source')
+    parts = [(f, o, [*command, *small]) for f, o, command in glslang(system, cxx)]
+    parts += [(HERE / 'shaders.cpp', folder / 'shaders.o', [*cxx, '-std=c++20', '-O1', *small, f'-I{engine_shaders()}', f'-I{glsl}']),
+              *((ROOT / f'native/{f}.c', folder / f'{Path(f).name}.o', [*c, '-std=gnu11', '-O2', *small]) for f in ('exact/exact', 'vk/spirv'))]
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 2) as pool:         # the compiler of Goose is one large file: a minute
         jobs = [pool.submit(steps.compile_one, HERE / 'compiler.cpp', folder / 'compiler.o', [*cxx, '-std=c++20', '-O1', '-mllvm', '-inline-threshold=30', *small, *include]),
                 pool.submit(lambda: steps.compile_one(program(), folder / 'agonc.o', [*c, '-std=gnu11', '-O1', *small]))]
+        jobs += [pool.submit(steps.compile_one, *part) for part in parts]
         for job in jobs:
             job.result()
-    objects = [folder / 'agonc.o', folder / 'compiler.o']
+    objects = [folder / 'agonc.o', folder / 'compiler.o', *(o for _, o, _ in parts)]
     more = {'linux': ['-lpthread', '-ldl', '-lm'], 'windows': ['-Wl,--stack,67108864', '-static'],
             'android': ['-static-libstdc++', '-Wl,-z,max-page-size=16384', '-pie', '-lm', '-ldl']}[system.replace('emulator', 'android')]
     target = folder / SYSTEMS[system][0]

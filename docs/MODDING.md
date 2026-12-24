@@ -885,12 +885,30 @@ scan folders and packs -> check mod.json -> order (needs, after, player's order)
 
 ## 23. Shaders on the device
 
-Engine shaders are prebuilt and embedded. Only when a hook or patch is active is the affected shader
-compiled on the device, with **glslang**, the same front end that `glslc` uses for the engine. The hook
-points are normal calls in the engine shaders (`hook_surface(s, p)`), empty without mods. The loader renames
-each mod's function and calls them in order. `matter.glsl` hooks change the simulation, so they go through
-the exact pass (`ARCHITECTURE.md` §11): it makes every `+ − ×` give the same bits on all devices and names
-the line of anything it cannot promise. Buffer access is robust (`robustBufferAccess`), loops get a bound.
+Engine shaders are prebuilt and embedded. Only when a hook is active are the shaders with this hook compiled again on the device,
+with **glslang** 16.7.0, the same front end that `glslc` uses for the engine. `agonc shader <folder>` does it, a program of its own,
+so a mistake in a mod or in the compiler cannot hurt the game (`native/mod/shaders.cpp`). The text of all engine shaders lies inside it.
+
+1. An engine shader with a hook includes `mod/<hook>.glsl` and calls the function, for example `hook_sky(b, way)`. In the engine this
+   file is empty, so a hook costs nothing without mods.
+2. With mods, `agonc` puts their functions in the place of that file and calls them in load order. Every name a mod declares gets a
+   number in front, so two mods can use the same names. Field names stay.
+3. All loops of a mod together end after 1,000 rounds in one call of its function: a graphics chip that never answers would end the game.
+   Reading and writing outside of a buffer does nothing bad (`robustBufferAccess`).
+4. `matter.glsl` hooks change the simulation, so they go through the exact pass (`ARCHITECTURE.md` §11): it makes every `+ − ×` give the
+   same bits on all devices and names the line of anything it cannot promise.
+5. A mod with a mistake is left out, with its file, its line and a plain sentence. All others are built without it.
+6. The result lies in `cache/shaders/`, so the next start does not compile. The driver makes the new pipelines in the background. The
+   picture goes on as it was until all of them are ready, then they change between two pictures (`src/mods/hooks.goose`).
+
+A hook cannot use `layout`, `buffer`, `uniform`, `shared`, `barrier`, `imageStore`, `atomic…`, `#include` or `#extension`, and nothing that
+begins with `hook_`. It may use the engine's own functions of that shader, but those can change with every version of the game.
+
+**What is there and what is not (2026-12-24).** All six hooks compile, alone and with several mods. The renderer calls `sky` when
+`docs/status/ws2-for-ws6.patch` is in it; on a PC its five shaders are built again in about half a second. **No shader of the landed engine calls a hook
+yet.** Still missing: the calls for `surface`, `volume` and `finish` (WS6), `matter` (WS4) and `ui` (WS7); the numbers `MAT_…`, which `agonc`
+takes from its job but the game does not write yet; passes of your own (`shaders/passes/`); and new pipelines for shaders that are not compute shaders,
+which `finish` needs for its place in the picture (`uv`).
 
 ## 24. Engine patches at almost full speed
 

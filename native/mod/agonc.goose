@@ -1,7 +1,8 @@
 // native/mod/agonc.goose (WS2): the compiler of mods, a program of its own, because then a mistake in a mod or in the compiler cannot
 // hurt the game. host::compile starts it: agonc <job> <folder>. What it prints are the messages; exit code 0 means that it worked.
 //   agonc code <folder>     reads job.txt and the code of all mods, writes unit.c for libagonmod. Design: docs/MODDING.md §21, §22
-//   agonc shader, patch     come later (docs/WORKSTREAMS.md §5, steps 6 and 7)
+//   agonc shader <folder>   reads job.txt and the shader hooks of all mods, writes shaders.bin (shaders.cpp). docs/MODDING.md §23
+//   agonc patch             comes later (docs/WORKSTREAMS.md §5, step 7)
 // A message is one line: error or note, number of the mod, file, line, sentence, with tabs between them. When some mods have mistakes,
 // the others are compiled without them, and the exit code is still 0.
 import std;
@@ -11,6 +12,7 @@ import loader;
 import explain;
 
 extern fn agonc_compile(root: const u8[:], reserve: i64, loops: const u8[:], c: u8[>..]&, problems: u8[>..]&) -> bool;
+extern fn agonc_shaders(job: const u8[:], said: u8[>..]&, result: u8[>..]&) -> bool;
 
 let SDK = embed_file("agon.goose");
 let RESERVE: i64 = 16 * 1024 * 1024;                              // most bytes of one list of a mod
@@ -25,7 +27,8 @@ fn main() {
     let all = args();
     if all.len != 3 { print("agonc <job> <folder>: the compiler of Agon's mods. The game starts it by itself."); exit(2); }
     let job = all[1];
-    if job == "shader" || job == "patch" { print("error\t-1\t\t0\tthis version of Agon cannot build ", if job == "shader" { "shader hooks" } else { "engine patches" }, " yet"); exit(3); }
+    if job == "patch" { print("error\t-1\t\t0\tthis version of Agon cannot build engine patches yet"); exit(3); }
+    if job == "shader" { exit(shader(all[2])); }
     if job != "code" { print("error\t-1\t\t0\tagonc does not know the job ", job); exit(2); }
     exit(code(all[2]));
 }
@@ -52,6 +55,20 @@ fn code(folder: const u8[:]) -> i64 {
     loader::put_tail(j, c);
     let path = str(folder, "/unit.c");
     if !write_file_atomic(path[..], c[..]) { print("error\t-1\tunit.c\t0\tthe result cannot be written"); return 1; }
+    return 0;
+}
+
+fn shader(folder: const u8[:]) -> i64 {
+    var job: u8[>..] = [];
+    let from = str(folder, "/job.txt");
+    let path = str(folder, "/shaders.bin");
+    if !read_file(from[..], job) { print("error\t-1\tjob.txt\t0\tthere is nothing to compile in this folder"); return 2; }
+    var said: u8[>..] = [];
+    var result: u8[>..] = [];
+    let fine = agonc_shaders(job[..], said, result);
+    write_stdout(said[..]);
+    if !fine { return 1; }
+    if !write_file_atomic(path[..], result[..]) { print("error\t-1\tshaders.bin\t0\tthe result cannot be written"); return 1; }
     return 0;
 }
 

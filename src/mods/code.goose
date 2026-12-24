@@ -8,6 +8,7 @@ import data;
 import .library;
 import .order;
 import .packs;
+import .hooks;
 namespace mods;
 
 let FORM: i64 = 2;                                                // grows when job.txt or unit.c get another form
@@ -106,7 +107,8 @@ fn code_poll() {
             second_round = false;
             if wanted_key.len > 0 { begin_work(job); return; }
             answered_key.clear();
-            said.clear();
+            heard.clear();
+            read_said(false);
             unit_ready = false;
             unit_none = unit_key.len > 0;
             unit_key.clear();
@@ -144,7 +146,7 @@ fn begin_work(text: const u8[:]) {
 fn end_work() {
     var text: u8[>..] = [];
     if !second_round {
-        read_said(heard);
+        read_said(false);
         if with_last_good(text) { second_round = true; begin_work(text); return; }
     }
     answered_key = wanted_key;
@@ -175,28 +177,35 @@ fn with_last_good(out: u8[>..]&) -> bool {
 
 // The messages of agonc: error|note, number of the mod, file, line, sentence, with tabs between them. They are kept with its id.
 fn keep_messages(text: const u8[:], worked: bool) {
-    var answered = worked;                                        // else it only counts when agonc itself named a mistake
-    var ids: u8[..48][>..] = [];
-    heard.clear();
     var own: u8[>..] = [];
     host::storage_read(code_file(work_key, "job.txt"), own);
+    if !with_ids(text, worked, own, heard) { return; }            // nothing about the mods: it is not kept, so the next start tries again
+    host::storage_write_later(code_file(work_key, "said.txt"), heard);
+}
+fn with_ids(text: const u8[:], worked: bool, own: const u8[:], out: u8[>..]&) -> bool {       // own: the job. False: agonc gave no answer about the mods
+    var answered = worked;                                        // else it only counts when agonc itself named a mistake
+    var ids: u8[..48][>..] = [];
+    out.clear();
     each_section(own) { id, from, to => var i: u8[..48] = []; data::say(i, id); ids.push(i); };
     for line in split(text, '\n') {
         if trim(line).len == 0 { continue; }
         let kind, a, one = split_once(line, '\t');
         let mod, rest, two = split_once(a, '\t');
         let n, ok = parse_int(mod);
-        if !one || !two || !ok { format(heard, "error\t\t\t0\t", line, "\n"); continue; }     // not from agonc itself: it is missing, for example
+        if !one || !two || !ok { format(out, "error\t\t\t0\t", line, "\n"); continue; }       // not from agonc itself: it is missing, for example
         if kind == "error" { answered = true; }
-        format(heard, kind, "\t", if n >= 0 && n < ids.len { ids[n][..] } else { "" }, "\t", rest, "\n");
+        format(out, kind, "\t", if n >= 0 && n < ids.len { ids[n][..] } else { "" }, "\t", rest, "\n");
     }
-    if !answered && heard.len == 0 { format(heard, "error\t\t\t0\tthe compiler of mods stopped without an answer. Turn a mod off and on to try again.\n"); }
-    if heard.len == 0 { heard.push('\n'); }
-    if !answered { return; }                                      // nothing about the mods: it is not kept, so the next start tries again
-    host::storage_write_later(code_file(work_key, "said.txt"), heard);
+    if !answered && out.len == 0 { format(out, "error\t\t\t0\tthe compiler of mods stopped without an answer. Turn a mod off and on to try again.\n"); }
+    if out.len == 0 { out.push('\n'); }
+    return answered;
 }
-fn read_said(text: const u8[:]) {
+fn read_said(hooks: bool) {                                       // hooks: the news are about shader hooks, not about code
     said.clear();
+    add_said(heard, !hooks);
+    add_said(hook_heard, hooks);
+}
+fn add_said(text: const u8[:], news: bool) {
     for line in split(text, '\n') {
         let kind, a, one = split_once(line, '\t');
         let id, b, two = split_once(a, '\t');
@@ -210,12 +219,15 @@ fn read_said(text: const u8[:]) {
         let n, _ = parse_int(number);
         s.line = n as! i32;
         said.push(s);
-        host::log(if s.error { 2 } else { 1 }, sentence_of(s));
+        if news { host::log(if s.error { 2 } else { 1 }, sentence_of(s)); }
     }
 }
 fn sentence_of(s: const Said&) -> u8[>..] { return str(if s.id.len > 0 { s.id[..] } else { "mods" }, ": ", s.file, if s.line > 0 { str(" line ", s.line) } else { str() }, if s.file.len > 0 { ": " } else { "" }, s.text); }
 
-fn clean_cache() {                                                // units nobody used for two weeks
+fn clean_cache() {                                                // units and shaders nobody used for two weeks
+    each_entry("cache/shaders") { name, folder =>
+        if host::clock() - host::storage_time(hook_file(name, "said.txt")) > 14 * DAY { host::storage_remove(str("cache/shaders/", name)); }
+    };
     each_entry("cache/code") { name, folder =>
         let made = host::storage_time(str("cache/code/", name, "/unit.c"));
         if host::clock() - made > 14 * DAY { host::storage_remove(str("cache/code/", name)); }

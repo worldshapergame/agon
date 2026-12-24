@@ -4,6 +4,7 @@ import audio;
 import build;
 import core;
 import data;
+import gfx;
 import host;
 import logic;
 import matter;
@@ -18,6 +19,7 @@ import .packs;
 import .order;
 import .search;
 import .code;
+import .hooks;
 import .live;
 import .memory;
 import .turns;
@@ -47,6 +49,7 @@ fn poll() -> bool {                                              // true: data c
     page_at = core::Rect { .. };
     let before = taken;
     let news = each_frame(all.d);
+    hooks_poll(all.r);
     if taken != before { if visiting { check_visit(all); } else { after_take(all); } }
     if taken != noted { noted = taken; note_places(all.d); }
     return news;
