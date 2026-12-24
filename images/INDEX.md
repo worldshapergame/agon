@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744751-20261224-0048-together-wide.png`](4744751-20261224-0048-together-wide.png): Two real games side by side in wide windows, joined copy of all branches: ben finds dunes of ana; ana's page with both names; ben's page with both names; dunes as played before, after ben was blocked. The water behind the pages is only decoration
 - [`4744790-20261224-0009-together-tools.png`](4744790-20261224-0009-together-tools.png): Two real games, joined copy of all branches: ben keeps a copy of the world dunes; the page of a person with Block; whoever is blocked is told so; the host's page with the blocked device. The water behind is only decoration
 - [`4744804-20261223-2355-together-names.png`](4744804-20261223-2355-together-names.png): Two real games side by side, joined copy of all branches of 23:33 UTC with ws8-for-ws1.patch: ben finds the world dunes of ana, ana is asked, both see each other's names. The water behind the pages is only decoration, each device has its own
 - [`4744891-20261223-2228-together-door.png`](4744891-20261223-2228-together-door.png): The host is asked at the top of its screen whether somebody may come in; both screens show the same number; in a trial copy of the game (docs/status/ws8-for-ws1.patch), two windows on one computer, drawn with WS1's stand-in for ui

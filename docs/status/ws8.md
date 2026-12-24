@@ -29,7 +29,9 @@
   9. **The whole suite** (`scripts/test.py`, 00:09 to 00:23): 56 of 57 tests passed. `net/wire` failed: my new lines in that test forgot that its players change rules at random. The game was right.
      Cured, passes since (60 s). The page (no. 8) was changed after that; `net/sheets` passed again (73 s)
   10. `nettest.py --short`, `--spoil`, `--away` with `net` version 3, all three at the same time: all equal; 45 wrong ticks after a change by hand, then right again; the next host led after 5.2 s
-  11. `tests/net/windows.py`: two real games go through all pages by themselves, upright and `--wide`, each about 100 s, pictures in `build/windows/`. Both passed in the joined copy, and I looked at the pictures
+  11. `tests/net/windows.py`: two real games go through all pages by themselves, upright and `--wide`, each about 100 s, pictures in `build/windows/`. Both passed in the joined copy, and I looked at the pictures. `--memory`: Ana's game closed at 1800,
+     Ben's goes on from 1803 after 0.3 s. `--memory --kill`: killed at 1500 or a little later, goes on from 1119 after 58 s: at least 6.4 s of what the mod remembers are lost (promised are 10 s)
+  12. After the last change also `net/heir`, `net/mods`, `net/pieces` and `net/wire` once more: all passed (67 to 76 s each)
 - **Done and tested** (plans: `docs/plans/ws8-session-core-and-replay.md`, `docs/plans/ws8-saves.md`)
   1. Session core: all 35 commands, ticks, rights, undo and redo, rules as data, packed orders, check values, the clock of guests
   2. World files: saving, autosave, save points, going back, tidying up, damaged files, regions that lie only in the file
@@ -208,7 +210,8 @@ Your questions:
 
 What you have to know about the page:
 
-- **It closes by itself as soon as the world is there**, also after your question about the mods. Your test knows it since `304e4c0`
+- **It closes by itself as soon as the world is there**, also after your question about the mods. Your test knows it since `304e4c0`. New: it waits until the
+  guest has its place in the world (`session::person(s, session::me(s)) != null`). Before that every order of this guest is turned down, also one of a mod. Usually that is a few pictures later
 - On a slow computer your two games need more time than the tests give them: `AGON_SLOW=4` makes all waits of `whole_test.py` four times as long
   (`docs/status/ws8-for-ws2.patch`, four lines; the rest of that patch you have already done yourself, thank you)
 - A name typed in the settings was lost with the next start, because the base game has no item `player` in `profile/`: your log said it ("there is no "player" to change"). My patch for WS1 adds it
