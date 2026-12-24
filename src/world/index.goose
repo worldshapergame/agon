@@ -8,6 +8,7 @@ import core;
 import .memory;
 import .number;
 import .pages;
+import .piece;
 import .region;
 import .shape;
 namespace world;
@@ -15,11 +16,13 @@ namespace world;
 let GRIDS_FROM: i32 = -20;                     // grid g has cells of 2^g cells of level 0; 64 grids: -20 to 43
 let SEGMENTS: i64 = 64;                        // the table of cells is in 64 parts that grow one by one: no edit ever waits for all of it
 let AT_GRIDS: i64 = 9;                         // head: which grids hold something, 64 bits
+let AT_PIECES: i64 = 11;                       // head: how many pieces there are
 let AT_SEGMENTS: i64 = 32;                     // head: for every segment its place, then for every segment its size
 let PLACE: i64 = 4;                            // words of a cell: two names; its entries: 0 none, one entry | ONLY, or where their list
                                                // lies; for each of its 8 parts 4 bits: 0 nothing smaller, else grid + 1 - the coarsest level that counts
 let ONLY: u32 = 2147483648;
 let SHOWN: u32 = 4294967232;                   // from this place in the order on: previews (preview.goose), on top of everything
+let GOES_ON: i64 = 1048576;                    // a preview that goes on where a real stroke ends: its parts have numbers from here on, behind those of the real one
 let LIST: i64 = 8;                             // smallest list: how many | power of two of its size << 27, then the entries by their order:
                                                // place of the entry | which of the cells of its box this one is
 
@@ -32,6 +35,8 @@ struct Kept {                                  // an edit; of a removed one the 
     here: bool = false,
     region: i32 = -1, before: i32 = -1, after: i32 = -1,       // region.goose: where it belongs, and its neighbours in the list of that region
     sum: u64 = 0, dots: u64 = 0,               // the number of all its values; dots: the part of the points
+    group: u32 = 0, seen: bool = true,         // which piece it belongs to, 0: the ground; not seen: there is no such piece (docs/plans/ws3-pieces.md)
+    own_first: i64 = 0, own_last: i64 = 0, own_end: i64[3] = [0; 3],            // of a stroke on a piece: its points as they were drawn (piece.goose)
     shown: bool = false,                       // only for the picture (preview.goose): it has no name and belongs to no region
 }
 
@@ -168,7 +173,7 @@ fn reach_of(w: const World&, e: i64) -> Reach {
     var by: i64[3] = [0; 3];
     var widest: i64 = 1;
     for k in 0..3 {
-        s.cell[k] = (w.mem[e + E_LO + k] | (w.mem[e + E_HI + k] as u64 << 32)) as! i64;
+        s.cell[k] = cell_of_entry(w, e, k);
         s.sub[k] = word_i(w, e + E_SUB + k);
         let half = word_i(w, e + E_HALF + k) as i64;
         by[k] = if level >= 0 { half << level } else { (half >> -level) + 1 };         // 1/32768 cell
@@ -314,12 +319,12 @@ fn new_slot(w: World&, id: core::EditId, order: u32) -> i64 {
 fn is_stroke(e: const Edit&) -> bool { return match e.shape { Stroke s => true, _ => false }; }
 
 fn put_entries_in(w: World&, slot: i64) {
-    var e = if w.kept[slot].edit.on.id == 0 { w.kept[slot].first } else { 0 };         // pieces: docs/plans/ws3-pieces.md
+    var e = if w.kept[slot].seen { w.kept[slot].first } else { 0 };
     while e != 0 { bring_in(w, e); e = w.mem[e + E_NEXT]; }
     w.kept[slot].here = true;
 }
 fn take_entries_out(w: World&, slot: i64) {
-    var e = if w.kept[slot].edit.on.id == 0 { w.kept[slot].first } else { 0 };
+    var e = if w.kept[slot].seen { w.kept[slot].first } else { 0 };
     while e != 0 { take_out(w, e); e = w.mem[e + E_NEXT]; }
     w.kept[slot].here = false;
 }
@@ -341,6 +346,7 @@ fn add_edit(w: World&, id: core::EditId, e: const Edit&) {     // of a stroke on
         slot = new_slot(w, id, w.orders as u32);
     }
     if w.kept[slot].here { take_entries_out(w, slot); }
+    belong(w, slot, e.on);
     w.kept[slot].edit = e;                     // one that was there before comes to its old place in the order
     begin_again(w, slot);
     put_entries_in(w, slot);
@@ -348,6 +354,7 @@ fn add_edit(w: World&, id: core::EditId, e: const Edit&) {     // of a stroke on
 }
 fn begin_again(w: World&, slot: i64) {
     drop_entries(w, slot);
+    drop_own(w, slot);
     w.kept[slot].points = 0;
     w.kept[slot].dots = 0;
     w.kept[slot].widest = 0;
@@ -356,8 +363,8 @@ fn begin_again(w: World&, slot: i64) {
 }
 fn fresh_shape(w: World&, slot: i64) {
     let at = room(w, 32);
-    let e = w.kept[slot].edit;
-    write_shape(w, at, e, w.kept[slot].order, slot);
+    let l = laid(w, slot);
+    write_shape(w, at, l.edit, l.axes, w.kept[slot].order, slot);
     put(w, at + E_NEXT, 0 as u32);
     w.kept[slot].first = at;
     w.kept[slot].last = at;
@@ -370,9 +377,13 @@ fn set_edit(w: World&, id: core::EditId, e: const Edit&) {     // other values, 
 }
 fn change(w: World&, slot: i64, e: const Edit&) {
     take_entries_out(w, slot);
-    let stays = is_stroke(e) && is_stroke(w.kept[slot].edit);
+    let old = w.kept[slot].edit;
+    let stays = is_stroke(e) && is_stroke(old);
+    var points: StrokePoint[>..] = [];
+    if stays && (old.on.id != 0 || e.on.id != 0) { points_of(w, slot, points);  drop_own(w, slot); }
+    belong(w, slot, e.on);
     w.kept[slot].edit = e;
-    if stays { rewrite_stroke(w, slot); } else { begin_again(w, slot); }
+    if points.len > 0 { again(w, slot, points); } else if stays { rewrite_stroke(w, slot); } else { begin_again(w, slot); }
     put_entries_in(w, slot);
 }
 fn remove_edit(w: World&, id: core::EditId) {
@@ -381,6 +392,7 @@ fn remove_edit(w: World&, id: core::EditId) {
     take_entries_out(w, slot);
     w.kept[slot].edit = Edit { .. };
     drop_entries(w, slot);
+    drop_own(w, slot);
     w.kept[slot].points = 0;
     w.kept[slot].dots = 0;
     note(w, slot);
@@ -398,7 +410,8 @@ fn rewrite_chunk(w: World&, slot: i64, e: i64, from: i64[3], number: i64) -> i64
     for i in 0..points_in(w, e) { points.push(point_at(w, e, i)); }
     let edit = w.kept[slot].edit;
     let next = w.mem[e + E_NEXT];
-    write_chunk(w, e, edit, from, points, number, w.kept[slot].widest, w.kept[slot].order, slot);
+    let axes = axes_of(edit.turn);
+    write_chunk(w, e, edit, axes, from, points, number, w.kept[slot].widest, w.kept[slot].order, slot);
     put(w, e + E_NEXT, next);
     var end = from;
     for i in 1..points.len { for k in 0..3 { end[k] += points[i].step[k]; } }
@@ -419,13 +432,16 @@ fn add_point(w: World&, id: core::EditId, p: const StrokePoint&) {
     longer(w, slot, p);
     note_point(w, slot, count, p);
 }
-fn longer(w: World&, slot: i64, p: const StrokePoint&) {       // a stroke gets one more point
-    let edit = w.kept[slot].edit;
+fn longer(w: World&, slot: i64, drawn: const StrokePoint&) {   // a stroke gets one more point
+    let l = laid(w, slot);
+    let edit .= l.edit;
+    var p = drawn;
+    if edit.on.id != 0 { keep_own(w, slot, drawn);  var own_end = w.kept[slot].own_end;  p = laid_point(l, own_end, w.kept[slot].end, drawn);  w.kept[slot].own_end = own_end; }
     let before = w.kept[slot].end;
     let end: i64[3] = [before[0] + p.step[0], before[1] + p.step[1], before[2] + p.step[2]];
     let count = w.kept[slot].points;
     let last = w.kept[slot].last;
-    let on_ground = edit.on.id == 0;
+    let on_ground = w.kept[slot].seen;
     if p.r > w.kept[slot].widest {
         w.kept[slot].widest = p.r;
         // Flatten works up to a distance that is the same for the whole stroke.
@@ -442,13 +458,13 @@ fn longer(w: World&, slot: i64, p: const StrokePoint&) {       // a stroke gets 
         for i in 1..points.len { for k in 0..3 { from[k] -= points[i].step[k]; } }
         points.push(p);
         let number = (w.mem[last + E_SIZE + 3] >> 8) as i64;
-        write_chunk(w, last, edit, from, points, number, w.kept[slot].widest, w.kept[slot].order, slot);
+        write_chunk(w, last, edit, l.axes, from, points, number, w.kept[slot].widest, w.kept[slot].order, slot);
         if on_ground { bring_in(w, last); }
     } else {
         // A new piece. It begins with the last point of the one before.
         let at = room(w, 64);
         var points: StrokePoint[..16] = [];
-        var number = 0;
+        var number = if w.kept[slot].shown && w.kept[slot].order < SHOWN { GOES_ON } else { 0 };
         var from = end;
         if count > 0 {
             var again = point_at(w, last, CHUNK - 1);
@@ -458,7 +474,7 @@ fn longer(w: World&, slot: i64, p: const StrokePoint&) {       // a stroke gets 
             from = before;
         }
         points.push(p);
-        write_chunk(w, at, edit, from, points, number, w.kept[slot].widest, w.kept[slot].order, slot);
+        write_chunk(w, at, edit, l.axes, from, points, number, w.kept[slot].widest, w.kept[slot].order, slot);
         put(w, at + E_NEXT, 0 as u32);
         if last != 0 { put(w, last + E_NEXT, at as u32); } else { w.kept[slot].first = at; }
         w.kept[slot].last = at;
@@ -469,12 +485,17 @@ fn longer(w: World&, slot: i64, p: const StrokePoint&) {       // a stroke gets 
 }
 // All points of a stroke at once, as they come from a file: the same entries as if they had come one by one.
 fn fresh_stroke(w: World&, slot: i64, all: const StrokePoint[:]) {
-    let edit = w.kept[slot].edit;
     let id = w.kept[slot].id;
-    for i in 0..all.len {
-        if all[i].r > w.kept[slot].widest { w.kept[slot].widest = all[i].r; }
-        w.kept[slot].dots += number_of(id, i, all[i]);
-    }
+    for i in 0..all.len { w.kept[slot].dots += number_of(id, i, all[i]); }
+    again(w, slot, all);
+}
+fn again(w: World&, slot: i64, all: const StrokePoint[:]) {    // all: as they were drawn
+    if w.kept[slot].edit.on.id != 0 { for &p in all { keep_own(w, slot, p); }  stroke_again(w, slot); } else { drop_entries(w, slot);  chunks(w, slot, all); }
+}
+fn chunks(w: World&, slot: i64, all: const StrokePoint[:]) {   // all: as they lie in the world
+    let l = laid(w, slot);
+    w.kept[slot].widest = 0;
+    for i in 0..all.len { if all[i].r > w.kept[slot].widest { w.kept[slot].widest = all[i].r; } }
     var next = 0;
     var number = 0;
     var end: i64[3] = [0; 3];                  // where the last point lies
@@ -489,7 +510,7 @@ fn fresh_stroke(w: World&, slot: i64, all: const StrokePoint[:]) {
             next += 1;
         }
         let at = room(w, 64);
-        write_chunk(w, at, edit, from, points, number, w.kept[slot].widest, w.kept[slot].order, slot);
+        write_chunk(w, at, l.edit, l.axes, from, points, number, w.kept[slot].widest, w.kept[slot].order, slot);
         put(w, at + E_NEXT, 0 as u32);
         let last = w.kept[slot].last;
         if last != 0 { put(w, last + E_NEXT, at as u32); } else { w.kept[slot].first = at; }
@@ -510,6 +531,11 @@ fn edit_of(w: const World&, id: core::EditId) -> Edit, bool {  // true: it is in
 fn stroke(w: const World&, id: core::EditId, out: StrokePoint[>..]&) -> bool {         // the points of a stroke
     let slot = slot_of(w, id);
     if slot < 0 || !w.kept[slot].here || !is_stroke(w.kept[slot].edit) { return false; }
+    points_of(w, slot, out);
+    return true;
+}
+fn points_of(w: const World&, slot: i64, out: StrokePoint[>..]&) {
+    if w.kept[slot].own_first != 0 { own_points(w, slot, out);  return; }
     var e = w.kept[slot].first;
     var first = true;
     while e != 0 {
@@ -517,13 +543,12 @@ fn stroke(w: const World&, id: core::EditId, out: StrokePoint[>..]&) -> bool {  
         first = false;
         e = w.mem[e + E_NEXT];
     }
-    return true;
 }
 
 // ── The entries near a frame ────────────────────────────────────────────────────────────
 // The same search as w_gather in shaders/world/edits.glsl. The order in which they are found does not matter: they are sorted.
 
-struct Found { order: u32 = 0, part: u32 = 0, at: i64 = 0, range: i32 = 0 }
+struct Found { group: u32 = 0, order: u32 = 0, part: u32 = 0, at: i64 = 0, range: i32 = 0 }
 
 // How far around a frame matter counts. Normally 4 cells. But a fillet of radius r asks for everything before it up to the
 // distance r: so an entry with a lower order than one of these counts up to that range.
@@ -621,18 +646,19 @@ fn take_from(w: const World&, f: const Frame&, cell: i64, c: const i64[4]&, lo: 
         // An entry lies in up to 8 cells. It is taken only from the first one of them that the question looks at.
         if v & 1 != 0 && !first[0] || v & 2 != 0 && !first[1] || v & 4 != 0 && !first[2] { continue; }
         let e = (v & 4294967288) as i64;
-        if w.mem[e + E_ORDER] >= SHOWN { continue; }           // a preview: only the picture knows it
+        if w.mem[e + E_EDIT] & ONLY_SHOWN != 0 { continue; }   // a preview: only the picture knows it
         let kind = w.mem[e + E_WHAT];
         let range = if (kind & 255) as i32 <= REMOVE { range_for(needs, w.mem[e + E_ORDER]) } else { REACH };
         if !see(w, f, e, range, s) { continue; }
-        out.push(Found { order: w.mem[e + E_ORDER], part: if ((kind >> 8) & 255) as i32 == STROKE { w.mem[e + E_SIZE + 3] >> 8 } else { 0 }, at: e, range: range });
+        out.push(Found { group: group_in(w, e), order: w.mem[e + E_ORDER], part: if ((kind >> 8) & 255) as i32 == STROKE { w.mem[e + E_SIZE + 3] >> 8 } else { 0 }, at: e, range: range });
     }
 }
-fn order_them(list: Found[>..]&) {             // by the order of the edits, the parts of a stroke by their number
+fn comes_after(a: const Found&, b: const Found&) -> bool { return if a.group != b.group { a.group > b.group } else if a.order != b.order { a.order > b.order } else { a.part > b.part }; }
+fn order_them(list: Found[>..]&) {             // piece by piece, then by the order of the edits, the parts of a stroke by their number
     for i in 1..list.len {
         let one = list[i];
         var k = i;
-        while k > 0 && (list[k - 1].order > one.order || list[k - 1].order == one.order && list[k - 1].part > one.part) { list[k] = list[k - 1]; k -= 1; }
+        while k > 0 && comes_after(list[k - 1], one) { list[k] = list[k - 1]; k -= 1; }
         list[k] = one;
     }
 }

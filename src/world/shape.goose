@@ -12,7 +12,8 @@ namespace world;
 let E_LO: i64 = 0;      let E_HI: i64 = 3;      let E_SUB: i64 = 6;     // its place: cell of level 0 in two halves, 1/32768 cell
 let E_ORDER: i64 = 9;                          // place in the list of edits
 let E_WHAT: i64 = 10;                          // operation, shape, level + 64, coarsest level where it counts + 64: 8 bits each
-let E_EDIT: i64 = 11;   let E_RECIPE: i64 = 12;
+let E_EDIT: i64 = 11;   let E_RECIPE: i64 = 12;       // E_EDIT: its slot in `kept`
+let ONLY_SHOWN: u32 = 2147483648;              // in E_EDIT: a preview, which only the picture knows
 let E_HALF: i64 = 13;                          // half the size of the box in which it changes something, 1/32768 cell of its level
 let E_BLEND: i64 = 16;  let E_STRENGTH: i64 = 17;      // 1/32768 cell of its level; decimal, 0 to 1
 let E_SIZE: i64 = 18;                          // by shape; a stroke: where its first point lies, and how many points there are, with its number in the stroke << 8
@@ -89,16 +90,23 @@ fn write_entry(w: World&, at: i64, e: const Edit&, shape: i32, place: Spot, half
     for k in 0..3 {
         put(w, at + E_LO + k, place.cell[k] as! u32);
         put(w, at + E_HI + k, (place.cell[k] >> 32) as! u32);
+        if k == 0 { put(w, at + E_HI, (w.mem[at + E_HI] & 4095) | w.kept[slot].group << 12); }          // places go up to 2^43 cells: the other 20 bits say which piece
         put(w, at + E_SUB + k, place.sub[k]);
         put(w, at + E_HALF + k, core::whole((half[k] + beyond) * unit + 0.5, 1073741824.0) as i32);
     }
     put(w, at + E_ORDER, order);
     put(w, at + E_WHAT, (number_of(e.op) | (shape << 8) | ((level + 64) << 16) | ((coarsest + 64) << 24)) as! u32);
-    put(w, at + E_EDIT, slot as u32);
+    put(w, at + E_EDIT, if w.kept[slot].shown { slot as u32 | ONLY_SHOWN } else { slot as u32 });
     put(w, at + E_RECIPE, e.recipe);
     put(w, at + E_BLEND, core::whole(blend * unit, 1073741824.0) as i32);
     put(w, at + E_STRENGTH, clamp01((e.strength / 65536.0) as f32));
 }
+fn cell_of_entry(w: const World&, e: i64, k: i64) -> i64 {
+    let hi = w.mem[e + E_HI + k];
+    let sign = if k == 0 { ((hi << 20) as! i32 >> 20) as! u32 } else { hi };
+    return (w.mem[e + E_LO + k] | (sign as u64 << 32)) as! i64;
+}
+fn group_in(w: const World&, e: i64) -> u32 { return w.mem[e + E_HI] >> 12; }          // which piece an entry belongs to, 0: the ground
 fn blend_of(e: const Edit&) -> f64 { return smaller(larger(e.blend / 65536.0, 0.0), 2048.0); }
 
 // The level whose steps show a box of this half size (cells of the edit's level) in 27 to 28 bits: so many levels finer.
@@ -110,8 +118,7 @@ fn finer_for(half: f64, level: i32) -> i32 {
     return n;
 }
 // Balls, blocks, tubes and rings: one entry.
-fn write_shape(w: World&, at: i64, e: const Edit&, order: u32, slot: i64) {
-    let axes = axes_of(e.turn);
+fn write_shape(w: World&, at: i64, e: const Edit&, axes: const f64[9]&, order: u32, slot: i64) {
     let b = box_of(e, axes);
     let blend = blend_of(e);
     let finer = finer_for(larger(larger(b.half[0], b.half[1]), b.half[2]) + blend, e.level);
@@ -143,7 +150,7 @@ fn steps_of(size: i32, unit: f64) -> i32 { return if size <= 0 { 0 } else { core
 
 // One piece of a stroke: up to 16 points, the first one `from` (1/1024 cells from the place of the edit). widest: the largest
 // radius of the whole stroke, 1/64 cell.
-fn write_chunk(w: World&, at: i64, e: const Edit&, from: const i64[3]&, points: const StrokePoint[:], number: i64, widest: i64, order: u32, slot: i64) {
+fn write_chunk(w: World&, at: i64, e: const Edit&, axes: const f64[9]&, from: const i64[3]&, points: const StrokePoint[:], number: i64, widest: i64, order: u32, slot: i64) {
     var lo = from;
     var hi = from;
     var p = from;
@@ -174,7 +181,6 @@ fn write_chunk(w: World&, at: i64, e: const Edit&, from: const i64[3]&, points: 
     write_entry(w, at, e, STROKE, moved(spot_of(e.at), by), half, most / 64.0, finer, order, slot);
     for k in 0..3 { put(w, at + E_SIZE + k, ((from[k] - middle[k]) << (5 + finer)) as i32); }
     put(w, at + E_SIZE + 3, (points.len | (number << 8)) as! u32);
-    let axes = axes_of(e.turn);
     var plane: i64 = 0;
     for k in 0..3 {
         let m = core::whole(axes[3 + k] * 268435456.0, 268435456.0);
@@ -203,7 +209,7 @@ struct Item {
     sides: i32 = 0,                                            // block: 2 bits for each axis: 1 this side, 2 the other one, 0 neither
     recipe: u32 = 0, blend: f32 = 0.0, strength: f32 = 0.0,    // blend in cells of the frame's level
     g: f32[17] = [0.0; 17],
-    entry: i64 = 0,            // only here, not on the chip: where it comes from
+    entry: i64 = 0, group: u32 = 0,            // only here, not on the chip: where it comes from; its piece
 }
 struct Seen {                                  // an entry from the corner of a frame
     whole: i32[3] = [0; 3], rest: f32[3] = [0.0; 3],           // steps of 2^(unit - 15) cells, and what is left in cells of the frame's level
@@ -225,7 +231,7 @@ fn see(w: const World&, f: const Frame&, e: i64, range: i32, out: Seen&) -> bool
     if unit - level > 31 { return false; }
     var cell: i64[3] = [0; 3];
     var sub: i32[3] = [0; 3];
-    for k in 0..3 { cell[k] = (w.mem[e + E_LO + k] | (w.mem[e + E_HI + k] as u64 << 32)) as! i64; sub[k] = word_i(w, e + E_SUB + k); }
+    for k in 0..3 { cell[k] = cell_of_entry(w, e, k); sub[k] = word_i(w, e + E_SUB + k); }
     var o = Offset { .. };
     if !offset(f.at, cell, sub, unit, f.level, o) { return false; }
     out.whole = o.whole;
@@ -269,6 +275,7 @@ fn lesser(a: f32, b: f32) -> f32 { return if a < b { a } else { b }; }
 
 fn head(w: const World&, e: i64, s: const Seen&, out: Item&) {
     out.entry = e;
+    out.group = group_in(w, e);
     out.op = (w.mem[e + E_WHAT] & 255) as i32;
     out.recipe = w.mem[e + E_RECIPE];
     out.blend = (word_i(w, e + E_BLEND) >> s.down) * s.k;
@@ -542,7 +549,15 @@ struct Mix {
     // ground can suddenly be higher).
     steep: f32 = 1.0, free: f32 = 1267650600228229401496703205376.0,
     b: f32 = 0.0,              // only here: how far the shape of the last operation was
+    group: u32 = 0,            // the piece that is gone through now; 0: the ground
+    done: f32 = 1267650600228229401496703205376.0, done_recipe: u32 = 0,       // the smallest value of the pieces that are over
 }
+// Pieces (docs/plans/ws3-pieces.md): the ground and every piece have a sum of their own, and the smallest value is the world. Where a place is as deep
+// (or 4 cells and more) in two of them, the smaller number of the recipe counts, so the answer does not depend on which piece came first.
+let AIR: f32 = 536870912.0;    // a piece begins with this
+fn over(m: Mix&) { if m.d < -4.0 { m.d = -4.0; }  if m.d < m.done || m.d == m.done && m.recipe < m.done_recipe { m.done = m.d; m.done_recipe = m.recipe; } }
+fn next_group(m: Mix&, group: u32) { over(m); m.d = AIR; m.recipe = 0; m.group = group; }
+fn all_groups(m: Mix&) { if m.group == 0 { return; } over(m); m.d = m.done; m.recipe = m.done_recipe; }      // after the last edit
 
 // Two surfaces that meet, joined with a round fillet of radius r. It is exactly as wide as r: farther away nothing changes.
 fn joined(a: f32, b: f32, r: f32) -> f32 {
@@ -554,6 +569,7 @@ fn joined(a: f32, b: f32, r: f32) -> f32 {
     return lo - t * t * core::exact_rcp(root(u * u + t * t) + u);
 }
 fn mix_in(m: Mix&, i: const Item&, p: const f32[3]&) {
+    if i.group != m.group { next_group(m, i.group); }
     if i.shape == PLANE { m.plane = i.g[3] + ((i.g[0] * p[0] + i.g[1] * p[1]) + i.g[2] * p[2]); } else if i.shape != END {
         let s = shape_distance(i, p);
         if s < m.part { m.part = s; }
@@ -574,6 +590,7 @@ fn mix_in(m: Mix&, i: const Item&, p: const f32[3]&) {
     } else if i.op == PAINT {
         if b < 0.0 { m.recipe = i.recipe; }
     } else if i.op == FLATTEN {
+        if m.d >= AIR { return; }              // a piece with nothing in it yet
         watch(m, i, b);
         if b >= 0.0 { return; }
         let t = if i.blend > 0.0 { clamp01(-b * core::exact_rcp(i.blend)) } else { 1.0 };             // soft towards the rim of the brush

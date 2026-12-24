@@ -10,6 +10,7 @@ import .index;
 import .memory;
 import .number;
 import .pages;
+import .piece;
 import .preview;
 import .question;
 import .region;
@@ -81,6 +82,8 @@ root struct World {
     regions: Region[>..] = [], region_at: dictionary<Home, i64> = dictionary<Home, i64> {},
     sum: u64 = 0, away: i64 = 0,                 // the sum over all regions; how many lie in the file and are not here yet
     // for the picture (pages.goose, preview.goose)
+    pieces: Lying[>..] = [],                     // piece.goose; the place in this list + 1 is what an entry says
+    own: Own[>..] = [], own_spare: i64 = 0,      // points of strokes on pieces; a free one, 0: none
     previews: Preview[>..] = [],                 // what is drawn at the moment and has not arrived yet
     touched: Touched[>..] = [], quiet: bool = false,           // boxes that changed since the last frame; quiet: somebody tells it better
     clears: u32[>..] = [],                       // recipes that light goes through
@@ -147,12 +150,12 @@ fn settle(w: World&, b: const Brick&) { }                           // [session]
 fn detach(w: World&, id: core::PieceId, cells: const PickedBrick[:], from: core::PieceId, keep: bool,
           rough: i32 = 0, seed: u32 = 0) { }                        // [session] these cells become a piece; keep: a copy; rough: a crack, its unevenness in cells
 fn bend(w: World&, id: core::PieceId, level: i8, how: const Block&) { }     // [session] one block of a piece stays bent or worn
-fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool { return true; }   // [session] .agonpiece
-fn set_piece(w: World&, id: core::PieceId, p: const Piece&) { }     // [session]
-fn remove_piece(w: World&, id: core::PieceId) { }                   // [session]
+fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool { return lay_piece(w, id, p); }   // [session] content: .agonpiece, not read yet
+fn set_piece(w: World&, id: core::PieceId, p: const Piece&) { if lying(w, id) >= 0 && w.pieces[lying(w, id)].there { lay_piece(w, id, p); } }     // [session]
+fn remove_piece(w: World&, id: core::PieceId) { take_piece(w, id); }                   // [session] its edits stay with its number: when it comes back they are there again
 fn changed(w: const World&) -> const Change[:] { return nothing_change; }                  // since begin_tick: matter wakes there
 
-fn edit(w: const World&, id: core::EditId) -> Edit, bool { return edit_of(w, id); }            fn piece(w: const World&, id: core::PieceId) -> Piece, bool { return Piece { .. }, false; }
+fn edit(w: const World&, id: core::EditId) -> Edit, bool { return edit_of(w, id); }            fn piece(w: const World&, id: core::PieceId) -> Piece, bool { let i = lying(w, id); return if i >= 0 { w.pieces[i].p } else { Piece { .. } }, i >= 0 && w.pieces[i].there; }
 fn distance(w: const World&, at: core::FinePos) -> i32 { return far_of(w, at); }          // to the solid surface, pieces too, in cells, 16+16 bits; liquids are not solid
 fn liquid(w: const World&, at: core::FinePos) -> u32 { return liquid_in(w, at); }         // which liquid is at this place; 0: none
 fn connected(w: const World&, on: core::PieceId, from: core::FinePos, same_recipe: bool, reach: i32, out: PickedBrick[>..]&) {       // for selecting; reach: whole cells
@@ -174,7 +177,7 @@ fn ray_from(w: const World&, from: core::FinePos, d: float3, reach: f32) -> RayH
     let h, hit = ray(w, from, float3 { 0.0, 0.0, 0.0 }, d, reach);
     return h, hit;
 }
-fn preview(w: World&, stroke: u32, e: const Edit&) { show_preview(w, stroke, e); }         // only in the picture, until the real one arrives; again with the same number: other values, a stroke keeps its points
+fn preview(w: World&, stroke: u32, e: const Edit&, of: core::EditId = core::EditId { .. }) { show_preview(w, stroke, e, of); }    // only in the picture, until the real one arrives; again with the same number: other values, a stroke keeps its points; of: goes on where this real stroke ends
 fn preview_point(w: World&, stroke: u32, p: const StrokePoint&) { longer_preview(w, stroke, p); }          // the stroke under the finger grows
 fn preview_piece(w: World&, id: core::PieceId, to: const Piece&) { }   // a piece under the finger, drawn here
 fn preview_end(w: World&, stroke: u32) { end_preview(w, stroke); }

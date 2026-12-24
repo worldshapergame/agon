@@ -178,4 +178,51 @@ fn ::main() {
     must((stances | 1 << player::CLIMBS) == 0xff, str("all ways to stand but climbing were seen: ", stances));
     player::draw(p, s, view, u);
     print("Play and Build mode, moved by world code, flying");
+    visits();
+}
+// "Go to Ana" of the page Play together: two metres beside her, with a view of what she sees, and never behind a wall.
+fn visits() {
+    // Build mode, too: whoever is put somewhere (a new world, a visit, world code) looks from there, and does not go back to where the camera was.
+    let put = core::FinePos { cell: core::CellPos { x: 1 << 39, y: 480, z: 9 }, .. };
+    session::submit_world(s, session::Command.MovePlayer { who: core::PlayerId { slot: 0 }, to: put }, 0);
+    frames(20);
+    must(!p.playing && me().at.cell == put.cell && view.anchor.x == put.cell.x && near(view.position.y + view.anchor.y * 0.0625, 31.65, 0.01), "the camera of Build mode goes along");
+    let ana = core::PlayerId { slot: 1 };
+    let there = core::FinePos { cell: core::CellPos { x: -(1 << 41), y: 0, z: 5000 }, .. };
+    must(!session::visit(s, ana), "nobody is there yet");
+    session::submit_world(s, session::Command.Join { person: session::Person { who: ana, name: "Ana", right: session::Right.Builder, at: there, look: [-16384, 0], .. } }, 0);
+    frames(5);
+    must(!session::visit(s, core::PlayerId { slot: 0 }), "nobody goes to oneself");
+    must(session::visit(s, ana), "Ana is there");
+    frames(5);
+    let seen = view.forward;
+    must(near(apart(there), 2.0, 0.01) && near(metres(me().at, 1), 0.0, 0.01), str("two metres beside her: ", apart(there)));
+    must(near(seen.x, 1.0, 0.01) && me().at.cell.x < there.cell.x, "behind her, and looks the same way");
+    // A wall right behind her: another side, on her side of the wall.
+    let wall = core::CellPos { x: there.cell.x - 20, y: 0, z: there.cell.z };
+    session::submit_world(s, session::Command.AddShape { id: core::EditId { .. }, edit: slab(wall, float3 { 2.0, 60.0, 200.0 }) }, 0);
+    frames(5);
+    must(session::visit(s, ana), "again");
+    frames(5);
+    must(near(apart(there), 2.0, 0.01) && me().at.cell.x > wall.x + 2, str("on her side of the wall: ", me().at.cell.x - there.cell.x));
+    // In Play mode it is the same, and the body stands on the ground there.
+    p.playing = true;  key("w", true);  frames(120);  key("w", false);  frames(30);
+    must(apart(there) > 4.0 && session::visit(s, ana), "walked away");
+    frames(60);
+    must(near(apart(there), 2.0, 0.05) && p.body.ground, str("beside her in Play mode: ", apart(there)));
+    let to_her = (metres(there, 0) - metres(me().at, 0)) * view.forward.x + (metres(there, 2) - metres(me().at, 2)) * view.forward.z;
+    must(to_her > 1.9, "and looks at her");
+    session::submit_world(s, session::Command.SetRight { who: core::PlayerId { slot: 0 }, right: session::Right.Player }, 0);
+    frames(5);
+    must(!session::visit(s, ana), "whoever may not fly cannot do it");
+    print("Go to Ana: from 2^40 to 2^41 cells on the other side, two metres beside her, not behind the wall, in both modes");
+}
+fn slab(at: core::CellPos, half: float3) -> world::Edit {                    // half: cells
+    fn c(v: f32) -> i32 { return (v * 65536.0) as! i32; }
+    return world::Edit { shape: world::EditShape.Block { half: [c(half.x), c(half.y), c(half.z)], r: 0 }, at: core::FinePos { cell: at, .. }, .. };
+}
+fn apart(from: core::FinePos) -> f64 {
+    var sum = 0.0;
+    for i in [0, 2] { let a = me().at.cell;  let way = if i == 0 { a.x - from.cell.x } else { a.z - from.cell.z };  let more = (way + me().at.sub[i] / 32768.0) * 0.0625;  sum += more * more; }
+    return sqrt(sum);
 }

@@ -47,8 +47,15 @@ fn frame(p: Player&, s: session::Session&, w: const world::World&, view: core::V
         put(p.body, me.at);
         p.yaw = me.look[0] * 0.00009587379924285257;  p.pitch = me.look[1] * 0.00009587379924285257;
         p.said = false;
+        p.eye = m.eyes;
+        look_out(p, view);                                                  // in Build mode, too: else the body would go back to where the camera still is, perhaps inside of a hill
     }
     let may_fly = session::has(s, s.me, session::FLY);
+    if s.visits < 16 {
+        let to = core::PlayerId { slot: s.visits };
+        s.visits = 255;
+        if session::may_visit(s, to) { go_to(p, s, w, m, view, to); }
+    }
     if !p.playing {
         let_go(p);
         if may_fly { stand_at_the_camera(p, m, view); }
@@ -61,6 +68,29 @@ fn frame(p: Player&, s: session::Session&, w: const world::World&, view: core::V
     p.eye += (eyes - p.eye) * ease(dt, 0.06);
     look_out(p, view);
     tell(p, s, stance_of(p, m), dt);
+}
+// Two metres beside somebody, where there is room and no wall between: behind them if possible, so that one sees what they see. Else exactly where they are.
+fn go_to(p: Player&, s: const session::Session&, w: const world::World&, m: const Moves&, view: core::View&, who: core::PlayerId) {
+    let x = session::person(s, who);
+    if !x { return; }
+    let theirs = x.look[0] * 0.00009587379924285257;
+    var yaw = theirs;
+    var found = false;
+    for turn in [0.0, 0.785, -0.785, 1.571, -1.571, 2.356, -2.356, 3.1416] {
+        yaw = theirs + turn;                                                // I look at them, and stand on the other side
+        let away = Way { x: sin(yaw), z: cos(yaw), .. };
+        put(p.body, x.at);
+        let from = p.body.at;
+        var clear = true;
+        for k in 2..5 { if free(p.body, w, plus(plus(from, times(away, k * 0.5)), Way { y: m.eyes * 0.7, .. })) < 0.2 { clear = false;  break; } }        // nearer than a metre is their own body
+        if !clear { continue; }
+        p.body.at = plus(from, times(away, 2.0));
+        if fits(p.body, w, m, m.height) { found = true;  break; }
+    }
+    if !found { put(p.body, x.at);  yaw = theirs; }
+    p.yaw = yaw;  p.pitch = 0.0;  p.eye = m.eyes;  p.said = false;
+    p.flying = x.stance == FLIES || x.stance == BUILDS;                     // they may be high in the air
+    look_out(p, view);
 }
 fn stand_at_the_camera(p: Player&, m: const Moves&, view: const core::View&) {
     put(p.body, core::cell_of(view.position, view.anchor));

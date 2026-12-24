@@ -976,7 +976,7 @@ Slots that no ray has used for the longest time are used again first.
 - **A net under all rays.** On every level the 4 × 4 × 4 pages around the eye are always there
   (`shaders/world/near.comp`). So an eye that turns fast sees something coarser for a frame, never a hole.
 - **Your own strokes are shown at once**: a preview edit exists only for the picture until the real one
-  arrives (§12.1).
+  arrives (§12.1). `session::show_own` makes and ends them, so a tool only submits its commands.
 - **Pieces that rest** are baked with the ground. **Pieces that move** have pages in their own frame, which
   stay valid while they move; the window marks the blocks they are in, and a ray there also looks into the
   piece. Their place comes straight from the GPU's newest state, blended between two ticks if the display is
@@ -1407,6 +1407,8 @@ How to read them:
 | 2026-12-24 | `world` | added: `liquid` (which liquid is at a place), `liquid_recipes` (which recipes flow); `distance` goes through liquids; `read` replaces regions and changes nothing when the bytes are damaged; `add` of a stroke begins without points, as the session already expected | WS8 (swimming), WS4 and WS6 (who loads the recipes calls `liquid_recipes` and `clear_recipes`) in `docs/status/ws3.md` |
 | 2026-12-24 | `world` | added: `preview_point` (the points of a stroke that is only shown yet); `preview` and `preview_end` work | who draws with the finger (WS7, WS8) in `docs/status/ws3.md` |
 | 2026-12-24 | `world` | added: `warm` (the shaders of the land are made: until then the root program shows what it showed before, so no tap waits for them); `reload` leaves the land alone when `terrain/` did not change | WS1, whose `src/main/game.goose` asks it |
+| 2026-12-24 | `session` | added: `show_own`: every own stroke and shape that still waits for its tick is in the picture at once. Whoever draws only calls `submit` | WS7 and WS8; `src/main/game.goose` calls it |
+| 2026-12-24 | `world` | `preview` has one value more, `of`: it goes on where this real stroke ends. Numbers of previews from 2^31 on belong to `session` | WS7 |
 
 ### 10.1 `world` (WS3)
 
@@ -1436,9 +1438,9 @@ fn settle(w: World&, b: const Brick&);                           // [session] ma
 fn detach(w: World&, id: core::PieceId, cells: const PickedBrick[:], from: core::PieceId, keep: bool,
           rough: i32 = 0, seed: u32 = 0);                        // [session] these cells become a piece; keep: a copy; rough: a crack, its unevenness in cells
 fn bend(w: World&, id: core::PieceId, level: i8, how: const Block&);     // [session] one block of a piece stays bent or worn
-fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool;   // [session] .agonpiece
+fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool;   // [session] content: .agonpiece, not read yet; edits with `on` may come before or after it
 fn set_piece(w: World&, id: core::PieceId, p: const Piece&);     // [session]
-fn remove_piece(w: World&, id: core::PieceId);                   // [session]
+fn remove_piece(w: World&, id: core::PieceId);                   // [session] its edits stay with its number and are there again when it comes back
 fn changed(w: const World&) -> const Change[:];                  // since begin_tick: matter wakes there
 
 fn edit(w: const World&, id: core::EditId) -> Edit, bool;        fn piece(w: const World&, id: core::PieceId) -> Piece, bool;
@@ -1458,7 +1460,7 @@ fn hash(w: const World&) -> u64;
 fn sdf(w: const World&, p: float3) -> f32;
 fn raycast(w: const World&, o: float3, d: float3, reach: f32) -> RayHit, bool;
 fn ray_from(w: const World&, from: core::FinePos, d: float3, reach: f32) -> RayHit, bool;   // p relative to from: far from the camera
-fn preview(w: World&, stroke: u32, e: const Edit&);              // only in the picture, until the real one arrives; again with the same number: other values, a stroke keeps its points
+fn preview(w: World&, stroke: u32, e: const Edit&, of: core::EditId = core::EditId { .. });   // only in the picture, until the real one arrives; again with the same number: other values, a stroke keeps its points; of: goes on where this real stroke ends
 fn preview_point(w: World&, stroke: u32, p: const StrokePoint&);  // the stroke under the finger grows, as with `stroke_point`
 fn preview_piece(w: World&, id: core::PieceId, to: const Piece&);   // a piece under the finger, drawn here
 fn preview_end(w: World&, stroke: u32);
@@ -1781,7 +1783,7 @@ export fn agon_frame_end() {
     ui::camera(u, view); player::draw(p, s, view, u);
     // Nobody sees the land yet (LAND), or its shaders are still being made (world::warm): then nothing of it is calculated. It would be work in every picture, 69 MB, and taps lost while the first
     // picture waits. The page stands before the test scene until then.
-    if LAND && world::warm() { world::prepare_frame(w, view, player::hidden(p, s)); picture = render::frame(r, w, m, c, view, dt); }
+    if LAND && world::warm() { session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); picture = render::frame(r, w, m, c, view, dt); }
     else {
         if !w.ready { world::create(w, w.style, w.seed); }    // as prepare_frame does it: whoever asks for places in the world gets an answer
         w.anchor = view.anchor;
@@ -2031,6 +2033,7 @@ fn events(s: const Session&) -> const matter::Event[:];          // what happene
 
 // for everyone: tools, player, UI, mods
 fn submit(s: Session&, command: Command) -> u32;                 // own number, used to end the preview
+fn show_own(s: const Session&, w: world::World&);                // once in a picture: own strokes and shapes without an answer yet are shown at once
 fn may(s: const Session&, command: const Command&) -> bool;      // would my role allow this? for greying out
 fn finished(s: Session&, out: u32[>..]&, refused: Refusal[>..]&);   // own commands that took effect or were turned down
 fn history(s: const Session&, who: core::PlayerId) -> const Entry[:];   // personal undo list, newest last

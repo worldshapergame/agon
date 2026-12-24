@@ -294,7 +294,8 @@ fn tell_edits(w: World&, first: i32, eye: const Spot&) {
         let g = level + 6;
         let low = pages.windows[i].lowest;
         var boxes: Area[..9] = [];
-        for &t in w.touched {
+        for n in 0..w.touched.len {            // the newest first: that is what a finger draws, and there is room for three boxes at once
+            let t .= w.touched[w.touched.len - 1 - n];
             let small = t.coarsest < level && !all;            // too small for this level: rays that leap here still have to know of it
             var one = Area { size: [32, 32, 32, if small { 1 + (if level - t.coarsest < 15 { level - t.coarsest } else { 15 }) } else { 1 }], .. };
             var out = false;

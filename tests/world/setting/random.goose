@@ -57,7 +57,12 @@ fn any_op(soft: bool) -> world::EditOp {
     let ops = [world::EditOp.Add, world::EditOp.Add, world::EditOp.Remove, world::EditOp.Paint, if soft { world::EditOp.Flatten } else { world::EditOp.Remove }];
     return ops[within(5)];
 }
+var pieces: i64 = 0;                           // above 0: edits belong to the ground or to one of so many pieces, which `open_pieces` has made
+fn piece_(k: i64) -> core::PieceId { return core::PieceId { id: if k == 0 { 0 } else { (100 - k) as! u32 } }; }
+fn open_pieces(w: world::World&) { for k in 1..pieces + 1 { let still = world::Piece { .. };  world::add_piece(w, piece_(k), still, []); } }
 fn put(w: world::World&, id: core::EditId, one: const Drawn&) {        // into the world, as a finger would draw it
-    world::add(w, id, one.e);
+    var e = one.e;
+    if pieces > 0 { e.on = piece_(within(pieces + 1)); }
+    world::add(w, id, e);
     for &q in one.points { world::stroke_point(w, id, q); }
 }

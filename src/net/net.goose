@@ -60,10 +60,11 @@ root struct Net {
 
     // the host goes away, somebody comes back: heir.goose
     family: Heir[16] = [Heir { .. }; 16], secret: u8[16] = [0; 16], has_secret: bool = false, telling: u8[>..] = [], told_ms: f64 = -1.0,
-    host_slot: i64 = -1, seen_host: u8 = 0, said_goodbye: bool = false, lost_ms: f64 = 0.0, calling: i64 = -1, waits_for_call: bool = false,       // guest: whose guest; who is called
+    host_slot: i64 = -1, seen_host: u8 = 0, said_goodbye: bool = false, lost_ms: f64 = 0.0, listens: bool = false, refused: i32 = 0, calling: i64 = -1, waits_for_call: bool = false,       // guest: whose guest; who is called. listens, refused: `is_gone`
     gathering: bool = false, gather_until: f64 = 0.0, missing: u32 = 0, missing_until: f64 = 0.0, steps_down: f64 = -1.0,                          // the next host: who has not come yet
 
     // Nearby
+    rows: WorldRow[>..<] = [],          // what the list of worlds on the page shows: stands still while a finger is on the page
     call: i32 = -1, called: f64 = -10000.0, looks: f64 = -10000.0, mark: u64 = 0, found: Nearby[>..<] = [],      // mark: a number made up for this sharing, so that a host with two addresses is one world in the list
     sheet: Sheet = Sheet { .. },        // the page Play together, with "Open this world" and "Join this address": sheets.goose
     since: f64 = 0.0, in_before: i64 = 0, out_before: i64 = 0, down: f32 = 0.0, up: f32 = 0.0, worst_ms: f64 = 0.0, data_ms: f64 = -1.0, polls: i64 = 0,
@@ -90,6 +91,7 @@ fn clean(n: Net&) {
     n.has_secret = false;  n.telling.clear();  n.told_ms = -1.0;  n.host_slot = -1;  n.said_goodbye = false;  n.calling = -1;  n.waits_for_call = false;
     n.gathering = false;  n.missing = 0;  n.steps_down = -1.0;
     n.next_list = 0;  n.age = 0;  n.leaving = 0;  n.heap_limit = 4194304;  n.addresses.clear();  n.question = 0;
+    listen(n, false);
     if n.socket >= 0 { c_close(n.socket);  n.socket = -1; }
     if n.call >= 0 { c_close(n.call);  n.call = -1; }
     n.open = false;  n.hosting = false;
@@ -151,6 +153,23 @@ fn remove(n: Net&, who: core::PlayerId, for_good: bool) {                   // o
     n.has_secret = false;  n.told_ms = -1.0;                                // the others get a new secret, which this one does not know
     for i in 0..PEERS { if n.hosting && n.peers[i].stage != Stage.Free && n.peers[i].who.slot == who.slot { close_peer(n, i, 2);  n.leaving = n.leaving | (1 as u32) << who.slot;
         n.family[who.slot & 15] = Heir { .. }; } }                          // comes back only as somebody new: the host is asked
+}
+// Whoever is blocked stays so with the world: the keys lie in a section of it, which goes into the file and to the next host.
+fn shut_out(n: Net&, s: session::Session&, who: core::PlayerId) {
+    let i = n.peers.find_index() { it.stage != Stage.Free && it.who.slot == who.slot };
+    if !n.hosting || i < 0 || who.slot > 15 { return; }
+    var all: u8[>..] = [];
+    let some = session::kept(s, "net:blocked", all);
+    if !is_blocked(s, n.peers[i].own_key) && all.len < 32 * 256 { put_key(all, n.peers[i].own_key); }
+    session::keep(s, "net:blocked", all);
+    remove(n, who, true);
+}
+fn blocked(s: const session::Session&) -> i64 { var all: u8[>..] = [];  let some = session::kept(s, "net:blocked", all);  return all.len / 32; }
+fn is_blocked(s: const session::Session&, key: const core::Hash&) -> bool {
+    var all: u8[>..] = [];
+    if !session::kept(s, "net:blocked", all) { return false; }
+    for i in 0..all.len / 32 { if all[i * 32..i * 32 + 32] == key.bytes[..] { return true; } }
+    return false;
 }
 fn status(n: const Net&) -> Status {
     var t = Status { state: n.state, down: n.down, up: n.up, problem: n.problem, .. };
@@ -274,6 +293,7 @@ fn flush_peer(n: Net&, s: session::Session&, i: i64) {
             if !session::piece_parcel(s, p.who, one) { break; }
             put_entry(n.heap, p.parcels, one, 0);
         }
+        memory_out(n, s, p);
     }
     flush_blobs(n, s, i);
     if n.hosting && p.stage == Stage.In && has_room(p) {                        // who is here, when that has changed
@@ -538,6 +558,13 @@ fn who_is_it(n: Net&, s: session::Session&, i: i64, bytes: const u8[:]) -> bool 
     p.own_key = key;
     p.name = session::fitted_name(bytes[r.pos + 16..]);
     p.temporary = core::Hash { .. };
+    if is_blocked(s, p.own_key) {
+        let no: u8[2] = [5, 6];
+        put_entry(n.heap, p.parcels, no, 0);
+        p.stage = Stage.Greeting;
+        p.since = n.now;
+        return true;
+    }
     let known = n.family.find_index() { it.here && same(it.key, p.own_key) };
     if n.ask && known < 0 {                                                 // who was let in already comes back without a question, unless it was sent away
         p.stage = Stage.Asking;                                              // the sheet calls `answer`
@@ -556,6 +583,7 @@ fn reason(why: u8) -> const u8[:] {
         2 => "The two versions of Agon calculate differently. Update both to play together.",
         3 => "This world is full.",
         4 => "The host said not now.",
+        6 => "The owner of this world does not let you in any more.",
         5 => "The mods are the same, but together they calculate something else here. Update Agon on both devices.",
         _ => "The host does not let you in.",
     };

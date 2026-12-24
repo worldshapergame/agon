@@ -18,6 +18,7 @@ import .frame;
 import .pack;
 import .act;
 import .undo;
+import .shown;
 import .stroke;
 import .pick;
 import .piece;
@@ -28,6 +29,7 @@ import .far;
 import .recording;
 import .join;
 import .fetch;
+import .memory;
 namespace session;
 
 enum Role { Alone, Host, Guest }
@@ -104,6 +106,7 @@ root struct Session {
     role: Role = Role.Alone,
     ready: bool = false,                                         // a world is open
     me: core::PlayerId = core::PlayerId { .. }, own: u32 = 0,    // who I am, my newest number
+    visits: u8 = 255,                                            // the slot of whom this player wants to go to; `player` does it in the next frame
 
     // the exact state: equal on every device, part of every snapshot
     tick: i64 = 0,                                               // the newest tick that ran
@@ -155,7 +158,9 @@ root struct Session {
     newest: i64 = -1, chain: i32 = 0, was_old: bool = false, opened: i64 = 0, lost: i32 = 0,
     saving: bool = false, matter_here: bool = false, raw: u8[>..] = [], pending: Pending[>..] = [], at_pending: i64 = 0, at_byte: i64 = 0, record_at: i64 = 0,
     save_tick: i64 = 0, save_name: u8[..48] = "", saved_ms: f64 = -1.0, touched: bool = false,
-    keeps: Kept[>..<] = [], kept_bytes: u8[>..] = [], missing: core::RegionKey[>..] = [],
+    keeps: Kept[>..<] = [], kept_bytes: u8[>..] = [], stamp: i64 = 0, missing: core::RegionKey[>..] = [],      // stamp: counts the changes of kept sections
+    memory: u8[>..] = [], memory_tick: i64 = 0, memory_stamp: i64 = 0, memory_size: i64 = 0, memory_here: bool = false, image_stamp: i64 = 0,       // a round of them: memory.goose
+    copy_to: u8[>..] = [], copying: bool = false, copied: i32 = 0,             // a guest keeps a copy: the file it goes to; 1 it is there, -1 it could not be written
     wish_point: u8[..48] = "", back_to: i64 = -1, has_wish: bool = false, wish_seed: u64 = 0, wish_style: u32 = 0,
     trouble: u8[..160] = "",
 
@@ -164,6 +169,7 @@ root struct Session {
     arriving: u8[>..] = [], arriving_size: i64 = 0, arriving_tick: i64 = 0, arrived: bool = false, says: u8 = 0,
     host_checks: Check[>..<] = [], compared: i64 = 0, differed: Verdict[>..] = [], again: bool = false, worlds: i64 = 0,     // again: has asked for the state once more; worlds: how many it has got
 
+    profile_seen: u32 = 0,                                                       // the version of the settings that was read last
     from_data: f64[64] = [0.0; 64],
 }
 
@@ -199,6 +205,13 @@ fn submit(s: Session&, command: Command) -> u32 {                // own number, 
     let o = Order { from: s.me, seq: s.own, command: command, .. };
     if s.role == Role.Guest { add_order(s.waiting, o); } else { s.heard[s.me.slot] = s.own;  add_order(s.inbox, o); }
     return s.own;
+}
+// "Go to Ana": from a page. Only for whoever may fly, because the others are checked for how fast they are. False: not possible.
+fn may_visit(s: const Session&, who: core::PlayerId) -> bool { return s.ready && who.slot < 16 && who.slot != s.me.slot && person(s, who) != null && has(s, s.me, FLY); }
+fn visit(s: Session&, who: core::PlayerId) -> bool {
+    if !may_visit(s, who) { return false; }
+    s.visits = who.slot;
+    return true;
 }
 // A newer place of a player, or of the hand that carries something, makes an older one pointless that nobody has seen yet.
 fn add_order(list: Order[>..<]&, o: const Order&) {
@@ -446,6 +459,7 @@ fn orders(s: Session&) -> Order[:] { return if s.open { s.now[..] } else { s.now
 fn run_tick(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&, signals: logic::Signal[>..]&) {
     if s.arrived && !s.open { follow(s, w, m, c);  return; }
     if !s.open { return; }
+    use_memory(s);
     let t = s.tick + 1;
     let led = s.host.slot;
     s.left = WORK;
@@ -553,9 +567,24 @@ fn begin_world(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circ
     s.ready = true;
     s.inbox.push(Order { from: core::PlayerId { slot: 255 }, command: Command.Join { person: Person { name: "", right: Right.Owner, hosting: true, at: s.start, .. } }, .. });
 }
-// The surface in the middle of the world, where the first player starts. Only the host looks for it, once.
+// Where the first player starts: the surface in the middle of the world. Only the host looks for it, once. If a body has no room there
+// (a cliff, a cleft), the nearest place that has some: eight directions, 16 m further each time.
 fn ground(w: const world::World&) -> core::FinePos {
-    var at = core::FinePos { .. };
+    for far in 0..5 {
+        for way in 0..8 {
+            let at = surface(w, core::CellPos { x: far * 256 * ROUND[way], z: far * 256 * ROUND[(way + 2) % 8], .. });
+            for up in 0..5 {                                                    // a slope: up to a metre higher
+                let there = core::FinePos { cell: plus(at.cell, core::CellPos { y: up * 4, .. }), sub: at.sub };
+                if has_room(w, there) { return there; }
+            }
+            if far == 0 { break; }
+        }
+    }
+    return surface(w, core::CellPos { .. });
+}
+let ROUND = [0, 1, 1, 1, 0, -1, -1, -1];
+fn surface(w: const world::World&, from: core::CellPos) -> core::FinePos {
+    var at = core::FinePos { cell: from, .. };
     for i in 0..200 {
         let d = world::distance(w, at);
         if d > -4096 && d < 4096 { break; }                                     // a sixteenth of a cell
@@ -573,6 +602,7 @@ fn forget(s: Session&) {                                                        
     s.wish_point.clear();  s.back_to = -1;  s.pieces.clear();  s.contents.clear();
     s.fetched.clear();  s.errands.clear();  s.hinted.clear();  for &f in s.fetches { f = Fetch { .. }; }
     for &g in s.guests { g = Guest { .. }; }  s.wish_image = false;  s.image_comes = false;  s.image.clear();
+    s.copy_to.clear();  s.copying = false;  s.copied = 0;
     s.arrived = false;  s.says = 0;  s.again = false;  s.host_checks.clear();  s.compared = 0;  s.differed.clear();  s.worlds = 0;
 }
 fn forget_state(s: Session&) {                                                  // the exact state, and what waits for the next tick
@@ -594,9 +624,7 @@ fn forget_state(s: Session&) {                                                  
 fn reload(s: Session&, d: const data::Store&) {                                 // rules/, worlds/, profile/
     s.data = data::world_hash(d);
     if s.data == s.mods { s.no_data = false; }
-    var own: data::Row<core::Profile>[>..] = [];
-    s.profile = core::Profile { .. };
-    if data::table<core::Profile>(d, "profile", own) { for r in own { if r.name == "player" { s.profile = r.value; } } }
+    read_profile(s, d);
     var new: f64[64] = [0.0; 64];
     rules_from(d, new);
     for i in 0..rule_count() {
@@ -606,6 +634,14 @@ fn reload(s: Session&, d: const data::Store&) {                                 
         if !s.ready { s.rules[i] = new[i]; }
     }
 }
+fn read_profile(s: Session&, d: const data::Store&) {
+    var own: data::Row<core::Profile>[>..] = [];
+    s.profile = core::Profile { .. };
+    s.profile_seen = data::version(d, "profile");
+    if data::table<core::Profile>(d, "profile", own) { for r in own { if r.name == "player" { s.profile = r.value; } } }
+}
+// Once per frame: a name the player has just typed on the settings page counts at once. `reload` comes only when files or mods have changed.
+fn settings(s: Session&, d: const data::Store&) { if data::version(d, "profile") != s.profile_seen { read_profile(s, d); } }
 // ── For net ─────────────────────────────────────────────────────────────────────────────
 
 fn set_role(s: Session&, role: Role) {                                          // opens the world to others, follows a host, or takes over from one

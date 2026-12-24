@@ -86,7 +86,7 @@ export fn agon_frame_end() {
     ui::camera(u, view); player::draw(p, s, view, u);
     // Nobody sees the land yet (LAND), or its shaders are still being made (world::warm): then nothing of it is calculated. It would be work in every picture, 69 MB, and taps lost while the first
     // picture waits. The page stands before the test scene until then.
-    if LAND && world::warm() { world::prepare_frame(w, view, player::hidden(p, s)); picture = render::frame(r, w, m, c, view, dt); }
+    if LAND && world::warm() { session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); picture = render::frame(r, w, m, c, view, dt); }
     else {
         if !w.ready { world::create(w, w.style, w.seed); }    // as prepare_frame does it: whoever asks for places in the world gets an answer
         w.anchor = view.anchor;

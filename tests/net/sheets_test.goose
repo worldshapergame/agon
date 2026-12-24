@@ -93,6 +93,7 @@ fn comes(yes: bool) {                                                   // the h
     tap(lh, eh, if yes { "Let in" } else { "Not now" });
 }
 
+var kept = session::Session { .. };  var kw = world::World { .. };  var km = matter::Matter { .. };  var kc = logic::Circuit { .. };      // whoever opens the copy
 fn ::main() {
     host::window.width = 390.0;  host::window.height = 844.0;           // a phone, upright
     pair::acts = false;
@@ -102,7 +103,9 @@ fn ::main() {
     pair::s2.file.clear();  pair::g.world = "";
     must(session::open(pair::s, pair::w, pair::m, pair::c, pair::d, "Dunes.agon", true), "a new world in a file");
     pair::h.by_hand = true;  pair::g.by_hand = true;
-    pair::s.profile.name = "Philomena";    // as reload reads it from the settings
+    pair::d.player = "Philomena";  pair::d.versions += 1;    // typed on the settings page: no reload comes for that
+    session::settings(pair::s, pair::d);
+    assert(pair::s.profile.name[..] == "Philomena");
     pair::g.name = "Ana";
     frames(30);
 
@@ -142,6 +145,22 @@ fn ::main() {
     frames(30);
     must(person_row(lg, pair::g, ug, pair::s2, "Philomena", "host, ") && person_row(lg, pair::g, ug, pair::s2, "Ana", "builds, you") && sees(lg, "Leave") && person_row(lh, pair::h, uh, pair::s, "Ana", "builds, "), "both see both");
     print("let in: in after ", took, " frames; the guest sees Philomena and itself");
+
+    // "Go to": both can fly here. The page closes, and the wish lies in the session, where `player` finds it (tests/player/play).
+    tap(lg, eg, "Philomena");
+    frames(5);
+    must(sees(lg, "Go to Philomena") && !sees(lg, "Send away") && !sees(lg, "Block") && !sees(lg, "May "), "a guest may only go there");
+    tap(lg, eg, "Go to Philomena");
+    must(pair::s2.visits == 0 && lg.closed && !lg.page && net::to_world(pair::g), "Ana goes to Philomena, and no page lies in front of the world");
+    tap(lh, eh, "Ana");
+    frames(5);
+    tap(lh, eh, "Go to Ana");
+    must(pair::s.visits == pair::s2.me.slot && !lh.page && net::to_world(pair::h), "Philomena goes to Ana");
+    pair::s.visits = 255;  pair::s2.visits = 255;
+    lh.page = true;  lg.page = true;
+    frames(30);
+    must(sees(lh, "Stop sharing") && sees(lg, "Leave"), "both are at the list again");
+    print("go to: one tap on the name, one on \"Go to Ana\"");
 
     // The disk of the host is full: whoever waits is told so, and does not wait for ever. (A folder that is not there does the same to the file.)
     lg.page = true;
@@ -183,6 +202,43 @@ fn ::main() {
     frames(10);
     must(!lg.closed && sees(lg, "Leave"), "the page opens and stays open");
 
+    // A copy of the world: only when the owner allows it. It opens as the guest's own world, and is the same. A second one replaces nothing.
+    must(!sees(lg, "Keep a copy"), "no copies, unless the owner allows them");
+    tap(lh, eh, "Others may keep a copy");
+    frames(60);
+    for k in 1..3 {
+        lg.news = "";
+        tap(lg, eg, "Keep a copy");
+        for i in 0..200 { if lg.news.len > 0 { break; }  frames(1); }
+        must(has(lg.news, if k == 1 { "Kept as Dunes," } else { "Kept as Dunes 2," }), "the guest is told how its copy is called");
+        must(pair::g.state == net::State.In && pair::s2.file.len == 0, "the guest plays on in the world of the host");
+    }
+    let theirs = play::look(pair::w, pair::c);
+    must(session::open(kept, kw, km, kc, pair::d, "../files/worlds/Dunes.agon", false), "the copy opens");
+    must(play::look(kw, kc) == theirs, "the copy is the same world");
+    session::clock(kept, 1000.0, 60.0);
+    for i in 0..30 { session::clock(kept, 1000.0 + i * 17.0, 60.0);  while session::open_tick(kept, kw, km) { session::run_tick(kept, kw, km, kc, play::out);  play::out.clear(); } }
+    let own = session::person(kept, session::me(kept));
+    must(session::role(kept) != session::Role.Guest && own != null && own.right == session::Right.Owner, "the copy belongs to whoever kept it");
+    print("a copy: \"", lg.news, "\"; it opens with ", session::people(kept).len, " person, owner, the same world");
+    tap(lh, eh, "Others may keep a copy");
+    frames(60);
+    must(!sees(lg, "Keep a copy"), "not allowed any more");
+
+    // Everything that Ana has done is undone at once. The first tap only asks.
+    let clean = play::look(pair::w, pair::c);
+    for i in 0..3 { session::submit(pair::s2, session::Command.AddShape { id: core::EditId { .. }, edit: play::shape(pair::r, core::PieceId { .. }) });  frames(20); }
+    must(play::look(pair::w, pair::c) != clean, "Ana has built three shapes");
+    tap(lh, eh, "Ana");
+    tap(lh, eh, "Undo everything by Ana");
+    frames(20);
+    must(sees(lh, "Really undo everything?") && play::look(pair::w, pair::c) != clean, "the first tap undoes nothing");
+    tap(lh, eh, "Really undo everything?");
+    frames(40);
+    must(play::look(pair::w, pair::c) == clean && play::look(pair::w2, pair::c2) == clean && !sees(lh, "Undo everything by Ana"), "all three are gone, on both devices");
+    print("undo everything: three shapes of Ana are gone on both devices, after two taps");
+    tap(lh, eh, "Back");
+
     // The person page: another right, then away.
     tap(lh, eh, "Ana");
     must(sees(lh, "May build") && !sees(lh, "Let lead Ana") && sees(lh, "Send away"), "the page of a person");
@@ -203,6 +259,47 @@ fn ::main() {
     must(pair::g.state == net::State.Lost && session::people(pair::s).len == 1 && lg.home == 3, "sent away, and back to the own world");
     print("sent away: the guest reads \"", pair::g.problem, "\"");
 
+    // The guest finds the world among those it has played before. Not when it is open nearby: then it stands there.
+    lg.page = true;
+    frames(3);
+    must(pair::g.sheet.before.len == 1 && sees(lg, "Join Dunes") && pair::g.sheet.before[0].host[..] == "Philomena" && pair::g.sheet.before[0].where[..] == "192.168.1.20", "played before");
+    pair::g.sheet.read = false;  pair::g.sheet.before = [];                // as after a new start: from the file
+    frames(3);
+    must(pair::g.sheet.before.len == 1 && pair::g.sheet.before[0].world[..] == "Dunes", "the file knows it, too");
+    // Three other worlds come nearby while the finger is down: the rows under it stay where they are, so it is still Dunes that opens.
+    let fx, fy, fits = find(lg, "Join Dunes");
+    must(fits, "the row is there");
+    eg.push(host::Event.PointerDown { p: host::Pointer { id: 1, x: fx, y: fy, .. } });
+    frames(1);
+    for k: u8 in 0..3 { pair::g.found.push(net::Nearby { mark: 100 + k as u64, address: net::Address { port: 7 }, name: "Meadow", host: "Kim", players: 1, most: 8, heard: pair::g.now }); }
+    frames(3);
+    must(sees(lg, "Join Dunes") && !sees(lg, "Join Meadow"), "nothing moves under a finger");
+    eg.push(host::Event.PointerUp { p: host::Pointer { id: 1, x: fx, y: fy, .. }, cancelled: false });
+    frames(3);
+    must(pair::g.sheet.went[..] == "192.168.1.20", "the tap opened the world that was tapped");
+    pair::g.found.clear();
+    pair::g.addresses.push(pair::HOST);
+    lh.page = true;
+    wait_for(lh, "Let in Ana", 200);
+    tap(lh, eh, "Let in");
+    net_in();
+    print("played before: one tap on \"Join Dunes\", and Ana was at the door again");
+
+    // Blocked: the host is not asked any more. Until the owner takes it back.
+    lh.page = true;  lg.page = true;
+    frames(30);
+    tap(lh, eh, "Ana");
+    tap(lh, eh, "Block for this world");
+    frames(60);
+    must(pair::g.state == net::State.Lost && sees(lh, "Blocked devices: 1"), "blocked");
+    knocks();
+    for i in 0..300 { must(!sees(lh, "Let in Ana") && !sees(lh, "Let in"), "nobody asks the host");  if pair::g.state == net::State.Lost { break; }  frames(1); }
+    must(pair::g.state == net::State.Lost && has(pair::g.problem, "does not let you in"), "the guest is told");
+    print("blocked: the guest reads \"", pair::g.problem, "\"");
+    tap(lh, eh, "Blocked devices: 1");
+    frames(5);
+    must(!sees(lh, "Blocked devices: 1"), "not blocked any more");
+
     // Ana comes again and gets the world. Philomena stays in it as a guest; then Ana stops.
     comes(true);
     net_in();
@@ -222,7 +319,7 @@ fn ::main() {
     must(pair::h.state == net::State.Off && lh.home == 1 && sees(lh, "Address"), "Philomena has left and opens the own world again");
     tap(lg, eg, "Stop sharing");
     frames(30);
-    must(pair::g.state == net::State.Off && lg.home == 4, "Ana has stopped");
+    must(pair::g.state == net::State.Off && lg.home == 5, "Ana has stopped");
     print("given away: Ana led, Philomena left, both are back in their own worlds");
 
     // One world with two addresses is one line. Two worlds with the same name are two.
@@ -243,7 +340,7 @@ fn ::main() {
     net::heard_call(pair::g, second, call);
     must(pair::g.found.len == 2, "two worlds, two lines");
     frames(2);
-    must(sees(lg, "Dunes"), "the world stands in the list");
+    must(sees(lg, "Join Dunes"), "the world stands in the list");
     pair::g.found.clear();
     net::leave(pair::h, pair::s);
     frames(5);
@@ -291,4 +388,14 @@ fn ::main() {
     print("news: ", lh.news, " and ", lg.news);
     print("ok");
 }
-fn net_in() -> i64 { for i in 0..1200 { if pair::g.state == net::State.In { frames(3);  return i; }  frames(1); }  fail("the guest did not get in");  return -1; }
+// In, and with a place there: before that nothing the guest does counts, so its page must still lie there.
+fn net_in() -> i64 {
+    let was = lg.closed;                                                    // from before, or by the guest itself
+    for i in 0..1200 {
+        if pair::g.state == net::State.In && session::person(pair::s2, pair::s2.me) != null { frames(3);  return i; }
+        if pair::g.sheet.waits { must(lg.closed == was, "the page stays until the guest has a place in the world"); }
+        frames(1);
+    }
+    fail("the guest did not get in");
+    return -1;
+}

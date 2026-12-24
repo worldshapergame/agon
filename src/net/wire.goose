@@ -12,6 +12,8 @@ extern fn c_open(port: i32, beacon: bool) -> i32 = "net_open";
 extern fn c_port(socket: i32) -> i32 = "net_port";
 extern fn c_close(socket: i32) = "net_close";
 extern fn c_send(socket: i32, to: const Address&, bytes: const u8[:]) -> bool = "net_send";
+extern fn c_hear_refusals(socket: i32, on: bool) = "net_hear_refusals";
+extern fn c_refusals(socket: i32, of: const Address&) -> i32 = "net_refusals";
 extern fn c_receive(socket: i32, from: Address&, out: u8[>..]&) -> i32 = "net_receive";
 extern fn c_shout(socket: i32, port: i32, bytes: const u8[:]) -> bool = "net_shout";
 extern fn c_own_addresses(out: Address[>..]&) = "net_own_addresses";
@@ -23,7 +25,7 @@ extern fn c_mix(key: const u8[:], text: const u8[:], out: Mix&) = "net_mix";
 extern fn c_lock(key: const core::Hash&, direction: u8, number: i64, head: const u8[:], text: const u8[:], out: u8[>..]&) = "net_lock";
 extern fn c_unlock(key: const core::Hash&, direction: u8, number: i64, head: const u8[:], locked: const u8[:], out: u8[>..]&) -> bool = "net_unlock";
 
-let VERSION: u8 = 2;                    // of everything in this package; other versions do not understand each other
+let VERSION: u8 = 3;                    // of everything in this package; other versions do not understand each other
 let MOST_PACKET = 1200;                 // bytes, so that no router ever splits one
 let HEAD = 13;                          // kind and version, connection, packet number
 let TAG = 16;
