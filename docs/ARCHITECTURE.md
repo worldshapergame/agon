@@ -1404,6 +1404,7 @@ How to read them:
 | 2026-12-23 | all contracts (version 2) | modding and multiplayer: `data`, `mods`, `session`, `net`, `player`; changes only through commands; C main loop with exported phases | no chat had started yet |
 | 2026-12-23 | all contracts (version 3) | design review (`PLAN.md` §2.4): one cell size; pieces instead of bodies, islands and picked volumes; GPU results four ticks later instead of `Sensed` commands; effects are parts; `gfx` with fixed numbers, one barrier and one screen pass; no CPU copy of the solver, no helper service, no camera; quality is data | no chat had started yet |
 | 2026-12-23 | `core`, `world`, `matter`, `session`; new `solid` (version 4) | matter at any size and solids that break (requirement 13): levels for edits, bricks, regions, picks and brushes; `solid` with blocks, bonds and cracks; `Joint` and `Moved` moved there; three new recipe values; far regions stay in the file | no chat had started yet |
+| 2026-12-24 | `world` | added: `liquid` (which liquid is at a place), `liquid_recipes` (which recipes flow); `distance` goes through liquids; `read` replaces regions and changes nothing when the bytes are damaged; `add` of a stroke begins without points, as the session already expected | WS8 (swimming), WS4 and WS6 (who loads the recipes calls `liquid_recipes` and `clear_recipes`) in `docs/status/ws3.md` |
 
 ### 10.1 `world` (WS3)
 
@@ -1439,7 +1440,9 @@ fn remove_piece(w: World&, id: core::PieceId);                   // [session]
 fn changed(w: const World&) -> const Change[:];                  // since begin_tick: matter wakes there
 
 fn edit(w: const World&, id: core::EditId) -> Edit, bool;        fn piece(w: const World&, id: core::PieceId) -> Piece, bool;
-fn distance(w: const World&, at: core::FinePos) -> i32;          // to the solid surface, pieces too, in cells, 16+16 bits
+fn distance(w: const World&, at: core::FinePos) -> i32;          // to the solid surface, pieces too, in cells, 16+16 bits; liquids are not solid
+fn liquid(w: const World&, at: core::FinePos) -> u32;            // which liquid is at this place; 0: none
+fn liquid_recipes(w: World&, which: const u32[:]);               // the recipes that flow: whoever loads the recipes tells it, the same on every device
 fn connected(w: const World&, on: core::PieceId, from: core::FinePos, same_recipe: bool, reach: i32, out: PickedBrick[>..]&);   // for selecting
 fn piece_file(w: const World&, id: core::PieceId, out: u8[>..]&);   // as .agonpiece
 fn regions(w: const World&, out: RegionState[>..]&);             // of everything that was changed

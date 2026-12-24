@@ -77,6 +77,24 @@ fn reach(w: const World&, n: Near&, at: f32[3]) -> f32, u32 {
     if m.d >= 4.0 { return 4.0, 0; }
     return if m.d < -4.0 { -4.0 } else { m.d }, m.recipe;
 }
+// Only what is solid: how far, and how far everything together, and what lies there.
+fn solid(w: const World&, n: Near&, at: f32[3]) -> f32, f32, u32 {
+    var any = false;
+    for &i in n.items { if flows(w, i.recipe) { any = true; break; } }
+    if !any { let d, recipe = reach(w, n, at); return d, d, recipe; }
+    let c = column(w, n.frame, n.evens, at[0], at[2], n.wide, n.parts);
+    n.last_x = -1.0;
+    let d, recipe = ground(w, n.frame, n.evens, c, at, n.wide, n.parts);
+    var m = Mix { d: d, recipe: recipe, .. };
+    var s = d;
+    for &i in n.items {
+        let before = m.d;
+        mix_in(m, i, at);
+        if i.last { s = mix_solid(m, before, s, i, flows(w, i.recipe)); }
+    }
+    return clamp(s, -4.0, 4.0), clamp(m.d, -4.0, 4.0), m.recipe;
+}
+fn flows(w: const World&, recipe: u32) -> bool { return w.liquids.len > 0 && contains(w.liquids, recipe); }
 fn mixed(w: const World&, n: Near&, at: f32[3]) -> Mix {
     if at[0] != n.last_x || at[2] != n.last_z { n.last = column(w, n.frame, n.evens, at[0], at[2], n.wide, n.parts); n.last_x = at[0]; n.last_z = at[2]; }
     let d, recipe = ground(w, n.frame, n.evens, n.last, at, n.wide, n.parts);

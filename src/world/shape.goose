@@ -540,6 +540,7 @@ struct Mix {
     // Only here, for rays: how steep the value is at most, and up to where nothing unforeseen happens (at the rim of Flatten the
     // ground can suddenly be higher).
     steep: f32 = 1.0, free: f32 = 1267650600228229401496703205376.0,
+    b: f32 = 0.0,              // only here: how far the shape of the last operation was
 }
 
 // Two surfaces that meet, joined with a round fillet of radius r. It is exactly as wide as r: farther away nothing changes.
@@ -558,6 +559,7 @@ fn mix_in(m: Mix&, i: const Item&, p: const f32[3]&) {
     }
     if !i.last { return; }
     let b = m.part;
+    m.b = b;
     m.part = 1267650600228229401496703205376.0;
     if i.op == ADD {
         if b < 0.0 || b < m.d { m.recipe = i.recipe; }                 // the newer one wins where it is; in a fillet the nearer one
@@ -576,6 +578,26 @@ fn mix_in(m: Mix&, i: const Item&, p: const f32[3]&) {
         if d < 0.0 && m.d >= 0.0 && i.recipe != 0 { m.recipe = i.recipe; }
         m.d = d;
     }
+}
+// The same operation on what is solid. `m`: everything together, after it; `before`: before it. `s`: only what is solid, before it; gives it after it.
+// A liquid takes the place of what was there, so for what is solid it is like Remove. Without liquids both are always equal.
+fn mix_solid(m: const Mix&, before: f32, s: f32, i: const Item&, flows: bool) -> f32 {
+    let b = m.b;
+    if i.op == ADD { return if !flows { joined(s, b, i.blend) } else if -b > s { -b } else { s }; }
+    if i.op == REMOVE { return -joined(-s, b, i.blend); }
+    if i.op == PAINT {                         // from one to the other, without another form
+        if flows { return if -b > s { -b } else { s }; }
+        let both = if b > before { b } else { before };
+        return if both < s { both } else { s };
+    }
+    if i.op == FLATTEN {
+        if b >= 0.0 { return s; }
+        let t = if i.blend > 0.0 { clamp01(-b * core::exact_rcp(i.blend)) } else { 1.0 };
+        let k = i.strength * (t * t * (3.0 - 2.0 * t)) * clamp01(2.0 - size_of(s) * i.g[4]);
+        let d = s * (1.0 - k) + m.plane * k;
+        return if flows && d < s { s } else { d };                     // a liquid fills nothing with something solid
+    }
+    return s;
 }
 // Flatten lifts or cuts the ground only inside of its brush, so close to its rim the value outside says nothing about what is behind it.
 fn watch(m: Mix&, i: const Item&, b: f32) {

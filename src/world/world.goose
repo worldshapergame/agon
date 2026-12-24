@@ -80,6 +80,7 @@ root struct World {
     // for the picture (pages.goose)
     touched: Touched[>..] = [], quiet: bool = false,           // boxes that changed since the last frame; quiet: somebody tells it better
     clears: u32[>..] = [],                       // recipes that light goes through
+    liquids: u32[>..] = [],                      // recipes that nobody can stand on
     top: i64 = 0,                                // above this height, in cells, there was never any matter: rays into the sky end there
 }
 struct RayHit {
@@ -145,7 +146,8 @@ fn remove_piece(w: World&, id: core::PieceId) { }                   // [session]
 fn changed(w: const World&) -> const Change[:] { return nothing_change; }                  // since begin_tick: matter wakes there
 
 fn edit(w: const World&, id: core::EditId) -> Edit, bool { return edit_of(w, id); }            fn piece(w: const World&, id: core::PieceId) -> Piece, bool { return Piece { .. }, false; }
-fn distance(w: const World&, at: core::FinePos) -> i32 { return far_of(w, at); }          // to the solid surface, pieces too, in cells, 16+16 bits
+fn distance(w: const World&, at: core::FinePos) -> i32 { return far_of(w, at); }          // to the solid surface, pieces too, in cells, 16+16 bits; liquids are not solid
+fn liquid(w: const World&, at: core::FinePos) -> u32 { return liquid_in(w, at); }         // which liquid is at this place; 0: none
 fn connected(w: const World&, on: core::PieceId, from: core::FinePos, same_recipe: bool, reach: i32, out: PickedBrick[>..]&) {       // for selecting; reach: whole cells
     let s = spot_of(from);
     fill(w, s, same_recipe, reach, out);
@@ -174,5 +176,6 @@ fn prepare_frame(w: World&, view: const core::View&, hidden: core::PieceId) {   
     make_pages(w, view);
 }
 fn clear_recipes(w: World&, which: const u32[:]) { w.clears.clear(); w.clears.append(which); pages.clears = -1; }          // which recipes light goes through: whoever loads the recipes tells it
+fn liquid_recipes(w: World&, which: const u32[:]) { w.liquids.clear(); w.liquids.append(which); }          // which recipes nobody can stand on: the same on every device
 fn statistics(w: const World&) -> Statistics { return pages.done; }
 struct Statistics { pages: i32 = 0, asked: i32 = 0, baked: i32 = 0 }

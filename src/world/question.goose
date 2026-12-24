@@ -24,6 +24,11 @@ fn look(w: const World&, s: const Spot&, level: i32, detail: i32) -> f32, u32 { 
     ask_in(w, f);
     return reach(w, asked, way(f, s));
 }
+fn look_solid(w: const World&, s: const Spot&, level: i32, detail: i32) -> f32, f32, u32 {             // only what is solid; everything; what lies there
+    let f = frame_of(s, level, detail);
+    ask_in(w, f);
+    return solid(w, asked, way(f, s));
+}
 fn cells(level: i32) -> f64 { return if level >= 0 { (1 << level) } else { 1.0 / (1 << -level) }; }      // cells of level 0 in one of this level
 
 // ── How far ─────────────────────────────────────────────────────────────────────────────
@@ -36,11 +41,12 @@ fn at_level(w: const World&, at: core::FinePos, level: i32) -> i32, u32 {      /
 }
 // In cells of level 0. Near a surface it is exact; the farther away it is, the coarser the levels that are asked: what is thinner
 // than 1/64 of the distance may then be missing.
-fn far(w: const World&, s: const Spot&) -> f64 {
+fn far(w: const World&, s: const Spot&, only_solid: bool = false) -> f64 {
     var least = 0.0;                           // up to here a finer level found nothing
     var level: i32 = 0;
     while true {
-        let d, recipe = look(w, s, level, if level > 4 { level - 4 } else { 0 });
+        let firm, all, recipe = look_solid(w, s, level, if level > 4 { level - 4 } else { 0 });
+        let d = if only_solid { firm } else { all };
         let v = d * cells(level);
         if d < 4.0 && d > -4.0 || level == 14 { return if v < 0.0 { if v > -least { -least } else { v } } else if v < least { least } else { v }; }
         least = 4.0 * cells(level);
@@ -48,7 +54,14 @@ fn far(w: const World&, s: const Spot&) -> f64 {
     }
     return least;
 }
-fn far_of(w: const World&, at: core::FinePos) -> i32 { let s = spot_of(at); return core::whole(far(w, s) * 65536.0, 2147483647.0) as i32; }
+fn far_of(w: const World&, at: core::FinePos) -> i32 { let s = spot_of(at); return core::whole(far(w, s, true) * 65536.0, 2147483647.0) as i32; }
+// Which liquid is at this place. 0: none.
+fn liquid_in(w: const World&, at: core::FinePos) -> u32 {
+    if w.liquids.len == 0 { return 0; }
+    let s = spot_of(at);
+    let firm, all, recipe = look_solid(w, s, 0, 0);
+    return if all < 0.0 && firm > 0.0 && flows(w, recipe) { recipe } else { 0 };
+}
 
 // ── Rays ────────────────────────────────────────────────────────────────────────────────
 // A ray goes on by a part of the distance that is free around it. The frame it asks in grows where much is free and shrinks near

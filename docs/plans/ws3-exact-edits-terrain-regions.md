@@ -180,6 +180,11 @@ halves test from me as a function (`world::check_halves`).
   suddenly at its rim, so near a rim the ray goes slowly (`watch`). The hit names place, slope, material and the edit that made it.
 - `connected`: fills a cube of 64³ cells whose level fits the reach. Cells with a surface in them belong to it as well.
 
+**Solid or liquid.** `liquid_recipes` says which recipes flow (the same list on every device; whoever loads the recipes tells it). `distance` then goes through
+them to what is solid. `liquid(w, at)` says which liquid is at a place, 0 for none: ask at the feet and at the eyes. How: beside "everything together" a
+second value goes through the same list of edits, only for what is solid. A liquid takes the place of what was there, so there it counts like Remove.
+Only where a liquid is nearby; everywhere else nothing changes, not one bit. Rays still stop at the surface of water. Test: `world/liquid`.
+
 ## 10. Known limits, and what is planned against them
 
 | Limit | Plan |
@@ -188,3 +193,25 @@ halves test from me as a function (`world::check_halves`).
 | A soft brush asks for everything before it within its blend radius, also for the smallest things. A brush of 200 m over a finished town would be slow | with step 5: a fillet sees older matter only down to 1/64 of its radius |
 | Thousands of edits in one place make each question there slow | an `Add` or `Remove` that covers a frame completely makes everything before it unimportant; and values at the corners of cells can be kept, as they are exact. Neither changes a bit, so no device has to wait for another |
 | `Grab`, `Smooth`, `Sharpen` do nothing yet | `Grab` next, the other two with step 5 |
+
+## 11. Cuts that end exactly at a surface, and distances in openings (found 2026-12-24, not solved)
+
+A wall of 25 cm, and a door cut out of it with a block. `tests/world/flush_test.goose` measures it:
+
+| How far the cut sticks out of the wall | Rays that are stopped in the open doorway | Distance to something solid in the doorway (really 50 cm) |
+| --- | --- | --- |
+| not at all | 235 of 400; the picture shows a skin of stone | 0 to 12.5 cm |
+| 5 cm on both sides | 0 | 5 to 17.5 cm |
+| 50 cm on both sides | 0 | 42.5 to 50 cm |
+
+Why: matter after a cut is `max(what was there, -cut)`. That never says "free" where there is matter, and it is never larger than the real
+distance. But in front of an opening it can be much smaller. Where the wall and the cut end at the same place both are 0, in the open air.
+
+- **The skin** (rays, picture, shadows): a ray stops as soon as the value is almost 0. It should stop only when it really gets into matter, as it
+  already does with clear matter. Both halves: `march` on the processor, `trace_find` on the chip. Costs steps for rays that skim over ground: count them.
+- **The distance** (bodies do not fit through a door): only `distance` on the processor. Go to the place where the surface should be and look whether there is
+  one. If not, look for the nearest real place: the nearest places on every shape nearby, and on the edges where two shapes meet (from one to the
+  other and back, a few times), and take only those where matter really begins.
+
+Tried and thrown away: a small rounding of all cuts (0.6 cells of the frame). The door was clean and no ray stopped, but where several cuts meet the
+errors add up to one cell (`truth`), and 17 of 14,688 rays far away were wrongly dark (`rays_edits`).
