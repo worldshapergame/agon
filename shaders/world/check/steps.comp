@@ -10,17 +10,21 @@ layout(std430, binding = AT_WORLD + 13) writeonly buffer Answers { uint answer[]
 void main() {
     WorldFrame f = w_frame_of(Spot(uvec3(lo[0], lo[1], lo[2]), ivec3(hi[0], hi[1], hi[2]), ivec3(sub[0], sub[1], sub[2])), level, detail);
     world_find(f);
-    world_ready();
     vec3 p = vec3(at[0], at[1], at[2]);
-    WMix m = world_start(p);
-    WCursor c = WCursor(0, 0, 0u, 0u, ivec4(0));
+    WMix m;
+    WCursor c = WCursor(0, 0, 0u, 0u, ivec4(0), 0u);
+    uint n = 0u, all = 0u;
+    do {
+    world_ready();
+    if (all == 0u) m = world_start(p);
     w_seen_at = 0;
-    uint n = 0u;
-    for (; n < 250u; n++) {
+    all += uint(w_count);
+    for (; n < 4000u; n++) {
         WItem o;
         if (!w_next(f, c, o)) break;
         float alone = int(o.kind & 15u) < W_PLANE ? w_shape_distance(o, p) : 0.0;
         w_mix_in(m, o, p);
+        if (n >= 250u) continue;
         answer[8u + n * 8u] = o.kind & 4095u;
         answer[9u + n * 8u] = floatBitsToUint(alone);
         answer[10u + n * 8u] = floatBitsToUint(m.part);
@@ -30,6 +34,18 @@ void main() {
         answer[14u + n * 8u] = floatBitsToUint(o.g[9]);
         answer[15u + n * 8u] = floatBitsToUint(o.g[16]);
     }
+    w_end = c;
+    c = WCursor(0, 0, c.first, c.order, ivec4(0), c.group);
+    } while (world_more());
+    answer[4] = floatBitsToUint(m.done);
+    answer[5] = m.done_recipe;
+    world_join(m);
+    answer[2] = floatBitsToUint(m.d);
+    answer[3] = m.recipe;
+    world_find(f);
+    uint recipe;
+    answer[6] = floatBitsToUint(world_distance(p, recipe));
+    answer[7] = recipe;
     answer[0] = n;
-    answer[1] = uint(w_count);
+    answer[1] = all;
 }

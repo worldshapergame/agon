@@ -1438,9 +1438,9 @@ fn settle(w: World&, b: const Brick&);                           // [session] ma
 fn detach(w: World&, id: core::PieceId, cells: const PickedBrick[:], from: core::PieceId, keep: bool,
           rough: i32 = 0, seed: u32 = 0);                        // [session] these cells become a piece; keep: a copy; rough: a crack, its unevenness in cells
 fn bend(w: World&, id: core::PieceId, level: i8, how: const Block&);     // [session] one block of a piece stays bent or worn
-fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool;   // [session] .agonpiece
+fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool;   // [session] content: .agonpiece, not read yet; edits with `on` may come before or after it
 fn set_piece(w: World&, id: core::PieceId, p: const Piece&);     // [session]
-fn remove_piece(w: World&, id: core::PieceId);                   // [session]
+fn remove_piece(w: World&, id: core::PieceId);                   // [session] its edits stay with its number and are there again when it comes back
 fn changed(w: const World&) -> const Change[:];                  // since begin_tick: matter wakes there
 
 fn edit(w: const World&, id: core::EditId) -> Edit, bool;        fn piece(w: const World&, id: core::PieceId) -> Piece, bool;

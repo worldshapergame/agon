@@ -124,6 +124,7 @@ fn unlist(w: World&, slot: i64) {
 fn forget_edit(w: World&, slot: i64) {
     if w.kept[slot].here { take_entries_out(w, slot); }
     drop_entries(w, slot);
+    drop_own(w, slot);
     count_sum(w, w.kept[slot].region, 0 - w.kept[slot].sum);
     unlist(w, slot);
     unname(w, w.kept[slot].id);
@@ -138,7 +139,7 @@ fn empty_region(w: World&, region: i64) {      // as if nobody had ever been the
 fn forget_edits(w: World&) {                   // everything of the world that was open
     w.mem.clear();  w.stamps.clear();  w.holes.clear();  w.free = [0; 32];  w.land_at = 0;  w.land_words = 0;
     w.kept.clear();  w.spare.clear();  w.ids.clear();  w.cells = [0; 64];  w.in_grid = [0; 64];  w.touched.clear();  w.top = 0;
-    w.regions.clear();  w.region_at.clear();  w.sum = 0;  w.away = 0;  w.orders = 0;  w.previews.clear();
+    w.regions.clear();  w.region_at.clear();  w.sum = 0;  w.away = 0;  w.orders = 0;  w.previews.clear();  w.pieces.clear();  w.own.clear();  w.own_spare = 0;
 }
 
 // ── The table, and the number of the world ──────────────────────────────────────────────
@@ -407,6 +408,7 @@ fn put_region(w: World&, a: const Arrival&, p: const Parcel&) {
         if c.order > w.orders { w.orders = c.order; }
         if c.here {
             w.kept[slot].edit = c.edit;
+            belong(w, slot, c.edit.on);
             if is_stroke(c.edit) { fresh_stroke(w, slot, p.points[c.first..c.first + c.count]); } else { fresh_shape(w, slot); }
             put_entries_in(w, slot);
         }

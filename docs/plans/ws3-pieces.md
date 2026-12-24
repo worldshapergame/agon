@@ -1,7 +1,7 @@
 # WS3 plan 4 — Pieces: things that can move
 
-What this is for: `docs/ARCHITECTURE.md` §3.2. Not built yet. Written on 2026-12-24 after reading both halves of the world, so that building can start at once.
-Today the functions for pieces in `src/world/world.goose` do nothing, and edits that belong to a piece (`on`) are kept, saved and counted, but not seen.
+What this is for: `docs/ARCHITECTURE.md` §3.2. Written on 2026-12-24 after reading both halves of the world. **Steps 1 and 2 are built** (see §5): a piece can be put down, turned, made larger,
+moved, taken away and brought back; it is solid and seen. **The place of a piece is not saved yet** (step 3), and nothing falls or rolls yet (step 6).
 
 ## 1. What a piece is
 
@@ -41,8 +41,13 @@ too much, and it would make the pages around them anew in every tick. These get 
 
 Each one can be finished and tested on its own. **Solid and seen come together:** never a piece one can bump into and not see.
 
-1. **Groups on both halves.** Test: `halves_edits` with random pieces, 0 of 93,000 places differ; `truth` with groups; the speed without pieces stays the same.
-2. **The table:** `add_piece` without content, `set_piece`, `remove_piece`, `piece`; edits with `on`; rays say which piece they met; `distance` leaves out bodies 1 to 16. Test: a door made
+1. **Groups on both halves. Done 2026-12-24.** `halves_edits` with three pieces, up to 424 edits in a frame: 0 of 22,464 places differ between processor and chip. `world/pieces`: 20,400 places against
+   worlds that hold only the ground or only one piece: 0 wrong. Found on the way: a flag that only one thread of a group knew.
+2. **The table. Done 2026-12-24** (`src/world/piece.goose`, test `world/moved`). Turned, larger, smaller, up to 125 km away: 715 places near the surface of 12 things of 40 random edits, at most 1.2 mm beside
+   what they are in their own frame. Moved 300 times: the same bits as put down once, not a word of memory more, 0.07 to 0.14 ms for a piece of 40 edits. A door with a cat flap: a body is stopped when it is
+   shut or open by 30 degrees, and walks through when it is open by 90; `raycast` says piece, edit and the place in the piece's own frame. The picture is right to the pixel, as if the door were ground.
+   Two limits: `Flatten` with a block, tube or ring as brush, and any `Flatten` on a piece whose size is not a power of two, reaches a little more or less far than on the ground (its reach is a
+   power of two, taken from a box along the axes of the world). And bodies 1 to 16 are not left out of `distance` yet: they have no edits, so there is nothing to leave out. It was planned as: `add_piece` without content, `set_piece`, `remove_piece`, `piece`; edits with `on`; rays say which piece they met; `distance` leaves out bodies 1 to 16. Test: a door made
    of a block with a hole, put down, turned, moved, removed; the picture against the exact rays; a body bumps into it and walks through the hole.
 3. **Saving:** pieces in the regions and in the number of the world. Test: `world/regions` and `world/saved` with pieces.
 4. **`.agonpiece`:** `piece_file` and `add_piece` with content.
@@ -53,4 +58,4 @@ Steps 1 and 2 are about one burst of 80 minutes, with the landing.
 
 ## 6. For the others
 
-WS8: `world::piece` says "not there" until step 2. WS5 and WS4: loose pieces rest until step 6.
+WS8: `world::piece` tells the truth since step 2; until step 3 you have to call `add_piece` again after a world was opened. WS5 and WS4: loose pieces rest until step 6.
