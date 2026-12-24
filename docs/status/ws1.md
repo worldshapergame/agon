@@ -2,15 +2,15 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 08:22 UTC. **Landed: 0.0.26 (`6981ac3`). The only top job: a tick on the phone under 16.7 ms.** It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 08:29 UTC. **Landed: 0.0.26 (`6981ac3`). The only top job: a tick on the phone under 16.7 ms.** It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where the three jobs of 2026-12-24, 07:49 to 08:49 UTC stand (no landing in this turn)
 
 | Job | State |
 | --- | --- |
 | 1. The report of the tick | **done**, the table below. It was pushed at 06:33 (`2a47994`), all eight runs, nothing is missing |
-| 2. Shaders are kept, three at once | **on my branch, green**; numbers here below. A real phone has not run it |
-| 3. The source of TinyCC | **done**: inside and beside every APK from now on, and for 0.0.23 to 0.0.27 in `platform/sources/` |
+| 2. Shaders are kept, three at once | **on my branch, green, measured** on the virtual phone: with a trial driver as slow as we guess for a phone, 54 s instead of 119 s until the real picture on a first start, 9 s instead of 119 s on a second one. **No real phone has run it** |
+| 3. The source of TinyCC | **done on my branch, proved on an APK**: inside and beside every APK that this script builds, and for 0.0.23 to 0.0.27 in `platform/sources/`. It reaches the shared base only when I land |
 
 **2. Finished shaders are stored while the game runs, and up to three are made at once** (`native/vk/vk_pipeline.c`)
 
@@ -18,7 +18,7 @@ Last update: 2026-12-24 08:22 UTC. **Landed: 0.0.26 (`6981ac3`). The only top jo
   a file that is damaged or from another driver is not shown to the driver. WS3's patch for three threads fits only on the older form, and is not needed any more. WS6 lands before me: the same file on both sides gives no conflict
 - Test: `render/store` (WS6's too), with a driver that behaves like a phone's. `gfx/lost`, `gfx/close`, `gfx/check` pass with it
 
-**Measured on the virtual Android 16, 07:59 to 08:22 UTC. It draws in software.** Seconds after the tap on *Start*. The land comes from WS6's branch (`bf2d5fb`), because the base itself draws none yet; only `vk_pipeline.c` differs between the files.
+**Measured on the virtual Android 16, 07:59 to 08:27 UTC. It draws in software.** Seconds after the tap on *Start*. The land comes from WS6's branch (`bf2d5fb`), because the base itself draws none yet; only `vk_pipeline.c` differs between the files.
 Command: `tools/ws1/phonestart.py`. One run each, so read whole seconds, not tenths
 
 **A phone with a slow driver, as a trial.** The same game with a wait in front of each shader, as long as WS6 guesses for a phone (`blocks` 48 s, `bake` 42 s, the others 1.4 s each). It is a guess, not a phone
@@ -26,11 +26,11 @@ Command: `tools/ws1/phonestart.py`. One run each, so read whole seconds, not ten
 | Shader code | Start | Rough view | Real picture begins | It stands | Store |
 | --- | --- | --- | --- | --- | --- |
 | before | first | 1.8 | 118.8 | 121.0 | none |
-| before | second | 1.7 | 118.7 | 121.4 | none: **every start is a first start** |
-| new, one thread | first | 9.4 | 130.3 | 136.0 | 632 bytes: the names of 72 shaders |
+| before | second | 1.7 | 118.7 | 121.4 | none: **as long as the first start** |
+| new, one thread | first | 9.4 (again: 2.2 and 1.7) | 130.3 | 136.0 | 632 bytes: the names of 72 shaders |
 | new, one thread | **second** | 1.9 | **8.8** | **14.4** | 632 bytes |
 | new, three threads | first | 2.1 | **53.8** | **58.1** | 632 bytes |
-| new, three threads | second | running | | | |
+| new, three threads | **second** | 1.6 | **6.9** | **11.3** | 632 bytes |
 
 **The virtual phone with its own driver**
 
@@ -43,8 +43,11 @@ Command: `tools/ws1/phonestart.py`. One run each, so read whole seconds, not ten
 | before | first | 3.2 | 9.9 | 12.7 | none |
 | before | second | 1.6 | 6.7 | 9.6 | none |
 
-- **What it means:** with the code before, the game kept nothing when Android ended it hard, so a player waited the full time at every start. With the new code only the first start is long
+- **What it means:** between the two starts the game was ended hard, as Android ends an app in the background when it needs the room. The code before stores only when the game closes in order, so after a hard end the player waits the full time again.
+  With the new code only the first start is long. I did not measure a start after an orderly end; there the code before should have its shaders, too
 - **The first start gets shorter only with three threads.** The virtual phone has two cores, and there the rule (half the cores, at most three) gives one. The three-thread rows are a trial that always takes three
+- **The rough view does not get slower:** 9.4 s was one disturbed run. Tried again by turns: new 2.2 and 1.7 s, before 1.6 s
+- **A first start that is ended early is not lost:** ended hard after about 30 s, 34 finished shaders were already in the store (328 bytes)
 - **With its own driver there is no gain to see,** and there cannot be: this driver gives the game nothing to store (76 bytes are the head of the file and an empty list). It keeps its shaders itself, outside the game; that is why the later runs are quicker, first starts too
 
 **What the virtual phone cannot show, plainly:**
@@ -56,14 +59,16 @@ Command: `tools/ws1/phonestart.py`. One run each, so read whole seconds, not ten
 
 So the first number that counts is a first and a second start on Philipi's phone. The game writes both into its log (`land: picture 1 begins … s after Start`)
 
-**One black picture, not explained (for WS6):** in one of 10 starts the screen was fully black just after `land: picture 2 begins` (second start, own driver, 08:02 UTC). I took only one picture there, so I do not know how long it lasted.
-In the later starts I took six pictures over 40 to 70 s each, and none was black. I did not look for the cause: the code is WS6's
+**One black picture, not explained (for WS6):** in one of 12 starts the screen was fully black just after `land: picture 2 begins` (second start, own driver, 08:02 UTC). I took only one picture there, so I do not know how long it lasted.
+In the last eight starts I took six pictures each, over 40 to 65 s, and none of the 48 was black. I did not look for the cause: the code is WS6's
 
 **3. The source of TinyCC** (LGPL-2.1)
 
 - `scripts/build_android.py` puts it **inside** every APK (`assets/docs/licenses/agonmod-source.zip`, 1.05 MB) and, when it lands, **beside** it (`agonmod-source-v<version>.zip`, WS2's patch). The PC packages get it, too
 - **The proof is a command:** `python3 scripts/check_source.py`. It builds `libagonmod.so` in an empty folder, with TinyCC from that file, and compares it with the one in the APK, bit for bit. The build does it with every APK and makes none without it.
   Tried with a wrong file, too: one changed word in TinyCC, and it refuses
+- **Proved at 08:28 UTC on an APK that was built with it** (`build_android.py --try`, 94 s, 8.58 MB, the state of this branch): the source lies inside, 209 files, and the library built from it is the same, bit for bit
+- **Of the published ones, 0.0.27 is the newest.** Its source lies beside it on this branch, and the same check says right. It is **not inside** that APK: the check without the second file says `NOT RIGHT`. Inside begins with the first version that lands with this script
 - **0.0.23 to 0.0.27** all have the same library (`3921307d99e5…`), so one source file serves all five: `platform/sources/`, with a table. Beside `Agon-v0.0.27.apk` it lies in the main folder
 - **Gap until I land:** WS4, WS6 and WS3 land before me with the old build script, so 0.0.28 to 0.0.30 will come without it again, unless the first of them takes commit `2967726` along. If not: the two commands are in `platform/sources/README.md`
 
