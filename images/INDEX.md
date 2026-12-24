@@ -23,6 +23,8 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4743903-20261224-1456-phone-joined-again-0030.png`](4743903-20261224-1456-phone-joined-again-0030.png): Agon 0.0.30 with WS8's branch on the virtual phone (Android 16): it left the computer's world and joined it again; both devices are in the list.
+- [`4743909-20261224-1450-phone-told-it-is-13-s-behind.png`](4743909-20261224-1450-phone-told-it-is-13-s-behind.png): Agon 0.0.30 with WS8's branch on the virtual phone (Android 16), guest of a computer: after a halt of 15 s the player reads "You are 13 s behind the others"; a second later the phone had caught up.
 - [`4744027-20261224-1252-phone-joined-again-after-leaving.png`](4744027-20261224-1252-phone-joined-again-after-leaving.png): Agon 0.0.29 with WS8's branch on the virtual phone (Android 16): it left the computer's world and joined it again with one tap on Join World 1; both devices are in the list.
 - [`4744101-20261224-1138-android11-slow-driver-world-5-before-and-after.png`](4744101-20261224-1138-android11-slow-driver-world-5-before-and-after.png): Virtual Android 11 with one processor core, a pretended driver that gives up after 2.0 s, world 5, first start. Left: WS6 6b2cfc9 (v0.0.29), the driver gave up while the land was made. Right: the new first look of WS3, the picture stayed.
 - [`4744135-20261224-1104-phone-types-an-address-and-joins-with-the-keyboard-up.png`](4744135-20261224-1104-phone-types-an-address-and-joins-with-the-keyboard-up.png): The trial APK on the virtual phone, not landed: the address is typed, Join this address is tapped while the keyboard is up, the host says yes, the phone is in the world of the computer.
