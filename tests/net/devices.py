@@ -59,7 +59,7 @@ class Side:
         return time.time()
 
     def names(self):                                                 # what the others see it called
-        return ('Google', 'sdk') if self.phone else ('Linux PC',)
+        return ('Google', 'sdk', 'Unknown') if self.phone else ('Linux PC',)
 
     def back(self):
         self.game.key('BACK' if self.phone else 'Escape')

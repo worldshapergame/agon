@@ -90,9 +90,9 @@ def main():
         print(f'  right after the world arrived: "Play together" was tapped {taps} times in {took:.1f} s; the phone showed: {pages}', flush=True)
         again = []
         for _ in range(5):
-            while ben.has('Leave') or ben.has('Play together'):
+            while ben.has('Leave'):                                 # back to the menu, and no further: from there Android's Back leaves the game (UI_SPEC.md §4.5)
                 ben.game.key('Escape')
-                time.sleep(0.6)
+                time.sleep(1.5)
             again.append(page(ben, 'Leave')[0])
         well('later "Play together" opens its page at the first tap, five times:', again == [1] * 5, *again)
         ben.picture('together-guest')
