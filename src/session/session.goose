@@ -566,9 +566,24 @@ fn begin_world(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circ
     s.ready = true;
     s.inbox.push(Order { from: core::PlayerId { slot: 255 }, command: Command.Join { person: Person { name: "", right: Right.Owner, hosting: true, at: s.start, .. } }, .. });
 }
-// The surface in the middle of the world, where the first player starts. Only the host looks for it, once.
+// Where the first player starts: the surface in the middle of the world. Only the host looks for it, once. If a body has no room there
+// (a cliff, a cleft), the nearest place that has some: eight directions, 16 m further each time.
 fn ground(w: const world::World&) -> core::FinePos {
-    var at = core::FinePos { .. };
+    for far in 0..5 {
+        for way in 0..8 {
+            let at = surface(w, core::CellPos { x: far * 256 * ROUND[way], z: far * 256 * ROUND[(way + 2) % 8], .. });
+            for up in 0..5 {                                                    // a slope: up to a metre higher
+                let there = core::FinePos { cell: plus(at.cell, core::CellPos { y: up * 4, .. }), sub: at.sub };
+                if has_room(w, there) { return there; }
+            }
+            if far == 0 { break; }
+        }
+    }
+    return surface(w, core::CellPos { .. });
+}
+let ROUND = [0, 1, 1, 1, 0, -1, -1, -1];
+fn surface(w: const world::World&, from: core::CellPos) -> core::FinePos {
+    var at = core::FinePos { cell: from, .. };
     for i in 0..200 {
         let d = world::distance(w, at);
         if d > -4096 && d < 4096 { break; }                                     // a sixteenth of a cell
