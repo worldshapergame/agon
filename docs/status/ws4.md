@@ -2,10 +2,11 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 @TIME UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
-**Not in `freebuff-base` yet. The owner's order: WS1, then WS8, then WS4, then WS6. WS4 lands only when the owner sends the word.** What has to be done then: "Landing", below; looked at again at 06:22 with the base of version 0.0.26.
+Updated: 2026-12-24 06:56 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
+**Not in `freebuff-base` yet. The owner's order: WS1, then WS8, then WS4, then WS6. WS4 lands only when the owner sends the word.** What has to be done then: "Landing", below; looked at again at 06:55 with the base of version 0.0.26.
 
-@TESTS
+**All 34 matter tests are green**, on the code of this commit. The machine was overloaded by my own other runs, and this branch stops a test after 120 s: `rest`, `sea` and `sizes` were stopped by that limit in the full run and ran again without it, green after 106, 87 and 73 s; the other 31 are green in the full run. The nine known numbers did not change (lavapipe). **SwiftShader did not run on this turn's code:** I stopped it after nine minutes of
+processor time to let the tests finish; the last time both were equal was the turn before. Phone, **calculated**, 15,585 particles: 1.60 to 1.97 ms, 9,664 fit; the turn before 1.59 to 1.95 and 9,794.
 
 **This turn (2026-12-24, 05:58 to 06:58): five things that Philipi found wrong when he played.** All numbers are from real runs with blocks of 25 cm, unless it says "calculated".
 
@@ -83,7 +84,7 @@ Why: at 3.8 m/s a block moves 1.06 cm in one step. Real bumps, below a millimetr
 **A pane does break now:** glass of 50 x 50 x 3 cm that falls flat holds from 0.75 m and breaks from 1 m (256 of 256 bits), granite from 1 m, ice from 0.75 m; a wood board holds from 3 m. That is where a flat fall breaks glass in a house.
 Whether a solid cube of 39 kg that lands perfectly flat on perfectly flat stone must break from 0.75 m is open: by hand the blow is 26 to 52 MPa of pressure and about a quarter of that as pull to the sides, below the 45 MPa that glass bears.
 
-**Landing.** Tried in a scratch folder with `freebuff-base` of 05:32 (`f466a0e`, version 0.0.24), not in any branch. With the base of 06:22 (`6981ac3`, version 0.0.26, WS1 is in it) the conflict and both patches are still the same; nothing was run on that one:
+**Landing.** Tried in a scratch folder with `freebuff-base` of 05:32 (`f466a0e`, version 0.0.24), not in any branch. With the base of 06:55 (`6981ac3`, version 0.0.26, WS1 is in it) the conflict and both patches are still the same; both patches were applied there, step 4 was begun and stopped for want of time, no test ran on that one:
 1. One conflict, `docs/MODDING.md`, the row `rules/`: take the row of the base, it says everything ours says and `goes_on` too.
 2. `git apply docs/status/ws4-check.patch`. Without it the game does not build: `struct Matter has no field gravity` (`src/main/check.goose`, line 515). With it the whole merged game passes the language check, 0 errors.
 3. `git apply docs/status/ws4-data-test.patch`. Without it WS2's test `data/merge` fails: its speed test makes up materials of up to 200 g/cm³, and `rest_density` now has a range, up to 30 g/cm³ (the densest metal has 22.6). With it: green.
