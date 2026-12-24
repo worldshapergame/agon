@@ -5,11 +5,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { MOST = 256 };
+enum { MOST = 256, HEAD = 32, EACH = 64 };             // bytes that its store begins with, as every driver's does, and bytes for one shader
 static SDL_Mutex *mutex;
 static uint64_t known[MOST], codes[MOST];               // what the store holds; the code of each module
 static VkShaderModule modules[MOST];
 static int known_count, module_count, slow_count, opened_with, at_once, most_at_once;
+static int silent, asked;                               // hands back no shaders, like the driver of the virtual phone; how often it was asked for its store
 static int32_t cost;                                    // milliseconds for a shader
 static PFN_vkCreateShaderModule real_module;
 static PFN_vkCreatePipelineCache real_cache;
@@ -25,8 +26,8 @@ static VKAPI_ATTR VkResult VKAPI_CALL module(VkDevice d, const VkShaderModuleCre
     return r;
 }
 static VKAPI_ATTR VkResult VKAPI_CALL open_cache(VkDevice d, const VkPipelineCacheCreateInfo *info, const VkAllocationCallbacks *a, VkPipelineCache *out) {
-    known_count = opened_with = (int)(info->initialDataSize / 8);
-    if (known_count) memcpy(known, info->pInitialData, info->initialDataSize);
+    known_count = opened_with = info->initialDataSize > HEAD ? (int)((info->initialDataSize - HEAD) / EACH) : 0;
+    for (int i = 0; i < known_count; i++) memcpy(&known[i], (const uint8_t *)info->pInitialData + HEAD + i * EACH, 8);
     VkPipelineCacheCreateInfo empty = *info;
     empty.initialDataSize = 0;  empty.pInitialData = NULL;
     return real_cache(d, &empty, a, out);
@@ -34,8 +35,14 @@ static VKAPI_ATTR VkResult VKAPI_CALL open_cache(VkDevice d, const VkPipelineCac
 static VKAPI_ATTR VkResult VKAPI_CALL cache_data(VkDevice d, VkPipelineCache c, size_t *bytes, void *data) {
     (void)d; (void)c;
     SDL_LockMutex(mutex);
-    size_t all = (size_t)known_count * 8;
-    if (data) { if (*bytes < all) all = *bytes;  memcpy(data, known, all); }
+    size_t all = silent ? 20 : HEAD + (size_t)known_count * EACH;
+    if (!data) asked++;
+    if (data) {
+        uint8_t whole[HEAD + MOST * EACH] = { HEAD, 0, 0, 0, 1 };
+        for (int i = 0; i < known_count; i++) memcpy(whole + HEAD + i * EACH, &known[i], 8);
+        if (*bytes < all) all = *bytes;
+        memcpy(data, whole, all);
+    }
     *bytes = all;
     SDL_UnlockMutex(mutex);
     return VK_SUCCESS;
@@ -72,7 +79,7 @@ void store_begin(int32_t ms, int32_t fresh) {
     path_of(path, sizeof path);
     if (fresh) SDL_RemovePath(path);
     vkCreateShaderModule = module;  vkCreatePipelineCache = open_cache;  vkCreateComputePipelines = compute;  vkGetPipelineCacheData = cache_data;
-    cost = ms;  slow_count = most_at_once = 0;
+    cost = ms;  slow_count = most_at_once = asked = 0;
     pipelines_open();
 }
 int32_t store_slow(void) { return slow_count; }         // shaders that this driver had to make since then
@@ -83,6 +90,14 @@ int64_t store_bytes(void) {                             // of the file; 0: there
     path_of(path, sizeof path);
     SDL_PathInfo info;
     return SDL_GetPathInfo(path, &info) ? (int64_t)info.size : 0;
+}
+void store_silent(int32_t yes) { SDL_LockMutex(mutex);  silent = yes;  SDL_UnlockMutex(mutex); }
+int32_t store_asked(void) { return asked; }
+void store_small(void) {                                // the file of 76 bytes that the first form of the store wrote on the virtual phone
+    char path[1024];
+    path_of(path, sizeof path);
+    uint8_t small[76] = "AGONPIP1";
+    files_save(path, small, sizeof small);
 }
 void store_damage(int32_t at, int32_t shorter) {        // one byte is another one; the end is missing
     char path[1024];

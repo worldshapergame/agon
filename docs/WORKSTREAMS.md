@@ -27,8 +27,9 @@ a ceiling.
    to the file. A fixed maximum is only allowed for buffers behind that (§ARCH 4.7, 3.4).
 8. **Phone and PC.** Every feature works with fingers and with mouse and keyboard.
 9. **No allocation in the frame loop, no placeholders.** What is not finished stands in your status file.
-10. **Test and see.** `scripts/test.py` before every landing, screenshots looked at, numbers from "Check
-    this phone" when speed is claimed. What you did not run, you say.
+10. **Test and see.** `scripts/test.py` before every landing ("NOT TESTED" in its last line is not a
+    pass), screenshots looked at, numbers from "Check this phone" when speed is claimed. What you did not
+    run, you say.
 11. **Docs in the same change as the code.**
 12. **Landing.** `python3 scripts/land.py` is the only way into the common base `freebuff-base`. It merges
     the base into your branch, runs all tests, raises the version, builds the APK, commits and moves

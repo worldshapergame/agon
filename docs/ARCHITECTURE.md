@@ -1266,7 +1266,7 @@ without noise from the picture.
 | `scripts/build_shaders.py` | WS1 | compiles every `shaders/**/*.{comp,vert,frag}` with `glslc`, sends simulation shaders through the exact pass (§11), counts resources (§5.1), writes `native/gen/shaders.c/.h` |
 | `scripts/build_android.py` | WS1 | the APK pipeline below |
 | `scripts/build_pc.py` | WS1 | Windows x64 and Linux x64 with zig from the same sources |
-| `scripts/test.py` | WS1 | all tests, docs check; what failed the last time runs first |
+| `scripts/test.py` | WS1 | all tests, docs check; what failed the last time runs first; tests on the virtual phone at the end, one by one; a test that tested nothing never counts as passed (§9.4) |
 | `scripts/check_docs.py` | WS1 | files, links, section numbers, version; one-way imports (§1); Goose blocks that name a file still compile against `src/` |
 | `scripts/check_moddable.py` | WS2 | every field of every data kind has a value in `mods/agon.base/`, and every package reads its kinds |
 | `scripts/land.py` | WS1 | the only way into the base branch: merge, test, version, build, commit, push (`WORKSTREAMS.md` §1) |
@@ -1359,6 +1359,16 @@ without a window. So there is no second, slow solver to write and keep equal: te
 | `tests/render/golden` | WS6 | still scenes reach Specter's known values |
 | `tests/mods/corpus` | WS2 | every published example mod still compiles and runs |
 | hostile input | WS8, WS2 | random and damaged packets, saves, mods and packs never crash or change the world |
+
+**Passed, failed, not tested.** A test that cannot test anything where it runs prints a line that begins with
+`not tested: ` and the reason. `scripts/test.py` counts it by itself, names it in the last line, and ends with
+exit code 3, so `scripts/land.py` lands nothing. Only when every test really ran does the last line say
+"all passed".
+
+**Tests on the virtual phone** have the word `phone` in their name (`tests/mods/whole_phone_test.py`). They run
+at the end, one after the other and beside nothing else, because there is one phone and one APK for it. When no
+phone is on, `test.py` switches one on when all other tests are done, and off at the end. That costs 6 to 10
+minutes; started beside the others it took so much of the processor that one of them failed.
 
 Speed is estimated with Arm's offline compiler (cycles per pass, spilled registers). It is a guide, not a
 proof.

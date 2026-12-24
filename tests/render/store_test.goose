@@ -13,10 +13,21 @@ extern fn c_at_once() -> i32 = "store_at_once";
 extern fn c_bytes() -> i64 = "store_bytes";
 extern fn c_close() = "gfx_close";
 extern fn c_damage(at: i32, shorter: i32) = "store_damage";
+extern fn c_silent(yes: i32) = "store_silent";
+extern fn c_asked() -> i32 = "store_asked";
+extern fn c_small() = "store_small";
 
 let NAMES = ["render/sky.comp PASS=0", "render/sky.comp PASS=2", "render/filter.comp", "render/gather.comp", "render/tone.comp PASS=0", "render/tone.comp PASS=1"];
 
-let WHOLE: i64 = 56 + 6 * 8;                                               // bytes of a file with all six: the head, and what this driver writes for each
+let HEADS: i64 = 56 + 32;                                                  // bytes of a file before the first shader: our head, and the driver's
+let WHOLE: i64 = HEADS + 6 * 64;                                           // of one with all six: this driver writes 64 for each
+
+fn ready(count: i64) {                                                     // makes so many of them and waits until they are there, but for no file
+    var all: gfx::Handle[>..] = [];
+    for i in 0..count { all.push(gfx::compute(NAMES[i])); }
+    for h in all { loop { let done, worked = gfx::is_ready(h);  if done { assert(worked);  break; }  sleep_ms(1); } }
+    sleep_ms(300);
+}
 
 fn make(wait: bool) -> f64 {                                               // all of them; the seconds until the last one is there
     let from = clock();
@@ -68,5 +79,32 @@ fn main() {
     let kept = c_slow();
     print("in the middle: the file is there after ", kept, " of 6 shaders were begun, ", c_bytes(), " bytes");
     assert(c_bytes() > 0 && c_bytes() < bytes);
+
+    // A driver that hands back no shaders (that of the virtual phone: 20 bytes, its name): no file, and it is not asked after every shader. An old file with nothing in it goes away
+    c_silent(1);
+    c_begin(20, 1);
+    c_small();
+    c_begin(20, 0);
+    assert(c_bytes() == 0 && c_opened_with() == 0);
+    ready(6);
+    print("a driver that hands back none: ", c_slow(), " shaders made, asked ", c_asked(), " times, the file has ", c_bytes(), " bytes");
+    assert(c_slow() == 6 && c_bytes() == 0 && c_asked() >= 1 && c_asked() <= 3);
+
+    // The moment it does hand them back, they are stored: when four times as many are made, or when the game ends
+    c_begin(20, 1);
+    ready(1);
+    assert(c_bytes() == 0 && c_asked() == 1);
+    c_silent(0);
+    ready(6);
+    print("it begins to hand them back: ", c_slow(), " shaders made, asked ", c_asked(), " times, the file has ", c_bytes(), " bytes, and the game still runs");
+    assert(c_bytes() == WHOLE);
+    c_silent(1);
+    c_begin(20, 1);
+    ready(6);
+    assert(c_bytes() == 0);
+    c_silent(0);
+    c_begin(20, 0);                                                        // (the end before it asked once more, and now it had an answer)
+    print("it hands them back at the end: ", c_opened_with(), " shaders from the file at the next start");
+    assert(c_opened_with() == 6);
     c_close();                                                             // it waits for the shader that is just being made; without that the program would end under the feet of its thread
 }

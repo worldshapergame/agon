@@ -45,6 +45,7 @@ static uint64_t unsaved;                                // milliseconds of work 
 static uint64_t stored_hash;                            // of what the file holds
 static int made_count;                                  // since the queue was empty, and since when
 static uint64_t made_since;
+static int made_all, in_vain;                           // since the start; so many it were when the driver last said that it hands back none (0: it does, or was not asked yet)
 
 // ── Making ──────────────────────────────────────────────────────────────────────────────
 
@@ -125,6 +126,10 @@ static void really_free(Pipeline *p) {
 // Before the driver's own bytes: whose they are, and whether they are whole. A driver is not asked to read a file that is not from itself.
 typedef struct { char magic[8]; uint64_t bytes, hash; uint32_t vendor, device, driver; uint8_t uuid[VK_UUID_SIZE]; uint32_t spare; } StoreHead;
 
+// So few bytes hold no shader. A driver that makes machine code only when a shader is first used hands back nothing but its name: the head that Vulkan prescribes has 32 bytes, the virtual
+// phone's driver gives 20 of them, Mesa's driver for Adreno 36 before the first shader is made. One real shader has hundreds.
+enum { NO_SHADERS = 64 };
+
 static void cache_path(char *path, size_t room) { SDL_snprintf(path, room, "%scache/pipelines.bin", files_folder()); }
 static uint64_t hash_of(const uint8_t *data, size_t bytes) {
     uint64_t h = 14695981039346656037u;
@@ -146,9 +151,10 @@ static const uint8_t *stored(const uint8_t *file, size_t bytes, size_t *inside) 
     host_logf(1, "the stored shaders are damaged or from another driver: they are made again");
     return NULL;
 }
-static size_t cache_store(void) {                       // one thread at a time (`storing`), or none is there any more. The number of bytes, 0: nothing new
+static int64_t cache_store(void) {                      // one thread at a time (`storing`), or none is there any more. The number of bytes, 0: nothing new, -1: the driver hands back no shaders
     size_t bytes = 0;
-    if (!cache || !files_folder()[0] || vkGetPipelineCacheData(vk.device, cache, &bytes, NULL) < 0 || !bytes) return 0;
+    if (!cache || !files_folder()[0] || vkGetPipelineCacheData(vk.device, cache, &bytes, NULL) < 0) return 0;
+    if (bytes <= NO_SHADERS) return -1;
     uint8_t *file = malloc(sizeof(StoreHead) + bytes);
     if (file && vkGetPipelineCacheData(vk.device, cache, &bytes, file + sizeof(StoreHead)) >= 0) {
         StoreHead head = head_for(file + sizeof head, bytes);
@@ -159,25 +165,28 @@ static size_t cache_store(void) {                       // one thread at a time 
         else stored_hash = head.hash;
     } else bytes = 0;
     free(file);
-    return bytes;
+    return (int64_t)bytes;
 }
 static bool all_made(void) {                            // the mutex is held
     if (first) return false;
     for (int i = 0; i < MOST_MAKERS; i++) if (working[i]) return false;
     return true;
 }
-// Writes the file when all is made, and before that whenever two seconds of work would be lost: a player who gives up during a long first start loses nothing
+// Writes the file when all is made, and before that whenever two seconds of work would be lost: a player who gives up during a long first start loses nothing.
+// A driver that handed back none is asked again only when four times as many are made, and at the end: the question waits until the driver has drawn its picture, and in software that is a second.
 static void store_if_due(void) {                        // the mutex is held
     while (!storing && !ending && cache_grew && (all_made() || unsaved >= 2000)) {
-        bool all = all_made();
-        int count = made_count;
+        bool all = all_made(), ask = !in_vain || made_all >= 4 * in_vain;
+        int count = made_count, asked_at = made_all;
         uint64_t from = made_since, now = SDL_GetTicks();
         storing = true; cache_grew = false; unsaved = 0;
         if (all) made_count = 0;
         SDL_UnlockMutex(mutex);
-        size_t bytes = cache_store();
-        if (all) host_logf(1, "%d shaders made in %d ms; %d kB stored in %d ms", count, (int)(now - from), (int)(bytes / 1024), (int)(SDL_GetTicks() - now));
+        int64_t bytes = ask ? cache_store() : -1;
+        if (all && bytes >= 0) host_logf(1, "%d shaders made in %d ms; %d kB stored in %d ms", count, (int)(now - from), (int)(bytes / 1024), (int)(SDL_GetTicks() - now));
+        else if (all) host_logf(1, "%d shaders made in %d ms; the driver hands back none to store%s", count, (int)(now - from), ask ? "" : " (not asked again)");
         SDL_LockMutex(mutex);
+        if (ask) in_vain = bytes < 0 ? asked_at : 0;
         storing = false;
     }
 }
@@ -212,7 +221,7 @@ static int SDLCALL work(void *number) {
         SDL_LockMutex(mutex);
         cache_grew = true;
         unsaved += took;
-        made_count++;
+        made_count++; if (fine) made_all++;
         working[me] = NULL;
         if (p->dropped) really_free(p);
         else SDL_SetAtomicInt(&p->state, fine ? 1 : 2);
@@ -503,6 +512,7 @@ bool pipelines_open(void) {
     void *old = NULL;
     char path[1024];
     if (files_folder()[0]) { cache_path(path, sizeof path); old = files_load(path, &bytes); }
+    if (old && bytes <= sizeof(StoreHead) + NO_SHADERS) { SDL_RemovePath(path); SDL_free(old); old = NULL; }     // the first form of this store wrote such files
     stored_hash = 0;
     const uint8_t *data = stored(old, bytes, &inside);
     VkPipelineCacheCreateInfo info = { .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO, .initialDataSize = inside, .pInitialData = data };
@@ -513,7 +523,7 @@ bool pipelines_open(void) {
     if (!vk_ok(r, "making the pipeline cache")) return false;
     mutex = SDL_CreateMutex();
     changed = SDL_CreateCondition();
-    ending = false; storing = false; cache_grew = false; unsaved = 0; made_count = 0;
+    ending = false; storing = false; cache_grew = false; unsaved = 0; made_count = 0; made_all = 0; in_vain = 0;
     int count = SDL_clamp(SDL_GetNumLogicalCPUCores() / 2, 1, MOST_MAKERS);  // never all cores: the game goes on meanwhile
     for (int i = 0; i < count; i++) makers[i] = SDL_CreateThread(work, "shaders", (void *)(intptr_t)i);
     return makers[0] != NULL;
@@ -535,7 +545,7 @@ void pipelines_rest(void) {
 }
 
 void pipelines_close(void) {
-    if (cache_grew) cache_store();
+    if (cache_grew || in_vain) cache_store();
     cache_grew = false;
     if (cache) vkDestroyPipelineCache(vk.device, cache, NULL);
     cache = VK_NULL_HANDLE;

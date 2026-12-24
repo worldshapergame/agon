@@ -10,7 +10,7 @@ import screenshot
 import steps
 
 if sys.platform != 'linux':
-    print('needs Linux: the window is on an X server without a monitor')
+    print('not tested: needs Linux, the window is on an X server without a monitor')
     sys.exit(0)
 
 

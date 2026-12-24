@@ -3,6 +3,7 @@
 
   phone.py on [android-16]       starts a virtual phone (from 40 s to many minutes, as the computer is), installs the newest build and starts it. android-11 is the
                                  one that also runs programs for phones: with it the real APK is tried, only much slower
+  phone.py on android-16 empty   only starts it, and builds nothing. scripts/test.py does this for the tests that need a phone
   phone.py install               builds and installs again, and starts it
   phone.py do "tap 180 740; …"   what a player would do; the steps are below
   phone.py shot file.png         a picture of its screen
@@ -322,6 +323,8 @@ def main():
         return guard(*args[1:])
     if args[:1] == ['off'] and len(args) == 1:
         return switch_off()
+    if args[:1] == ['on'] and args[2:] == ['empty'] and args[1] in SYSTEMS:
+        return switch_on(args[1])
     if args[:1] == ['on'] and len(args) <= 2 and (args + ['android-16'])[1] in SYSTEMS:
         switch_on((args + ['android-16'])[1])
         args = ['install']

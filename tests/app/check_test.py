@@ -12,7 +12,7 @@ import screenshot
 import steps
 
 if sys.platform != 'linux':
-    print('needs Linux: the window is on an X server without a monitor')
+    print('not tested: needs Linux, the window is on an X server without a monitor')
     sys.exit(0)
 
 HERE = Path.cwd()
@@ -112,4 +112,8 @@ text = (FILES / 'check.txt').read_text()
 print(text)
 report.check(text)
 assert not (FILES / 'check').exists(), 'the file test leaves something behind'
-assert (FILES / 'cache/pipelines.bin').stat().st_size >= 32 and 'window 450 x 900' in (FILES / 'log.txt').read_text()
+log, store = (FILES / 'log.txt').read_text(), FILES / 'cache/pipelines.bin'
+assert 'window 450 x 900' in log
+none = 'the driver hands back none to store' in log         # the software driver of the tests: then there is no file. A driver with a chip: all it has made is in there
+print('finished shaders:', 'the driver hands back none, no file' if none else f'{store.stat().st_size} bytes are stored')
+assert not store.exists() if none else store.stat().st_size > 56 + 64, 'the store of finished shaders'
