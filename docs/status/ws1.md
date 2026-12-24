@@ -2,11 +2,39 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 05:40 UTC. **The only top job: a tick on the phone under 16.7 ms.** It is at about 50, best second 32.
+Last update: 2026-12-24 06:35 UTC. **Landed: 0.0.26 (`6981ac3`). The only top job: a tick on the phone under 16.7 ms.** It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
-### Report on the tick (solver scene: 25,536 particles, six steps in each tick)
+### The tick of the landed version (0.0.26, `6981ac3`), measured 2026-12-24 06:15 to 06:31 UTC
 
-**In short:** this turn cut the largest part, the cells, by 30 %, and with it the whole tick by 16 to 19 %. **16.7 ms is not reached:** the best second on the virtual Android 11 is 32 ms, the middle about 50. The world stayed the
+**The landed version is not under 16.7 ms and not close.** The middle of its four runs is 45.6 ms: 2.7 times too long, 28.9 ms too many. Its best second is 29.1 ms, still 1.7 times too long; its worst run has 83.1
+
+**All these numbers are from the virtual Android 11, which draws in software** (two cores of this computer; *Check this phone*, solver scene, 25,536 particles). One series, old and new code by turns. All nine sums were right in all
+eight runs
+
+| UTC | Version | Commit | Code of the tick | One tick in each second, ms | **Middle** | Best second | Yardstick | Taken by others |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 06:17 | 0.0.18 | `7b5dc58` | old | 123.1, 105.7, 96.7, 100.8 | 103.2 | 96.7 | 3092 | 3 % |
+| 06:19 | **0.0.26** | `6981ac3` | **new** | 41.5, 46.3, 71.1, 58.6 | **52.5** | 41.5 | 2460 | 4 % |
+| 06:21 | 0.0.23 | `31e3a28` | old | 76.3, 61.5, 137.3, 148.1 | 106.8 | 61.5 | 4008 | 4 % |
+| 06:22 | **0.0.26** | `6981ac3` | **new** | 34.6, 33.4, 29.1, 35.0, 37.9, 34.0, 33.1, 33.1, 34.9, 35.3, 46.4 | **34.6** | 29.1 | 2190 | 4 % |
+| 06:24 | 0.0.24 | `f466a0e` | old | 150.3, 160.4, 152.1, 111.8 | 151.2 | 111.8 | 2582 | 9 % |
+| 06:26 | **0.0.26** | `6981ac3` | **new** | 45.7, 91.5, 74.8, 134.9 | **83.1** | 45.7 | 2616 | 18 % |
+| 06:28 | 0.0.25 | `194cff6` | old | 132.0, 156.7, 157.4, 167.5 | 157.0 | 132.0 | 1876 | 14 % |
+| 06:30 | **0.0.26** | `6981ac3` | **new** | 38.7, 38.7, 43.3, 36.7, 30.2, 44.2 | **38.7** | 30.2 | 2602 | 17 % |
+
+- **Old code against new code, back to back:** 103.2 / 52.5, 106.8 / 34.6, 151.2 / 83.1 and 157.0 / 38.7 ms. The new code is quicker in every pair, by 2.0, 3.1, 1.8 and 4.1 times. The fourth is too good: the computer was changing
+- **Old code against old code is only the machine:** 0.0.18, 0.0.23, 0.0.24 and 0.0.25 calculate a tick with the same files, byte for byte, and yet show 103 to 157 ms here, 219 an hour before. No difference between these four says
+  anything about the game. 0.0.26 is the first version with other code
+- **The fairest comparison is inside one file:** 0.0.26 tries all ways itself, from the same moment. Best old way against the new one in the four runs: 82.9 / 45.6, 92.0 / 30.3, 110.7 / 65.1, 105.6 / 41.9 ms, so 1.7 to 3.0 times quicker
+- **So of the step from 218.9 to 51.1 ms an hour before, both are true:** the larger part was the new code (which `2ae5518` had already), the rest was the machine
+- **How to read the machine:** *Yardstick*: a fixed calculation on all four processors just before the start, millions of bytes in a second, more is quicker. *Taken by others*: the part of the processors that other machines on the same
+  host took during the check. The yardstick does not foretell the tick (4,008 beside a slow one, 2,190 beside the quickest): half a second is too short to stand for a minute and a half. So trust the pairs, not one line
+- **Why some lines have more seconds:** the check goes on, up to 20 of them, while a tick stays under 40 ms, and stops after the first slower one from the fourth on. No old version got that far
+- **On a real phone nobody knows.** The new way is only offered where a processor draws; a real chip keeps the old ways. The only number of a real phone is 78.9 ms, Xiaomi, the early APK
+
+### What was cut, part by part (report of 05:40, before the landing; graphics in software)
+
+**In short:** that turn cut the largest part, the cells, by 30 %, and with it the whole tick by 16 to 19 %. **16.7 ms is not reached:** the best second on the virtual Android 11 is 32 ms, the middle about 50. The world stayed the
 same, bit for bit
 
 **1. The parts** (on this computer without the phone: the same shaders, two versions in turns, 6 rounds; quickest tick / half of the ticks)
@@ -59,8 +87,6 @@ computer had become slower: 0.0.18 itself showed 75 to 109 ms, then 183 to 252, 
 
 - **Landed: 0.0.26, `6981ac3`, 2026-12-24 06:09 UTC.** 110 of 110 tests passed in 1,172 s, on `194cff6` (0.0.25). In it: everything of WS1 since 0.0.18. A first landing was stopped at 05:47, because the base moved while it ran.
   New rule of the owner: no chat starts a landing until the one before it has fully finished. Next: WS8, WS4, WS6, WS3
-- **0.0.18 (`7b5dc58`), 0.0.23 (`31e3a28`), 0.0.24 (`f466a0e`) and 0.0.25 (`194cff6`) calculate a tick with the same files, byte for byte** (`git diff` over `shaders/common/check`, `src/gfx`, `src/main/check.goose`, `native/vk`,
-  `native/exact`). So a difference between them is the computer, never the game. After the landing measure them beside it in one run
 - **The Xiaomi shows no picture after *Start*** (owner, 2026-12-24). To cure by WS1 together with WS6; until then no numbers come from it. Every number from the virtual phone is graphics in software. Order of landings after this one: WS8, WS4, WS6
 - **Architect's note** (their branch `freebuff/9ccea6b51ed630d667724fb5`, `docs/status/ws3.md`, "The numbers of the materials"; not in the base yet). My part is step 5: `let LAND = true;` and
   `if LAND { render::reload(r, d); render::dress(r, w, m, d); }` in `reload_all` of `src/main/game.goose`. **Not in yet, because it does not compile yet:** `render::dress` comes with the renderer of WS6 (branch
@@ -75,7 +101,8 @@ computer had become slower: 0.0.18 itself showed 75 to 109 ms, then 183 to 252, 
 
 | Number (solver scene, 25,536 particles) | One tick | One picture | Where it was measured |
 | --- | --- | --- | --- |
-| Virtual Android 11, trial build of this state, 05:32 | 51.1 ms (quickest second 32.2) | 196.2 ms | 2 cores of this computer, half of it taken by others; graphics in software |
+| **Virtual Android 11, 0.0.26 as landed (`6981ac3`), four runs, 06:15** | **45.6 ms** (quickest second 29.1) | 119.8 ms | 2 cores of this computer, 4 to 18 % taken by others; graphics in software |
+| Virtual Android 11, trial build, 05:32 | 51.1 ms (quickest second 32.2) | 196.2 ms | 2 cores of this computer, half of it taken by others; graphics in software |
 | the same phone, build of 04:27, a quieter hour | 48.0 ms (32.9) | 141.2 ms | the same |
 | the same phone, 0.0.18, minutes before that | 110.3 ms (106.3) | 244.1 ms | the same |
 | the same phone, 0.0.17, the day before | 87.8 ms | 190.8 ms | the same, a quieter computer |
