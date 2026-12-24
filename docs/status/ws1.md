@@ -2,7 +2,23 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 12:37 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: the lane is WS3, WS2, WS4; then merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 12:39 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: WS2 applies `ws1-for-ws2.patch`, WS3 lands v0.0.30; then, with the owner's word, merge that and nothing else, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+
+### Where it stands, 2026-12-24, 12:38 to 13:38 UTC (no landing in this turn)
+
+**Before WS1 may land: WS2 must apply [`ws1-for-ws2.patch`](ws1-for-ws2.patch).** Without it `mods/whole_phone_together` fails, and then my own runner stops my own landing. 
+Then the owner's word, and then only on top of WS3's v0.0.30.
+
+| Job | State |
+| --- | --- |
+| The whole run on the merged state, with the real virtual phone | runs since 12:38:35 UTC, on `391ae6e` |
+| The new order on the real virtual phone | in that run |
+| A test that tests nothing stops the run | tried after that run |
+| Older numbers | "139 tests, all passed" (11:26 UTC) was 137 passed and 2 not tested, see below |
+
+
+
+**For WS8: a guest on a slow phone falls behind the host.** Seen once (12:15 UTC, virtual phone, the computer is the host): the host counts 2,113, the phone shows 1,683. That is 430 ticks, 7 s; the test allows 2 s. It is measured more closely after the whole run
 
 ### Where it stands, 2026-12-24, 11:38 to 12:38 UTC (no landing in this turn)
 
