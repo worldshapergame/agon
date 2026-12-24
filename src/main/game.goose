@@ -108,8 +108,8 @@ export fn agon_frame_end() {
     }
     else if ready && !covered && !rests() {
         drew_at = host::now_ms();
-        how_long(); session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people();
         if r.care.pictures == 0 && !r.care.held { note_step(true); }           // if this picture takes the whole game with it, the next start knows
+        how_long(); session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people();
         picture = render::frame(r, w, m, c, view, dt);
         match render::care_picture(r, picture.gpu_ms) { 1 => note_step(false), 2 => other_step(false), _ => {} }
     }
@@ -120,7 +120,7 @@ export fn agon_frame_end() {
     keep();
     if mods::poll() { reload_all(); }                         // files saved, switches used, builds finished
 }
-export fn agon_close() { if LAND && r.care.pictures > 0 && !r.care.held { note_step(false); } net::leave(n, s); if app::in_world(g) { session::save(s, w, m, c); } app::close(g, filled); host::close_app(); }
+export fn agon_close() { if LAND && r.care.pictures > 4 && !r.care.held { note_step(false); } net::leave(n, s); if app::in_world(g) { session::save(s, w, m, c); } app::close(g, filled); host::close_app(); }
 
 fn reload_all() {
     matter::reload(m, d); logic::reload(c, d); world::reload(w, d); session::reload(s, d); player::reload(p, d);
