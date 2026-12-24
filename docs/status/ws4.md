@@ -2,16 +2,19 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24, 10:30 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
+Updated: 2026-12-24, 11:00 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
 
 - **In the base since 09:29:** version 0.0.28, `c58c7d9`, `138 tests, all passed, 834 s`. `Agon-v0.0.28.apk`, 9,018,192 bytes, sha256 `1fa7fe6bb45d933c06580e9093b7791ff8e6b62748f54db2abff862c0191b552`.
 - **The base is merged into this branch:** merge `ae65a34f`. The whole suite ran once on it (state `66b9056b`, that is the merge and this file), all packages, not cut short: **`140 tests, all passed, 2020 s`**. (Two more than the base: `matter/ground` and `matter/grains`. It took longer than the landing because my own runs shared the machine.)
-- **After that run, mended and only tested with `tests/matter`:** a heap of sand under water, and thin things as ground. Next two parts. The next landing needs the whole suite again.
+- **After that run, mended:** a heap of sand under water, thin things as ground, and what a change of the world costs. The table and the parts below.
+- **The whole suite on the final code of this branch (`8159db86`): started at 10:52, still running when this was written; no result yet.**
+- **WS8's repair for worlds saved by 0.0.27 is on this branch:** `a7375ee5`, picked from WS8's `07182ec`, word for word the same as `docs/status/ws8-saves-repair.patch`. The base (`c58c7d9`) did not have it at 10:30. Whoever lands this branch: if the base has it by then, the merge finds the same lines on both sides; do not apply it a second time.
 
 | | Before (`66b9056b`) | Now | Test |
 | --- | --- | --- | --- |
 | Heap of sand (22 kg) under water, when it lies still | **49.7 degrees**, its lowest layer 1.7 cm above the ground, bits up to 34 cm away | **38.3 degrees**, lowest 0.7 cm, farthest 23.5 cm, asleep after 8 s. The same heap dry: 36.7 (it was that before too) | `heap` |
 | The thinnest wall and floor that hold water | **none held every drop**, not even 12.5 cm: 120 of 168 bits were left in the box after 1.5 s; with 6 cm and less mostly 0 | **1.6 cm**: every drop at three places on the grid. Turned by 0.5 radians: 177 to 184 of 184 bits | `thin_ground` |
+| Digging at the foot of a basin with 2640 bits of water and sand: bricks that ask the world for their ground again, per tick | **all: 103, 133 and 161** (most 172) | **15, 17 and 18** (most 30). By calculation on a phone 0.15 to 0.3 ms in that tick, before 1.0 to 2.7 | `near` |
 
 **For all workstreams, since 0.0.28 (WS4 in the base)**
 
@@ -75,7 +78,7 @@ fn edits_on(w: const World&, on: core::PieceId, out: Edit[>..]&) {      // the e
 **In `native/vk/vk_device.c`, before the last `return true;` of `gfx_init` (with `<stdlib.h>`): `static bool asked; if (headless && !asked) { asked = true; atexit(gfx_close); }`** — a test that ends without `gfx_close` can crash (signal 11) after all its results are right, because the thread `shaders` still builds one; not tried, the file is WS1's.
 
 **What is poured finds the ground now** (not in 0.0.28; `shaders/matter/land.comp` and `src/matter/land.goose`, new; test `matter/ground`, new). For every new brick of the grid (8 x 8 x 8 cells) the graphics chip asks WS3's exact world, `shaders/world/edits.glsl`, how far the ground is at the corners of the cells.
-The walls of each cell come from that. So the land, hills, stones, and all that was built or dug on them hold matter, without a list of shapes. When somebody changes the world, the walls are looked for again, and what rests near the change wakes. Scenes that bring a ground of their own do not get the world as well.
+The walls of each cell come from that. So the land, hills, stones, and all that was built or dug on them hold matter, without a list of shapes. When somebody changes the world, the bricks near the change look for their walls again, and what rests near it wakes. Scenes that bring a ground of their own do not get the world as well.
 
 Real run, landscape `hills.json`, everything through `matter::step` as in the game:
 
@@ -120,8 +123,21 @@ A dry heap is the same as before, all 768 of 768 grains.
 slower than what counts as moving (9.4 cm/s), so after a second the heap fell asleep in the middle of sliding. Now a grain in water counts as moving from 1.6 cm/s on. That number is chosen, not taken from nature: with 1.3 cm/s the heap ends at 30.5 degrees, with 1.6 and 1.9 at 38, with 2.8 it stops at 63; dry it lies at 36.7, and in nature sand has 30 to 35, the same dry and wet. The heap is only a few cells high, that makes it a little steeper.
 Snow does not get the number: with it, snow sank by 10 cm in 1.3 s, because nothing lifts grains in this motion of their own. Without it, it floats as before (lab run in water of 1 °C).
 
-**Tests on this newer code:** all 39 of `tests/matter` in one run, 10:05 to 10:14: `39 tests, 0 failed, 512 s` (lavapipe). The nine known numbers of `reference` did not change. SwiftShader did not run. After it only one line changed (`7b5c6e1f`, no other results): `reference`, `thin_ground`, `heap`, `sand`, `brush`, `carry`, `ground`, `float` and `grains` ran again with it, green. `state` ran with it too, but was stopped after 400 s without a result, on a machine overloaded by my own compilers; before that line it was green in 54 s. **Run it again first.**
-**Not run on this newer code: all other packages.** I started `app`, `session`, `player` and `net` at 10:19 and stopped them at 10:29, still compiling.
+**Tests on this newer code:** all 39 of `tests/matter` in one run, 10:05 to 10:14: `39 tests, 0 failed, 512 s` (lavapipe). The nine known numbers of `reference` did not change. SwiftShader did not run. After it only one line changed (`7b5c6e1f`, no other results): `reference`, `thin_ground`, `heap`, `sand`, `brush`, `carry`, `ground`, `float` and `grains` ran again with it, green. `state` was stopped after 400 s then, on a machine overloaded by my own compilers. **Run again alone at 10:51, on the newest code: green in 43 s**, all seven saved scenes go on equal to the last bit, 40 of 40 damaged files refused.
+
+**A change of the world asks only the bricks near it** (`ground_follow` in `land.goose`, `asks_again` in `layout.glsl`; test `matter/near`, new). Before, one hole anywhere made every brick ask the world for its ground again. Now matter remembers where each edit of the world lies.
+When one is new, gone, moved or grown, only bricks within 5.5 cells of the place where it was and where it is ask again. A stroke that grows under a finger counts only where it grew. An edit with a fillet, or one that makes flat, looks farther than others at older matter: when that changes near it, its own box is asked too. Another land, or a world just opened: all bricks once, as before.
+Real runs (lavapipe): the basin of the table below after 5 s of pouring and settling, then a hole of 10 cm at its foot in every tick, 32 ticks each way, three times in turn:
+
+| Digging | Bricks there | Asked per tick, before | Asked per tick, now | Here per tick, before | Here, now | Here without digging |
+| --- | --- | --- | --- | --- | --- | --- |
+| first | 100 to 117 | 103 | 15 (most 26) | 92 ms | 44 ms | 24 ms |
+| second | 129 to 142 | 133 | 17 (most 25) | 112 ms | 50 ms | 21 ms |
+| third | 150 to 166 | 161 (most 172) | 18 (most 30) | 138 ms | 53 ms | 27 ms |
+
+- **Is a brick ever missed?** 63 changes at random between 24 puddles and the basin: balls, blocks, tubes, rings, strokes, soft and flat ones, some on pieces, some taken away, some that grow. After each, all bricks were asked with force and compared: 22,128 bricks, 241 had changed, **none was missed**, 3,473 were asked. And the same digging beside the same basin, once with all bricks asked and once with the near ones, ends in the same state, to the last bit.
+- **On the phone, calculated:** one brick costs 0.55 ms here, that is 0.01 to 0.017 ms there. So that tick: **before 1.0 to 2.7 ms for the asking alone, now 0.15 to 0.3 ms**, in the worst tick 0.3 to 0.5. With the basin itself (0.75 to 0.9 ms) that is **0.9 to 1.2 ms, at worst 1.4: under the budget of 1.5 ms.** Before it was 1.75 to 3.6.
+- **Where it still goes over:** the room left is enough for about 35 to 75 bricks in one tick. A single change that reaches more matter than that at once, such as a hole some metres wide through a pool, still takes longer than the budget, in that one tick.
 
 **What pouring and sinking cost on a phone: calculated, not measured.** The virtual phone cannot say it: it draws in software on this computer (`tools/phone.py` says so itself), and in the app nothing can be poured yet. So this is the calculation of `tests/matter/cost_test.goose` for a Mali-G715 with 7 cores at 890 MHz, with the work counted in a real run.
 State: `00ca06f7`, landscape `hills.json`, a basin of granite 60 x 60 cm inside on the land, 2168 bits of water (66 l) poured in at once, then 472 bits of sand (14 l) on top. All of it was awake all the time, nothing slept. The budget for matter is 1.5 ms of the 16.7 ms that a picture may take at 60 per second.
@@ -136,7 +152,7 @@ Not in the table, only estimated from how much longer it takes here (llvmpipe) t
 - The own motion of the sand in water: about a quarter more per particle, so **0.75 to 0.9 ms** for the last row.
 - Asking the ground (`land.comp` and the search for faces): 0.01 to 0.015 ms per new brick. The tick in which the water appears has 28 new ones: **0.3 to 0.4 ms once**. Afterwards about one brick in a tick.
 - The walls with a back cost the main pass 5 of 44 cycles (Arm's compiler, before: 39), only for bits in cells where something is thin; everybody else leaves early (`7b5c6e1f`). If all 15,585 particles of the big scene stood beside thin boards, that would be 0.08 ms on top of the 1.60 to 1.97 ms.
-- **When somebody changes the world, all bricks are asked again, not only those near it.** With 110 to 170 bricks that is about **1 to 2.5 ms in that one tick**, more than the budget. Digging beside a lot of matter will show that. Next to do: ask only the bricks near the change.
+- When somebody changes the world, only the bricks near the change ask again: 0.15 to 0.3 ms in that tick (see right above). Before, all did: 1 to 2.7 ms.
 
 So by calculation a phone like that can pour this basin at 60 pictures per second, with room left. Whether it does so, only a real phone can tell.
 
@@ -167,7 +183,7 @@ while it is matter stays in the solver, unseen. A piece that breaks stays one pi
 
 **Still wrong, in the order in which I would take it.** One list, old and new:
 
-1. Every change of the world asks the ground for all bricks again (see the cost above). Left of the ground too: a few drops out of slanted thin boxes, pieces as ground, light sensors and `probe`.
+1. (Mended: a change of the world asked the ground for all bricks.) Left of it: one very large change at once, see above. Left of the ground too: a few drops out of slanted thin boxes, pieces as ground, light sensors and `probe`.
 2. (Mended: the heap under water.) Left of it: its limit is a chosen number, see above.
 3. Glass that breaks stays standing: the pieces lie 1 to 3 cm apart and do not fly. Between 0.36 and 0.6 m a crack does not run through the block, and the first crack comes at 0.36 m, not at 0.50 m.
 4. A block that lands on the top of a wall 6 cm wide sinks through it, down to the ground, without a crack.
