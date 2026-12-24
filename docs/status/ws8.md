@@ -9,7 +9,7 @@
   - the game built from it, in two real windows (07:04 to 07:05): the start page says 0.0.27 and has *Join*, the menu has *Play together*. Ben finds *dunes*, Ana lets Ben in, both names on both pages; all 12 pages of
     `python3 tests/net/windows.py` in 60 s, both games ended with exit code 0. I looked at the pictures: `images/4744373-20261224-0706-landed-0027-two-windows-play-together.png`
   - the whole suite, `python3 scripts/test.py`, 07:05:32 to 07:29:54: **112 tests, all passed, 1,462 s** (537 of them compiling), no file changed afterwards. `mods/whole_together` really ran, 78 s
-- **The measurements of 0.0.27 in one table** (24 December, 07:36 to 08:10 and 09:32 to 10:01). The build is always exactly the landed tree `d254057`: the Linux and the Windows program built from it, and its own APK
+- **The measurements of 0.0.27 in one table** (24 December, 07:36 to 08:10 and 09:32 to 10:16). Where the table does not say 0.0.28, the build is exactly the landed tree `d254057`: the Linux and the Windows program built from it, and its own APK
   (`sha256 ecaa804f…`, the same on the phone). The test is the commit of this branch that holds the script. (The runs with the phone and the first two on Windows were made with the same steps from a scratch folder; `tests/net/devices.py` holds them since `124aa8e`.) "In" is from the tap on *Let in* until the guest stands in the world
 
   | What | Test | Seconds | Result |
@@ -23,6 +23,9 @@
   | Line `busy`, Ben joins Ana, a whole game | `207cb23` | asked after 0.40, in 0.59; edits 0.18, longest 0.39; settled after 0.25 | pass: 25 and 25 in both |
   | Line `busy`, Ana joins Ben, a whole game | `207cb23` | asked after 0.41, in 0.81; edits 0.16, longest 0.26; settled after 0.24 | pass: 25 and 25 in both |
   | Ana's saved world, opened again, both lines | `207cb23` | | pass: all 50 holes |
+  | **0.0.28**, merged into this branch: line `home`, both games as above | `f30763a` | in 0.43 and 0.35; edits 0.14 and 0.13, longest 0.23; settled after 0.20 and 0.16 | pass: 25 and 25 in both, saved and opened again |
+  | **0.0.28**, the landed APK on the virtual phone, fresh: icon to start page, tap to world, tap to *Play together* | `124aa8e` | 3.0 / 1.4 / 0.6, second start 3.4 / 1.1 / 0.6 | pass. One run each, by another script than for 0.0.27, so no comparison |
+  | **0.0.28** opens a world that 0.0.27 saved | `f30763a` | | **fail:** `World 1 cannot be opened`, see below |
   | The phone joins the computer, three times | `124aa8e` | in 0.17, 0.17, 0.26 | pass |
   | … once more, in the first minute in which this Android had a network | | **in 7.29** | **slow.** The game drew nothing for 12 s: between `1798105380.292 agon: Cancel` and `1798105392.220 agon: buttons:` no line. In these seconds the log is full of Google's own programs that update themselves. Not in three further runs. That Google's programs were the cause is likely, not proven |
   | The computer joins the phone, by address, three times | `124aa8e` | in 1.33 and 0.94 at most, the tap of the phone included; the first run had no usable time | pass, but only over a bridge, see the next line |
@@ -36,6 +39,12 @@
   - The lines, measured there and back with 200 packets: `home` 11 / 21 / 31 ms (least, middle, most), 1 % lost; `busy` 40 / 83 / 125 ms, 8.5 % lost. The rules of the lines are assumptions, see the older table below
   - Pictures: `images/4744219-20261224-0940-landed-0027-home-wi-fi-25-holes-each-in-both-worlds.png`, `…-busy-wi-fi-…`, `images/4744202-20261224-0957-landed-0027-a-computer-joins-a-phone.png`,
     `images/4744202-20261224-0957-landed-0027-a-phone-joins-a-computer-after-30-s.png`, `images/4744201-20261224-0958-landed-0027-what-the-game-says-when-joining-fails.png`
+- **0.0.28 does not open any world of 0.0.27** (found 24 December, 10:13; it is in the base and in the landed APK). "World 1 cannot be opened", and no *Continue* on the start page. Seen on the virtual phone (0.0.27, a world made and
+  saved, then `Agon-v0.0.28.apk` installed over it), and on Linux with two other worlds: one with 50 holes, and one from the Windows program that nobody had touched. The file stays as it is, nothing is deleted.
+  `images/4744184-20261224-1015-merged-0028-does-not-open-worlds-of-0027.png`
+  - Why: up to 0.0.27 `matter::write` wrote nothing, so the part for matter in the file is empty. Since 0.0.28 `matter::read` calls an empty part damaged, and `load_state` in `src/session/save.goose` then refuses everything. No
+    matter gets lost by opening such a world, because there never was any in it
+  - Repair: one condition in that line, on this branch, **not in the base**. An empty part means "no matter". (Being built and tested at 10:16)
 - **The base 0.0.28 (`c58c7d9`, WS4) is merged in here:** `f30763a`, no conflict. Only this note, pictures and `tests/net/{lan,windows}.py` differ from the base. WS4 touched no file of WS8. What it changes for playing together:
   - the materials have names now, so a mod can build with "iron"; a hand can take a loose block (patch `ws4-for-ws8-carry.patch`)
   - matter in a saved world has number 6; matter with another number is refused as a whole (`src/matter/saves.goose`, `src/session/save.goose` line 500)
