@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744135-20261224-1104-phone-types-an-address-and-joins-with-the-keyboard-up.png`](4744135-20261224-1104-phone-types-an-address-and-joins-with-the-keyboard-up.png): The trial APK on the virtual phone, not landed: the address is typed, Join this address is tapped while the keyboard is up, the host says yes, the phone is in the world of the computer.
 - [`4744137-20261224-1102-phone-lying-keyboard-below-the-address-field.png`](4744137-20261224-1102-phone-lying-keyboard-below-the-address-field.png): Virtual phone held sideways, 0.0.28 with the work of WS8, not landed. Left: the page Play together. Right: while an address is typed, the field and Join this address stand above the keyboard.
 - [`4744137-20261224-1102-the-apk-with-the-save-repair-opens-a-world-of-0027.png`](4744137-20261224-1102-the-apk-with-the-save-repair-opens-a-world-of-0027.png): Virtual phone: 0.0.27 made World 1, then the trial APK with the save repair (not the base) was installed over it. Continue is there, the old world opens, and a second old world with 50 holes lies in the list and opens, too.
 - [`4744141-20261224-1058-a-mod-makes-room-for-the-question-at-the-door.png`](4744141-20261224-1058-a-mod-makes-room-for-the-question-at-the-door.png): Two windows, 0.0.28 with the work of WS8, not landed. Left: ben wants to join, the panel of the mod is gone and Let in is free. Right: after the answer the panel is back.
