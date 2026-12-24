@@ -1,0 +1,57 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index a5fa40d..ff9a243 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -1461,6 +1461,7 @@ fn preview(w: World&, stroke: u32, e: const Edit&);              // only in the
+ fn preview_point(w: World&, stroke: u32, p: const StrokePoint&);  // the stroke under the finger grows, as with `stroke_point`
+ fn preview_piece(w: World&, id: core::PieceId, to: const Piece&);   // a piece under the finger, drawn here
+ fn preview_end(w: World&, stroke: u32);
++fn built() -> bool;                            // the driver has all shaders of the pages; before that, prepare_frame waits for them
+ fn prepare_frame(w: World&, view: const core::View&, hidden: core::PieceId);   // windows and pages (§6); hidden: the own body
+ fn statistics(w: const World&) -> Statistics;
+ struct Statistics { pages: i32 = 0, asked: i32 = 0, baked: i32 = 0 }
+diff --git a/src/main/game.goose b/src/main/game.goose
+index 959eacb..699ac9a 100644
+--- a/src/main/game.goose
++++ b/src/main/game.goose
+@@ -79,7 +79,7 @@ export fn agon_screen_begin() {
+ export fn agon_frame_end() {
+     if check::is_open() { check::frame(dt); gfx::frame_end(); hear(true); return; }
+     ui::camera(u, view); player::draw(p, s, view, u);
+-    world::prepare_frame(w, view, player::hidden(p, s));
++    if world::built() { world::prepare_frame(w, view, player::hidden(p, s)); }           // the first seconds after the start: the pages answer, the world comes when the driver is ready
+     if LAND { picture = render::frame(r, w, m, c, view, dt); } else { check::behind(dt, app::room(g)); }
+     ui::draw(u); gfx::frame_end();
+     hear(false); lists.signals.clear();
+diff --git a/src/world/pages.goose b/src/world/pages.goose
+index 12c4b6d..2f23bbb 100644
+--- a/src/world/pages.goose
++++ b/src/world/pages.goose
+@@ -30,7 +30,7 @@ struct Touched { lo: Spot = Spot { .. }, hi: Spot = Spot { .. }, coarsest: i32 =
+ struct Window { lowest: i64[3] = [0; 3], known: bool = false }         // its lowest block, counted in the world; known: its words belong there
+ 
+ root struct Pages {
+-    ready: bool = false, limits: Limits = Limits { .. },
++    ready: bool = false, built: bool = false, limits: Limits = Limits { .. },
+     memory: gfx::Handle = gfx::Handle { .. }, pool: gfx::Handle = gfx::Handle { .. },
+     plan: gfx::Handle = gfx::Handle { .. }, come: gfx::Handle = gfx::Handle { .. }, touch: gfx::Handle = gfx::Handle { .. }, near: gfx::Handle = gfx::Handle { .. },
+     sweep: gfx::Handle[3] = [gfx::Handle { .. }; 3],
+@@ -138,6 +138,18 @@ fn level_for(metres_: f64) -> i32 {            // the finest level that is used
+     return i;
+ }
+ 
++// Whether the driver has built all shaders of the pages. prepare_frame() waits for them; who does not want to stand still that long asks first.
++fn built() -> bool {
++    if gfx::device_info().name.len == 0 { return true; }
++    if !pages.ready { open_pages(); }
++    if pages.built { return true; }
++    for p in [pages.plan, pages.come, pages.touch, pages.near, pages.sweep[0], pages.sweep[1], pages.sweep[2], pages.blocks, pages.bake, pages.ask] {
++        let finished, _ = gfx::is_ready(p);
++        if !finished { return false; }
++    }
++    pages.built = true;
++    return true;
++}
+ fn make_pages(w: World&, view: const core::View&) {
+     if gfx::device_info().name.len == 0 { w.touched.clear(); return; }                 // no chip: nobody will look at it
+     feed(w);
