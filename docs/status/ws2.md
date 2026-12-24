@@ -1,6 +1,6 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-24, 05:00 UTC. **WS2 has landed: base 0.0.23, commit `31e3a28`.** Its own folders, its two patches in files of WS1 (allowed by the owner), and the time limit of the tests.
+Updated: 2026-12-24, 05:52 UTC. **WS2 has landed: base 0.0.23, commit `31e3a28`. The licence texts landed alone: base 0.0.25, commit `194cff6`.** Its own folders, its two patches in files of WS1 (allowed by the owner), and the time limit of the tests.
 
 ## Start here
 
@@ -27,12 +27,54 @@ right after the world had arrived the page opened at the first tap (after 2.1 an
 
 **The page Mods tells the truth about code.** A mod that is on counts as running only when `native/mod/mod.c` said so (`mods_attached`). Otherwise its row and its own page say
 "Its code does not run: …" with the reason, or "Its code is being made ready and does not run yet." When no code can run at all, the top of the page says it too. The same for shader hooks: **no shader of the engine
-calls a hook yet**, so every mod with a hook now says "Its graphics code does not run: shaders/sky.glsl: nothing in this version of Agon calls this hook yet".
+calls a hook yet**. What the page says about that: see the table below.
+
+## What a mod can change today, and what it cannot
+
+This is about the app that lies in the base, 0.0.23 and later. "Seen" means: a mod did it in the running game, and I read the result in the log or on a picture.
+
+**One thing stands above all others: the app does not draw the world yet** (`LAND = false` in `src/main/game.goose`). It shows a test scene. The world is there and is calculated, but nobody sees it.
+So what a mod changes in the world can be true and still not be visible.
+
+| What a mod wants to do | Today | What was seen, or what is missing |
+| --- | --- | --- |
+| Its own code for the world (`world.goose`) | **works** on PC and on Android 16 | Seen: it runs every step of the world, keeps its numbers over a restart, and a saved file takes effect without closing the game |
+| The rules of the world: `rules/`, `set_rule` | **works** | Seen: gravity 9.81 became 3.7 |
+| Its own panels: text, buttons, switches, sliders (`screen.goose`) | **works** | Seen at 05:50 UTC: a panel with a line of text, a button, a switch and a slider; each answered a click |
+| Tell its world code something from a button | **works** | Seen: the message arrived |
+| Dig a hole, take it away again, ask what is at a place | **works, but not visible** | Seen: after digging a ball of 3 m the free space at that place was 3.0 m; after taking it away, 0.0017 m as before. A ray down from 600 m met the land after 597.9 m |
+| Move a player, tell a player something, choose by chance, its own settings | **works** | Seen: moved up by 25.0 m, "Hello from the probe" was told, `random` gave 0.69, the setting gave 4.0. Moving is not visible |
+| Sounds: `sounds/` | works by the code, **nobody has listened** | The package `audio` reads the folder. No test hears the result |
+| New kinds of land: `terrain/` | works by the code, **not visible** | "New world" offers them. The land itself is not drawn |
+| Your name and colour: `profile/` | works by the code | Read by `session` and `app` |
+| The colours of the sky and the light: `light/` | **only the quality setting** | The renderer is not in the app yet (WS6) |
+| Where buttons stand: `ui/` | **only `layout`** | The real `ui` is not there yet |
+| New materials, and changing water or iron: `matter/` | **does nothing** | Nobody reads the folder (WS4) |
+| Pour, heat or build with a material (`pour`, `turn`, `build`) | **does nothing** | Seen: "there is no material called iron", `build` gives the number 0 and nothing stands there |
+| Machines: `parts/`, `place`, `wire`, `on_part` | **does nothing** | Seen: "there is no part called lamp". `logic` is a stand-in |
+| Tools and brushes: `tools/`. Things to place: `builds/` | **does nothing** | `build` is a stand-in |
+| Other keys: `controls/`. Other languages: `text/`. Ready worlds: `worlds/` | **does nothing** | Nobody reads these folders |
+| How things look: `shaders/` | **does nothing** | The code is checked and compiled, but no shader of the engine calls it. Waits for WS6 |
+| Lines, rings, letters and lamps in the world (`line`, `ring`, `text_at`, `light`) | **does nothing** | These four functions are empty on the engine's side |
+| Change the engine itself: `patch/` | **does nothing** | Not built |
+
+**The example "fireworks"** can run, but it shows nothing today: it waits for something to catch fire and then pours embers. Nothing can burn yet.
+
+**On which phones code of mods runs.** Seen on a virtual phone with Android 16 and a PC chip (18 checks, 04:54 UTC). **Not seen on any arm64 phone.** The exact file `Agon-v0.0.23.apk` (7,373,391 bytes)
+was started at 05:46 UTC on the only virtual phone here that runs arm64 programs (Android 11, with a translator). The game and the page Mods work there. Turning on fireworks gave this row:
+"fireworks: Its code does not run: the compiler of mods stopped without an answer. Turn a mod off and on to try again." The log says `agonc ended with code -11`: a crash the moment one program
+starts another. This translator does that with every program. A real phone has no translator, so it should work there, but only a real phone can show it.
+
+**The page Mods says all this now** (`src/mods/today.goose`, on the branch, **not landed**): "Does nothing in Agon yet: …" for a whole mod, "A part does nothing in Agon yet: …" for a part of it, and at the top "Agon does
+not show the world yet. What mods change in it cannot be seen." `scripts/check_moddable.py` compares the two lists behind it with the code. When WS4 or WS6 land, the sentences go away by themselves or the check fails.
+
+**Found by looking at the picture: long sentences were cut off.** A row of a list draws one line. So in 0.0.23 to 0.0.25 a phone shows "Its code does not run: the compiler of mods stopped" and not the rest. The log and all
+tests saw the whole sentence. Repaired on the branch: 44 letters in a row, then the next row.
 
 ## For WS1: how you land, step by step
 
 **You have already solved the nine files.** Your merge `524c4e9` (04:45 UTC) holds the base 0.0.23. I compared all nine with my own solution: they say the same. I also merged your newest
-commit `f78f2eb` with the licence patch that lands after 0.0.23: **no conflict**, and the licence texts are found in your form of `scripts/program.py`.
+commit `f1d26aa` with the licence patch, which is in the base now as 0.0.25: **no conflict**, and the licence texts are found in your form of `scripts/program.py`.
 
 1. `git status`: nothing may be open. Commit what is.
 2. Look that no other landing runs. Then `python3 scripts/land.py`. It fetches the base and merges it by itself.
@@ -52,16 +94,17 @@ commit `f78f2eb` with the licence patch that lands after 0.0.23: **no conflict**
 | 9 | `src/main/game.goose` | yours | the same line as in 1: `session::show_own(s, w);` before `world::prepare_frame` |
 
 4. `git add` these files, `git commit --no-edit`, and `python3 scripts/land.py` again.
-5. New for you in this landing: with *Play together* in the game, `tests/mods/whole_together_test.py` runs for the first time (about 1 min 40 s). @TOGETHER@
+5. New for you in this landing: with *Play together* in the game, `tests/mods/whole_together_test.py` runs for the first time (about 1 min 40 s). I did not run it on your branch. In my own copy, with your
+   and WS8's patches of the night, it passed with 15 checks (02:11 UTC). If it fails for you, that is new, and its last lines say which button was missing.
 
 ## How landings go: the order, and one rule
 
 **The rule: land small, land early, one landing at a time.** A landing takes about 25 minutes (0.0.23: 109 tests in 1,308 s, then the APK; before the change below 103 tests took 1,951 s). When two run side by side, the slower one has to begin again, and each makes the tests
 of the other one slower. So: before you start, ask whether another landing runs; while one runs, nobody lands and nobody measures on the same computer.
 
-**The order now.** WS3 (0.0.22) and WS2 (0.0.23) are in. What is still open, counted at 03:52 UTC, small and needed by others first:
+**The order now.** WS3 (0.0.22), WS2 (0.0.23), the new `land.py` (0.0.24) and the licence texts (0.0.25) are in. What is still open, counted at 03:52 UTC, small and needed by others first:
 
-1. **WS1**, 8 commits. Touches the same files as WS2 (`src/app`, `src/main`), so it goes first. It also brings *Play together* into the game.
+1. **WS1.** Its branch holds the base 0.0.24 already. Touches the same files as WS2 (`src/app`, `src/main`), so it goes first. It also brings *Play together* into the game.
 2. **WS8**, 8 commits. `src/session`, `src/net`.
 3. **WS4**, 43 commits. Matter. Large, and WS6 draws what it makes. Better in two or three parts.
 4. **WS6**, 25 commits. `src/render`, the last one, because it draws the world of WS3 and the matter of WS4.
@@ -86,7 +129,6 @@ anew. For WS1 see the steps right above.
 
 | Patch | For | What it does |
 | --- | --- | --- |
-| `ws2-for-ws1-licences.patch` | WS1 | the page Licences shows TinyCC and glslang. Until then their texts lie in the app as `sdk/licenses/` (from `mods/sdk/licenses/`), because the licences ask for them |
 | `ws2-for-ws6.patch` | WS6 | the renderer calls the hook `sky`, and finds a pass by the name of its shader. Fits on WS6's `dec7fa8`, not on the base |
 
 `whole_phone_test.py` and `whole_phone_together_test.py` say "not tested" when no virtual phone is on. `whole_test.py` runs in `scripts/test.py` now (33.9 s, 16 checks).

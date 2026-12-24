@@ -37,7 +37,19 @@ fn use_it(text: const u8[:]) {
 fn press(text: const u8[:]) { use_it(text); print("- ", text); page(); }
 fn enter(field: const u8[:], text: const u8[:]) { ui::enter.clear(); data::say(ui::enter, text); use_it(field); print("- ", field, " = ", text); }
 fn slide(name: const u8[:], to: f32) { ui::number = to; use_it(name); print("- ", name, " = ", to); }
-fn is_there(text: const u8[:]) -> bool { for &x in ui::drawn { if x.text.starts_with(text) { return true; } } return false; }
+fn is_there(text: const u8[:]) -> bool {                          // a long sentence stands in several rows
+    for i in 0..ui::drawn.len {
+        if ui::drawn[i].text.starts_with(text) { return true; }
+        var whole: u8[>..] = [];
+        for j in i..ui::drawn.len {
+            if ui::drawn[j].what != "label" || whole.len >= text.len { break; }
+            if whole.len > 0 { whole.append(" "); }
+            whole.append(ui::drawn[j].text);
+        }
+        if whole.len > 0 && whole.starts_with(text) { return true; }
+    }
+    return false;
+}
 fn shows(text: const u8[:]) { if !is_there(text) { wrong("this is missing", text); } }
 fn hides(text: const u8[:]) { if is_there(text) { wrong("this should not be here", text); } }
 fn titled(text: const u8[:]) { if ui::drawn.len == 0 || ui::drawn[0].what != "card" || ui::drawn[0].text != text { wrong("the page should be called", text); } }
@@ -372,7 +384,7 @@ fn honest_about_code() {
 
 // What the game has no part for yet is told before a mod is turned on. This program reads matter/ (boils()), and no other folder.
 fn honest_about_today() {
-    shows("This version of Agon does not show the world yet.");
+    shows("Agon does not show the world yet.");
     put("mods/ana.ice/mod.json", "{ 'name': 'Ice', 'version': '1.0.0', 'author': 'Ana' }");
     put("mods/ana.ice/parts/fan.json", "{ 'add': { 'fan': {} } }");
     put("mods/ana.ice/shaders/finish.glsl", "// none");
@@ -380,18 +392,18 @@ fn honest_about_today() {
     put("mods/ana.smoke/world.goose", "fn on_part(p: agon::Part, t: agon::Tick) { agon::pour(p.at, 0.1, \"smoke\"); }\n");
     mods::scan();
     until_shown("Ice 1.0.0");
-    shows("Does nothing yet in this version of Agon: parts, shaders/finish.glsl");
-    shows("A part of it does nothing yet in this version of Agon: parts");       // its code; there are materials here
+    shows("Does nothing in Agon yet: parts, shaders/finish.glsl");
+    shows("A part does nothing in Agon yet: parts");       // its code; there are materials here
     let begun = data::read_items("matter");
     assert(begun == "*" && data::read_items("tools").len == 0);
     press("More about Ice");
     titled("Ice");
-    shows("Does nothing yet in this version of Agon: parts, shaders/finish.glsl");
+    shows("Does nothing in Agon yet: parts, shaders/finish.glsl");
     fits_on_the_screen("a mod that does nothing yet");
     press("Delete Ice");
     press("Delete");
     press("More about Smoke");
-    shows("A part of it does nothing yet in this version of Agon: parts");
+    shows("A part does nothing in Agon yet: parts");
     press("Delete Smoke");
     press("Delete");
     print("ok      what this version has no part for is told, also for a mod that is off");

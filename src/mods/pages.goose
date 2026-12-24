@@ -94,11 +94,12 @@ fn data_text(n: i32) -> const u8[:] { return data::text_of(paper(), n); }
 
 // ── rows ────────────────────────────────────────────────────────────────────────────────
 
+let WIDE = 44;                                                    // letters in one row of a phone: a row of the list draws one line and no more
 fn say_text(text: const u8[:]) {                                  // long texts take several rows
     var rest = trim(text);
     while rest.len > 0 {
-        var end = min(rest.len, 150);
-        if end < rest.len { while end > 60 && rest[end] != ' ' { end -= 1; } while end > 0 && rest[end] & 0xc0 == 0x80 { end -= 1; } }
+        var end = min(rest.len, WIDE);
+        if end < rest.len { while end > 0 && rest[end] != ' ' { end -= 1; } if end == 0 { end = WIDE; } while end > 0 && rest[end] & 0xc0 == 0x80 { end -= 1; } }
         var w = Widget { .. };
         data::say(w.text, rest[..end]);
         widgets.push(w);
@@ -452,7 +453,7 @@ fn rows_mods(all: Reach&) {
         let wrong = count_wrong(all);
         if wrong > 0 { put_way(View.Conflicts, with(t(all, "wrong", "Conflicts and mistakes: {1}"), str(wrong))); }
         let why = no_code_because(all);
-        if !world_is_drawn() { say_text(t(all, "not_drawn", "This version of Agon does not show the world yet. What mods change in it cannot be seen.")); }
+        if !world_is_drawn() { say_text(t(all, "not_drawn", "Agon does not show the world yet. What mods change in it cannot be seen.")); }
         if why.len > 0 && unit_runs { say_text(with(t(all, "some_code", "Not all code of mods runs now: {1}"), why)); }
         if why.len > 0 && !unit_runs { say_text(with(t(all, "no_code", "No code of mods runs now: {1}"), why)); }
     }

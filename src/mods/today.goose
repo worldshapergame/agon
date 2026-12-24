@@ -76,6 +76,6 @@ fn today_sentence(all: Reach&, at: i64) -> u8[>..] {
     look_at_code(at);
     let what, whole = idle_today(all, at);
     if what.len == 0 { return str(); }
-    if whole { return with(t(all, "idle_whole", "Does nothing yet in this version of Agon: {1}"), what); }
-    return with(t(all, "idle_part", "A part of it does nothing yet in this version of Agon: {1}"), what);
+    if whole { return with(t(all, "idle_whole", "Does nothing in Agon yet: {1}"), what); }
+    return with(t(all, "idle_part", "A part does nothing in Agon yet: {1}"), what);
 }
