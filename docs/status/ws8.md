@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 05:21 UTC)
+## Handover (read this first; refreshed 2026-12-24, 05:25 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
@@ -19,20 +19,16 @@
   | 04:42 | **landed at 05:12 as 0.0.24 (`f466a0e`): 110 tests, all passed, 1,670 s**, and the APK. The script did its own push from a second folder; my own folder stayed as it was |
 
 - **No landing now** (owner, 05:13): WS1 lands next, alone; then WS8, WS4, WS6. The owner sends the word. My landing is written down command by command below: *Landing WS8, step by step*
-- **Tried at 05:15:** WS1's newest (`04bafd4`) and this branch join with one conflict, `images/INDEX.md`, which a tool makes; the joined copy type-checks. Not run in this form
+- **The base as it is now, exactly 0.0.24, in two real windows (05:20):** no *Join* on the start page and no *Play together* in the menu, neither for Ana nor for Ben. Cause: `HAS_NET = false` in `src/app/app.goose:18`; WS1's
+  branch has no such switch any more. Picture: `images/4744478-20261224-0521-base-0024-two-windows-no-play-together.png`
+- **WS1's newest (`f1d26aa`, 05:19) and this branch** join with one conflict, `images/INDEX.md`, which a tool makes; the joined copy type-checks. Not run in this form
 - **After the landing:** two windows on exactly the base; `python3 tests/net/windows.py --lan` in the joined copy `build/others/all` (this branch is merged in there, `4bd1747`, type-checks, not built, not run)
 - **Not run on this newest state (`9232231`, base 0.0.23 merged in):** the whole suite, and any test after the merge except `contracts.py check` and `check_docs.py`. The machine was busy with the landing the whole time
 - **Is anything in the base a copy of work that its owner had not landed?** Looked at every file and every long line of the base 0.0.23 (04:43): no. `native/platform/compile.c` is the same as on WS1's branch, but WS2 wrote
   it (its patch of 23 December, 22:44), and WS1 had taken this patch early. In the game two comment lines in `rules/world.json` were written first by WS4; WS8 took them over on 23 December, 22:09
 - **Decided by the owner on 24 December:** there is no extra server. The host's device does the meeting part, players join its address. A rented server may come later, for playing with
   strangers. And the grey land (no. 8 below) is not WS8's any more: the list of what it is not went to the Architect and to WS6
-- **For WS1: two small patches, please take them** (both need `net::to_world` and `session::settings`, which are in the base since this landing)
-  ```bash
-  git merge origin/freebuff-base
-  patch -p1 < docs/status/ws8-for-ws1-rest.patch        # game.goose: a typed name counts at once, *Go to Ana* closes the page; profile/player.json: the name is kept
-  patch -p1 < docs/status/ws8-names-over-heads.patch    # the stand-in of ui: names over heads
-  ```
-  Both fit your `7e54447` and your `f2adfaf` (tried dry at 03:25). They ran in two real windows of the joined copy
+- **WS1 has taken both patches of WS8** (`65e653a`, 04:22: the name stays after a restart, names over heads). Nothing to do for WS1 here any more
 - **New between 02:43 and 03:50** (on this branch, not in the base)
   1. **Blue is only the next step** (plan `ws8-sheets.md` §2c): *Join dunes*, *Join this address*, *Let in*, *Go to Ana*, *Open this world to others*. *Stop sharing*, *Leave*, *Back* are quiet
      now and stand alone below the page. **The address field begins with the own network** (*10.7.0.*), so it is seen as a field, and only the last number has to be typed. `net/sheets` passed (67 s, 03:33).
@@ -230,8 +226,10 @@ For the day WS1 is in the base **and** the owner has sent the word. Before that:
 If something else comes out, stop there: until step 8 nothing has left this computer except my own branch.
 
 **Do all of it in one turn.** When a turn begins, the system takes over git's data of every second folder, and git then refuses to work there (*dubious ownership*, seen on 24 December, 05:14). So a landing folder of the
-last turn is useless, and a landing that is still running when the next turn begins cannot push. Tried today, on the state of the day: steps 1, 2, 5, 6 and 7 as they stand here, and step 3 in a copy with WS1's
-branch `04bafd4`. Steps 8 to 10 are what landed 0.0.24.
+last turn is useless, and a landing that is still running when the next turn begins would stop with the same words (not tried).
+
+**Rehearsed on 24 December, 05:20 to 05:25, with these lines:** steps 1, 2, 5, 6, 7 here; steps 3 and 4 in a clone, with WS1's newest (`f1d26aa`, 05:19) in the place of the base; step 8 with `scripts/test.py` instead of
+`scripts/land.py`; step 10 on the landing of 0.0.24. The rehearsal found one wrong line in step 5, it is repaired. Not rehearsed: the push itself, which is what landed 0.0.24.
 
 0. In every new terminal first:
    ```bash
@@ -294,7 +292,7 @@ branch `04bafd4`. Steps 8 to 10 are what landed 0.0.24.
    ```bash
    grep "^──\|^FAILED\|tests,\|another chat\|landed" $LOG;  grep -c "^ok" $LOG;  git ls-remote $GH refs/heads/freebuff-base
    ```
-   → at the end, after about 30 minutes: `NUMBER tests, all passed`, `Agon-v0.0.26.apk`, `landed … in freebuff-base on GitHub`.
+   → at the end, after about 30 minutes: `112 tests, all passed`, `Agon-v0.0.26.apk`, `landed … in freebuff-base on GitHub`.
    Between `── APK` and `landed` do not commit or push in my own folder: for these seconds its HEAD points to the landing.
    `FAILED`: the base is untouched; read the lines behind it. `another chat was faster`, or `ls-remote` shows another commit than step 2: somebody else landed. Stop with
    `kill -TERM -- -$(cat $LOG.pid)`, tell the owner, begin again at step 2

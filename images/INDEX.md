@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744478-20261224-0521-base-0024-two-windows-no-play-together.png`](4744478-20261224-0521-base-0024-two-windows-no-play-together.png): Exactly the base 0.0.24 (f466a0e) in two real windows (WS8): Ana's start page and menu, Ben's start page and menu. No Join and no Play together anywhere: the switch HAS_NET is still false, WS1 brings the last piece
 - [`4744576-20261224-0343-together-cable-out.png`](4744576-20261224-0343-together-cable-out.png): Two real games, each in a network of its own (WS8, windows.py --lan). From the left: the cable of ben is out, his page and that of ana; the connection is back; he has left and joined again over a line of 256 kbit/s: already in the world after 0.8 s; and his page there.
 - [`4744582-20261224-0337-together-blue-next-step.png`](4744582-20261224-0337-together-blue-next-step.png): Play together in two real windows (WS8), always before and after: the list of worlds, the page of the host, the page of a person. Blue is now only the next step, and the address field begins with the own network.
 - [`4744643-20261224-0236-together-mods-list.png`](4744643-20261224-0236-together-mods-list.png): Two real games with WS2's mods in a trial copy: Ben waits for the host's yes, Ben is in the world, and the question about the mods of Ana's world. The land behind is a flat grey plane, a known fault
