@@ -43,6 +43,9 @@
      and the files of pieces that it has, by their hashes, and the host leaves these out. In the test one shape is wrong: 328,512 bytes instead of 624,928, right again after 0.22 s instead of 0.43 s,
      22 regions and pieces stayed. What still comes whole: matter, circuits, and what belongs to no region (300 KB of the 328 are one placed piece). If a second difference comes within 10 s, everything is
      sent. Found on the way: equal regions of two devices have equal hashes, but not equal bytes (another order), so only the hash counts
+     **No radio:** this computer has no Wi-Fi card (one virtual cable card, no `ieee80211`, no rights to load a driver), so nobody has tried Agon over Wi-Fi yet. Instead `lan.py radio` (03:58, 04:00): lines that behave
+     like it, with assumed numbers. Two runs, every tick equal, nobody needed the world a second time. A phone that saves power (packets in bundles every 60 to 110 ms): in after 0.7 to 1.0 s, an own deed acts after
+     233 ms (300 for 19 of 20), before 84 on a good line; far from the router, 9 % lost in bursts: 181 ms (317); a gap of 1.5 s every 8 s: the world rests 1.6 s each time and goes on
   6. **Checked on this newest state** (03:29 to 03:52, base 0.0.21 merged in): `net/sheets`, `net/wire`, `net/heir`, `net/pieces`, `net/repair` (new), `session/door` (new), `session/save`, `session/recording`,
      `session/replay`, `session/hostile`: passed. `lan.py`: 4 of 4 right, twice. `nettest.py --spoil`: 36 wrong ticks after a change by hand, then right again. **Not run on it:** the whole suite, `net/land`,
      `net/mods`, `nettest.py --short/--away/--pieces`, `windows.py --wide`, WS2's test of two games with mods. The two real windows ran without the repair (no. 5): it came a few minutes later
@@ -336,9 +339,11 @@ What you have to know about the page:
 - **WS3:** level 127 holds what belongs to no region and the table of all regions with their hashes; which regions are in memory follows from the
   exact state alone; equal state gives equal region hashes; `begin_tick` says no until the regions near players are there; a way to say which
   regions an edit needs; taking a `detach` back; places on a piece are `at + turn × (scale × place)`
-- **WS1: `scripts/land.py` can push the wrong commit.** `freebuff git push <branch>` always pushes the HEAD of the chat's own folder. Who runs `land.py` in a second folder (`git worktree`), as I
-  did, would push something else. GitHub refuses it as long as the chat's own branch does not hold the newest base; if it does, **untested work would get into the base**. Cure: before `forward`, compare
-  `git rev-parse HEAD` of the chat's folder (`git worktree list`, first row that is not bare) with the commit to land, and stop if they differ
+- **WS1: `scripts/land.py` is repaired** (24 December, on the owner's order, by WS8; test `tests/app/land_test.py`, 13 cases, 12 s; the old script passes 2 of them). `freebuff git push <branch>` always sends
+  the HEAD of the chat's own folder. From a second folder the old script therefore sent something else, and untested work got into the base if that folder held the newest base. Now: (1) that HEAD points to the
+  tested commit for the seconds of the push, under git's own lock, no file changes; (2) the commit goes to the own branch first, and the base moves only when exactly this commit has arrived on GitHub; (3) an
+  edit or a commit in the folder of the landing while the tests run stops the landing (before, `git add -A` took it along untested). Looked back at all landings: since 0.0.12 the last commit of each holds only
+  files of the build. Three of 0.0.3 (23 December, 17:57 to 18:11) hold more: `src/matter/scenes.goose`, `tests/matter/cost_test.goose`, two notes of WS4; every full run since then has tested them
 - **WS1, WS3:** `world/clear` hit the limit of two minutes in my first landing on 0.0.20 (beside another test, while others used the machine), and passed in 69.8 s in the second. It needs a line in
   `LONGER`, or fewer rays
 - **WS4:** `matter::hash` should answer "0, there" for a tick in which no matter ran (now it never answers in a world without matter; the session goes on

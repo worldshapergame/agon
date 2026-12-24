@@ -9,7 +9,7 @@ It needs the program with the page (docs/status/ws8-for-ws1.patch) and with the 
   windows.py --memory        a mod of Ana counts; her game closes, and that of Ben goes on counting. Needs the world code of mods (WS2)
   windows.py --memory --kill the same with kill -9: Ben is alone then, so he waits a minute
   windows.py --lan           each game in a network of its own, with an address and a cable (tests/net/lan.py): Ben types the address, his cable is out for
-                             20 s, his line becomes slow (256 kbit/s), he leaves and comes back. Pictures in build/windows/lan"""
+                             20 s, he leaves and comes back over a slow line (256 kbit/s) and over lines like radio. Pictures in build/windows/lan"""
 import os
 import re
 import shutil
@@ -198,21 +198,22 @@ def lan():
     ben.picture('6-back')
     assert ben.has('ana') and ana.has('ben'), 'both are still in the same world'
 
-    for line in 'slow', 'wi-fi':
+    for line in 'slow', 'wi-fi', 'sleepy', 'edge':                   # the last two are like radio: lan.py
         cable.becomes(line)
         ben.tap('Leave')
         ben.wait(lambda: ben.has('Join dunes'), 'the list')
         time.sleep(2)
         start = time.time()
         ben.tap('Join dunes')
-        time.sleep(0.8)
-        ben.picture(f'7-loading-{line}')
-        ben.wait(ben.calm, 'the world of ana once more', 120)
-        print(f'left, and joined again on a line of the kind {line}: {time.time() - start:.1f} s, at least 3 of them only this test')
+        ben.wait(lambda: not ben.has('Join dunes'), 'an answer to the tap')
+        ben.wait(lambda: not ben.game.buttons(), 'the world of ana once more', 120)
+        print(f'left, and joined again on a line of the kind {line}: {time.time() - start:.1f} s, 0.7 of them the tap itself')
+        ben.wait(ben.calm, 'the world without a page')
         assert not ana.has('Let in'), 'whoever was let in is not asked for again'
         ben.page('Play together')
         ben.wait(lambda: ben.has('ana') and ben.has('ben'), 'both names')
-        ben.picture(f'8-in-{line}')
+        time.sleep(3)                                                # the shown time of a packet settles
+        ben.picture(f'7-in-{line}')
     time.sleep(3)                                                    # some more check values
     ben.close()
     time.sleep(1)
