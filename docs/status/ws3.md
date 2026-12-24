@@ -2,15 +2,15 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 08:58 UTC. The owner said: **do not land** until they give the word. The order is WS4 (`cc8ef49` or newer), WS6, then WS3. Nothing runs in the background.
+Updated: 2026-12-24 10:14 UTC. The owner said: **do not land** until they give the word. WS4 has landed (v0.0.28, `c58c7d9`, with `cc8ef49` in it), so the order is now WS6, then WS3.
 
-**Open: what kills the Adreno 810.** An APK that searches by itself is in `artifacts/`; **it needs one run on the real phone**, nobody else can answer it. All about it: "The driver of the real phone gives up" below. When the table is here: read which try stayed first and in which pass the others ended, and pass that to WS6 (lines for each case are there).
-**State: ready to land on the word.** The base v0.0.27 (`d254057`) is merged in. Changed in the code since `0d47afc`: only `src/world/pages.goose` (the land comes back after a crash of the driver; the first look goes to the chip in 48 small pieces) and the new test `world/lost`. **38 of 38 world tests passed** with exactly this code (`3f8a788`, 08:47 to 08:57, 560 s). The tests of the other packages did not run; a landing runs them all. **Before landing:** `git rm artifacts/Agon-v0.0.27-SEARCH-not-the-base-ws3.apk`.
+**State: ready to land on the word, after WS6.** The base **v0.0.28 (`c58c7d9`) is merged in** (`f6c2ced`, no conflict). **38 of 38 world tests passed** on it (10:04 to 10:13, 559 s). The tests of the other packages did not run; a landing runs them all.
+`src/world/pages.goose` now has the first look exactly as WS6 has it (`e6cb773`: 192 small pieces, spread over frames) and the repair after a crash (`renewed`). So the only file that both changed is the same on both sides.
+**Rehearsed in a copy:** WS6 `e6cb773` + v0.0.28 + this branch: conflicts only in `pages.goose` (solved as said) and `images/INDEX.md` (the landing makes it again); the whole game translates with 0 errors, the APK builds and draws the land on the virtual phone.
+**Before landing:** `git rm artifacts/Agon-v0.0.27-SEARCH-not-the-base-ws3.apk`. Until then it stays: its run on the real phone is still open.
+
+**What kills the Adreno 810** is still open. The crash is copied on the virtual phone, and small pieces keep it away there: "The driver of the real phone gives up" below.
 `LAND = true` alone in the base does not draw the land: dropped ("The phone", point 8).
-
-
-**Looking ahead to the landing (07:28), in a copy:** v0.0.27 + WS4 `cc8ef49` + WS6 `61a8376` + this branch merge without a conflict, and Goose translates the whole game, `world/again`, `world/saved`, `render/early` with 0 errors. Only translated: neither compiled further nor run.
-**It has to be WS4's `cc8ef49` or newer.** With the older `45d8e1a` (07:08) `world/again` and `world/saved` do not compile together with this branch (10 errors in `src/matter/saves.goose`, lines 35 and 36); alone, WS4's branch has no such errors. WS4 has repaired it since.
 Still open on WS6's branch (step 4 of the material list): water stays as hard as stone for a body, because nobody calls `world::liquid_recipes`. That stops no test.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
@@ -186,8 +186,8 @@ In the first pictures of try 0 the pass `learn 1` takes seconds on the virtual p
 ### Two repairs in WS3's own code (`src/world/pages.goose`, on this branch)
 
 - **After a crash of the driver the land never came back.** Agon opened the chip again, but the memory of the pages was empty and counted as made: sky and flat ground, also after 40 s, in a window with a pretended loss. The new test `world/lost` shows it: before the repair 48 of 48 rays saw a hole, after it 0, when the same world goes on and when it is opened again. `LAND` is still off in the base, so nobody had seen it.
-- **The first look goes to the chip in 48 small pieces** instead of one big one, each with the work of a usual frame, the same rays and at most the same number of pages. That is try 2 of the search. The search asks with rays in all 48 pieces, this branch only in every fourth, so its pieces are never heavier than those of try 2.
-  Price, old and new running at the same time (`world/live`, 12 jumps of up to 1,000,000 km): 41.5 s before, 43.7 s now, 0 holes in both. A first version asked 48 times and was more than twice as slow; the measurement found it. **38 of 38 world tests passed** with exactly this code (`3f8a788`, 08:47 to 08:57, 560 s).
+- **The first look goes to the chip in 192 small pieces**, as WS6 built it (`look_around`, `keep_pace`, `allow` in `pages.goose`). In the game they are spread over frames (`at_leisure`); where nobody asks for that, as in tests, all are made in one frame.
+  This morning this branch had 48 pieces in one frame; WS6's way is better, because the game goes on meanwhile. **38 of 38 world tests passed** with it (`b5460f4`, 559 s; `world/live` with its jumps 54.9 s).
 
 ### The same crash on the virtual phone, and what keeps it away (2026-12-24, from 10:03)
 
@@ -200,18 +200,19 @@ Why 1.7 and not 2: the old way takes 2.0 s in one piece here, exactly at the lim
 | 1 | as it was when the phone crashed: the land and the light of the first picture in one piece | 17.3 s | never | **gave up 1.8 s after the real picture began** (30.5 s) | below 50 ms | 2.9 s |
 | 2 | land in 48 pieces, all in one frame (my version of this morning); light in one piece | 14.0 s | 27.6 s | stayed | 1430 ms | 3.0 s |
 | 3 | land in 192 pieces, spread over frames; light in one piece | 15.6 s | 33.6 s | stayed | 1251 ms | 1.4 s |
+| 4 | land in one piece; every pass of the light by itself | 15.0 s | 27.3 s | stayed | 1223 ms | 1.7 s |
+| 0 | **land in 192 pieces, spread over frames; every pass of the light by itself** (WS6 `e6cb773`) | 14.3 s | 28.9 s | stayed | 367 ms | 1.1 s |
+| 11 | history not used | 17.7 s | never | **gave up 2.1 s after the real picture began** (36.1 s) | 156 ms | 3.9 s |
+| 12 | light followed for half the width and height (270 x 585) | 28.5 s | never | **gave up 1.8 s after the real picture began** (44.0 s) | 147 ms | 3.1 s |
+| 13 | a quarter of it (136 x 293) | 15.0 s | never | **gave up 1.8 s after the real picture began** (25.7 s) | below 50 ms | 2.5 s |
 
 Seconds count from the tap on *Start*. Longest piece and standstill come from a second round without a limit.
 
-**Not finished:** the other tries are running.
+**Not finished:** more tries are running.
 
-### For WS6: exact lines (`src/render/render.goose` of `bf2d5fb`)
+### For WS6: exact lines (`e6cb773`)
 
-1. **`run_pass`, line 277: the whole light of a picture is still one piece of work.** In the search every pass can be one of its own (try 3). In your file that is one new line below line 277, for the first pictures only, when everything is new and slow:
-   `if r.frame - r.began < 8 { gfx::flush(); }`
-   `gfx::flush` hands over what is recorded so far and does not wait. Perhaps not needed if try 2 stays on the phone, but a cheap safety. **Not run in this form**; the search does it in `native/vk/vk_frame.c` and also waits after every pass.
-2. **Do not cut history, bounces or sizes yet.** The table from the phone says first which pass it is. `resize` (lines 172 to 206) asks for 57.5 MB on this phone, nothing near a limit.
-3. If the table names a pass and only a few milliseconds, the fault is in that shader; try 4 says whether the rest of the light works without it. If try 5 or 6 is the first that stays, the time of the light itself is too long.
+**Being measured now;** the lines follow with the numbers.
 
 ### For WS1 and WS6: the crash tells the player what happened (`ws3-for-ws1-lost.patch`)
 
