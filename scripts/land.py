@@ -34,7 +34,7 @@ THERE = 'refs/agon/base'                                       # what GitHub's b
 CHATS = Path('/workspace/chats')                               # each chat has its own folder there, called like its home folder
 # True: the version stays as it is. It did until 2026-12-23, when Philipi asked for the next one; since then every landing adds 1 to the build.
 HOLD_VERSION = False
-MADE = re.compile(r'^(Agon-v[\d.]+\.apk|version\.txt|images/INDEX\.md)$')  # files that tools make; in a conflict they are made again
+MADE = re.compile(r'^(Agon-v[\d.]+\.apk|agonmod-source-v[\d.]+\.zip|version\.txt|images/INDEX\.md)$')  # files that tools make; in a conflict they are made again
 RAISED = re.compile(r'^(README\.md|docs/STATUS\.md)$')          # here the build writes the number of the new version
 
 
