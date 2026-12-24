@@ -93,7 +93,7 @@ void main() {
     Bit o = bit_load(i);
     int region = region_of(o.kind), level = region_level(region), count = link[L_SENSES].x;
     float speed = level_of(level).speed, size = level_of(level).cell * 16.0, mass = float(o.mass) * P16;
-    vec3 p = region_origin(region) + size * (vec3(o.pos) * P20);
+    vec3 p = region_origin(region) + size * (real_of(o.pos) * P20);
     Law cold = law_load(level, recipe_of(o.kind)), l = law_warm(cold, o.heat, mass);
     for (int k = 0; k < count; k++) {
         ivec4 a = link[L_SENSES + 1 + k * 2], b = link[L_SENSES + 2 + k * 2];

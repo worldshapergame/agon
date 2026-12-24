@@ -20,9 +20,33 @@ Bit bit_load(int i) {
     o.charge = f.w; o.mass = g.x; o.kind = g.y; o.wear = g.z; o.extra = g.w;
     return o;
 }
+// A liquid or a gas has no shape, and how its motion changes from place to place comes anew from the grid in every step. So between the steps of a tick it needs only three of its seven
+// values: place and volume, motion and heat, and what it is. Half of what a drop moved through the big memory in a step was the rest.
+Bit bit_load_some(int i) {
+    int s = value_of(i, 0);
+    ivec4 a = state[s], b = state[s + 16], g = state[s + 96];
+    Bit o;
+    o.pos = a.xyz; o.J = float(a.w) * P22; o.v = vec3(b.xyz) * P24; o.heat = float(b.w) * P8;
+    o.G.a = vec3(0.0); o.G.b = vec3(0.0); o.G.c = vec3(0.0); o.b.d = vec3(1.0); o.b.o = vec3(0.0);
+    o.charge = 0; o.mass = g.x; o.kind = g.y; o.wear = g.z; o.extra = g.w;
+    return o;
+}
+void bit_load_rest(int i, inout Bit o) {
+    int s = value_of(i, 0);
+    ivec4 c = state[s + 32], d = state[s + 48], e = state[s + 64], f = state[s + 80];
+    o.G.a = vec3(c.xyz) * P23; o.G.b = vec3(d.xyz) * P23; o.G.c = vec3(e.xyz) * P23;
+    o.b.d = vec3(f.xyz) * P22; o.b.o = vec3(float(c.w), float(d.w), float(e.w)) * P22;
+    o.charge = f.w;
+}
 float within(float x, float most) { return x < -most ? -most : x > most ? most : x; }
 int whole(float x, float most, float unit) { return near(within(x, most) * unit); }
 ivec3 whole(vec3 v, float most, float unit) { return ivec3(whole(v.x, most, unit), whole(v.y, most, unit), whole(v.z, most, unit)); }
+void bit_store_some(int i, Bit o, int wear) {            // wear: as it was
+    int s = value_of(i, 0);
+    state[s] = ivec4(o.pos, whole(o.J, 3.9, 4194304.0));
+    state[s + 16] = ivec4(whole(o.v, 0.99, 16777216.0), whole(o.heat, 65535.0, 256.0));
+    if (o.wear != wear) state[s + 96].z = o.wear;
+}
 void bit_store(int i, Bit o) {
     int s = value_of(i, 0);
     state[s] = ivec4(o.pos, whole(o.J, 3.9, 4194304.0));
@@ -188,7 +212,7 @@ void put(int j, Seen s, Corner c, int target, uint mark) {
         int q = int(atomicAdd(work[W_USED + target], 1u));
         if (q < USED) {
             work[W_CELLS + (target % 3) * USED + q] = uint(i);
-            atomicMax(work[W_ARGS_CELLS + target * 3], uint(q * 3 + 66) >> 6);
+            atomicMax(work[W_ARGS_CELLS + target * 3], uint(q + 64) >> 6);
         } else atomicOr(work[W_FAULT], FAULT_USED);
         list[CELLS + i] = stamp | uint(q < USED ? q : 0);
     }
@@ -199,15 +223,6 @@ void put(int j, Seen s, Corner c, int target, uint mark) {
     entry[j + 32] = uvec4(floatBitsToUint(s.D.a), (big(s) ? next | IS_BIG : next) | mark);
     entry[j + 48] = uvec4(floatBitsToUint(s.D.b), s.warm);
     entry[j + 64] = floatBitsToUint(vec4(s.D.c, s.conduct));
-}
-Seen entry_load(int j, vec3 cell) {
-    j = entry_of(j, 0);
-    vec4 p = real(entry[j]), v = real(entry[j + 16]), a = real(entry[j + 32]), c = real(entry[j + 64]);
-    uvec4 b = entry[j + 48];
-    Seen s;
-    s.p = cell + p.xyz; s.mass = p.w; s.v = v.xyz; s.room = v.w;
-    s.D.a = a.xyz; s.D.b = uintBitsToFloat(b.xyz); s.D.c = c.xyz; s.warm = b.w; s.conduct = c.w;
-    return s;
 }
 int extra_entry(int target) {
     int n = int(atomicAdd(work[W_POOL + target], 1u));
@@ -265,7 +280,7 @@ void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, f
             if ((m & 5) == 5 && (xz > 0.1 || xz < -0.1)) continue;
             if ((m & 6) == 6 && (yz > 0.1 || yz < -0.1)) continue;
         }
-        Seen q = entry_load(j, first);
+        Seen q = s;                                     // not read back from entry[]: whether a chip sees there already what it has just written is not something to rest on
         for (int k = 0; k < w.have; k++) if ((m >> k & 1) != 0) { Wall a = wall_in(w, k); q = mirrored(q, a, wall_far(a, f), weight); }
         int e = extra_entry(target);
         if (e >= 0) put(e, q, c, target, mark | IS_IMAGE);

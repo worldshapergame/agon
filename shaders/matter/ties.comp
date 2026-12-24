@@ -51,7 +51,7 @@ void main() {
     // The share that each one gives way: the light one more. Held: none.
     bool acts = step_ % every == 0;
     ivec3 v = state[value_of(i, 1)].xyz;
-    if (acts) v = near((1.0 - intBitsToFloat(link[row + TIE_WAS].w) * float(every)) * vec3(v));               // a cloth is wide and light: the air slows it
+    if (acts) v = near((1.0 - intBitsToFloat(link[row + TIE_WAS].w) * float(every)) * real_of(v));               // a cloth is wide and light: the air slows it
     link[row + 3] = ivec4(v, acts ? floatBitsToInt(held(g.z) ? 0.0 : 65536.0 * exact_rcp(float(g.x))) : -1);
 }
 #endif
@@ -62,7 +62,7 @@ bool apart(ivec4 at_, ivec3 v, int other, int k, out vec3 d, out float gives) {
     ivec4 to = tie(other, 2), w = to.w < 0 ? ivec4(0) : tie(other, k);                // who rests does not move, and does not give way
     d = vec3(0.0); gives = 0.0;
     if (to.w == 0 || w.w < 0) return false;
-    d = vec3(to.xyz - at_.xyz) * P20 + vec3(w.xyz - v) * P24;
+    d = real_of(to.xyz - at_.xyz) * P20 + real_of(w.xyz - v) * P24;
     gives = intBitsToFloat(w.w);
     return true;
 }
@@ -126,7 +126,7 @@ void main() {
             // The length is that between the places where they are: what the motion says now, the grid still has to allow.
             // Not while one end rests: that one would not hear of it. It wakes in the next tick, if this one moves.
             ivec4 end = tie(other - 1, 2);
-            vec3 d = vec3(end.xyz - at_.xyz) * P20;
+            vec3 d = real_of(end.xyz - at_.xyz) * P20;
             float most_ = smaller(row, other, 0) * LONG * float((to_ >> 16) + 1);
             if (end.w < 0 || (end.w > 0 && pulls[k] <= smaller(row, other, 1) && exact_dot(d, d) <= most_ * most_)) continue;
             link[to_at(row, q)][k] = 0; link[pulls_at(row, q)][k] = 0;

@@ -26,6 +26,10 @@ const float P22 = 0.0000002384185791015625, P23 = 0.00000011920928955078125, P24
 // Rounded to the nearest whole number, halves away from zero. Cutting off would slow everything down (2 % per second).
 int near(float x) { return int(x + (x < 0.0 ? -0.5 : 0.5)); }
 ivec3 near(vec3 v) { return ivec3(near(v.x), near(v.y), near(v.z)); }
+// A whole number as a decimal. One above 2^24 does not fit: it lies between two decimals, and Vulkan lets every chip take the one it likes. A computer takes the nearer one, and
+// a chip that cuts off gives other sums after one tick. So every number that may be that large goes through here: both parts fit, and adding them rounds to the nearer one everywhere.
+float real_of(int x) { return float(x >> 12) * 4096.0 + float(x & 4095); }
+vec3 real_of(ivec3 v) { return vec3(real_of(v.x), real_of(v.y), real_of(v.z)); }
 
 // 0: seven per particle: first MOST particles that this tick calculates, then MOST that sleep (rest.glsl).
 //    One particle: place, volume | motion, heat | gradient row, shape xy | row, shape xz | row, shape yz |
@@ -44,6 +48,7 @@ const int CELLS = BRICKS * 512;          // and from 2 x CELLS on, per node wher
 layout(std430, binding = AT_MATTER + 3) buffer Sums { ivec4 sum[]; };
 // 4: per node: motion, share of the cell that is filled. Behind them four temperatures per value
 layout(std430, binding = AT_MATTER + 4) buffer Nodes { vec4 node[]; };
+layout(std430, binding = AT_MATTER + 4) buffer NodesOne { float node_one[]; };         // the same, one by one: who writes one value of four must not touch the other three
 const int ALONE = BRICKS * 640;
 // 5: per brick BRICK values: a head, then its eight tables of neighbours
 layout(std430, binding = AT_MATTER + 5) buffer Bricks { uvec4 brick[]; };
