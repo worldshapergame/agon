@@ -383,17 +383,17 @@ fn runs_code(id: const u8[:]) -> bool {
 fn is_coming() -> bool { return is_compiling() || on_its_way || unit_ready && runner_there; }
 // Why this device runs no new code of mods, whatever the mods are; nothing: it can.
 fn no_code_because(all: Reach&) -> u8[>..] {
-    for &s in said { if s.error && s.id.len == 0 { return str(s.text); } }
     if unit_ready && !runner_there { return t(all, "no_runner", "this version of Agon has no part that runs it"); }
+    for &s in said { if s.error && s.id.len == 0 { return str(s.text); } }
     return str();
 }
 // A sentence for a mod that is on and has code that does not run now; nothing: it runs.
 fn idle_code(all: Reach&, m: const Installed&) -> u8[>..] {
     if !m.code || !is_on(m.id) || runs_code(m.id) { return str(); }
     if fault_of(m.id) >= 0 || trouble_of(m.id).len > 0 { return t(all, "idle", "Its code does not run."); }
+    if is_coming() { return t(all, "compiling", "Its code is being made ready and does not run yet."); }
     let why = no_code_because(all);
-    if why.len > 0 { return with(t(all, "idle_because", "Its code does not run: {1}"), why); }
-    return if is_coming() { t(all, "compiling", "Its code is being made ready and does not run yet.") } else { t(all, "idle", "Its code does not run.") };
+    return if why.len > 0 { with(t(all, "idle_because", "Its code does not run: {1}"), why) } else { t(all, "idle", "Its code does not run.") };
 }
 // The same for its shader hooks. agonc names the hooks that nothing in this version calls (a note about a file in shaders/).
 fn idle_graphics(all: Reach&, m: const Installed&) -> u8[>..] {

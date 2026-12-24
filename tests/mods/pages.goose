@@ -324,8 +324,8 @@ fn honest_about_code() {
     shows("Jam: Its graphics code does not run: the compiler is missing in this version of Agon");          // on, and it has a shader
     press("Clock 1.0.0");
     shows("Clock: Its code is being made ready and does not run yet.");
-    until_shown("No code of mods runs now: the compiler is missing in this version of Agon");
-    shows("Clock: Its code does not run: the compiler is missing in this version of Agon");
+    until_shown("Clock: Its code does not run: the compiler is missing in this version of Agon");
+    shows("No code of mods runs now: the compiler is missing in this version of Agon");
     press("Clock: Its code does not run: ");
     titled("Clock");
     assert(is_flipped("On"));
