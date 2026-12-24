@@ -40,7 +40,7 @@ struct Rest { at: core::CellPos = core::CellPos { .. }, on: u32 = 0, sum: u64 = 
 struct Stub { key: core::RegionKey = core::RegionKey { .. }, hash: u64 = 0 }                                       // a region that lies in the file
 
 root struct World {
-    ready: bool = false, seed: u64 = 0, style: u32 = 0,
+    ready: bool = false, seed: u64 = 0, style: u32 = 0, number: u32 = 0,
     items: Item[>..<] = [], dots: Dot[>..<] = [], things: Thing[>..<] = [], texts: u8[>..] = [], rests: Rest[>..<] = [], cuts: u64 = 0,
     stubs: Stub[>..<] = [], calls: i64 = 0, far: i64 = 0,           // far: regions farther than this from every body are let go; 0: never
 }
@@ -349,7 +349,8 @@ var slow = 0;                                                                   
 fn sdf(w: const World&, p: float3) -> f32 { return p.y; }
 fn raycast(w: const World&, o: float3, d: float3, reach: f32) -> RayHit, bool { return RayHit { .. }, false; }
 fn ray_from(w: const World&, from: core::FinePos, d: float3, reach: f32) -> RayHit, bool { return RayHit { .. }, false; }
-fn preview(w: World&, stroke: u32, e: const Edit&) {}
+fn preview(w: World&, stroke: u32, e: const Edit&, of: core::EditId = core::EditId { .. }) {}
+fn preview_point(w: World&, stroke: u32, p: const StrokePoint&) {}
 fn preview_piece(w: World&, id: core::PieceId, to: const Piece&) {}
 fn preview_end(w: World&, stroke: u32) {}
 fn prepare_frame(w: World&, view: const core::View&, hidden: core::PieceId) {}

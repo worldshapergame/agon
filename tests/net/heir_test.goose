@@ -62,6 +62,7 @@ fn deliver() {
 var acts = true;
 var strokes: u32[4] = [0; 4];     let none: u64[1] = [1];
 var states: u64[>..] = [];        // of tick t on device i: t * 4 + i
+var led: bool[4] = [false; 4];    var first_clock = -1;                                 // what the newest host remembered when it began
 var compared = 0;                 var stood: i64[4] = [0; 4];
 fn step(i: i64, n: net::Net&, s: session::Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&) {
     if !runs[i] { return; }
@@ -74,6 +75,14 @@ fn step(i: i64, n: net::Net&, s: session::Session&, w: world::World&, m: matter:
             let allowed = match x { Rule => false, _ => true };             // the rules of this test stay as they are
             if allowed { session::submit(s, x); }
         }
+    }
+    let leads = s.ready && s.role == session::Role.Host && !s.open && !n.gathering;
+    if leads && !led[i] { first_clock = clock_of(s); }
+    led[i] = leads;
+    if leads {                                                              // what a mod remembers, new in every tick: only the host knows it
+        var t: u8[>..] = [];
+        format_int(t, s.tick);
+        session::keep(s, "mod:clock", t);
     }
     session::clock(s, now, 60.0);
     let from = s.tick;
@@ -136,6 +145,13 @@ fn everybody_in(count: i64) -> bool {                                      // al
     return hosts == 1 && one(0, n0, s0, count) && one(1, n1, s1, count) && one(2, n2, s2, count) && one(3, n3, s3, count);
 }
 fn wait_for(count: i64, most: i64) -> i64 { for k in 0..most { if everybody_in(count) { return k; }  frame(); }  return -1; }
+// What mods remember: how old is the clock here? And the section with this name: how many bytes, and the sum of them.
+fn clock_of(s: const session::Session&) -> i64 { var t: u8[>..] = [];  if !session::kept(s, "mod:clock", t) { return -1; }  let v, ok = parse_int(t[..]);  return if ok { v } else { -1 }; }
+fn memory_of(s: const session::Session&, name: const u8[:]) -> i64, u64 { var t: u8[>..] = [];  let there = session::kept(s, name, t);  return t.len, hash(t[..]); }
+fn same_memory(name: const u8[:], len: i64) -> bool {
+    let a, x = memory_of(s0, name);  let b, y = memory_of(s1, name);  let c, z = memory_of(s2, name);  let e, v = memory_of(s3, name);
+    return a == len && b == len && c == len && e == len && x == y && x == z && x == v;
+}
 fn worlds() -> i64 { return s0.worlds + s1.worlds + s2.worlds + s3.worlds; }
 fn allow(yes: bool) {
     let rule, there = session::rule_number(s0, "goes_on");
@@ -162,6 +178,21 @@ fn ::main() {
     frames(300);
     compare(1);
 
+    // What mods remember reaches every guest within ten seconds, also much of it on a line that loses one packet in 20. What is gone goes everywhere.
+    var much: u8[>..] = [];
+    for i in 0..200000 { much.push(rand_int(r, 256) as! u8); }
+    session::keep(s0, "mod:much", much);
+    session::keep(s0, "mod:rain", "since noon");
+    frames(780);
+    must(same_memory("mod:much", 200000) && same_memory("mod:rain", 10), "what mods remember did not arrive");
+    must(clock_of(s1) > s0.tick - 800 && clock_of(s1) == clock_of(s2) && clock_of(s1) == clock_of(s3), "a clock that is too old");
+    session::keep(s0, "mod:rain", "");
+    much[7] = much[7] ^ 1;
+    let sent = n0.peers[0].bytes_out;
+    frames(610);
+    must(same_memory("mod:much", 200000) && same_memory("mod:rain", 0), "a section that is gone, and one that stays");
+    print("what mods remember: 200 KB arrived everywhere on a bad line, a section that went is gone everywhere; the clock of Ana is ", s0.tick - clock_of(s1), " ticks old");
+
     // 1. A guest whose own line is broken for eight seconds calls the others. They have not lost the host, so nothing happens, and it goes on.
     let before = worlds();
     for i in 0..4 { cut[3 * 4 + i] = i == 0;  cut[i * 4 + 3] = i == 0; }
@@ -176,6 +207,7 @@ fn ::main() {
     // 2. The host vanishes, many times at different moments; here once with everything that follows.
     let last = s0.tick;
     let mine = s2.own;
+    let remembered = clock_of(s1);
     runs[0] = false;
     let left_us = now;
     var plays = -1.0;                                                       // the first one plays on: Ben, who had missed nothing
@@ -188,10 +220,13 @@ fn ::main() {
     must(took >= 0, "nobody took over");
     must(n1.hosting && s1.host.slot == s1.me.slot && !n2.hosting && !n3.hosting, "the wrong one took over");
     must(worlds() == before, "somebody needed a new state");
+    let ticks_lost = last - first_clock;
+    must(first_clock > 0 && first_clock >= remembered && ticks_lost < 200, "the next host remembers too little");
+    print("what mods remember was ", ticks_lost, " ticks old when the host vanished");
     print("the host vanished at tick ", last, ": Ben plays on with Ana after ", (plays / 100.0) as! i64 / 10.0, " s, Cleo, who was still behind, after ", (took / 60.0 * 10.0) as! i64 / 10.0, " s; nobody needed a new state");
     let handed = s1.tick;
     must(handed <= last + 120, "tick");
-    frames(300);
+    frames(700);                                                            // long enough for the first round of the new host
     must(s2.seats[s2.me.slot].last >= mine, "orders that were on their way are lost");
     compare(1);
 
@@ -199,11 +234,13 @@ fn ::main() {
     must(net::say_goodbye(n1, s1), "a goodbye");
     for k in 0..60 { if net::everybody_knows(n1) { break; }  frame(); }
     let left_at = now;
+    let clock1 = clock_of(s1);
     net::leave(n1, s1);
     put_on_the_way(n1, 1);
     runs[1] = false;
     let took2 = wait_for(2, 1200);
     must(took2 >= 0 && n2.hosting && worlds() - s1.worlds == before - s1.worlds, "Ben should be the host now");
+    must(first_clock >= clock1 - 3, str("Ben should remember what Ana did: ", clock1, " and ", first_clock));
     print("Ana left on purpose: ", ((now - left_at) / 10.0) as! i64 / 100.0, " s later Ben is the host, nobody needed a new state");
     frames(300);
     compare(1);
@@ -218,9 +255,12 @@ fn ::main() {
     must(everybody_in(3) && s0.me.slot == 0 && session::people(s0)[0].right == session::Right.Owner, "the owner is back");
     let had = worlds();
     must(net::give(n2, s2, core::PlayerId { slot: 0 }), "give it back");
+    let clock2 = s2.tick;
     frame();
     let took3 = wait_for(3, 1200);
     must(took3 >= 0 && n0.hosting && !n2.hosting && s2.host.slot == 0 && worlds() <= had + 1, "the owner should be the host");
+    must(first_clock >= clock2 - 3, str("the owner should remember what Ben did: ", clock2, " and ", first_clock));
+    must(same_memory("mod:much", 200000) || !runs[1], "much");
     print("the owner came back and took the world back after ", (took3 / 60.0 * 100.0) as! i64 / 100.0, " s; Ben and Cleo play on");
     frames(300);
     must(everybody_in(3), "three players");

@@ -141,7 +141,7 @@ address, right, and a secret of this session (parcel 11). Without that no guest 
 | leaves | It writes one more list, which it does not run itself: `NewHost`, `Leave`. It waits until everybody has confirmed that list, at most 0.6 s. Who runs it knows the new host |
 | hands over and stays (*Take it back*) | The same with `NewHost` alone; it runs that list, too, and is a guest from then on |
 | vanishes | After 5 seconds of silence the guests call the next one: the lowest place that has the whole world. Whoever is that waits for such a call. The secret of the session proves it. Two devices that have both lost the host are enough reason; one alone may just have lost its own line |
-| vanishes, and only one guest was there | It waits for a minute like today, then it goes on alone |
+| vanishes, and only one guest was there | It waits for a minute like today, then it goes on alone. **Shorter, if it is certain:** when a game has crashed or was killed but its device is still on, the system of that device answers every packet with "nobody listens at this port" (ICMP). After 1.5 s of silence the guest lets its own system report such answers (`net_hear_refusals`: `IP_RECVERR` on Linux and Android, `SIO_UDP_CONNRESET` on Windows). Three of them and five seconds of silence: it goes on. A broken line of its own brings no such answer, so it still waits then. Some firewalls keep the answer back: then a minute, as before |
 
 - Each candidate is called for 4 seconds, then the one after it. If the old host is heard again before somebody has answered, nothing happened.
 - The new host first **gathers**, for at most 1.5 seconds: a guest that has newer lists than it hands them over (parcels 12 and 13). So nothing is lost that
@@ -151,7 +151,7 @@ address, right, and a secret of this session (parcel 11). Without that no guest 
   a new secret. When the owner sets `goes_on` back to 0, parcel 11 is one byte: forget what you know.
 - Whoever is sent away or refused is out: it calls nobody and does not lead.
 - Somebody who is behind gets the missing lists as fast as the line allows, not one packet per turn.
-- The `State` of world code goes to the next host every 10 seconds: as soon as WS2 has world code.
+- What mods remember (`State`) goes to every guest every 1 to 10 seconds: §6e.
 
 Parcels: 11 the family (nearby and ask 1, right for new people 1, secret 16, how many 1; per person: place, right, has the world: 1 each, key 32, address 18),
 12 give me the lists after this tick (8), 13 the lists after this tick (8; then size and bytes of each).
@@ -165,12 +165,33 @@ Parcels: 11 the family (nearby and ask 1, right for new people 1, secret 16, how
 | Only the guest that places it | The host asks that guest (parcel 5), gets the file (6), checks the hash. The order waits in the host's inbox meanwhile; the guest's other orders go on |
 | The host, not all guests | The host asks every guest "do you have this?" (7). A guest says yes (8), or asks for the file and says yes afterwards. The order waits until all have it: 2 seconds for a guest that does not answer, **up to a minute for one that is just getting the file**. The piece comes later then, but nobody stands still. Measured before with 2 seconds for everybody: a guest on a bad line stood still for 53 seconds because of a piece of 2 MB |
 | A guest still lacks it when its tick comes | It waits with that tick, as for a missing list |
+| Somebody **joins** while such an order is on its way | It gets the world before that order, and then waits for the file with the tick that needs it: on a bad line 2.7 s for 100 KB. Its own place in the world comes only after that tick. Until then everything it does is turned down on its own device, so the page *Joining* stays until the place is there ("Almost there") |
 | Nobody (or it is no piece, or nothing came for 10 seconds) | The host puts the number 0 in its place. Nobody has number 0, so everybody refuses the order alike |
 
 - A file goes in parts of 32 KB, at most 16 MB; the host takes at most 4 at the same time. Only from somebody who may build.
 - Nobody keeps a list of who has what between connections: whoever connects again is asked again.
 - A guest that gets the whole state again keeps its own files.
 - Not used yet: `Person.body`, the look of a player, is a piece, too. Until somebody sets it there is nothing to fetch.
+
+## 6e. What mods remember (`src/session/memory.goose`)
+
+Only the host runs the world code of mods. What it remembers (`State`) lies in the world as sections that `session::keep` writes: `mod:<name>`, and `mods:at`
+with the tick. A guest gets them with the state when it joins. After that it knows nothing new, so the next host would begin with an old State.
+
+- Every 60 to 600 ticks the host makes a **round** (its bytes divided by 16, so about 1 KB/s for one guest; most mods remember little, then it is every second): the names of all its sections, and the bytes of those that somebody does not have yet. A section that the round
+  does not name is gone. Nothing has changed: nothing is sent. Without mods with world code there is never a byte. And none while nobody may go on without the
+  owner (`goes_on`) or keep a copy (`copies`), which is how every world starts. Once one of them is switched on, the next round has all that was missed.
+- A guest takes a round only when it is whole, before a tick. So all sections are of the same tick.
+- The next round begins when everybody has read this one. So a slow line makes State older for all, instead of never finishing.
+- Whoever joins has everything from its state. Whoever came back, or has a new host, gets everything once more: the new host does not know what they have.
+- **The host leaves on purpose** (`say_goodbye`, `give`): the next host gets a round at once, before the last list. It waits for it, at most 0.3 s, and at most
+  1 s when a part is there already.
+- **The host vanishes:** State goes back to the last round. That is 1 second for little and at most 10 seconds for much, plus the way. The world itself loses nothing.
+- Names that belong to `session`, `world`, `matter` and `logic` are not taken from anybody.
+- WS2 has to do nothing: after a change of the host its `is_another_world` sees another tick in `mods:at` and takes State from the world.
+
+Parcel of the session: 9 a part of a round: size of the round, place of this part, bytes (64 KB at most). A round: how many sections; for each its name, then 0 (as
+before) or its size plus one, and its bytes.
 
 ## 7. Interfaces
 

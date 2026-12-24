@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 00:40 UTC. Everything is committed; nothing runs in the background.
+Updated: 2026-12-24 02:27 UTC. Everything is committed; nothing runs in the background.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -25,9 +25,15 @@ Updated: 2026-12-24 00:40 UTC. Everything is committed; nothing runs in the back
   new test found on the way are gone: a ray that nearly touched ice saw thin sheets of it, and a brick could belong to two pages when bricks ran short.
 - **Sharp while moving:** at the phone's size and limits a picture on the way is nearly the one after standing still (0.04 to 1.4 of 255 apart; the
   most at 320 m/s; turning fast, up to 7 % of the pixels are two or more levels coarser for a moment). Cells stay about two pixels wide. Lists: 2,048 instead of 4,096 (8 MB less); if they ever run short, cells get wider as with bricks.
-- **Together with the others:** the common base on GitHub (`freebuff-base`, Agon v0.0.17, 141e64b) is merged into this branch, without conflicts. All 80 tests of all packages
-  were run on it (commit 3bf244a) and passed. After that came solid or liquid: 11 tests that it touches were run again and passed. The APK builds (3.48 MB; not
-  committed: landing makes it; not started on a phone). Close to the limit of 120 s on a busy computer: `world/live` (100 s), `world/pages_edits` (96 s), `world/rays` (90 s).
+- **Together with the others:** the world is in the common base on GitHub: `freebuff-base` = Agon v0.0.19 (445a9a9), landed on 2026-12-24 at 02:25 with `scripts/land.py`: 86 of 86 tests passed in 1,063 s,
+  the APK was built (not started on a phone). In it: the doors, previews, the cure at soft edits, the fast first start and the patch of WS2. Close to the limit of 120 s on a busy computer:
+  `world/pages_edits` (75 to 110 s), `world/live` (100 s), `world/rays` (90 s). So do nothing heavy beside a landing.
+- **The first start waits for nothing** (`world::warm`, `ws3-pages.md` §3). A device that has to translate the shaders first: buttons after 2.3 to 3.0 s (before 8.0), the first tap is answered after 0.2 to 0.7 s
+  (before 19.7), measured in a window on this computer. That was what stopped `app/shell` and `app/check` in three landings: the pages stood still for up to 5 s, and a tap in that time was lost.
+- **A mod that leaves `terrain/` alone leaves the land alone** (patch of WS2, thank you): `world::reload` made the whole land new whenever any data changed.
+- **Doors** (plan and how: `ws3-exact-edits-terrain-regions.md` §11): a cut exactly as thick as the wall leaves no skin: 0 of 400 rays stop (before 235), no pixel shows stone (before 2,841 of 3,200),
+  the sun falls through. `distance` tells the full room up to 1 m (50 cm in a door of 1 m, before 0 to 12.5). The body of the player walks through 9 kinds of openings, 27 of 27 times.
+  Tests: `world/flush`, `world/room`, `world/doors`.
 - **What was built is saved** (`src/world/region.goose`, plan and layout of the bytes: `ws3-storage.md`). Edits lie in regions; a region is
   written, read and compared on its own; every region and the whole world have a number that is always up to date. Removed edits keep their
   place in the order, also through a file. 100,000 edits: 56 bytes each, written in 20 to 30 ms, read in 300 to 460 ms. `world/regions`: in one go, region by region,
@@ -37,16 +43,21 @@ Updated: 2026-12-24 00:40 UTC. Everything is committed; nothing runs in the back
 - **Solid or liquid:** `distance` goes through liquids to what is solid, `liquid(w, at)` says which liquid is at a place, `liquid_recipes(w, which)` says which recipes
   flow. A pool calculated by hand (18 places) and 16,000 random places: none wrong. Without liquids nearby no answer changes. **Nobody calls
   `liquid_recipes` yet, so in the game water is still solid.**
+- **What a finger draws is seen at once** (`src/world/preview.goose`, `src/session/shown.goose`, `ws3-pages.md` §8). `session::show_own` shows every own stroke and shape that still waits for its tick or for
+  the host, and the root program calls it. **Whoever draws only calls `session::submit`.** `world/strokes`: a guest draws three strokes and a ball, the host answers after 170 ms: on average 14 of 57,600 pixels
+  differ from drawing without a way (without previews 5,756), 216 at worst: a tip that comes one picture later. **Not seen in the game yet:** `LAND` in `src/main/game.goose` is false until `render` draws the
+  world (WS6), and no tool draws yet: `src/build` is empty (WS7).
+- **"Nothing is this near" is true now, also at soft edits.** `world/pages_edits` had failed in 1 of 4 runs. The cause was old: where two soft surfaces run nearly the same way, their fillet sticks out beyond
+  both, and beside a Flatten brush the old ground was forgotten. Rays and pages could leap through. `world/sure` finds it in half a minute on the processor: 113 of 380,000 places were wrong, now 0.
 - **Tests with assertions** for pages: `world/rays`, `world/rays_edits` (every pixel's ray against the exact one), `world/pages` and `world/pages_edits`
   (does every ready page tell the truth, 12 views), `world/live` (moving), `world/building`, `world/clear` (water and glass),
   `world/sharp`, `sharp_balls`, `sharp_fly`, `sharp_high` (sharpness while moving), `world/empty` (no world is open), `world/regions`, `world/saved`.
 
 **Not good yet**
 
-- **Openings (found on 2026-12-24, plan: `ws3-exact-edits-terrain-regions.md` §11).** A door cut out of a wall with a block exactly as thick as the wall keeps a skin
-  of stone: seen in the picture, and 235 of 400 rays stop there. And in every doorway `distance` says much less than it really is, so a body does not fit through.
-  `world/flush` measures both and only prints them.
-
+- The room in openings costs about 0.1 ms for a question on this computer, up to 0.4 ms in a tangle of 40 round cuts; there it can say up to 5 cm too little. A frame of the walking body: 1 to 3 ms on average
+  in a door on a busy computer, 17 ms at worst. How long it takes on a phone is not known.
+- Outlines: with the new rule for rays 0.5 % of the pixels of a test scene changed, all at edges, less than a pixel wide. Which of both is nearer to the exact picture was not measured.
 - **Far away:** white gravel is missing, borders of materials are jagged by 1 or 2 pixels, rims of ditches 200 m away have teeth of 1 to 3 pixels, thin
   overhangs are cut off. Cells are about as wide as a pixel there.
 - Very wide soft shadows (a ball 10 m up) have faint steps where a page ends: how near a ray to the sun passes something is known only in pages it enters.
@@ -61,19 +72,14 @@ of pages came from slopes that asked a free page next door; all four places of a
 
 **Next, in this order**
 
-1. **Land.** WS4, WS6 and WS8 wait for the world. `scripts/land.py` stops at its last step on this computer: the local branch `freebuff-base` is an empty
-   start commit of this cloud project that has nothing to do with Agon ("has commits that are not in yours"). **The owner was asked whether the world may
-   go into the common version, and has not answered yet. Until then only this branch is pushed.**
-2. **Openings** (see "Not good yet"): first the skin (`march` in `question.goose`, `trace_find` in `trace.glsl`: stop only in real matter; count the steps with
-   `cost.py`), then `distance` (nearest real place on the shapes nearby). Then turn the two printed flaws of `world/flush` into assertions.
-   What the others asked for: `ground_at(p)` for WS4 in place of `shaders/matter/walls.glsl`; WS6 can put `shaders/render/world.glsl` onto `trace.glsl` now
+1. **Loose pieces** (step 4): `docs/plans/ws3-pieces.md` has the plan with all decisions. Begin with its steps 1 and 2 together (groups on both halves, the table, solid and seen at the same time): about one burst.
+2. What the others asked for: `ground_at(p)` for WS4 in place of `shaders/matter/walls.glsl`; WS6 can put `shaders/render/world.glsl` onto `trace.glsl` now
    (next *other* recipe inside clear matter: `met.next`, `met.clear`; what lies at a point: `trace_recipe`; what moves: not yet).
-3. Previews of strokes (`ws3-pages.md` §7), faint steps in wide shadows.
-4. Pieces (step 4; then `world::distance` can leave out the bodies 1 to 16), Grab, `let_go` (regions that nobody is near leave the memory: `ws3-storage.md` §7), travel (6).
+3. Grab, faint steps in wide shadows, `let_go` (regions that nobody is near leave the memory: `ws3-storage.md` §7), travel (6).
 
 **Tools** (this computer has 4 cores now, 2 before the last restart: run three or four things at a time, not more)
 
-- Build tests: `python3 tests/world/tools/build.py rays rays_edits pages pages_edits live building clear sharp sharp_fly regions saved liquid flush view look`. Run one: `TEST=live AGON_ONLY=moves THREADS=1
+- Build tests: `python3 tests/world/tools/build.py rays rays_edits pages pages_edits live building clear sharp sharp_fly regions saved liquid flush room doors preview sure view look`. Run one: `TEST=live AGON_ONLY=moves THREADS=1
   tests/world/tools/look.sh /tmp/x.png x 280`. Parts (`AGON_ONLY`): live: moves, rise, jumps; pages: land, all; rays: ditch, land, poles; clear: tank, random, short; sharp: turn, fly, high, balls, run, space (it takes any of them); regions: saving, values, damaged, speed, picture. (`saved` takes a minute to build: the whole game is in it.)
   `KEEP=folder` before `look.sh` keeps every picture a test makes.
   `halves`, `halves_edits`, `smooth`, `ask`, `truth`, `index`, `memory`: `tests/world/tools/quick.sh world/halves`. **Read what they print: the exit code of
@@ -92,7 +98,7 @@ of pages came from slopes that asked a free page next door; all four places of a
   `docs/plans/ws3-exact-edits-terrain-regions.md`, `docs/plans/ws3-pages.md`
 - **Gives to others:** `world`, `edits.glsl`, `trace.glsl`, page buffers, region bytes and hashes, the kind `terrain`
 - **Requests to other workstreams:** WS8: swimming can begin: `world::liquid` at the feet and at the eyes. WS4 or WS6, whoever loads the recipes: call `world::liquid_recipes`
-  and `world::clear_recipes` with the numbers of the recipes that flow and that light goes through. WS1: `tools/screenshot.py` line 263: Xvfb sometimes needs longer than 10 s to close on a busy computer, then `app/shell` fails;
-  `scripts/land.py` cannot land where the local `freebuff-base` is the empty start commit of a new cloud project
+  and `world::clear_recipes` with the numbers of the recipes that flow and that light goes through. WS1: `tools/screenshot.py` line 263: Xvfb sometimes needs longer than 10 s to close on a busy computer, then `app/shell` fails. WS7 and WS8: a stroke under the finger: `world::preview`, `preview_point`, `preview_end` in the frame
+  in which the real edit has arrived
 - **Blockers:** none
 - **Tools of this workstream:** `tests/world/tools/`: `quick.sh` (one test), `look.sh` (one picture), `push.py` (GitHub)

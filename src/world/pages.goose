@@ -30,7 +30,7 @@ struct Touched { lo: Spot = Spot { .. }, hi: Spot = Spot { .. }, coarsest: i32 =
 struct Window { lowest: i64[3] = [0; 3], known: bool = false }         // its lowest block, counted in the world; known: its words belong there
 
 root struct Pages {
-    ready: bool = false, limits: Limits = Limits { .. },
+    ready: bool = false, made: bool = false, limits: Limits = Limits { .. },
     memory: gfx::Handle = gfx::Handle { .. }, pool: gfx::Handle = gfx::Handle { .. },
     plan: gfx::Handle = gfx::Handle { .. }, come: gfx::Handle = gfx::Handle { .. }, touch: gfx::Handle = gfx::Handle { .. }, near: gfx::Handle = gfx::Handle { .. },
     sweep: gfx::Handle[3] = [gfx::Handle { .. }; 3],
@@ -68,6 +68,30 @@ fn holds(lo: const Spot&, hi: const Spot&, a: const Spot&, b: const Spot&) -> bo
 fn before(a: const Spot&, b: const Spot&, k: i64) -> bool { return a.cell[k] < b.cell[k] || a.cell[k] == b.cell[k] && a.sub[k] < b.sub[k]; }
 
 // ── Memory of the chip ──────────────────────────────────────────────────────────────────
+
+// The shaders are made beside the game, one after the other. That takes seconds when a device starts this version for the first time.
+fn make_shaders() {
+    if pages.made { return; }
+    pages.made = true;
+    pages.plan = gfx::compute("world/plan.comp");
+    pages.come = gfx::compute("world/windows.comp MODE=0", 64);
+    pages.touch = gfx::compute("world/windows.comp MODE=1", 64);
+    pages.near = gfx::compute("world/near.comp");
+    pages.sweep[0] = gfx::compute("world/sweep.comp MODE=0");
+    pages.sweep[1] = gfx::compute("world/sweep.comp MODE=1");
+    pages.sweep[2] = gfx::compute("world/sweep.comp MODE=2");
+    pages.blocks = gfx::compute("world/blocks.comp", 4);
+    pages.bake = gfx::compute("world/bake.comp", 4);
+    pages.ask = gfx::compute("world/ask.comp", 48);
+}
+fn shaders_done() -> bool {
+    make_shaders();
+    for p in [pages.plan, pages.come, pages.touch, pages.near, pages.sweep[0], pages.sweep[1], pages.sweep[2], pages.blocks, pages.bake, pages.ask] {
+        let done, worked = gfx::is_ready(p);
+        if !done { return false; }
+    }
+    return true;
+}
 
 fn open_pages() {
     let l = pages.limits;
@@ -107,18 +131,7 @@ fn open_pages() {
     gfx::put(gfx::AT_WORLD + 1, pages.memory);
     gfx::put(gfx::AT_WORLD + 2, pages.pool);
     gfx::write_buffer(pages.memory, 0, bytes_of(head));
-    if pages.frame == 0 {
-        pages.plan = gfx::compute("world/plan.comp");
-        pages.come = gfx::compute("world/windows.comp MODE=0", 64);
-        pages.touch = gfx::compute("world/windows.comp MODE=1", 64);
-        pages.near = gfx::compute("world/near.comp");
-        pages.sweep[0] = gfx::compute("world/sweep.comp MODE=0");
-        pages.sweep[1] = gfx::compute("world/sweep.comp MODE=1");
-        pages.sweep[2] = gfx::compute("world/sweep.comp MODE=2");
-        pages.blocks = gfx::compute("world/blocks.comp", 4);
-        pages.bake = gfx::compute("world/bake.comp", 4);
-        pages.ask = gfx::compute("world/ask.comp", 48);
-    }
+    make_shaders();
     for i in 0..32 { pages.windows[i].known = false; }
     pages.counts = [0; 8];
     pages.tickets.clear();
@@ -281,7 +294,8 @@ fn tell_edits(w: World&, first: i32, eye: const Spot&) {
         let g = level + 6;
         let low = pages.windows[i].lowest;
         var boxes: Area[..9] = [];
-        for &t in w.touched {
+        for n in 0..w.touched.len {            // the newest first: that is what a finger draws, and there is room for three boxes at once
+            let t .= w.touched[w.touched.len - 1 - n];
             let small = t.coarsest < level && !all;            // too small for this level: rays that leap here still have to know of it
             var one = Area { size: [32, 32, 32, if small { 1 + (if level - t.coarsest < 15 { level - t.coarsest } else { 15 }) } else { 1 }], .. };
             var out = false;

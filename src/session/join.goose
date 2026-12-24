@@ -17,6 +17,7 @@ struct Guest {
     how: Coming = Coming.No, name: u8[..24] = "", right: Right = Right.Player, joined: bool = false,
     first: i64 = 0,                     // the tick after its snapshot
     size: i64 = 0, posted: i64 = 0,     // bytes of the snapshot; how many parcels have arrived
+    knows: i64 = 0, reads: bool = false, read: i64 = 0,       // what mods remember, memory.goose: all up to this stamp; is reading a round, so far
     round: u32 = 0,                     // counts the snapshots it was promised: parcels of an older one do not count
 }
 struct Parcel { id: u32 = 0, urgent: bool = false }
@@ -88,6 +89,7 @@ fn make_image(s: Session&, w: const world::World&, m: matter::Matter&, c: const 
         let old = s.touched;
         capture(s, w, m, c, "");
         s.touched = old;
+        s.image_stamp = s.stamp;
         let trail, there = trail_before(s, s.tick + 1);
         s.image_trail = trail;
     }
@@ -111,6 +113,8 @@ fn make_image(s: Session&, w: const world::World&, m: matter::Matter&, c: const 
         g.first = s.save_tick + 1;
         g.size = s.image.len;
         g.posted = 0;
+        g.reads = false;
+        g.knows = s.image_stamp;                                                       // memory.goose
     }
     return true;
 }
@@ -120,6 +124,7 @@ fn cannot_show(s: Session&) -> bool { if s.no_image < 10 { return false; }  s.no
 
 // ── Parcels ─────────────────────────────────────────────────────────────────────────────
 // Host → guest: 1 a part of a snapshot, 2 a check value. Guest → host: 3 I can follow now, 4 I have another check value, send it again. Both: 5 to 8, files of pieces: fetch.goose.
+// Host → guest: 9 what mods remember: memory.goose.
 fn parcel_id(slot: u8, round: u32, number: i64) -> u32 { return (slot as u32 << 24) | (round & 15) << 20 | (number & 0xfffff) as! u32; }
 fn is_wanted(s: const Session&, id: u32) -> bool {                                     // does this parcel on its way still count?
     return if s.role == Role.Guest { s.says == id } else { (id >> 20) & 15 == s.guests[(id >> 24) & 15].round & 15 };
@@ -192,6 +197,7 @@ fn take_parcel(s: Session&, from: core::PlayerId, bytes: const u8[:]) -> bool { 
             return true;
         },
         5, 6, 7, 8 => { return take_piece_parcel(s, from, kind, r); },
+        9 => { return take_memory(s, bytes, r); },
         _ => { return false; },
     }
 }
@@ -203,6 +209,7 @@ fn take_part(s: Session&, bytes: const u8[:], r: binary::Reader&) -> bool {
     if !a || !b || !c || size > 2147483648 || at != s.arriving.len as! u64 && at != 0 { return false; }
     if at == 0 {
         s.arriving.clear();
+        s.memory.clear();  s.memory_here = false;                                      // this state is newer
         let slot, d = binary::read_u8(r);
         if !d || slot > 15 || !get(r, s.image_trail) { return false; }
         s.image_me = core::PlayerId { slot: slot };
@@ -364,6 +371,8 @@ fn lists_after(s: const Session&, tick: i64, out: u8[>..]&) {
 // This device orders from the next tick on. All lists of the old host must have run.
 fn lead(s: Session&) {
     let old = s.host;
+    use_memory(s);
+    s.memory.clear();  s.memory_tick = s.tick;
     set_role(s, Role.Host);
     s.says = 0;  s.again = false;  s.host_checks.clear();
     for &g in s.guests { g = Guest { .. }; }
