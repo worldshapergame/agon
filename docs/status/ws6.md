@@ -1,6 +1,6 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 04:32 UTC)
+## Handover (read this first; refreshed 2026-12-24, 04:55 UTC)
 
 **The game draws the world since 04:03 UTC** (`LAND = true` in `src/main/game.goose`): hills from `terrain/hills.json`, grass, soil, gravel, granite and snow in
 their colours, sky, sun by the day, and the bodies of the other players. Pictures: `images/4744556-…-render-game-first-world-pc.png`, `images/4744552-…-render-players-bodies-with-shadows.png`.
@@ -18,6 +18,17 @@ their colours, sky, sun by the day, and the bodies of the other players. Picture
 - **The sun:** `matter::sun_way` is not in the base, only on WS4's branch. The renderer keeps its copy of the same rule (`sun_of_day`) until then
 - **The first picture takes long without a graphics chip:** the software driver makes each shader when it is first used, about 40 s after *Start* the first time. The picture is black in that time. On a real phone nobody has measured it
 - **Building takes longer:** with WS2's data layer `game.c` has 393,000 lines, and the compiler needs about 2.5 minutes for it
+
+**Open after this turn, in this order**
+
+1. **No picture from the virtual phone.** The app with the land installs on it and shows its start page (04:38 UTC). After *Start* no picture could be taken for 4 minutes: the phone's software driver
+   makes the shaders then, or it hangs; not known which. Trap: the guard of an older virtual phone deletes the folder of the next one (`tools/phone.py`, `guard`), so run `off` first and
+   check with `ps` that no `--guard` is left. Then `python3 tools/phone.py on android-16`, tap *Start*, and wait at least 5 minutes
+2. **The start page was black** with the land switched on (seen in the program of 04:32). Repaired in `game.goose` (only draws when a world is open), type-checked, **not looked at yet**
+3. **Tests on this state:** only `render/people` ran and passed. `render/door` and `render/land` stopped at their limit of 120 s at 03:54, while all shaders were compiled anew; they and
+   the other 8 render tests were not run again. `app/check`, `app/shell` and WS2's tests were not run with `LAND = true`
+4. The bodies were seen in the test only, not yet in two real games that play together
+5. The green of the grass is still too strong for my eyes, and the ground has no texture
 
 | Number (all run on 2026-12-23 and 24) | Before | Now |
 | --- | --- | --- |
