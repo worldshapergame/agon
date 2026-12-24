@@ -723,7 +723,7 @@ fn rows_visit(all: Reach&) {                                      // docs/MULTIP
     }
     let end = widgets.len;
     let yes: u8[>..] = if visiting { t(all, "visit_stay", "Go on") } else { t(all, "visit_join", "Join") };
-    let no: u8[>..] = if visiting { t(all, "visit_leave", "Leave") } else { t(all, "not_now", "Not now") };
+    let no: u8[>..] = if visiting { t(all, "visit_leave", "Leave") } else if stage == Stage.Fetching { t(all, "cancel", "Cancel") } else { t(all, "not_now", "Not now") };
     if stage == Stage.Asking { put_button(Act.VisitYes, yes); }
     put_button(Act.VisitNo, no);
     end_of_list(end);

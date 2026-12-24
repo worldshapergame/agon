@@ -67,6 +67,8 @@ def join(ben):
     x, y = ben.has('Address')
     ben.game.tap(x, y + 12)
     time.sleep(0.3)
+    for _ in range(24):                                            # what stands there from the last time
+        ben.game.key('BackSpace')
     ben.game.type('127.0.0.1')
     time.sleep(0.3)
     ben.game.tap('Join this address')
@@ -168,15 +170,18 @@ def main():
         line = len(ben.game.lines)
         begun = time.time()
         join(ben)
-        asked = False
+        asked = []
         while not sees(ben, line):
-            asked = asked or bool(ben.has('Not now'))
+            if 'Join' in ben.game.buttons() and not asked:         # its page while files arrive has only the button Cancel
+                asked = list(ben.game.buttons())
+                ben.picture('stopped-asked')
             if ana.has('Let in'):
                 ana.game.tap('Let in')
+                begun = time.time()
             assert time.time() - begun < 30, f'Ben does not come in again; there are {list(ben.game.buttons())}'
             time.sleep(0.1)
         got = list((ben_files / 'cache/guest').iterdir())
-        well('Ben comes again and trusts Ana now: he gets her new mod without a question, after', not asked and len(got) > 2 and '"name": "' in (ben_files / 'mods.json').read_text().split('"trusted"')[1], f'{(time.time() - begun) * 1000:.0f} ms')
+        well('Ben comes again and trusts Ana now: he gets her new mod without a question, after', not asked and len(got) > 2 and '"name": "' in (ben_files / 'mods.json').read_text().split('"trusted"')[1], f'{(time.time() - begun) * 1000:.0f} ms', *asked)
         together(ben)
         ben.game.tap('Leave')
         time.sleep(1)
