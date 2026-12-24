@@ -35,7 +35,7 @@ root struct Pages {
     plan: gfx::Handle = gfx::Handle { .. }, come: gfx::Handle = gfx::Handle { .. }, touch: gfx::Handle = gfx::Handle { .. }, near: gfx::Handle = gfx::Handle { .. },
     sweep: gfx::Handle[3] = [gfx::Handle { .. }; 3],
     blocks: gfx::Handle = gfx::Handle { .. }, bake: gfx::Handle = gfx::Handle { .. }, ask: gfx::Handle = gfx::Handle { .. },
-    frame: u32 = 0, world: u32 = 0, version: u32 = 0, clears: i64 = -1,
+    frame: u32 = 0, world: u32 = 0, version: u32 = 0, renewed: u32 = 0, clears: i64 = -1,       // renewed: for which opening of the chip the pages were made
     sharp: f32 = 2.0, finest_sharp: f32 = 1.4, swept: u32[2] = [0; 2],       // sharp: P_SHARP in pages.glsl; it changes by itself, see `listen`; swept: how many bricks and lists were seen lately when they were last counted
     windows: Window[32] = [Window { .. }; 32],
     tickets: u32[..8] = [], counts: u32[8] = [0; 8], done: Statistics = Statistics { .. },
@@ -154,6 +154,7 @@ fn level_for(metres_: f64) -> i32 {            // the finest level that is used 
 fn make_pages(w: World&, view: const core::View&) {
     if gfx::device_info().name.len == 0 { w.touched.clear(); return; }                 // no chip: nobody will look at it
     feed(w);
+    if pages.renewed != gfx::renewals() { pages.renewed = gfx::renewals();  limits(pages.limits); }      // the driver gave up: what shaders had calculated is gone, so everything begins anew
     if !pages.ready { open_pages(); }
     pages.frame += 1;
     let eye = spot_of(core::cell_of(view.position, view.anchor));
