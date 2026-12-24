@@ -1,11 +1,11 @@
 #version 450
 // shaders/matter/begin.comp (WS4): counters and sizes. One thread.
 // 0 at the beginning of a tick; step_: how many new particles came in     1 after what was born in this tick was added
-// 2 before gaps are closed     3 after that
+// 2 before the particles are sorted     3 after that
 // build: PASS=0,1,2,3
 #extension GL_GOOGLE_include_directive : require
 layout(local_size_x = 1) in;
-#include "layout.glsl"
+#include "rest.glsl"
 
 void size_of_pass(int at_, uint groups) { work[at_] = groups; work[at_ + 1] = 1u; work[at_ + 2] = 1u; }
 void main() {
@@ -20,26 +20,45 @@ void main() {
     work[W_ROOM] = n < uint(MOST - 16384) ? 1u : 0u;    // gas for all or for none: who comes first must not matter
     work[W_LIVE + side()] = 0u;
     for (int s = 0; s < 6; s++) {
-        work[W_USED + s] = 0u; work[W_POOL + s] = 0u; work[W_BLOCK + s] = 0u;
+        work[W_USED + s] = 0u; work[W_POOL + s] = 0u; work[W_BLOCK + s] = 0u; work[W_NODES + s] = 0u;
         size_of_pass(W_ARGS_CELLS + s * 3, 0u);
         size_of_pass(W_ARGS_NODES + s * 3, 0u);
     }
     size_of_pass(W_ARGS_SPREAD, 0u);
     size_of_pass(W_ARGS_BORN, 0u);
+    size_of_pass(W_ARGS_EDGE, 0u);
+    size_of_pass(W_ARGS_BOTH, 0u);
+    for (int s = 0; s < 6; s++) { work[W_PAIR + s] = 0u; size_of_pass(W_ARGS_PAIR + s * 3, 0u); }
     size_of_pass(W_ARGS_READY, work[W_LIVE + 1 - side()]);      // it also gives back the bricks of the last tick
     for (int i = 0; i < F_WORDS; i++) found[i] = 0u;
+    size_of_pass(W_ARGS_LOAD, 0u);
+    size_of_pass(W_ARGS_BACK, 0u);
+    size_of_pass(W_ARGS_AGAIN, 0u);
+    size_of_pass(W_ARGS_BEDS, 0u);
+    size_of_pass(W_ARGS_KEYS, 0u);
+    if (work[S_FREE] == uint(MOST)) work[S_TOP] = 0u;
+    found[F_WANT] = work[S_WANT]; found[F_LESS] = work[S_WANT + 1];
+    for (int r = 0; r < REGIONS; r++) {
+        if (work[W_REGION + r * 2 + 1] == 0u) work[W_REGION + r * 2] = 0u;             // nobody sleeps here any more
+        else found[F_NEED + r] = work[W_REGION + r * 2];
+    }
+    if ((flag_ & HAS_SEA) != 0) for (int i = 0; i < FLOWS; i++) work[W_FLOW + i] = 0u;
 #endif
 #if PASS == 1
     n += min(work[W_BORN], uint(BORN));
     if (n > uint(MOST)) { atomicOr(work[W_FAULT], FAULT_FULL); n = uint(MOST); }
     work[W_ALIVE] = 0u;
+    // What sleeps belongs to the numbers of this tick too. end.comp adds everybody else.
+    found[F_HASH] = work[S_HASH]; found[F_HASH + 1] = work[S_HASH + 1];
+    found[F_ASLEEP] = uint(MOST) - work[S_FREE];
+    for (int l = 0; l < LEVELS; l++) found[F_LEVELS + l] = work[S_LEVELS + l];
 #endif
 #if PASS == 2
-    work[W_HOLES] = 0u; work[W_MOVES] = 0u;
-    size_of_pass(W_ARGS_MOVES, 0u);
+    work[W_SORTED] = 0u;
 #endif
 #if PASS == 3
-    n = work[W_ALIVE];
+    n = work[W_SORTED];
+    if (work[W_ARGS_EDGE] != 0u) work[W_ARGS_EDGE] = (n + 63u) >> 6;
 #endif
     work[W_COUNT] = n;
     size_of_pass(W_ARGS, (n + 63u) >> 6);

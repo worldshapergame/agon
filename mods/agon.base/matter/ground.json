@@ -3,7 +3,7 @@
   "add": {
     "granite": {
       "name": "Granite", "color": "#8D8A86", "tags": "stone brittle", "rest_density": 2650, "shear_modulus": "24 GPa", "bulk_modulus": "45 GPa",
-      "damage_threshold": 0.0002, "toughness": 150, "friction_angle": 45, "grain": 0.1, "heat_capacity": 790, "conductivity": 2.8,
+      "damage_threshold": 0.0003, "toughness": 150, "friction_angle": 45, "grain": 0.1, "heat_capacity": 790, "conductivity": 2.8,
       "melt_start": 1490, "melt_end": 1530, "latent_heat_melt": 420000, "boil_start": 3500, "boil_end": 3600, "latent_heat_vapor": 8000000,
     },
     "soil": {                             // sticks together a little, and holds a slope
@@ -15,12 +15,28 @@
       "like": "soil", "name": "Sand", "color": "#CDB27A", "tags": "grains", "rest_density": 1600, "friction_angle": 34, "cohesion": 0, "grain": 0.001,
       "heat_capacity": 830, "conductivity": 0.3, "melt_start": 1950, "melt_end": 2000,
     },
+    "gravel": {                           // broken stone of 2 cm: heavier than sand, and it holds a steeper slope (38 degrees); nothing sticks together
+      "like": "sand", "name": "Gravel", "color": "#8A8378", "tags": "grains stone", "rest_density": 1750, "friction_angle": 38, "grain": 0.02,
+      "heat_capacity": 800, "conductivity": 0.7, "melt_start": 1490, "melt_end": 1530, "latent_heat_melt": 420000,
+    },
+    "grass": {                            // turf: a hand's width of soil that roots hold together, two to three times as firmly as bare soil. Roots and leaves, a tenth of it, burn
+      "like": "soil", "name": "Grass", "color": "#5C7F34", "tags": "grains fuel", "rest_density": 1200, "friction_angle": 30, "cohesion": 10000, "grain": 0.02,
+      "heat_capacity": 1700, "conductivity": 0.6, "ignition_temperature": "280 °C", "burn_heat": 1600000, "burns_to": [["soil", 0.9], ["smoke", 0.1]],
+    },
+    "snow": {                             // snow that has settled for some days. It sticks together, keeps warmth in, and melts to a third of its room in water
+      "name": "Snow", "color": "#F2F6FA", "tags": "grains", "rest_density": 300, "shear_modulus": "7 MPa", "bulk_modulus": "9 MPa",
+      "friction_angle": 28, "cohesion": 3000, "grain": 0.001, "heat_capacity": 2100, "conductivity": 0.13, "emissivity": 0.98,
+      "melt_start": 273.15, "melt_end": 273.15, "latent_heat_melt": 334000, "boil_start": 373.15, "boil_end": 373.15, "latent_heat_vapor": 2260000,
+      "reacts": [["snow", 273.15, "water", 0]],           // with itself: from this temperature on, once all of it has melted, it is water
+    },
     "ash": {
       "like": "sand", "name": "Ash", "color": "#A9A6A1", "tags": "grains", "rest_density": 600, "friction_angle": 30, "heat_capacity": 850, "conductivity": 0.1,
     },
     "glass": {
-      "name": "Glass", "color": "#CFE6E0", "tags": "brittle", "rest_density": 2500, "shear_modulus": "28 GPa", "bulk_modulus": "41 GPa",
-      "damage_threshold": 0.0008, "toughness": 8, "friction_angle": 30, "grain": 0.05, "heat_capacity": 840, "conductivity": 1.0,
+      "name": "Glass", "color": "#CFE6E0", "tags": "brittle clear", "rest_density": 2500, "shear_modulus": "28 GPa", "bulk_modulus": "41 GPa",
+      "damage_threshold": 0.00064, "toughness": 8, "friction_angle": 30, "grain": 0.05, "heat_capacity": 840, "conductivity": 1.0,
+      // Window glass. absorption: what a metre of it takes of the light, as e to the minus this, at 417, 437, 463, 500, 542, 586, 620 and 660 nanometres. So a thick block is green
+      "ior": 1.5255, "roughness": 0.0, "absorption": [6.7854, 6.7817, 4.5542, 3.7469, 4.7231, 8.2343, 12.1043, 17.3416],
       "melt_start": 1000, "melt_end": 1700, "latent_heat_melt": 100000, "boil_start": 3000, "boil_end": 3100, "latent_heat_vapor": 8000000,
     },
   },

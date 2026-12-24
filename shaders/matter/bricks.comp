@@ -1,12 +1,15 @@
 #version 450
 // shaders/matter/bricks.comp (WS4): which bricks of the grid this tick needs, made new from the particles every tick.
 // 0 mark: region, wanted level and share of every particle; asks for its brick and the ones it can reach
-// 1 spread: asks for those neighbours   2 ready: neighbour tables and walls; gives back old bricks   3 empties the old table
-// build: PASS=0,1,2,3
+// 1 spread: asks for those neighbours, and calls everybody back who sleeps beside somebody awake
+// 2 ready: neighbour tables and walls; gives back old bricks; makes beds   3 empties the old table
+// 4 stirs: calls back who sleeps where something was changed, or has the wrong size now that somebody looks from elsewhere
+// build: PASS=0,1,2,3,4
 #extension GL_GOOGLE_include_directive : require
 layout(local_size_x = 64) in;
 #include "particle.glsl"
 #include "walls.glsl"
+#include "sea.glsl"
 
 #if PASS < 2
 // A place in the table of this tick. Who comes first with a new key brings the brick: the one it had, or a free one.
@@ -42,7 +45,7 @@ int seat(uint key) {
 }
 #endif
 
-#if PASS == 0
+#if PASS == 0 || PASS == 4
 // ---- the wanted size of a cell, in cells of level 0: a smooth field (plan §5) -------------------------------------------
 float wanted(vec3 p) {
     uvec4 h = rule[R_HEAD + 2];
@@ -65,6 +68,37 @@ float wanted(vec3 p) {
     }
     return size * budget;
 }
+// Near the edge of a window of the sea matter has the size of the window's cells: coarse enough there, finer inside by 1/32 per cell; never coarser.
+void window_size(int w, float edge, inout float size) {
+    float big = exact_rcp(real(rule[w + 3]).w), in_ = (edge > 1.0e5 ? 1.0e5 : edge) - real(rule[w + 7]).y, least = 1.5 * big - (in_ > 0.0 ? in_ * big * 0.03125 : 0.0);
+    if (size < least) size = least;
+    if (size > 1.5 * big) size = 1.5 * big;
+}
+// Does something from outside wake this brick? Something was changed in it or beside it; or the wanted size is so far off that all of its
+// particles would join or split. Only the brick is asked, not its particles, so it makes no difference whether they sleep.
+bool brick_stirs(int region, ivec3 b) {
+    int level = region_level(region), boxes = int(rule[R_HEAD + 3].w);
+    float cell = level_of(level).cell * 16.0;
+    vec3 lo = region_origin(region) + cell * (vec3(b * 8) - 2.5), hi = lo + 13.0 * cell;
+    for (int k = 0; k < boxes; k++) {
+        vec3 from = real(rule[R_STIRS + k * 2]).xyz, to = real(rule[R_STIRS + k * 2 + 1]).xyz;
+        if (all(lessThan(lo, to)) && all(greaterThan(hi, from))) return true;
+    }
+    vec3 middle = lo + 6.5 * cell;
+    float size = wanted(middle);
+    int n = (flag_ & HAS_SEA) != 0 ? windows() : 0;
+    for (int k = 0; k < n; k++) {
+        int w = window_at(k);
+        vec3 p = window_place(w, middle), most = vec3(ivec3(rule[w + 2].xyz));
+        float edge = window_depth(int(rule[w].z & 255u), most, p);
+        if (window_holds(most, p) || (edge >= -8.0 && edge <= 0.0)) window_size(w, edge, size);
+    }
+    float ratio = size * exact_rcp(cell);               // inside a brick it changes by a ninth
+    return (ratio > 2.24 && region_up(region) >= 0) || (ratio < 0.82 && level > 0);
+}
+#endif
+
+#if PASS == 0
 // The directions of the 26 neighbours that are nearer than `reach`, 27 bits.
 uint reach_of(vec3 p, float reach) {
     uvec3 m = uvec3(2u);
@@ -72,11 +106,27 @@ uint reach_of(vec3 p, float reach) {
     uint yz = ((m.y & 1u) != 0u ? m.z : 0u) | ((m.y & 2u) != 0u ? m.z << 3 : 0u) | ((m.y & 4u) != 0u ? m.z << 6 : 0u);
     return ((m.x & 1u) != 0u ? yz : 0u) | ((m.x & 2u) != 0u ? yz << 9 : 0u) | ((m.x & 4u) != 0u ? yz << 18 : 0u);
 }
-int ask(int region, ivec3 pos, float reach) {
+void tell_piece(int h, int piece) {                     // a solid that is one piece lies in this brick
+    if (h < 0 || piece == 0) return;
+    h = W_PIECE + (side() * TABLE + h) * 2;
+    if (work[h] < uint(piece)) atomicMax(work[h], uint(piece));
+    if (work[h + 1] < uint(4096 - piece)) atomicMax(work[h + 1], uint(4096 - piece));
+}
+// A liquid counts as the piece with the number 0, lower than every solid. So a solid and water in one brick are two that may touch.
+void tell_wet(int h, int level, int s, ivec4 g) {
+    if (h < 0) return;
+    h = W_PIECE + (side() * TABLE + h) * 2 + 1;
+    if (work[h] == 4096u && work[h - 1] != 0u) return;  // somebody has said it already
+    Law l = law_warm(law_load(level, recipe_of(g.y)), float(state[s + 16].w) * P8, float(g.x) * P16);
+    if (l.shape != 0.0 || l.drag != 0.0) return;
+    atomicMax(work[h], 4096u);
+    if (abs(l.room - 1.0) > 0.03) atomicMax(work[h - 1], 1u);      // not water, but oil: two liquids that have to get past each other must not get thick when they are slow (IS_BESIDE)
+}
+int ask(int region, ivec3 pos, float reach, uint more) {
     ivec3 cell = pos >> 20;
     int h = seat(brick_key(region, cell >> 3));
     if (h >= 0) {
-        uint m = reach_of(vec3(cell & 7) + part(pos), reach);
+        uint m = reach_of(vec3(cell & 7) + part(pos), reach) | more;
         if ((work[table_at(side(), h) + 2] & m) != m) atomicOr(work[table_at(side(), h) + 2], m);
     }
     return h;
@@ -84,24 +134,87 @@ int ask(int region, ivec3 pos, float reach) {
 // The processor makes regions, and it hears of this tick four ticks later. So it learns of every region that something
 // could reach until then: 48 cells are more than five ticks at full speed.
 void need(int region, ivec3 pos, bool finer) {
-    uint near_ = 0u;
-    for (int k = 0; k < 8; k++) {
-        ivec3 e = ivec3(k >> 2, k >> 1 & 1, k & 1) * 2 - 1, cell = (pos >> 20) + e * 48, d = ivec3(cell.x < 0 ? -1 : cell.x > 255 ? 1 : 0, cell.y < 0 ? -1 : cell.y > 255 ? 1 : 0, cell.z < 0 ? -1 : cell.z > 255 ? 1 : 0);
-        near_ |= 1u << ((d.x + 1) * 9 + (d.y + 1) * 3 + d.z + 1);
-        if (!finer) continue;
-        cell = (pos >> 20) + e * 24; d = (cell + 256) / 256 - 1;
+    uint near_ = regions_near(pos);
+    if (finer) for (int k = 0; k < 8; k++) {
+        ivec3 cell = (pos >> 20) + (ivec3(k >> 2, k >> 1 & 1, k & 1) * 2 - 1) * 24, d = (cell + 256) / 256 - 1;
         int r = region_near(region, d);
         ivec3 h = (cell - d * 256) >> 7;
         if (r >= 0) atomicOr(found[F_DOWN + r], 1u << (h.x * 4 + h.y * 2 + h.z));
     }
     if ((found[F_NEED + region] & near_) != near_) atomicOr(found[F_NEED + region], near_);
 }
+// Windows of the sea. What flowed out through an open side, below the surface, belongs to the sea again. What lies at the edge is
+// counted, so that the sea can fill what is missing there, and knows how much too much there is (sea.comp). Near the edge matter has the size of the window's cells.
+// Answers true when the sea took it. size: the wanted size, in cells of level 0. rests: it does not move, so nothing takes it
+bool sea_took(ivec3 pos, ivec4 g, int region, int level, float cell, bool rests, inout float size) {
+    vec3 at_ = region_origin(region) + cell * (vec3(pos) * P20);
+    int n = windows(), recipe = recipe_of(g.y), taker = -1;
+    bool inside = false;
+    for (int k = 0; k < n; k++) {
+        int w = window_at(k);
+        uvec4 a = rule[w], b = rule[w + 1], z = rule[w + 2];
+        vec3 p = window_place(w, at_), most = vec3(ivec3(z.xyz));
+        int sides = int(a.z & 255u);
+        uint now = a.z >> 8;
+        float edge = window_depth(sides, most, p);
+        bool mine = recipe == int(b.w), below = (sides & SIDE_BELOW) != 0 && p.y < 0.0;
+        if (!window_holds(most, p)) {
+            if (mine && ((edge < 0.0 && edge > -8.0) || below) && p.y > -8.0 && p.y < most.y && p.y < sea_at(w, p, 0.0).high) taker = k;
+            if (edge < -8.0 || edge > 0.0) continue;
+        } else {
+            // Closing: all of it goes back. At the very edge the sea also takes what stands higher than its own surface.
+            if (mine && !rests && ((now & WINDOW_CLOSES) != 0u || (edge < 1.0 && p.y > sea_at(w, p, 0.0).high + 0.15))) { sea_account(W_SEA + int(a.y) * 4 + 2, uint(g.x)); return true; }
+            inside = true;
+            ivec3 c = ivec3(p);
+            bool counts = (now & WINDOW_CLOSES) != 0u ? false : (now & WINDOW_OPENS) != 0u || edge < real(rule[w + 7]).y || ((sides & SIDE_BELOW) != 0 && c.y == 0);
+            if (counts && c.y < int(z.y)) {
+                vec3 f = p - vec3(c);
+                int i = W_WINDOW + int(a.w) + (c.x * int(z.y) + c.y) * int(z.z) + c.z, finer = int(a.y) - level;
+                uint fills = mine ? uint(g.x) >> 4 : 4096u;
+                if (finer > 0) fills = fills >> min(3 * finer, 31);
+                atomicOr(work[i], 1u << ((f.x >= 0.5 ? 2 : 0) + (f.y >= 0.5 ? 4 : 0) + (f.z >= 0.5 ? 1 : 0)));
+                atomicAdd(work[i], fills << 8);
+            }
+        }
+        window_size(w, edge, size);
+    }
+    if (taker < 0 || inside || rests) return false;
+    sea_account(W_SEA + int(rule[window_at(taker)].y) * 4 + 2, uint(g.x));
+    return true;
+}
+// Its true speed: the weight of the next step is in its motion already.
+vec3 speed_now(int s, Level here, float share) { vec3 v = vec3(state[s + 16].xyz) * P24; v.y = v.y + here.weight * share; return v; }
+float larger(vec3 v) { v = abs(v); return v.x > v.y ? (v.x > v.z ? v.x : v.z) : v.y > v.z ? v.y : v.z; }
+// What is tied: threads carry it, so its motion does not tell whether its weight is in it. But its row knows where it was one tick ago (ties.comp).
+vec3 speed_tied(int s, ivec4 g, Level here) {
+    int region = region_of(g.y);
+    ivec3 was = link[TIES + tie_of(g.w) * TIE + TIE_WAS].xyz, now = state[s].xyz + (ivec3(region_key(region, 0).x, region_key(region, 1).x, region_key(region, 2).x) << 28);
+    return (60.0 * STEP_TIME * float(here.every)) * (vec3(now - was) * P20);
+}
+bool moves(int s, ivec4 g, int level, Level here) {
+    float most = MOVES_ALONE * STEP_TIME * float(here.every);                       // cells per step
+    if (tied(g.w)) return calm_of(g.z) == 0 || larger(speed_tied(s, g, here)) > most;
+    if (calm_of(g.z) == 0 || larger(speed_now(s, here, 1.0)) > 2.0 * most + here.weight) return true;
+    Law l = law_load(level, recipe_of(g.y));
+    return l.drag > 0.0 || larger(speed_now(s, here, law_weight(l, float(state[s].w) * P22))) > most;      // gas never rests: it goes away
+}
+// Slow, but perhaps all of the brick goes the same way. Their motion is added up; spread looks at the sum.
+void creeps(int home, int s, ivec4 g, Level here) {
+    int q = W_STIR + home * 4;
+    atomicAdd(work[q + 3], 1u);
+    vec3 v = tied(g.w) ? speed_tied(s, g, here) : speed_now(s, here, float(state[s].w) * P22);
+    if (larger(v) < 0.25 * MOVES_TOGETHER * STEP_TIME * float(here.every)) return;
+    ivec3 sum_ = near(v * 4194304.0);
+    for (int a = 0; a < 3; a++) if (sum_[a] != 0) atomicAdd(work[q + a], uint(sum_[a]));
+}
 float fastest_of(ivec3 move) { ivec3 a = abs(move); return float(max(a.x, max(a.y, a.z))) * P24; }
 
 void main() {
-    int i = int(gl_GlobalInvocationID.x), s = (i + base_) * 7;
+    int i = int(gl_GlobalInvocationID.x);
+    if ((flag_ & CALLED) != 0) i += int(work[W_BEGAN]);                                // those that were just called back
     if (i >= int(work[W_COUNT])) return;
-    ivec4 g = state[s + 6];
+    int s = value_of(i, 0);
+    ivec4 g = state[s + 96];
     at[i] = uvec4(0u);
     if (g.x <= 0) return;
     ivec3 pos = state[s].xyz, cell = pos >> 20;
@@ -110,43 +223,57 @@ void main() {
         ivec3 d = ivec3(cell.x < 0 ? -1 : cell.x > 255 ? 1 : 0, cell.y < 0 ? -1 : cell.y > 255 ? 1 : 0, cell.z < 0 ? -1 : cell.z > 255 ? 1 : 0);
         int to = region_near(region, d);
         if (to < 0) atomicOr(work[W_FAULT], FAULT_REGION);
-        else { region = to; pos -= d * 268435456; state[s].xyz = pos; g.y = kind_of(recipe_of(g.y), region); }
+        else { region = to; pos -= d * 268435456; state[s].xyz = pos; g.y = moved_kind(g.y, region); }
     }
     int level = region_level(region), age = age_of(g.z);
-    if (age < 32767) g.z += 65536;
-    state[s + 6] = g;
+    bool rests = calm_of(g.z) == CALM_FULL;
+    if (rests && (flag_ & HAS_STIRS) != 0 && brick_stirs(region, pos >> 23)) { g.z = with_calm(g.z, 0); rests = false; }
+    if (!rests && age < AGE_MOST) g.z += 65536;         // who rests does not get older: nobody would count it while it sleeps
+    state[s + 96] = g;
     Level here = level_of(level);
-    float size = here.cell * 16.0, ratio = wanted(region_origin(region) + size * (vec3(pos) * P20)) * exact_rcp(size);
-    float reach = fastest_of(state[s + 1].xyz) * float(6 / here.every) + 2.5, a = (ratio - 1.875) * 8.0;
+    float size = here.cell * 16.0, wish = wanted(region_origin(region) + size * (vec3(pos) * P20));
+    if ((flag_ & HAS_SEA) != 0 && sea_took(pos, g, region, level, size, rests, wish)) { state[s + 96].x = 0; return; }
+    float ratio = wish * exact_rcp(size);
+    float reach = fastest_of(state[s + 16].xyz) * float(STEPS / here.every) + 2.5, a = (ratio - 1.875) * 8.0;
     if (reach > 7.9) reach = 7.9;
-    uint flags = uint(level) | IS_ALIVE;
+    uint flags = uint(level) | IS_ALIVE, does = rests ? 0u : AWAKE_HERE | (moves(s, g, level, here) ? MOVES_HERE : 0u);
     // What it will cost once it has joined or split as far as is wanted here. The budget number follows this, not what is
     // on its way already: else it would overshoot.
     int later = level;
     float still_ = ratio;
     while (still_ > 2.12 && later < level + 3 && later < LEVELS - 1) { still_ = still_ * 0.5; later++; }
-    uint costs = uint(6 / level_of(later).every) * 512u >> uint(3 * (later - level));
-    uint split_ = level > 0 ? uint(6 / level_of(level - 1).every) * 4096u : costs;
+    uint costs = uint(STEPS / level_of(later).every) * 512u >> uint(3 * (later - level));
+    uint split_ = level > 0 ? costs_split(level) : costs;
     atomicAdd(found[F_WANT], ratio < 0.94 ? split_ : costs);
     atomicAdd(found[F_LESS], ratio < 1.0 ? split_ : costs);
+    if (rests) flags |= IS_STILL | (ratio < 0.94 ? split_ : costs) << COSTS_AT | (ratio < 1.0 && level > 0 ? SPLITS_SOON : 0u);
     need(region, pos, ratio < 1.2);
-    uvec4 place = uvec4(uint(max(ask(region, pos, reach), 0)), 0u, 0u, 0u);
+    int home = ask(region, pos, reach, does | HAS_OWN | (tied(g.w) ? TIED_HERE : 0u));
+    uvec4 place = uvec4(uint(max(home, 0)), 0u, 0u, 0u);
+    int piece = piece_of(g.y);
+    tell_piece(home, piece);
+    bool wet = piece == 0 && (flag_ & HAS_PIECES) != 0;
+    if (wet) tell_wet(home, level, s, g);
+    if (home >= 0 && does == AWAKE_HERE) creeps(home, s, g, here);
     int up = region_up(region);
     if (ratio > 1.6 && up >= 0) need(up, (pos + region_half(region) * 268435456) >> 1, false);
     // What has just joined waits a moment: the regions around it on the next level are only made now.
     if (a > 0.0 && up >= 0 && age >= 6) {
         if (a > 1.0) a = 1.0;
         flags |= IS_SHARED;
-        if (ratio > 2.12 && (age >= 30 || (age >= 8 && ratio > 3.0)) && !held(g.z)) flags |= IS_UP;     // much too fine: soon
-        int h = ask(up, (pos + region_half(region) * 268435456) >> 1, reach * 0.5 + 1.5);
+        atomicMax(work[W_ARGS_EDGE], uint(i >> 6) + 1u);
+        if (ratio > 2.12 && (age >= 30 || (age >= 8 && ratio > 3.0)) && !held(g.z) && !rests && !tied(g.w)) flags |= IS_UP;     // much too fine: soon
+        int h = ask(up, (pos + region_half(region) * 268435456) >> 1, reach * 0.5 + 1.5, does);
         place.y = uint(max(h, 0));
+        tell_piece(h, piece);
+        if (wet) tell_wet(h, level, s, g);
         place.z = floatBitsToUint(a);
-    } else if (ratio < 0.94 && age >= 30 && !held(g.z)) {
+    } else if (ratio < 0.94 && age >= 30 && !held(g.z) && !rests && !tied(g.w)) {
         ivec3 half_ = pos >> 27;                        // which half of this region: 128 cells
         int down = region_down(region, half_);
         if (down >= 0) {
             ivec3 fine = (pos - half_ * 134217728) * 2;
-            ask(down, fine, reach * 2.0 > 7.9 ? 7.9 : reach * 2.0 + 0.25);
+            tell_piece(ask(down, fine, reach * 2.0 > 7.9 ? 7.9 : reach * 2.0 + 0.25, does), piece);
             flags |= IS_DOWN;
             place.z = floatBitsToUint(ratio);           // split turns this into the share of the eight
             atomicAdd(work[W_WISH], 1u);
@@ -154,6 +281,7 @@ void main() {
     }
     place.w = flags;
     at[i] = place;
+    if ((flag_ & CALLED) != 0) atomicMax(work[W_ARGS_AGAIN], (work[W_LIVE + side()] + 63u) >> 6);
 }
 #endif
 
@@ -173,44 +301,96 @@ void main() {
         int r = d == ivec3(0) ? region : region_near(region, d);
         if (r >= 0) seat(brick_key(r, n & 31)); else atomicOr(work[W_FAULT], FAULT_REGION);
     }
+    int q = W_STIR + int(head.z) * 4, count = int(work[q + 3]);
+    if (count > 0) {
+        vec3 all_ = vec3(float(int(work[q])), float(int(work[q + 1])), float(int(work[q + 2]))) * P22;
+        float most = MOVES_TOGETHER * STEP_TIME * float(level_of(region_level(region)).every) * float(count) * ((m & TIED_HERE) != 0u ? MOVES_TIED : 1.0);
+        if (exact_dot(all_, all_) > most * most) atomicOr(work[table_at(side(), int(head.z)) + 2], MOVES_HERE);
+        for (int a = 0; a < 4; a++) work[q + a] = 0u;
+    }
+    if ((m & AWAKE_HERE) == 0u || work[S_TOP] == 0u) return;
+    for (int k = 0; k < 27; k++) {
+        ivec3 n = b + ivec3(k / 9, k / 3 % 3, k % 3) - 1, d = (n + 32) / 32 - 1;
+        int r = d == ivec3(0) ? region : region_near(region, d);
+        if (r >= 0) beds_call(brick_key(r, n & 31));
+    }
 }
 #endif
 
 #if PASS == 2
-shared uint beside[27];
-// Three planes around the middle of one cell. The first comes from the distance and its slope. The second and third are
-// found by stepping away from the walls already known and looking again: that finds both sides of a corner.
+shared uint beside[27], around[27], above[27], high_[27], low_[27];      // the brick itself and its neighbours: numbers, what goes on there, and what goes on around it on the coarser level
+// Is this plane a face of the ground in front of this cell? Not when there is no ground behind its foot (the point of the plane nearest
+// to the middle of the cell): what was dug away right up to an old face leaves a sheet without thickness there, and the distance to it is
+// still 0. And not when it only touches an edge or a corner that stands out: beside such a point the ground falls
+// away to both sides. A plane there would bar the way straight past the edge: it would close a gap beside a corner, and water would have
+// to stand a cell high before it runs over. The faces beside the edge have planes of their own. A ball falls away too, but less close to
+// the foot; from half a cell of radius on it is a wall.
+bool faces(vec3 foot, vec3 n, int first, int count, float size) {
+    if (ground_at(foot - (0.05 * size) * n, first, count).d > -0.02 * size && ground_at(foot - (0.2 * size) * n, first, count).d > -0.02 * size) return false;
+    vec3 t = abs(n.x) < 0.6 ? vec3(0.0, n.z, -n.y) : vec3(-n.z, 0.0, n.x);
+    t = (0.125 * size * exact_rsq(exact_dot(t, t))) * t;
+    vec3 u = vec3(n.y * t.z - n.z * t.y, n.z * t.x - n.x * t.z, n.x * t.y - n.y * t.x);
+    float most = 0.016 * size;
+    return !((ground_at(foot + t, first, count).d > most && ground_at(foot - t, first, count).d > most)
+          || (ground_at(foot + u, first, count).d > most && ground_at(foot - u, first, count).d > most));
+}
+// Where two bodies touch, the distance is 0 in the middle of the rock. That seam is no surface: it is solid on both sides.
+bool solid_before(vec3 p, vec3 n, int first, int count, float size) { return ground_at(p + (0.1 * size) * n, first, count).d < -0.04 * size; }
+// Up to three planes around the middle of one cell, the nearest ones. Every place knows only its nearest wall. So the search looks from the middle
+// and from one and two cells beside it, in all six directions: that finds both sides of a corner, however blunt it is, and the bed of a narrow
+// channel whose side walls are nearer.
 void look_for_walls(int slot, int region, ivec3 b, int cell, int first, int count, float size) {
-    vec3 middle = region_origin(region) + size * (vec3(b * 8 + cell_local(cell)) + 0.5), from = middle;
-    uvec4 lo = uvec4(0u, 32767u, 0u, 32767u), hi = uvec4(0u, 32767u, 0u, 0u);
+    vec3 middle = region_origin(region) + size * (vec3(b * 8 + cell_local(cell)) + 0.5);
     vec3 found_[3];
+    float far_[3];
     int have = 0, recipe = 0;
-    for (int look = 0; look < 6 && have < 3; look++) {
+    for (int look = 0; look < 13; look++) {
+        int axis = (look - 1) % 3;
+        float by = look == 0 ? 0.0 : (look > 6 ? 2.0 : 1.0) * ((look - 1) / 3 % 2 == 0 ? -1.0 : 1.0);
+        // A little beside the middle: there two walls of a corner are never equally far.
+        vec3 from = middle + size * (vec3(0.0, 0.12, 0.24) + (look == 0 ? vec3(0.0) : axis == 0 ? vec3(0.0, by, 0.0) : axis == 1 ? vec3(by, 0.0, 0.0) : vec3(0.0, 0.0, by)));
         Ground g = ground_at(from, first, count);
         float d = g.d, e = 0.05 * size;
-        if (d > 4.0 * size) break;
+        if (d > 4.0 * size) { if (look == 0) break; continue; }
         vec3 n = vec3(ground_at(from + vec3(e, 0.0, 0.0), first, count).d - ground_at(from - vec3(e, 0.0, 0.0), first, count).d,
                       ground_at(from + vec3(0.0, e, 0.0), first, count).d - ground_at(from - vec3(0.0, e, 0.0), first, count).d,
                       ground_at(from + vec3(0.0, 0.0, e), first, count).d - ground_at(from - vec3(0.0, 0.0, e), first, count).d);
         float n2 = exact_dot(n, n);
-        if (n2 < 1.0e-9) break;
+        if (n2 < 3.98 * e * e) continue;                // shorter than for one flat wall: from here two walls are equally far, and this would be neither
         n = exact_rsq(n2) * n;
         float at_middle = (d + exact_dot(n, middle - from)) * exact_rcp(size);
-        bool known = false;
-        for (int k = 0; k < have; k++) if (exact_dot(found_[k], n) > 0.7) known = true;
-        if (!known && at_middle < 2.6) {
-            uvec2 plane;
-            plane.x = uint(near(n.x * 16384.0)) << 16 | (uint(near(n.y * 16384.0)) & 0xffffu);
-            plane.y = uint(near(n.z * 16384.0)) << 16 | (uint(near((at_middle < -7.9 ? -7.9 : at_middle) * 4096.0)) & 0xffffu);
-            if (have == 0) { lo.xy = plane; recipe = g.recipe; } else if (have == 1) lo.zw = plane; else hi.xy = plane;
-            found_[have] = n;
-            have++;
+        if (at_middle >= 2.6) continue;
+        if (solid_before(from - d * n, n, first, count, size)) continue;
+        vec3 foot = middle - (at_middle * size) * n;
+        // Matter is in front of all of them. In a corner the foot of the farther wall lies buried behind the nearer one. If it lies there and yet at the
+        // open, this is the far side of something that stands out, and not a wall for this cell.
+        bool fits = have < 3 || at_middle < far_[2];
+        for (int k = 0; k < have && fits; k++) {
+            float same = exact_dot(found_[k], n);
+            if (same > 0.995) fits = false;             // known
+            else if (far_[k] - at_middle * same < -0.02 && ground_at(foot, first, count).d > -0.02 * size && !solid_before(foot, n, first, count, size)) fits = false;
+            else if (at_middle - far_[k] * same < -0.02) {
+                vec3 other = middle - (far_[k] * size) * found_[k];
+                if (ground_at(other, first, count).d > -0.02 * size && !solid_before(other, found_[k], first, count, size)) fits = false;
+            }
         }
-        from = from + (1.25 * size) * n;                // away from this one, to see the next
+        if (!fits || !faces(foot, n, first, count, size)) continue;
+        int k = have < 3 ? have : 2;                    // the nearest first
+        for (; k > 0 && at_middle < far_[k - 1]; k--) { found_[k] = found_[k - 1]; far_[k] = far_[k - 1]; }
+        found_[k] = n; far_[k] = at_middle;
+        if (k == 0) recipe = g.recipe;
+        if (have < 3) have++;
     }
-    hi.z = uint(recipe); hi.w = uint(have);
+    uvec2 plane[3];
+    for (int k = 0; k < 3; k++) {
+        plane[k] = uvec2(0u, 32767u);
+        if (k >= have) continue;
+        vec3 n = found_[k];
+        plane[k].x = uint(near(n.x * 16384.0)) << 16 | (uint(near(n.y * 16384.0)) & 0xffffu);
+        plane[k].y = uint(near(n.z * 16384.0)) << 16 | (uint(near((far_[k] < -7.9 ? -7.9 : far_[k]) * 4096.0)) & 0xffffu);
+    }
     if (have > 0) atomicMax(brick[slot * BRICK].w, 1u);
-    wall[(slot * 512 + cell) * 2] = lo; wall[(slot * 512 + cell) * 2 + 1] = hi;
+    wall[(slot * 512 + cell) * 2] = uvec4(plane[0], plane[1]); wall[(slot * 512 + cell) * 2 + 1] = uvec4(plane[2], uint(recipe), uint(have));
 }
 // One group per brick.
 void main() {
@@ -230,15 +410,25 @@ void main() {
         ivec3 n = b + ivec3(t / 9, t / 3 % 3, t % 3) - 1, d = (n + 32) / 32 - 1;
         int r = d == ivec3(0) ? region : region_near(region, d), h = r < 0 ? -1 : find(brick_key(r, n & 31), side());
         beside[t] = h < 0 ? 0u : work[table_at(side(), h) + 1];
+        around[t] = h < 0 ? 0u : work[table_at(side(), h) + 2];
+        above[t] = 0u;
+        high_[t] = h < 0 ? 0u : work[W_PIECE + (side() * TABLE + h) * 2];
+        low_[t] = h < 0 ? 0u : work[W_PIECE + (side() * TABLE + h) * 2 + 1];
+        int up = region_up(region);
+        if ((flag_ & TO_BED) != 0 && up >= 0) {
+            n = ((b + region_half(region) * 32) >> 1) + ivec3(t / 9, t / 3 % 3, t % 3) - 1; d = (n + 32) / 32 - 1;
+            r = d == ivec3(0) ? up : region_near(up, d); h = r < 0 ? -1 : find(brick_key(r, n & 31), side());
+            if (h >= 0) above[t] = work[table_at(side(), h) + 2];
+        }
     }
     uint is_new = brick[slot * BRICK + 1].w & 1u;
-    uint sweep = uint(tick_ + slot * 7) & 1023u;
+    uint sweep = uint(run_ + slot * 7) & 1023u;
     bool ground = (flag_ & 1) != 0;                     // the ground changed: look again everywhere
     int shapes = int(rule[R_HEAD + 4].x), first = int(rule[R_HEAD + 4].y);
     float size = level_of(region_level(region)).cell * 16.0;
     for (int k = 0; k < 8; k++) {
         int cell = t * 8 + k;
-        if (is_new != 0u || sweep == 0u) list[slot * 512 + cell] = uvec2(stamp_of(tick_, EMPTIED));
+        if (is_new != 0u || sweep == 0u) list[slot * 512 + cell] = list[CELLS + slot * 512 + cell] = list[2 * CELLS + slot * 512 + cell] = stamp_of(run_, EMPTIED);
         if (is_new != 0u || ground) look_for_walls(slot, region, b, cell, first, shapes, size);
     }
     barrier();
@@ -251,7 +441,31 @@ void main() {
         }
         brick[slot * BRICK + 2 + t] = two;
     }
-    if (t == 0) brick[slot * BRICK + 1].w = brick[slot * BRICK + 1].w & ~1u;
+    if (t == 0) {
+        uint all_ = 0u, all2 = 0u, bed = 0u, high = 0u, low = 0u;
+        for (int k = 0; k < 27; k++) { all_ |= around[k]; all2 |= above[k]; high = max(high, high_[k]); low = max(low, low_[k]); }
+        // Nothing awake is near: its particles fall asleep at the end of this tick, all of them.
+        if ((flag_ & TO_BED) != 0 && (around[13] & HAS_OWN) != 0u && ((all_ | all2) & AWAKE_HERE) == 0u && work[S_FREE] >= work[W_COUNT]) {
+            int n = int(atomicAdd(work[S_BEDS], 0xffffffffu)) - 1;
+            if (n < 0) atomicAdd(work[S_BEDS], 1u);
+            else {
+                bed = work[W_BED_FREE + n] + 1u;
+                int at_ = W_BEDS + int(bed - 1u) * BED;
+                work[at_] = key + 1u; work[at_ + 1] = 0u; work[at_ + 2] = 0u; work[at_ + 3] = 0u; work[at_ + 4] = 0u;
+                atomicMax(work[W_ARGS_BEDS], uint(BED_TABLE * 3 / 256)); atomicMax(work[W_ARGS_KEYS], uint(BEDS / 64));
+            }
+        }
+        brick[slot * BRICK + 1] = uvec4(((all_ & AWAKE_HERE) != 0u ? AROUND_AWAKE : 0u) | ((all_ & MOVES_HERE) != 0u ? AROUND_MOVES : 0u) | (high + low > 4096u ? AROUND_PIECES : 0u), bed, 0u, 0u);
+    }
+}
+#endif
+
+#if PASS == 4
+void main() {
+    int bed = int(gl_GlobalInvocationID.x);
+    if (bed >= BEDS || work[W_BEDS + bed * BED + 1] == 0u) return;
+    uint key = work[W_BEDS + bed * BED] - 1u;
+    if (brick_stirs(int(key >> 15), ivec3(key >> 10 & 31u, key >> 5 & 31u, key & 31u))) bed_call(bed);
 }
 #endif
 
@@ -259,5 +473,6 @@ void main() {
 void main() {
     int i = int(gl_GlobalInvocationID.x) * 4;
     for (int k = 0; k < 4; k++) if (i + k < TABLE * 3) work[W_TABLE + (1 - side()) * TABLE * 3 + i + k] = 0u;
+    for (int k = 0; k < 4; k++) if (i + k < TABLE * 2) work[W_PIECE + (1 - side()) * TABLE * 2 + i + k] = 0u;
 }
 #endif

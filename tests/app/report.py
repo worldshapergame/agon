@@ -2,7 +2,7 @@
 import re
 
 TICKS = {1: '8ee655d574460a31', 2: 'b2374e0e8b5bcad4', 10: 'fb09eb4b1c18a781', 25: '82c4909b94f71d9b', 60: 'b8979f6b29710ef9', 180: 'f07efba4873ae891'}
-MATTER = {'water, rubber and sand in a box': '22ca4bc3c30f0e8f', 'fire, steam and a breaking beam': 'd33beb191f8e0587', 'water across cells of three sizes': 'f9823cdd817ac093'}      # docs/status/ws4.md
+MATTER = {'water, rubber and sand in a box': '431812c8839a51e5', 'fire, steam and a breaking beam': '64aef7d148180cb8', 'water across cells of three sizes': '876f94700bc02f38'}      # docs/status/ws4.md
 
 
 def check(report):
