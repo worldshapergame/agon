@@ -60,7 +60,7 @@ struct Solver {                                // handles; all other state of a 
     places: gfx::Handle = gfx::Handle { .. }, links: gfx::Handle = gfx::Handle { .. }, found: gfx::Handle = gfx::Handle { .. },
     begin: gfx::Handle[4] = [gfx::Handle { .. }; 4], finish: gfx::Handle = gfx::Handle { .. },
     brick: gfx::Handle[5] = [gfx::Handle { .. }; 5], rest: gfx::Handle[4] = [gfx::Handle { .. }; 4], change: gfx::Handle[7] = [gfx::Handle { .. }; 7],
-    step: gfx::Handle[17] = [gfx::Handle { .. }; 17],              // 2 x pass + 1 when it carries heat; 8 and 9: pass 3 near the sea; 10: pass 0, 11 to 14: 6 to 9, for particles near a coarser level
+    step: gfx::Handle[16] = [gfx::Handle { .. }; 16],              // 2 x pass + 1 when it carries heat; 8 and 9: pass 3 near the sea; 10: pass 0, 11 to 14: 6 to 9, for particles near a coarser level
     sea: gfx::Handle[3] = [gfx::Handle { .. }; 3], tie: gfx::Handle[4] = [gfx::Handle { .. }; 4], brush: gfx::Handle[3] = [gfx::Handle { .. }; 3], hand: gfx::Handle[3] = [gfx::Handle { .. }; 3], feel: gfx::Handle[6] = [gfx::Handle { .. }; 6], light: gfx::Handle[6] = [gfx::Handle { .. }; 6],
     recipes_most: i32 = 0,
     land: gfx::Handle = gfx::Handle { .. }, land_made: bool = false,                       // land.comp: only when there is a world
@@ -196,7 +196,7 @@ fn solver_close(m: Matter&) {
     for h in g.hand { gfx::destroy(h); }
     for h in g.feel { gfx::destroy(h); }
     for h in g.light { gfx::destroy(h); }
-    for i in 1..15 { gfx::destroy(g.step[i]); }
+    for h in g.step { gfx::destroy(h); }
     if g.land_made { gfx::destroy(g.land); }
     m.gpu = Solver { .. };
 }

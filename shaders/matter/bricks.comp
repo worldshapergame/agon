@@ -389,6 +389,7 @@ void look_for_walls(int slot, int region, ivec3 b, int cell, int first, int coun
         float n2 = exact_dot(n, n);
         if (n2 < 3.98 * e * e) continue;                // shorter than for one flat wall: from here two walls are equally far, and this would be neither
         n = exact_rsq(n2) * n;
+        if (n2 > 4.02 * e * e) d = d * (2.0 * e * exact_rsq(n2));       // the land counts its distance too large where it is steep
         float at_middle = (d + exact_dot(n, middle - from)) * exact_rcp(size);
         if (at_middle >= 2.6) continue;
         if (solid_before(from - d * n, n, first, count, size)) continue;
@@ -412,9 +413,25 @@ void look_for_walls(int slot, int region, ivec3 b, int cell, int first, int coun
         if (k == 0) recipe = g.recipe;
         if (have < 3) have++;
     }
-    if (have == 0 && land_there && land_of(cell_local(cell)) < -3.5) {                   // deep in the ground, where no surface is near: the way out is up
-        have = 1; found_[0] = vec3(0.0, 1.0, 0.0); far_[0] = -4.0;
-        recipe = land_at(middle).recipe;
+    // The land is rough, and its distance is only nearly one: on stones and on uneven ground it grows by 0.7 or 0.9 per cell instead of 1. The search above takes
+    // that for the place between two walls and finds none, and water ran 18 cm deep into a hill there. So where the land is nearer than every wall found says, the
+    // cell gets the one plane that fits its eight corners best.
+    if (land_there) {
+        ivec3 c = cell_local(cell);
+        float a = land_of(c), b_ = land_of(c + ivec3(0, 0, 1)), g = land_of(c + ivec3(0, 1, 0)), h = land_of(c + ivec3(0, 1, 1));
+        float i = land_of(c + ivec3(1, 0, 0)), j = land_of(c + ivec3(1, 0, 1)), k = land_of(c + ivec3(1, 1, 0)), l_ = land_of(c + ivec3(1, 1, 1));
+        float far = (((a + b_) + (g + h)) + ((i + j) + (k + l_))) * 0.125;
+        vec3 n = vec3(((i + j) + (k + l_)) - ((a + b_) + (g + h)), ((g + h) + (k + l_)) - ((a + b_) + (i + j)), ((b_ + h) + (j + l_)) - ((a + g) + (i + k))) * 0.25;
+        float n2 = exact_dot(n, n);
+        if (n2 < 0.09) { n = vec3(0.0, 1.0, 0.0); if (far > -0.5) far = 9.0; }          // deep in the ground, or between two walls: the way out is up
+        else { float r = exact_rsq(n2); n = r * n; far = far * r; }
+        // And there must be ground behind it: over what was dug away up to an old face the distance is still 0, with nothing there (faces, above).
+        if (far < 1.6 && (have == 0 || far_[0] > far + 0.25) && land_at(middle - ((far > 0.0 ? far + 0.25 : 0.25) * size) * n).d < -0.05 * size) {
+            if (have < 3) have++;
+            for (int m = have - 1; m > 0; m--) { found_[m] = found_[m - 1]; far_[m] = far_[m - 1]; }
+            found_[0] = n; far_[0] = far;
+            recipe = land_at(middle).recipe;
+        }
     }
     uvec2 plane[3];
     for (int k = 0; k < 3; k++) {

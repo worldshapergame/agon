@@ -73,6 +73,7 @@ fn main() {
         if by > most && by < 0.7 { most = by;  steep = [x, z]; }
         if by < least { least = by;  flat = [x, z]; }
     } }
+    var hole: f64[3] = [0.0; 3];
     let g = ground(steep[0], steep[1]);  let f = ground(flat[0], flat[1]);
     print("steep place ", steep, " at ", g, " m, rises by ", most, "; flat place ", flat, " at ", f, " m, rises by ", least);
     // A basin on the flat place: 1.5 m wide, walls of 25 cm, inside 1 m x 1 m, 50 cm deep; its floor 25 cm above the ground
@@ -84,26 +85,29 @@ fn main() {
     pour([steep[0], g + 0.4, steep[1] + 3.0], 0.2, sand);
     let here: f64[3] = [flat[0] - 1.0, f - 5.0, flat[1] - 1.0];  let there: f64[3] = [flat[0] + 1.0, f + 5.0, flat[1] + 1.0];
     let lo: f64[3] = [steep[0] - 30.0, g - 30.0, steep[1] - 30.0];  let hi: f64[3] = [steep[0] + 30.0, g + 30.0, steep[1] + 30.0];
-    for n in 0..4 {
-        ticks(30);
-        let q = look(sand, lo, hi);  let r = look(water, here, there);
-        var all = look(water, lo, hi);
-        var shown = 0;  var over = 0;  var under = 0;
-        for p in bits {
-            if p.recipe != water || abs(p.at[0] - steep[0]) > 30.0 || abs(p.at[2] - steep[1]) > 30.0 { continue; }
-            let spot = world::spot_of(setting::place(p.at[0], p.at[1], p.at[2]));
-            let far = world::far(w, spot, true) * 6.25;
-            if far > -5.0 { continue; }
-            let d2, r2 = world::look(w, spot, 0, 0);  let d0, r0 = world::look(w, spot, -2, -2);
-            let high = ground(p.at[0], p.at[2]);
-            if p.at[1] > high { over += 1; } else { under += 1; }
-            shown += 1;
-            if shown % 40 == 1 { print("     at ", p.at, " far ", far, " cm; level 0: ", d2 * 6.25, " cm recipe ", r2, ", finer ", d0 * 1.5625, " recipe ", r0, "; over the land ", (p.at[1] - high) * 100.0, " cm; speed ", p.speed); }
+    let floor = (f + 0.375 - 0.0625 - y) * 100.0;           // of the basin, cm from its middle: -6.25
+    for n in 0..6 {
+        if n == 4 {                              // a wall of the basin is taken away, and a hole 60 cm wide is dug under the sand
+            build(3, [flat[0] + 0.625, y + 0.1875, flat[1]], [0.1875, 0.25, 0.5], world::EditOp.Remove);
+            let s = look(sand, lo, hi);
+            hole = [s.middle[0], ground(s.middle[0], s.middle[2]), s.middle[2]];
+            build(4, hole, [0.3, 0.5, 0.3], world::EditOp.Remove);
         }
-        print("  deeper than 5 cm: ", shown, "; ", over, " above the land without stones, ", under, " below it");
-        print("tick ", now, ": sand ", q.count, " bits, ", q.buried, " in the ground, deepest ", q.deepest, " cm, ", q.near, " within 10 cm of it, middle ", q.middle, ", fastest ", q.fast,
-            " m/s; water in the basin ", r.count, ", from ", (r.low - y) * 100.0, " to ", (r.high - y) * 100.0, " cm over its middle; water in all ", all.count, ", ", all.buried, " in the ground, deepest ", all.deepest, " cm, ", all.near, " near it, fastest ", all.fast);
+        ticks(30);
+        let q = look(sand, lo, hi);  let r = look(water, here, there);  let all = look(water, lo, hi);
+        print("tick ", now, ": sand ", q.count, " bits, ", q.buried, " in the ground, deepest ", q.deepest, " cm, ", q.near, " within 10 cm of it, middle ", q.middle, ", fastest ", q.fast, " m/s");
+        print("    water in the basin ", r.count, ", from ", (r.low - y) * 100.0, " to ", (r.high - y) * 100.0, " cm over its middle, ", r.buried, " in the ground; water on the slope ", all.count, ", ", all.buried, " in the ground, deepest ",
+            all.deepest, " cm, ", all.near, " within 10 cm of it, fastest ", all.fast, " m/s");
+        assert(q.count == 1092 && q.buried == 0 && all.count == 1092 && all.buried == 0 && r.buried == 0);        // nothing is lost, and nothing sinks into the ground
+        if n > 0 && n < 4 { assert(r.count == 2176 && r.low - y > floor / 100.0 && r.high - y < 0.1 && all.near == 1092); }        // 66 l over one square metre are 6.6 cm deep
+        if n == 3 { assert(q.near > 650 && q.fast < 0.5); }
     }
+    let left = look(water, [flat[0] - 0.5, y - 0.1, flat[1] - 0.5], [flat[0] + 0.5, y + 0.5, flat[1] + 0.5]);
+    let fell = look(sand, [hole[0] - 0.3, hole[1] - 1.0, hole[2] - 0.3], [hole[0] + 0.3, hole[1] - 0.25, hole[2] + 0.3]);
+    print("one second after the digging: ", left.count, " of 2176 bits of water still in the basin; ", fell.count, " of 1092 bits of sand more than 25 cm deep in the hole, the lowest ", (fell.low - hole[1]) * 100.0, " cm (its floor: -50)");
+    // Where a wall is gone, 8/27 x root(g) x depth^1.5 runs out per metre and second, until the wave has been at the other end (1.2 s; Ritter 1892): here 15.9 of 66.4 l, 520 bits
+    print("ran out: ", 2176 - left.count, " bits, by the formula 520");
+    assert(abs(2176 - left.count - 520) < 130 && fell.count > 1000 && fell.low - hole[1] > -0.5);
     matter::solver_close(m);
     c_close();
 }
