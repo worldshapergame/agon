@@ -29,7 +29,7 @@ def folder(system):
 
 def beside(out, system):
     """The two programs for the code of mods: the compiler, and the library that runs what it made (native/mod/build.py)."""
-    for made in program.mod_build.build(system):
+    for made in program.mod_programs(system):
         steps.write(out / made.name, made.read_bytes())
         (out / made.name).chmod(0o755)
 

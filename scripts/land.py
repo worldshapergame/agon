@@ -8,11 +8,20 @@
 
 It merges the base into your branch, runs all tests, builds the APK, commits it and moves the base forward. If another
 chat was faster, it starts again. When something fails, the base stays as it was and your commits stay on your branch.
+
+What lands is the commit that was tested, plus the files that the build makes, from any folder: also from a second one
+(`git worktree`), while you go on working in the first. If anything else changes in the folder of the landing while
+the tests run, nothing lands. The commit goes to your own branch on GitHub first; the base moves only when exactly
+this commit has arrived there. Test: tests/app/land_test.py.
 """
 import argparse
+import contextlib
+import os
 import re
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -22,9 +31,11 @@ ROOT = Path(__file__).resolve().parent.parent
 BASE = 'freebuff-base'
 GITHUB = 'https://github.com/worldshapergame/agon'
 THERE = 'refs/agon/base'                                       # what GitHub's base was when we looked last
+CHATS = Path('/workspace/chats')                               # each chat has its own folder there, called like its home folder
 # True: the version stays as it is. It did until 2026-12-23, when Philipi asked for the next one; since then every landing adds 1 to the build.
 HOLD_VERSION = False
 MADE = re.compile(r'^(Agon-v[\d.]+\.apk|version\.txt|images/INDEX\.md)$')  # files that tools make; in a conflict they are made again
+RAISED = re.compile(r'^(README\.md|docs/STATUS\.md)$')          # here the build writes the number of the new version
 
 
 def git(*args, ok=(0,)):
@@ -58,19 +69,84 @@ def is_in(old, new):
     return git('merge-base', '--is-ancestor', old, new, ok=(0, 1)).returncode == 0
 
 
-def forward(target, here):
-    """Moves the base from `target` to our commit, never anywhere else. False: it is not where it was."""
-    mine, before = head(), git('rev-parse', '--verify', '-q', f'refs/heads/{BASE}', ok=(0, 1)).stdout.strip()
+def github(branch):
+    """Where this branch is on GitHub now. Empty: there is none."""
+    return git('ls-remote', GITHUB, f'refs/heads/{branch}').stdout.split('\t')[0]
+
+
+def only_made(tested):
+    """The files that the build has made. Stops if anything else is not as it was tested: an edit, or a commit, from the minutes in between."""
+    def plain(text):
+        return re.sub(r'\d+\.\d+\.\d+', '', text)
+    changed = [x[3:] for x in git('status', '--porcelain', '-z', '--no-renames', '--untracked-files=all').stdout.split('\0') if x]
+    other = [f for f in changed if not MADE.match(f)
+             and not (RAISED.match(f) and (ROOT / f).exists() and plain((ROOT / f).read_text(encoding='utf-8')) == plain(git('show', f'{tested}:{f}').stdout))]
+    if head() != tested or other:
+        sys.exit('While the tests ran, something changed in this folder that they did not see. Nothing was landed.\n'
+                 'Commit it and run land.py again; to go on working meanwhile, land from a second folder (git worktree add):\n  '
+                 + '\n  '.join(other or [f'the newest commit is {head()[:7]}, tested was {tested[:7]}']))
+    return changed
+
+
+def chat_folder():
+    for place in (CHATS / Path.home().name, *reversed(ROOT.parents)):
+        if (place / '.git').exists():
+            return place
+    return ROOT
+
+
+@contextlib.contextmanager
+def sends(commit):
+    """`freebuff git push` always sends the HEAD of the chat's own folder, wherever it is called and whatever the branch is called. So for these
+    seconds that HEAD is `commit`. No file changes there, and HEAD.lock, git's own lock, keeps everybody from committing there meanwhile."""
+    chat = str(chat_folder())
+    folder = Path(git('-C', chat, 'rev-parse', '--absolute-git-dir').stdout.strip())
+    if git('-C', chat, 'cat-file', '-e', f'{commit}^{{commit}}', ok=(0, 1, 128)).returncode:
+        git('-C', chat, 'fetch', '--no-tags', '--no-write-fetch-head', str(ROOT), 'HEAD')         # the folder of the landing is a clone of its own
+    place, lock, new = folder / 'HEAD', folder / 'HEAD.lock', folder / 'HEAD.land'
+    for _ in range(300):
+        try:
+            os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+            break
+        except FileExistsError:
+            time.sleep(0.1)
+    else:
+        sys.exit(f'{lock} is there for 30 s already: another git works in {chat}, or it was stopped. Nothing was landed.')
+
+    def point(to):
+        new.write_bytes(to)
+        os.replace(new, place)
+    was = place.read_bytes()
+    try:
+        point(f'{commit}\n'.encode())
+        yield
+    finally:
+        point(was)
+        lock.unlink()
+
+
+def forward(target, mine, branch, here):
+    """Moves the base from `target` to the commit `mine`, never anywhere else. False: it is not where it was."""
+    if not here and base(False) != target:
+        return False
+    before = git('rev-parse', '--verify', '-q', f'refs/heads/{BASE}', ok=(0, 1)).stdout.strip()
     if local() and not is_in(local(), mine):
         sys.exit(f'The branch {BASE} of this machine has commits that are not in yours: {local()[:7]}. Merge it first.')
     git('update-ref', f'refs/heads/{BASE}', mine)
     if here:
         return True
-    run = subprocess.run(['freebuff', 'git', 'push', BASE], cwd=ROOT, capture_output=True, text=True)      # never forces
-    now = base(False)
-    if now == mine:
+    with sends(mine):
+        for name in branch, BASE:                              # the own branch first: if anything else arrives there, the base is not touched
+            run = subprocess.run(['freebuff', 'git', 'push', name], cwd=ROOT, capture_output=True, text=True)      # never forces
+            arrived = github(name)
+            if arrived != mine:
+                break
+    if name == BASE and base(False) == mine:
         return True
     git('update-ref', f'refs/heads/{BASE}', before) if before else git('update-ref', '-d', f'refs/heads/{BASE}')
+    if name != BASE:
+        sys.exit(f'Tested was {mine[:7]}, but the branch {name} on GitHub is {arrived[:7] or "not there"} after the push. The base was not touched.\n{run.stdout}{run.stderr}')
+    now = base(False)
     if now == target:
         sys.exit(f'the push failed, the base on GitHub is as before:\n{run.stdout}{run.stderr}')
     return False
@@ -111,6 +187,7 @@ def main():
     options.add_argument('--check', action='store_true')
     options.add_argument('--here', action='store_true')
     args = options.parse_args()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit('stopped'))      # so that `sends` tidies up
     branch = git('branch', '--show-current').stdout.strip()
     if branch in ('', BASE):
         sys.exit('run this on your own branch')
@@ -131,20 +208,24 @@ def main():
             step('tests', 'scripts/test.py', '--stop')
             if (ROOT / 'scripts/build_android.py').exists():
                 step('APK', 'scripts/build_android.py', '--no-bump' if HOLD_VERSION else '--next')
-            if git('status', '--porcelain').stdout.strip():
+            made = only_made(before)
+            if made:
                 version = (ROOT / 'version.txt').read_text().strip()
                 last = git('log', '-1', '--no-merges', '--format=%B', f'{target}..HEAD').stdout.strip()
                 trailers = re.findall(r'^[A-Z][\w-]+-[Bb]y: .+$', last, re.M)
-                git('add', '-A')
-                git('commit', '-m', f'Agon v{version}: {last.splitlines()[0] if last else "build"}\n\n' + '\n'.join(trailers))
+                title = re.sub(r'^Agon v[\d.]+: ', '', last.splitlines()[0]) if last else 'build'
+                git('add', '-A', '--', *made)
+                git('commit', '-m', f'Agon v{version}: {title}\n\n' + '\n'.join(trailers))
+            mine = head()
             if args.check:
-                print(f'would land {head()[:7]}; the base stays at {target[:7]}')
+                print(f'would land {mine[:7]}; the base stays at {target[:7]}')
                 return
-            if forward(target, args.here):
-                print(f'landed {head()[:7]} in {BASE}{" of this machine only" if args.here else " on GitHub"}')
+            if forward(target, mine, branch, args.here):
+                print(f'landed {mine[:7]} in {BASE}{" of this machine only" if args.here else " on GitHub"}')
                 return
             print('another chat was faster; starting again', flush=True)
-            git('reset', '--hard', before)
+            if github(branch) != mine:                         # else it is on GitHub already, so it stays in the history
+                git('reset', '--hard', before)
     sys.exit('six times another chat was faster; try again later')
 
 
