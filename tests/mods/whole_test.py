@@ -114,6 +114,7 @@ class Play:
     def picture(self, name):
         if '--pictures' in sys.argv or name.startswith('stopped'):
             w, h, rgb = self.game.shot()
+            OUT.mkdir(parents=True, exist_ok=True)                 # a test that only borrows this class has not made it
             (OUT / f'{name}.png').write_bytes(screenshot.png(w, h, rgb))
 
     def until(self, what, text, seconds=15):

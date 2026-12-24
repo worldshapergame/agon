@@ -462,7 +462,7 @@ fn rows_mods(all: Reach&) {
         let wrong = count_wrong(all);
         if wrong > 0 { put_way(View.Conflicts, with(t(all, "wrong", "Conflicts and mistakes: {1}"), str(wrong))); }
         let why = no_code_because(all);
-        say_text(seen_today(all));
+        if words_typed.len == 0 { say_seen(all); }                 // who searches wants to see what was found, also above the keyboard of a phone
         if why.len > 0 && unit_runs { say_text(with(t(all, "some_code", "Not all code of mods runs now: {1}"), why)); }
         if why.len > 0 && !unit_runs { say_text(with(t(all, "no_code", "No code of mods runs now: {1}"), why)); }
     }

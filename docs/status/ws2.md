@@ -91,7 +91,7 @@ can burn yet (WS4). So a player sees nothing of it but its row.
 It is slow because the translator is slow: the compiler alone took 6.5 s of 7.8 s there at 06:21 UTC, and about 0.1 s on a PC.
 
 **The page Mods says all this** (`src/mods/today.goose`, on the branch, **not in the base**): "Does nothing yet: …" for a whole mod, "A part does nothing yet: …" for a part of it. At the top of the list stands since 0.0.29:
-"Mods can change what you see: the land and its colours, things they build, the light and the sky. What they pour cannot be seen yet." `scripts/check_moddable.py` compares it with the code: when the renderer gets a shader that looks at
+"Mods can change what you see: land, colours, light, sky, and things they build." and "What they pour cannot be seen yet." `scripts/check_moddable.py` compares it with the code: when the renderer gets a shader that looks at
 loose matter, the check fails until the second sentence is gone (`--write` does it).
 **One fault of ours is repaired with it:** switching a mod on or off reads all data anew, and until the packages had asked for theirs again the page believed that nobody reads anything. A page drawn in that moment said "Agon does not show the world yet"
 over a drawn world, for up to a second. Now `data::read_items` remembers who has asked since the game began. The test `mods/pages` has this case.

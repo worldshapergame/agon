@@ -25,11 +25,10 @@ let NEEDS: Need[] = [                                             // calls that 
 
 fn world_is_drawn() -> bool { return data::read_items("light") == "*"; }         // the renderer asks for all of light/ as soon as there is one
 // What a player can see of the work of mods, for the top of the list. Each part of it was looked at in the game (docs/status/ws2.md, "Mods that can be seen").
-fn seen_today(all: Reach&) -> u8[>..] {
-    if !world_is_drawn() { return str(t(all, "not_drawn", "Agon does not show the world yet. What mods change in it cannot be seen.")); }
-    let seen = t(all, "drawn", "Mods can change what you see: the land and its colours, things they build, the light and the sky.");
-    if POURED_IS_DRAWN { return str(seen); }
-    return str(seen, " ", t(all, "poured_unseen", "What they pour cannot be seen yet."));
+fn say_seen(all: Reach&) {
+    if !world_is_drawn() { say_text(t(all, "not_drawn", "Agon does not show the world yet. What mods change in it cannot be seen.")); return; }
+    say_text(t(all, "drawn", "Mods can change what you see: land, colours, light, sky, and things they build."));
+    if !POURED_IS_DRAWN { say_text(t(all, "poured_unseen", "What they pour cannot be seen yet.")); }
 }
 
 // "materials, shaders/finish.glsl": all of it that does nothing yet, for a sentence. whole: nothing else is in the mod.

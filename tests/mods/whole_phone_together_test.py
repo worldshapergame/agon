@@ -31,8 +31,8 @@ def page(ben, wanted, seconds=40):
         elif ben.has('Cancel'):                                     # the page is open, the world is still arriving
             end = time.time() + 0.2
         else:
-            ben.game.key('Escape')
-            end = time.time() + 1.5
+            ben.answer(lambda: ben.game.key('Escape'))              # Back opens the quick menu. Once more, in that menu, it leaves the game (UI_SPEC.md §4.5): so wait for the menu
+            end = time.time() + 0.2
         while time.time() < end and not ben.has(wanted) and not (ben.has('Cancel') and end - time.time() > 0.2):
             time.sleep(0.05)
     return taps, time.time() - begun, two.shown(ben.game.lines[first:])
@@ -91,8 +91,7 @@ def main():
         again = []
         for _ in range(5):
             while ben.has('Leave'):                                 # back to the menu, and no further: from there Android's Back leaves the game (UI_SPEC.md §4.5)
-                ben.game.key('Escape')
-                time.sleep(1.5)
+                ben.answer(lambda: ben.game.key('Escape'))
             again.append(page(ben, 'Leave')[0])
         well('later "Play together" opens its page at the first tap, five times:', again == [1] * 5, *again)
         ben.picture('together-guest')
