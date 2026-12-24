@@ -2,16 +2,16 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 10:55 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 11:06 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where it stands, 2026-12-24, 10:37 to 11:37 UTC (no landing in this turn)
 
 | Job | State |
 | --- | --- |
-| All tests on the merged state | running since 10:56 UTC |
+| All tests on the merged state | running since 10:55 UTC on `69ba5aa` |
 | The slow first start of 52.7 s | **the machine, not the game.** Evidence below |
 | The store when the driver hands back nothing | **done, tested:** nothing is written any more when the driver hands back up to 64 bytes. Before 163 ms in one start (middle; up to 2,720), now 1 to 2.5 ms. Table below |
-| Ready to land | `2967726` (source of TinyCC) is in. WS8's `07182ec` (old worlds open again) is in as `cc8672c` |
+| Ready to land | **both commits are in, on 0.0.28.** `2967726` (source of TinyCC inside every APK): in, `git merge-base --is-ancestor 2967726 HEAD`. WS8's `07182ec` (worlds of 0.0.27 open again): in as `cc8672c`, the same three files, taken with `cherry-pick -x`; `tests/session/save` has the case.<br>**After WS6 has landed** I merge the base: in `native/vk/vk_pipeline.c`, `tests/render/store_test.c` and `.goose` take mine (theirs is byte for byte the form I began from), in `THIRD_PARTY.md` mine, too, `platform/sources/` goes (it is in `artifacts/` now), `images/INDEX.md` is made by the tool. Then all tests again, then land. WS6 (`6b2cfc9d`) has both commits, WS3 (`eb9beeb4`) neither, looked at 10:56 UTC |
 
 **Why one first start took 52.7 s and others 37 s** (virtual Android 16, draws in software; the driver's own store emptied before each start, so all have the same work). A start has two parts: until the first real picture begins, the game works.
 After that it only waits: the software driver makes machine code for the picture, on this computer, outside the phone
