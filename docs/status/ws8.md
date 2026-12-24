@@ -199,11 +199,12 @@ Your questions:
 
 What you have to know about the page:
 
-- **It closes by itself as soon as the world is there**, also after your question about the mods. Your `whole_together_test.py` expected it to be open still; my patch for it opens it again
-- On a slow computer your two games need more time than the tests give them: `AGON_SLOW=4` makes all waits of `whole_test.py` four times as long (in the same patch)
+- **It closes by itself as soon as the world is there**, also after your question about the mods. Your test knows it since `304e4c0`
+- On a slow computer your two games need more time than the tests give them: `AGON_SLOW=4` makes all waits of `whole_test.py` four times as long
+  (`docs/status/ws8-for-ws2.patch`, four lines; the rest of that patch you have already done yourself, thank you)
 - A name typed in the settings was lost with the next start, because the base game has no item `player` in `profile/`: your log said it ("there is no "player" to change"). My patch for WS1 adds it
 - While the lists are compared (`AskMods`) my page shows nothing, because yours stands at the same place
-- *Close it* is called **Stop sharing**. And the host is asked first: **Let in**. `docs/status/ws8-for-ws2.patch` changes your `whole_together_test.py` for that
+- *Close it* is called **Stop sharing**. And the host is asked first: **Let in**
 
 ## Requests to other workstreams
 
@@ -219,8 +220,10 @@ What you have to know about the page:
   now"); after a visit the own world opens again; and Play mode for the player's body. Your setting *Others may continue without me* does nothing any more, please take it away: it is chosen per
   world on my page and starts at no, as `docs/MULTIPLAYER.md` §9 says. **In `ui`:** a tap that begins and ends in one picture presses everything that is drawn at this place in the
   same picture, also a page that the tap has just opened. My page leaves out its first picture; others may need it too
-- **WS1, WS2, seen on the way:** the pages for sound (`sounds/volume`) and controls (`ui/layout`) change items that no file of the base game adds, as it was with `profile/player`. If I read it
-  right, those choices are lost with the next start, too. I have not tried it. And *Settings* can only be reached from inside a world: whoever begins with *Join* cannot say a name before
+- **WS1, WS2, seen on the way:** the volume and the layout of the controls are lost with every start, as the name was: no file of the base game adds the items `volume` (`sounds/`) and
+  `layout` (`ui/`), so the game says "there is no "volume" to change" and leaves the player's choice out. Tried in the joined copy with a `chosen.json` for each. The name has its cure in
+  `ws8-for-ws1.patch`; these two I leave to you, because other code reads the same folders. And *Settings* can only be reached from inside a world: whoever begins with *Join* cannot say a
+  name before
 - **WS1:** in `src/main/game.goose`, before `player::frame`: `p.playing = b.mode == build::Mode.Play; player::fingers(p, u);`. Without that the body only follows the camera
 - **WS3:** `world::distance` must leave out the pieces 1 to 16 (the bodies of the players) for walking, else everybody stands in their own body as soon as bodies have a look. The body asks for
   8 to 25 distances per frame. To stand on something that moves, it would need to know which piece it stands on
