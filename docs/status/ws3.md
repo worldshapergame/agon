@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 05:28 UTC. The owner said: **do not land** until they give the word.
+Updated: 2026-12-24 05:38 UTC. Everything is committed; nothing runs in the background. The owner said: **do not land** until they give the word.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -31,7 +31,8 @@ Updated: 2026-12-24 05:28 UTC. The owner said: **do not land** until they give t
 - **The 27 tests that the stopped landing skipped: all run on 2026-12-24, 04:28 to 04:43, all right now.** 26 were right at once: `halves index liquid live look memory moved pages pages_edits pieces preview rays rays_edits regions room saved sharp sharp_balls sharp_fly sharp_high smooth strokes sure thin truth view`.
   **`halves_edits` was wrong:** 16 of 21,440 places had another material on the processor (0, air) than on the chip (4094), 32 km deep in the ground, the shape was the same. The cause is old and also in the base: from cells of 262 km on, a place in the noise that frays the borders of materials
   does not fit into 32 bits (`column` in `terrain.goose`, `w_column` in `terrain.glsl`), and every device makes something else of such a number. It is left out now from cells of 128 km on. Now 0 of 105,088 places differ. After the cure run again: `again falls flush halves halves_edits look moved pages pages_edits preview regions saved strokes truth view`.
-- **How long a landing takes:** 430 s for the tests when it is quiet, 15 minutes and more when the host takes half of the computing time (`vmstat 2 3`, last column). Do nothing heavy beside it. Close to the limit of 120 s then: `net/mods`, `net/land`, `net/pieces`, `world/again`, `world/pages_edits`, `world/live`, `world/rays`.
+- **The newest state of this branch, with the base v0.0.23 in it: 37 of 37 world tests passed** (05:10 to 05:38, `python3 scripts/test.py world`; slow, because other things ran beside it). The tests of the other packages did not run on it; a landing runs them all.
+- **How long a landing takes:** 430 s for the tests when it is quiet, 15 minutes and more when the host takes half of the computing time (`vmstat 2 3`, last column). Do nothing heavy beside it. Close to the limit of 120 s then: `net/mods`, `net/land`, `net/pieces`, `world/again`, `world/pages_edits` (115 s on a busy computer), `world/rays_edits` (125 s), `world/live`, `world/rays`. Since v0.0.23 tests may take 300 s.
 - **Pieces: put down, saved, falling** (`src/world/piece.goose`, `region.goose`, `fall.goose`; plan and numbers: `ws3-pieces.md` §5 and §7). `add_piece`, `set_piece`, `remove_piece`, `piece` work, edits with `on` are solid and seen.
   - **Saved** (`world/again`: real session, real world, real file): build a door with a cat flap, a knob and a painted line, close, open again: it is there, ajar as it stood, same number of the world, same matter at 20,000 places,
     a body stops at the same place, and undo still brings it back. Files from before are still read; 557 bytes, each cut off there or damaged: never half read.
@@ -94,7 +95,7 @@ of pages came from slopes that asked a free page next door; all four places of a
 
 **Next, in this order**
 
-1. **Land what is on the branch** (see above). Then **pieces** (`docs/plans/ws3-pieces.md`): pieces that push each other, `Hold`, `detach`.
+1. **Land what is on the branch** (see above). Then **pieces** (`docs/plans/ws3-pieces.md`): pieces that push each other, `detach`.
 2. What the others asked for: `ground_at(p)` for WS4 in place of `shaders/matter/walls.glsl`; WS6 can put `shaders/render/world.glsl` onto `trace.glsl` now
    (next *other* recipe inside clear matter: `met.next`, `met.clear`; what lies at a point: `trace_recipe`; what moves: not yet).
 3. Grab, faint steps in wide shadows, `let_go` (regions that nobody is near leave the memory: `ws3-storage.md` §7), travel (6).
