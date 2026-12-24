@@ -57,6 +57,12 @@ computer had become slower: 0.0.18 itself showed 75 to 109 ms, then 183 to 252, 
 
 ### State
 
+- **Landing stopped by me, 2026-12-24 05:47 UTC; nothing of mine landed.** It started at 05:43 on the agreed base 0.0.24 (`f466a0e`). At 05:45:50 WS2 landed 0.0.25 (`194cff6`: the page *Licences* shows TinyCC and glslang); their
+  landing had begun at 05:20, before the agreement. The owner's rule was: if the base looks different, stop. Two checks had passed (`contracts`, `layouts`), no real test had begun. 0.0.25 changes no file that calculates a tick, and
+  a trial merge with this branch has no conflict (`git merge-tree`); it is **not merged yet**. Next: the owner's word, then `python3 scripts/land.py`
+- **0.0.18 (`7b5dc58`), 0.0.23 (`31e3a28`), 0.0.24 (`f466a0e`) and 0.0.25 (`194cff6`) calculate a tick with the same files, byte for byte** (`git diff` over `shaders/common/check`, `src/gfx`, `src/main/check.goose`, `native/vk`,
+  `native/exact`). So a difference between them is the computer, never the game. After the landing measure them beside it in one run
+- **The Xiaomi shows no picture after *Start*** (owner, 2026-12-24). To cure by WS1 together with WS6; until then no numbers come from it. Every number from the virtual phone is graphics in software. Order of landings after this one: WS8, WS4, WS6
 - **Architect's note** (their branch `freebuff/9ccea6b51ed630d667724fb5`, `docs/status/ws3.md`, "The numbers of the materials"; not in the base yet). My part is step 5: `let LAND = true;` and
   `if LAND { render::reload(r, d); render::dress(r, w, m, d); }` in `reload_all` of `src/main/game.goose`. **Not in yet, because it does not compile yet:** `render::dress` comes with the renderer of WS6 (branch
   `freebuff/d4565e630e4e1c82f33b4191`, which has both lines already). `LAND` stays `false` until that has landed, then WS4 with number 0 kept for air. After WS4: `stuff.rules = matter::Rules { .. };` in `src/main/check.goose`
