@@ -2,12 +2,12 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24, 14:30 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said. The lane goes WS3 (landed as 0.0.30), WS6, then WS4.
+Updated: 2026-12-24, 14:53 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said. The lane goes WS3 (landed as 0.0.30), WS6, then WS4.
 
 ### Ready to land (turn of 14:00)
 
 - **0.0.30 is in this branch:** merge `0b7176e2` with the base `79fefe06`. No conflicts.
-- **The whole suite runs on `b09a4a0e` (0.0.30, my repairs, the page) since 14:24, in one run, nothing beside it.** The result comes here.
+- **The whole suite runs on `b09a4a0e` (0.0.30, my repairs, the page) since 14:24, in one run, nothing beside it.** At 14:53: compiled (1444 s), 46 tests green, none red. The result comes here.
 - **The merge found a mistake of mine, and it is mended.** With the new world shader `matter/ground` and `matter/thin_ground` failed: water lay 1.4 cm deep in the floor of a basin, and 8 of 168 bits went through a wall of 6.25 cm. The same in every run.
   - The cause: `land.comp` asks the world for places one cell outside of a brick too, so also for (-1, -1). With exactly these numbers WS3's code marks "no column asked yet". So one of the 121 columns of every brick was never calculated.
   - It was there since `land.comp` exists. The compiler of the PC happened to fill in the right value until now. A phone need not do that.
