@@ -12,7 +12,7 @@ fn main() {
     gfx::headless_width = 64;
     gfx::headless_height = 64;
     assert(gfx::init(true));
-    var r = render::Renderer { .. };
+    var r = render::Renderer { shows_stand_in: true, .. };
     assert(render::create(r, 64, 64));
     r.fixed_exposure = 1.0e-4;
     let w = world::World { .. };
@@ -27,6 +27,7 @@ fn main() {
         let rows = sky::SKY[s * 42..(s + 1) * 42];
         r.sun.up = rows[0][0];
         r.sun.around = 25.0;
+        r.follows_day = false;
         r.sky_made = false;
         let view = core::View { .. };
         var ways: float4[>..] = [];

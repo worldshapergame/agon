@@ -155,16 +155,24 @@ class Play:
         found = [re.search(r'^(?:agon: |[DIWE] )(.*?) \t(-?\d+) (-?\d+)$', line) for line in lines[last + 1:]]
         return sorted(((m[1], int(m[2]), int(m[3])) for m in found if m), key=lambda m: m[2])
 
+    def answer(self, does, most=8):
+        """Does something, and waits until other buttons are there. Without a graphics chip a picture of the land takes a second and the first one several:
+        who presses a key again meanwhile closes the page that he has just opened."""
+        before, begun = self.game.buttons(), time.time()
+        does()
+        time.sleep(0.4)
+        while self.game.buttons() == before and time.time() < begun + most * SLOW:
+            time.sleep(0.05)
+
     def page(self):
         """From wherever we are to the page Mods."""
         for _ in range(6):
             if self.has('Sort: '):
                 return
             if self.has('Mods'):
-                self.game.tap('Mods')
+                self.answer(lambda: self.game.tap('Mods'))
             else:
-                self.game.key('Escape')
-            time.sleep(0.4)
+                self.answer(lambda: self.game.key('Escape'))
         raise AssertionError(f'the page Mods does not open; there are {list(self.game.buttons())}')
 
     def world(self):
@@ -172,8 +180,7 @@ class Play:
         for _ in range(6):
             if not self.has('x') or not (self.has('Mods') or self.has('Sort: ') or self.has('Back')):
                 return
-            self.game.key('Escape')
-            time.sleep(0.4)
+            self.answer(lambda: self.game.key('Escape'))
 
     def turn_on(self, title, word):
         self.page()

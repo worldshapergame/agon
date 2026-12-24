@@ -12,7 +12,10 @@ namespace gfx;
 struct Handle { index: u32 = 0, generation: u32 = 0 }  // checked: debug builds report use after free
 enum Format { Rgba8, Rgb10a2, Rgba16f, Rg11b10f, Rg16f, R16f, R32f, R32ui, Rgba32ui }
 struct TextureInfo { width: u32 = 1, height: u32 = 1, depth: u32 = 1, format: Format = Format.Rgba16f }
-struct DeviceInfo { name: u8[..64] = "", vendor: u32 = 0, driver: u32 = 0, discrete: bool = false, memory: u64 = 0 }
+struct DeviceInfo { name: u8[..64] = "", vendor: u32 = 0, driver: u32 = 0, discrete: bool = false, memory: u64 = 0,
+    free: u64 = 0, largest_buffer: u64 = 0, largest_piece: u64 = 0,      // bytes: what the driver would still give (0: it does not say), what one shader may see of a buffer, what one request may ask for
+    group: u32 = 0, shared: u32 = 0, side_2d: u32 = 0, side_3d: u32 = 0,                // calls in a workgroup, bytes they share, pixels along the side of a picture and of a cube
+}
 struct PassTime { name: u8[..24] = "", ms: f32 = 0.0 }
 
 // Where the numbers of a package begin; the same names are in shaders/common/bindings.glsl.

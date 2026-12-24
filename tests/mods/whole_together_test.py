@@ -82,7 +82,7 @@ def together(play):
             taps += 1
             play.game.tap('Play together')
         else:
-            play.game.key('Escape')
+            play.answer(lambda: play.game.key('Escape'))
         begun = time.time()                                        # a picture may take long when a world has just arrived
         while time.time() < begun + (2.5 if play.has('Play together') else 0.4) and not there():
             time.sleep(0.05)
@@ -91,6 +91,10 @@ def together(play):
 
 def join(ben):
     together(ben)
+    begun = time.time()                                            # the world of Ana shows up by itself a moment later, and moves the whole page up: a tap in that moment goes beside the field
+    while not ben.has('Join World') and time.time() < begun + 4:
+        time.sleep(0.05)
+    time.sleep(0.3)
     x, y = ben.has('Address')
     ben.game.tap(x, y + 12)
     time.sleep(0.3)
@@ -149,8 +153,16 @@ def main():
         ben.until(lambda: sees(ben)[1] == 3.7 and sees(ben)[0] >= before, 'the gravity of Ana, and her number')
         well('no world code of Ana ran in the own world of Ben', not [line for line in ben.game.lines if 'host counts' in line])
         time.sleep(1.2)
-        a, b = sees(ana)[0], sees(ben)[0]
-        well('both see the same number, half a second apart at most:', abs(a - b) <= 60, a, b)
+        # Without a graphics chip Ben's window stands still once, for some seconds, before his first real picture of the land. Then he catches up. Compared is the moment in which he
+        # says something new: what he saw last is as old as his last picture.
+        begun = time.time()
+        while True:
+            old = len([line for line in ben.game.lines if 'me.counter: sees' in line])
+            ben.until(lambda: len([line for line in ben.game.lines if 'me.counter: sees' in line]) > old, 'the next line of Ben')
+            a, b = sees(ana)[0], sees(ben)[0]
+            if abs(a - b) <= 60 or time.time() > begun + 30 * whole.SLOW:
+                break
+        well('both see the same number, half a second apart at most:', abs(a - b) <= 60, a, b, f'after {(time.time() - begun) * 1000:.0f} ms')
         ben.picture('guest')
 
         well('Ben has arrived: the page is gone, and the panel of the mod is there', not ben.has('Leave') and ben.has('Say hello'))
@@ -158,8 +170,7 @@ def main():
         time.sleep(0.3)
         well('while a page is open no panel of a mod lies over it', ben.has('Leave') and not ben.has('Say hello'))
         while ben.has('Leave') or ben.has('Mods'):                 # back to the world: the page Play together, then the menu
-            ben.game.key('Escape')
-            time.sleep(0.4)
+            ben.answer(lambda: ben.game.key('Escape'))
         at = ben.until(lambda: ben.has('Say hello'), 'the button of the mod')
         line = len(ana.game.lines)
         ben.game.tap(*at)

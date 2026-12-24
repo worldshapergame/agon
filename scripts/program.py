@@ -90,6 +90,13 @@ def mod_programs(system):
     return build.build(system)
 
 
+def mod_source(target):
+    """The source of TinyCC and of the library around it, as one file. Its licence asks for it beside every published build."""
+    sys.path[:0] = [str(MODS.parent)] if str(MODS.parent) not in sys.path else []
+    import build
+    return build.source_zip(target)
+
+
 def native(folder, command, without=()):
     """Compiles the C of native/ for one platform. Returns the object files."""
     sources = [f for top in FOLDERS for f in sorted((ROOT / 'native' / top).rglob('*.c')) if f.relative_to(ROOT / 'native').as_posix() not in without]

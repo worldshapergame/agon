@@ -16,14 +16,18 @@ layout(binding = AT_IMAGE + 4) uniform sampler2D old_known;
 layout(binding = AT_IMAGE + 5, r11f_g11f_b10f) uniform writeonly image2D picture;
 layout(binding = AT_IMAGE + 6, r16f) uniform writeonly image2D known_image;                   // how much light is gathered here
 
-// Light is compared by how bright it looks: so a glint does not outweigh all around it. (16 bits are enough for this frame's pixels; the
-// old picture needs all 32: what changes little in each frame would be lost.)
+// Light is compared and averaged by how bright it looks: so a glint does not outweigh all around it. But up to the white of the
+// screen that has to be nearly light itself, or lines of light and all that glitters gets too dark: the mean of 1 and 0 is a
+// half. (16 bits are enough for this frame's pixels; the old picture needs all 32: what changes little in each frame would be lost.)
+const float GLARE = 0.25;                                                    // light of 1 / this counts half
 vec3 looks_like(vec3 c) {
+    c *= GLARE;
     float y = brightness(c);
     c *= 1.0 / (1.0 + y);
     return vec3(1.0 - 1.0 / (1.0 + y), c.r - c.b, c.g - 0.5 * (c.r + c.b));
 }
 mediump vec3 looks_like_16(mediump vec3 c) {
+    c *= GLARE;
     mediump float s = 1.0 / (1.0 + dot(c, vec3(0.2627, 0.6780, 0.0593)));
     c *= s;
     return vec3(1.0 - s, c.r - c.b, c.g - 0.5 * (c.r + c.b));
@@ -31,7 +35,7 @@ mediump vec3 looks_like_16(mediump vec3 c) {
 vec3 light_like(vec3 l) {
     // y = a r + b g + c b;  p = r - b;  q = g - (r + b) / 2
     float blue = l.x - 0.6017 * l.y - 0.6780 * l.z;
-    return max(vec3(blue + l.y, blue + l.z + 0.5 * l.y, blue), 0.0) / max(1.0 - l.x, 1.0e-3);
+    return max(vec3(blue + l.y, blue + l.z + 0.5 * l.y, blue), 0.0) / (GLARE * max(1.0 - l.x, 1.0e-3));
 }
 
 void main() {
@@ -67,6 +71,7 @@ void main() {
     }
     mediump vec3 mean = sum / 9.0, spread = sqrt(max(squares / 9.0 - mean * mean, 0.0));
     vec2 motion = texelFetch(motion_image, clamp(nearest, ivec2(0), last), 0).xy, old_at = (vec2(at) + 1.0 + motion) / size;
+    bool waves = in_waves(motion);
     float known = 0.0;
     vec4 counts = most.xyxy * most.zzww;
     bool found = frame.count.y > 0u && all(greaterThan(old_at, vec2(0.0))) && all(lessThan(old_at, vec2(1.0)));
@@ -75,13 +80,13 @@ void main() {
     vec2 p = vec2(at) + 0.5 + motion, c = floor(p - 0.5) + 0.5, f = p - c, f2 = f * f, f3 = f2 * f;
     vec2 w0 = f2 - 0.5 * (f3 + f), w1 = 1.5 * f3 - 2.5 * f2 + 1.0, w3 = 0.5 * (f3 - f2), w2 = 1.0 - w0 - w1 - w3, w12 = w1 + w2;
     vec4 share = vec4(w12.x * w0.y, w0.x * w12.y, w3.x * w12.y, w12.x * w3.y);
-    float straight = w12.x * w12.y, whole = straight + share.x + share.y + share.z + share.w, stood = dot(motion, motion) < 1.0e-4 ? 1.0 : 0.0;
+    float straight = w12.x * w12.y, whole = straight + share.x + share.y + share.z + share.w, stood = dot(motion, motion) < 1.0e-4 && !waves ? 1.0 : 0.0;
     float change = frame.down.w / (frame.ahead.w * whole);
     vec2 t = (c + w2 / w12) / size, t0 = (c - 1.0) / size, t3 = (c + 2.0) / size, one = 1.0 / size;
-    vec3 most_off = 1.0 / (mix(1.25, 2.0, stood) * spread + 0.02 * mean.x + 1.0e-4);
+    vec3 most_off = 1.0 / (mix(1.25, 2.0, stood) * spread + 0.02 * mean.x + 1.0e-4 * GLARE);
     uint luck = even_luck(at);
     float kept = known;
-    bool few = known < 3.3, edge = spread.x > 0.04;
+    bool few = known < 3.3, edge = spread.x > 0.04 * GLARE;
     for (int k = 0; k < 4; ++k) {
         ivec2 o = ivec2(k & 1, k >> 1);
         vec3 new = here[k], result = new;
@@ -109,7 +114,7 @@ void main() {
         imageStore(picture, at + o, vec4(dithered(light_like(result), luck + uint(k) * 0x5bd1e995u), 0.0));
     }
     float counted = dot(counts, vec4(0.25));
-    known = min(found ? kept + counted : counted, mix(frame.keeps.y, frame.keeps.x, stood));
+    known = min(found ? kept + counted : counted, waves ? frame.old_ahead.w : mix(frame.keeps.y, frame.keeps.x, stood));
     // (kept at the inner size: by the four in whose middle the inner pixel's lies)
     imageStore(known_image, ivec2(floor(inner)), vec4(known));
 }

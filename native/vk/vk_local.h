@@ -9,7 +9,7 @@
 // Vulkan is loaded while running, so a missing driver gives a sentence instead of a program that does not start.
 #define VK_GLOBAL_FUNCTIONS(F) F(CreateInstance) F(EnumerateInstanceVersion) F(EnumerateInstanceLayerProperties)
 #define VK_INSTANCE_FUNCTIONS(F) F(DestroyInstance) F(EnumeratePhysicalDevices) F(GetPhysicalDeviceProperties) F(GetPhysicalDeviceProperties2) \
-    F(GetPhysicalDeviceFeatures) F(GetPhysicalDeviceMemoryProperties) F(GetPhysicalDeviceQueueFamilyProperties) \
+    F(GetPhysicalDeviceFeatures) F(GetPhysicalDeviceMemoryProperties) F(GetPhysicalDeviceMemoryProperties2) F(GetPhysicalDeviceQueueFamilyProperties) \
     F(GetPhysicalDeviceFormatProperties) F(GetPhysicalDeviceImageFormatProperties) F(EnumerateDeviceExtensionProperties) F(CreateDevice) F(GetDeviceProcAddr)
 #define VK_WINDOW_FUNCTIONS(F) F(DestroySurfaceKHR) F(GetPhysicalDeviceSurfaceSupportKHR) F(GetPhysicalDeviceSurfaceCapabilitiesKHR) \
     F(GetPhysicalDeviceSurfaceFormatsKHR)
@@ -39,6 +39,8 @@ typedef struct {
     uint32_t family, stamp_bits;
     VkPhysicalDeviceProperties about;
     VkPhysicalDeviceMemoryProperties memory;
+    uint64_t largest_piece;                             // the most that one request for memory may ask for
+    struct { int longest_ms; uint64_t memory; } weak;   // tests: a driver that gives up early, see weak_read
     bool headless, exact, lost;        // exact: "round to even" is promised, so this device calculates like every other
     char driver[640];                  // in words, for reports
 } Vk;
@@ -115,6 +117,7 @@ void frames_close(void);
 VkCommandBuffer frame_cmd(void);                                // what is being recorded; opens it when needed
 uint64_t frame_serial(void);                                    // number of the submission that is being recorded
 uint64_t frame_finished(void);                                  // all submissions up to this number are done
+void frames_say_lost(void);                             // for the log: what the chip was busy with when it gave up
 void frame_wait(uint64_t serial);
 void frame_later(VkBuffer buffer, VkImage image, VkImageView view, Piece piece, Pipeline *pipeline);     // destroys it when nobody uses it
 void frame_clear_buffer(VkBuffer buffer, uint64_t bytes);

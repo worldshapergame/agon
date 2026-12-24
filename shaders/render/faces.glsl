@@ -24,11 +24,14 @@ void at_face(Look k, int what, vec3 out_, float luck, inout vec3 along, inout in
         inside = leaves ? NOTHING : what;
     }
 }
+// Light that leaves something clear spreads out, so what lies in it looks darker by the square of its index. What comes from the
+// eye's side goes in and out, and that cancels; sunlight that was followed from the sun into it only comes out.
+float out_of(int inside) { float index = inside == NOTHING ? 1.0 : index_at(look_at(Met(0.0, inside, 0.0))); return 1.0 / (index * index); }
 // How far the surface turns towards a place that is a little off
 vec3 turn_to(Met met, vec3 p, vec3 off, vec3 out_) {
     vec3 other = normal_of(met, p + off);
     return dot(other, out_) > 0.7 ? other - out_ : vec3(0.0);                // (beyond an edge is another face)
 }
-// So far from the face it starts on, a ray no longer meets it
-float off_face(vec3 along, vec3 n, float far) { return (2.0e-4 + 1.0e-5 * far) / max(abs(dot(along, n)), 0.05); }
+// So far from the face it starts on, a ray no longer meets it. `wide`: how wide it is there; a surface counts as met from a quarter of that on
+float off_face(vec3 along, vec3 n, float far, float wide) { return max(2.0e-4 + 1.0e-5 * far, 0.5 * wide) / max(abs(dot(along, n)), 0.05); }
 #endif
