@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744027-20261224-1252-phone-joined-again-after-leaving.png`](4744027-20261224-1252-phone-joined-again-after-leaving.png): Agon 0.0.29 with WS8's branch on the virtual phone (Android 16): it left the computer's world and joined it again with one tap on Join World 1; both devices are in the list.
 - [`4744135-20261224-1104-phone-types-an-address-and-joins-with-the-keyboard-up.png`](4744135-20261224-1104-phone-types-an-address-and-joins-with-the-keyboard-up.png): The trial APK on the virtual phone, not landed: the address is typed, Join this address is tapped while the keyboard is up, the host says yes, the phone is in the world of the computer.
 - [`4744137-20261224-1102-phone-lying-keyboard-below-the-address-field.png`](4744137-20261224-1102-phone-lying-keyboard-below-the-address-field.png): Virtual phone held sideways, 0.0.28 with the work of WS8, not landed. Left: the page Play together. Right: while an address is typed, the field and Join this address stand above the keyboard.
 - [`4744137-20261224-1102-the-apk-with-the-save-repair-opens-a-world-of-0027.png`](4744137-20261224-1102-the-apk-with-the-save-repair-opens-a-world-of-0027.png): Virtual phone: 0.0.27 made World 1, then the trial APK with the save repair (not the base) was installed over it. Continue is there, the old world opens, and a second old world with 50 holes lies in the list and opens, too.

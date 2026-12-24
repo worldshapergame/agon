@@ -77,6 +77,9 @@ class Side:
         tap = self.tap('Continue' if self.has('Continue') else 'Start')
         self.wait(lambda: not self.game.buttons(), 'a world')
         print(f'{self.name}: in a world {time.time() - tap:.2f} s after the tap', flush=True)
+        if self.phone:                                               # without a graphics chip the first picture of the land holds the phone up for up to a minute
+            self.wait(lambda: any('the last shaders are made' in x or 'land: picture 8 begins' in x for x in self.game.lines), 'the light of the land', 180)
+            time.sleep(8)
         time.sleep(2)
 
     def together(self):

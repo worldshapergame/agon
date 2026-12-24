@@ -2,24 +2,39 @@
 
 ## For every branch before it lands
 
-**0.0.28 refuses every world that an older version saved. Take this repair along, else your landing refuses them, too.** One line, in your own folder, with nothing uncommitted in it:
+The repair for worlds from before 0.0.28 (`07182ec`) is in the base since 0.0.29 (`dc95afe`, WS6). Whoever has merged 0.0.29 has it; nothing to do any more. The patch file stays for older branches: [ws8-saves-repair.patch](ws8-saves-repair.patch).
 
-```
-git fetch https://github.com/worldshapergame/agon.git freebuff/fef96017860ac1528c913175 && git -c user.name=Freebuff -c user.email=cloud@freebuff.local cherry-pick 07182ec
-```
+## Handover (read this first; refreshed 2026-12-24, 12:50 UTC)
 
-- **What it does:** a world in which the part for matter is empty, as all versions up to 0.0.27 wrote it, opens again instead of "World 1 cannot be opened".
-- **What it changes:** one line of the game (`src/session/save.goose`) and two files of its test. It fits on 0.0.28 and was tried on the newest branches of WS1, WS2, WS3 and WS6 (24 December, 10:24): no conflict. When WS8 lands
-  later, Git sees that it is the same change.
-- **The test that proves it:** `python3 scripts/test.py session/save` (about a minute, and the time to compile). At its end it says "a file whose part for matter is empty opens". Without the repair it fails exactly there.
-- **The pictures:** before, `images/4744184-20261224-1015-merged-0028-does-not-open-worlds-of-0027.png`; after, `images/4744176-20261224-1023-repaired-0028-opens-a-world-of-0027.png`.
-- **Without Git's cherry-pick:** the same as a file is [ws8-saves-repair.patch](ws8-saves-repair.patch), for `git am` or `git apply`.
-- **Who has it** (looked at 11:11): WS6 `6b2cfc9`, WS1 `c334c44`, WS4 `e530323`. **Not yet: WS3 `2659dcf` and WS2 `dce718b`**; it fits both without conflict.
-- **The owner's word** (24 December): WS6 takes it along first. Whoever has it already gets "The previous cherry-pick is now empty": then `git cherry-pick --skip`, and all is well.
+- **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`). The base v0.0.29 (`dc95afe`) is merged in (`e5c7f12`, 11:50); only `images/INDEX.md` was in conflict
+- **"The menu does not come back for 40 s" (`mods/whole_phone_together`): found, no fault of the game.** The test leaves the game. With a listener at each Back (12:26, this branch on 0.0.29, virtual Android 16):
 
-## Handover (read this first; refreshed 2026-12-24, 11:12 UTC)
+  ```
+  60.7 s  key Escape: in front com.brainiac.agon ['Leave', …]         -> com.brainiac.agon ['About', 'Reset view', 'Save now']      the page closes, the menu is there
+  62.0 s  key Escape: in front com.brainiac.agon ['About', …]         -> com.android.launcher3                                      Back in the menu: the home screen
+  63.9 s  key Escape: in front com.android.launcher3 []               -> com.android.launcher3 []                                   … and so on for 40 s
+  AssertionError: "Leave" does not come; there are ['Say hello', 'x']                                                               the same words as in WS1's two runs
+  ```
 
-- **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
+  - Back in the menu puts the game in the background, and it goes on there: `docs/UI_SPEC.md` §4.5 asks for it. That is why the counter still ran
+  - **WS2 had mended its test the same morning** (`37a3865`, 04:57, "the phone test does not leave the game any more"), and it was green then. That commit never came into the base: 0.0.29 has the test from before (`24c770f`). Its lines are taken from there, unchanged (`7bec381`)
+  - **A second cause, seen with that repair in** (12:30): all five openings worked, but the last one counted 3 taps instead of 1. In the same moment the phone wrote `the longest piece of work for the chip: 8503 ms`: it has no graphics chip, and the first picture of the land's light held
+    everything up. The test tapped again after 3 s, and pressed Back again after 1.5 s. Now it does one thing and waits until the page has changed (`once`, as `answer` in WS2's test for the PC). A lost tap still fails the test: then the menu stays, and a second tap is counted
+  - **Three runs after that: passed (12:30), passed (12:32), failed (12:33).** The menu came at the first tap in all fifteen openings. The third run failed at the check behind it: "both see the same number, two seconds apart at most: 1880 1696". That one is **a fault of WS8**, next point
+- **A guest that draws few pictures falls further and further behind the host (found 12:35, repaired here, not landed).** `session::clock` let a guest that is behind do at most 8 ticks in a picture. The host does 60 in a second and does not wait. Below 7.5 pictures a second 8 are too few. On the
+  virtual phone, 6 pictures a second, the number of the mod grew by 24 in three pictures and by 32 in four: exactly 8 in each. `session/clock` plays it now: with the old code a guest with one picture in 170 ms is **1,552 ticks (26 s) behind after two minutes**. Now it does all the ticks that belong into the time that
+  went by and a third on top, at most 40 in a picture: in the same test at most 10 ticks behind with 170 ms, none with 400 ms (`session/clock` passed, 44 s). **Not tried on the phone yet:** the program for Linux and the APK have to be built with it first. **Next:** `python3 scripts/build_pc.py linux`, `python3 tools/phone.py on android-16`,
+  then `python3 tests/mods/whole_phone_together_test.py` three times, one after the other, with nothing else running: a compiler beside the virtual phone takes the memory (8 GB) and the phone vanishes (seen twice)
+  - **The virtual phone itself crashes sometimes** (12:24 and 12:27): Android starts again in the middle, `kernel_panic` in `goldfish_sync_timeline_signal`, the emulator's own graphics driver, each time when a drawing game was ended by force. Then the next command says "device offline". It is
+    not a result of the test; wait for `getprop sys.boot_completed` and run it again
+- **Joining on 0.0.29, phone and computer** (`python3 tests/net/devices.py pair`, virtual Android 16, the merged state without the new clock): the phone types the address, Ana's side is asked after 2.27 s, in after 0.35 s, both names in both lists, *Leave*, and the phone is in its own world again (12:35).
+  - **Joining again works** (12:52, exit code 0): the phone leaves, stands in its own world, opens the page, taps *Join World 1, played before* and is in Ana's world 0.70 s later, without a new question; both names are in both lists again (`images/4744027-20261224-1252-phone-joined-again-after-leaving.png`). Then the other way round: the computer joins the phone's world, asked after 0.32 s, in 0.82 s after *Let in*
+  - Found by it: after a visit the address field still held the old address, and whoever typed behind it got "There is no device with this name." It is empty again now (`f98696e`), and *Join World 1, played before* stands below it. `net/sheets` did not run again with this line
+  - **The first picture of the land takes a fresh phone without a graphics chip up to a minute** (`the longest piece of work for the chip: 54128 ms`), and no button answers meanwhile. WS1 has measured the same (52.7 s). A test has to wait for it
+- **Saving on 0.0.29, with real matter: the same after opening again.** New test `tests/session/matter_test.goose` (passed 12:25, 184 s with compiling, on `569909d`): the real session, the real world and the real solver. Water and sand are poured, a ball is taken out of them, a hole is cut into the land; saved
+  in full motion, the first world closed, a second one opened from the file alone. Number of bits, kg of each material and a number over every word of every bit are equal, and in **180 of 180 ticks** afterwards both histories have the same check number. At the end 2,872 bits of sand (742.9 kg) and 4,507 of water (526.4 kg)
+  - **The same in the whole game, by a window, is written and not passed yet:** `tests/session/matter_window.py` (not one of the tests that always run). Its first try saw no matter. Read in the code, not proven: a mod's `agon::pour` with a radius of 0.35 or 0.5 m makes bits half as big, 46,000 to 137,000 of them, more than there is
+    room for, and then nothing at all is poured, without a word. With 0.51 m it are 18,000. For WS4 and WS2, see *Requests*. And poured matter still finds no ground in the game (WS4 knows), so it falls through the land
 - **Done on 24 December, 10:24 to 11:12, nothing of it landed** (on the merged 0.0.28):
   1. **The keyboard no longer covers the address field** (repair 1 below). On a phone the page *Play together* stands at the top, always, so nothing jumps when the keyboard comes. Upright the field and *Join this address* stand above the
      keyboard. In a phone that lies there is room for the title and the field only, so there the button stands beside the page. On a PC everything stays where it was. `stand_high` and `flat` in `src/net/sheets.goose`; test `net/sheets`;
@@ -545,6 +560,9 @@ What you have to know about the page:
 
 ## Requests to other workstreams
 
+- **Whoever lands next, WS1 and WS2 (24 December):** the base has an old `tests/mods/whole_phone_together_test.py`. Take the one of this branch (`f98696e`): `git checkout f98696e -- tests/mods/whole_phone_together_test.py`. It is WS2's own repair `37a3865` and one helper more
+- **WS2 (24 December):** what else was in `37a3865` and later on your branch and is not in the base? `whole_phone_test.py` differs there, too
+- **WS4 and WS2 (24 December):** a ball poured by a mod with a radius just below a step (0.35 m, 0.5 m) seems to pour nothing, silently. Not proven, see *Saving on 0.0.29* above. A smaller number of coarser bits, or a line in the log, would help whoever writes a mod
 - **WS2 (24 December):** on a phone held upright the first line of *Mods of this world* is cut off: "This world was last used with the pack My mods. These" and no more (seen on the virtual phone, a world with a mod that is not on this device)
 - **WS1 (24 December):** one line of your `src/main/game.goose` is changed on this branch, in `df1cd56`: `mods::room(…)` gets `net::beside_door(n, app::room(g))` instead of `app::room(g)`, so no panel of a mod lies over *Let in*. It comes with the
   landing of WS8; please keep it when you change that line
