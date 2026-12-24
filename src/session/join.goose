@@ -17,9 +17,15 @@ struct Guest {
     how: Coming = Coming.No, name: u8[..24] = "", right: Right = Right.Player, joined: bool = false,
     first: i64 = 0,                     // the tick after its snapshot
     size: i64 = 0, posted: i64 = 0,     // bytes of the snapshot; how many parcels have arrived
+    at: i64 = 0, trail: Trail = Trail { .. },      // where its snapshot lies in Session.image; how the first list after it is packed
     knows: i64 = 0, reads: bool = false, read: i64 = 0,       // what mods remember, memory.goose: all up to this stamp; is reading a round, so far
     round: u32 = 0,                     // counts the snapshots it was promised: parcels of an older one do not count
 }
+// Host: the snapshots that somebody still reads, one behind the other in Session.image. Whoever comes while a friend on a slow line is still reading gets one of
+// its own, or the same one if it is fresh. (Until 24 December everybody waited until the slowest had read to the end.)
+struct Image { at: i64 = 0, size: i64 = 0, tick: i64 = 0, stamp: i64 = 0, age: u32 = 0, trail: Trail = Trail { .. }, only: u8 = 255 }      // only: with holes, for this guest alone (repair.goose)
+let IMAGES = 6;                         // at most so many at once
+let FRESH: i64 = 120;                   // ticks: up to this age one is handed to the next guest, too, who runs the lists since then by itself
 struct Parcel { id: u32 = 0, urgent: bool = false }
 
 // ── Own commands ────────────────────────────────────────────────────────────────────────
@@ -63,6 +69,7 @@ fn expect(s: Session&, name: const u8[:], right: Right) -> core::PlayerId, bool 
         if person(s, who) != null || is_coming(s, who) || s.guests[slot].how != Coming.No { continue; }
         s.heard[slot] = 0;
         fetch_forget(s, slot);
+        forget_named(s, slot);
         s.guests[slot] = Guest { how: Coming.Waits, name: fitted_name(name), right: right, .. };
         s.wish_image = true;
         return who, true;
@@ -76,14 +83,49 @@ fn send_again(s: Session&, who: core::PlayerId) {                               
     g.posted = 0;
     g.first = 0;
     g.round += 1;
+    forget_named(s, who.slot & 15);
     s.wish_image = true;
 }
 fn first_list(s: const Session&, who: core::PlayerId) -> i64 { return if who.slot > 15 { 0 } else { s.guests[who.slot].first }; }     // the first tick whose list this guest needs; 0: not known yet
 
+fn let_images_go(s: Session&) {                                                        // those that nobody reads any more
+    var i = s.images.len;
+    while i > 0 {
+        i -= 1;
+        let x = s.images[i];
+        let reader = s.guests.find_index() { it.how == Coming.Gets && it.at == x.at };
+        if reader >= 0 { continue; }
+        for k in x.at..s.image.len - x.size { s.image[k] = s.image[k + x.size]; }
+        s.image.resize(s.image.len - x.size);
+        s.images.remove_at(i);
+        for &y in s.images { if y.at > x.at { y.at -= x.size; } }
+        for &g in s.guests { if g.how == Coming.Gets && g.at > x.at { g.at -= x.size; } }
+    }
+}
+fn waits(s: const Session&) -> bool { for &g in s.guests { if g.how == Coming.Waits { return true; } }  return false; }
+fn hand_out(s: Session&, x: const Image&) {                                            // to all who wait for such a one
+    for &g, slot in s.guests {
+        if g.how != Coming.Waits || (if x.only > 15 { named(s, slot) } else { x.only != slot }) { continue; }
+        g.how = Coming.Gets;
+        g.first = x.tick + 1;
+        g.size = x.size;
+        g.at = x.at;
+        g.trail = x.trail;
+        g.posted = 0;
+        g.reads = false;
+        g.knows = x.stamp;                                                             // memory.goose
+    }
+}
 // Called by autosave: a snapshot for those who wait. True: it has the save machinery for itself now.
 fn make_image(s: Session&, w: const world::World&, m: matter::Matter&, c: const logic::Circuit&) -> bool {
+    if s.images.len > 0 { let_images_go(s); }
     if s.wish_image && !s.saving && !s.image_comes {
-        for slot in 0..16 { if s.guests[slot].how == Coming.Gets { return false; } }     // somebody still reads the one before
+        for k in 0..s.images.len {
+            let x = s.images[k];
+            if x.only > 15 && x.age == s.age && s.tick >= x.tick && s.tick - x.tick <= FRESH { hand_out(s, x); }
+        }
+        if !waits(s) { s.wish_image = false;  return false; }
+        if s.images.len >= IMAGES { return false; }                                    // somebody has to finish first
         s.wish_image = false;
         s.image_comes = true;
         let old = s.touched;
@@ -97,24 +139,22 @@ fn make_image(s: Session&, w: const world::World&, m: matter::Matter&, c: const 
     for k in 0..64 { if save_some(s, m) { break; } }                                   // somebody waits for it: 4 MB per frame
     if s.saving { return true; }
     s.image_comes = false;
-    s.image.clear();
-    var pieces: u64[>..] = [];
-    if s.newest < 0 || !one_state(s, s.newest, s.image, pieces) {      // the file could not be written: once more in the next frame, if somebody still waits
-        s.no_image += 1;
-        s.wish_image = false;
-        for &g in s.guests { if g.how == Coming.Waits { s.wish_image = true; } }
-        return true;
-    }
-    s.no_image = 0;
-    for slot in 0..16 {
-        let g .= s.guests[slot];
-        if g.how != Coming.Waits { continue; }
-        g.how = Coming.Gets;
-        g.first = s.save_tick + 1;
-        g.size = s.image.len;
-        g.posted = 0;
-        g.reads = false;
-        g.knows = s.image_stamp;                                                       // memory.goose
+    for k: u8 in 0..17 {                                                               // first those who lack only a part, each its own; then one for all the others
+        let own = k < 16;
+        if own && (s.guests[k].how != Coming.Waits || !named(s, k)) || !own && !waits(s) { continue; }
+        var whole: u8[>..] = [];
+        var pieces: u64[>..] = [];
+        if s.newest < 0 || !one_state_for(s, s.newest, if own { k } else { 255 }, whole, pieces) {        // the file could not be written: once more in the next frame, if somebody still waits
+            s.no_image += 1;
+            s.wish_image = waits(s);
+            return true;
+        }
+        s.no_image = 0;
+        let x = Image { at: s.image.len, size: whole.len, tick: s.save_tick, stamp: s.image_stamp, age: s.age, trail: s.image_trail, only: if own { k } else { 255 } };
+        s.image.append(whole);
+        s.images.push(x);
+        hand_out(s, x);
+        if own { forget_named(s, k); }
     }
     return true;
 }
@@ -136,6 +176,7 @@ fn parcel(s: const Session&, to: core::PlayerId, index: i32, out: u8[>..]&) -> P
         if index > 0 || s.says == 0 { return Parcel { .. }, false; }
         out.push(s.says);
         put(out, s.tick);
+        if s.says == 4 { put_mine(out, s); }
         return Parcel { id: s.says, urgent: true }, true;
     }
     if to.slot > 15 || (s.guests[to.slot].how != Coming.Gets && s.guests[to.slot].how != Coming.Follows) { return Parcel { .. }, false; }
@@ -148,8 +189,8 @@ fn parcel(s: const Session&, to: core::PlayerId, index: i32, out: u8[>..]&) -> P
         put(out, g.first - 1);
         put_whole(out, g.size as! u64);
         put_whole(out, (number * IMAGE_PART) as! u64);
-        if number == 0 { out.push(to.slot);  put(out, s.image_trail); }
-        out.append(s.image[number * IMAGE_PART..min(g.size, (number + 1) * IMAGE_PART)]);
+        if number == 0 { out.push(to.slot);  put(out, g.trail); }
+        out.append(s.image[g.at + number * IMAGE_PART..g.at + min(g.size, (number + 1) * IMAGE_PART)]);
         return Parcel { id: id }, true;
     }
     let k, there = check(s, (g.first / 30 + 1 + number - parts) * 30);
@@ -194,7 +235,8 @@ fn take_parcel(s: Session&, from: core::PlayerId, bytes: const u8[:]) -> bool { 
         4 => {
             if s.role == Role.Guest || from.slot > 15 { return false; }
             send_again(s, from);
-            return true;
+            var tick: i64 = 0;
+            return get(r, tick) && take_mine(s, from.slot, r, bytes.len);
         },
         5, 6, 7, 8 => { return take_piece_parcel(s, from, kind, r); },
         9 => { return take_memory(s, bytes, r); },
@@ -226,6 +268,12 @@ fn arriving(s: const Session&) -> f64 { return if s.arriving_size == 0 { 0.0 } e
 // Guest: the snapshot is whole. Called by run_tick, which has everything that is needed.
 fn follow(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&) {
     s.arrived = false;
+    if s.mine.len > 0 {
+        let good = fill_in(s);
+        s.mine.clear();  s.mine_bytes.clear();
+        if !good { s.all_please = true;  s.says = 4;  s.again = true;  return; }         // everything, please
+        s.repaired = s.arriving_tick;
+    }
     let again = s.role == Role.Guest && s.ready && s.worlds > 0;
     if !again { save(s, w, m, c); }                                                     // the own world that was open
     let own = s.own;
@@ -257,6 +305,7 @@ fn follow(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&)
         s.role = Role.Guest;
         s.says = 4;
         s.again = true;
+        s.all_please = true;
         return;
     }
     s.end = s.held.len;

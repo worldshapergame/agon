@@ -91,32 +91,48 @@ fn read_head(s: const Session&, at: i64, i: Index&) -> bool {
     return whole && ok && form == FORMAT && get(r, i);
 }
 // A world file with the state of this index and nothing else. `pieces`: the files of pieces that it has.
-fn one_state(s: const Session&, at: i64, out: u8[>..]&, pieces: u64[>..]&) -> bool {
+fn one_state(s: const Session&, at: i64, out: u8[>..]&, pieces: u64[>..]&) -> bool { return one_state_for(s, at, 255, out, pieces); }
+// Without the bytes that the guest `slot` has named; 255: everything.
+fn one_state_for(s: const Session&, at: i64, slot: u8, out: u8[>..]&, pieces: u64[>..]&) -> bool {
     var i = Index { .. };
     var points: Point[>..<] = [];
     var sections: Section[>..<] = [];
     var table = dictionary<Spot, i64> {};
     if !load_index(s.file, s.held, at, i, points, sections, table) { return false; }
+    var has = dictionary<Spot, u64> {};
+    for &x in s.has {
+        if x.slot != slot { continue; }
+        var name: u8[..56] = "world";
+        if x.piece { name.clear();  format(name, "piece:", x.hash); }
+        has.insert(spot(name, x.key), x.hash);
+    }
     put_start(out);
     for &x in sections {
         x.fresh = true;
         if x.at < 16 { continue; }                                              // a guest that never got it
+        if slot < 16 && (x.name == "world" && x.key.level != REST || x.name.len > 6 && x.name[..6] == "piece:") {
+            let h = ::get(has, spot(x.name, x.key));
+            if h && (x.name != "world" || h == x.hash) { x.at = 0;  continue; }          // repair.goose
+        }
         let place = out.len;
         if !get_bytes(s.file, s.held, x.at, x.size, out) { return false; }
         x.at = place;
         for &p in s.pieces { var name: u8[..56] = [];  format(name, "piece:", p.hash);  if name == x.name { pieces.push(p.hash); } }
     }
-    points.clear();
+    end_state(out, i, sections);
+    return true;
+}
+fn end_state(out: u8[>..]&, from: const Index&, sections: const Section[:]) {      // the index of a file with one state alone
+    var i = copy(from);
     i.before = -1;
     i.base = -1;
     i.chain = 0;
     let place = out.len;
     var plain: u8[>..] = [];
-    pack_index(plain, i, points, sections, []);
+    pack_index(plain, i, [], sections, []);
     put_record(out, plain);
     out.append(LAST);
     binary::write_i64le(out, place);
-    return true;
 }
 
 // Opens a recording: the world is then as it was when it began. False: this is none, or it is damaged.

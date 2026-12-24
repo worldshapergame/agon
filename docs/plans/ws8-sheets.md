@@ -11,7 +11,7 @@ Three things came out differently than planned, see §2a.
 
 | State | Title | From top to bottom |
 | --- | --- | --- |
-| `Off`, `Lost` | Play together | what went wrong the last time, if anything; **Open this world to others** (only if one is open); a field *Address of another world*; the worlds nearby, *Join dunes*: a tap joins; "No world nearby is open yet." |
+| `Off`, `Lost` | Play together | what went wrong the last time, if anything; **Open this world to others** (only if one is open); a field *Address of another world*, which begins with the own network, *192.168.1.*; the worlds nearby, *Join dunes*: a tap joins; "Looking for open worlds in the same Wi-Fi. They show up here by themselves." From the first touch on, what stands above the field stays: a world that comes later stands below it, else the field would lose the keyboard while somebody types |
 | `Looking`, `Joining`, `AskMods`, `Loading` | Joining | what happens now: *Looking for it*, *Waiting for the host's yes*, *Comparing the mods*, *Loading the world, 45 %*; **Cancel** |
 | `In`, joining, no place in the world yet | name of the world | *Almost there. The newest pieces are still coming.*; **Cancel**. As soon as the own place is there, the page closes itself |
 | `Hosting` | Playing together | *Address 192.168.1.20* (a tap copies it); switches *People nearby can see this world*, *Ask me before someone joins*; *New people may: build* (a tap changes it); everybody with role and delay; **Stop sharing** |
@@ -21,7 +21,7 @@ Three things came out differently than planned, see §2a.
 - While the first face is open, `look_around` runs: that is what fills *Nearby*.
 - **At the door:** if the host wants to be asked, a small card stands at the top of the screen, also when no page is open: "Ana wants to join", the number that both
   screens show, *Let in*, *Not now*. So it needs a function of its own that the root program calls in every frame.
-- A code and a link are not shown: they need the meeting server (open decision). The field says so when somebody types a code.
+- There are no codes and no links: the owner has decided on 24 December that there is no extra server. The host's device does the meeting part, and players join its address. The field says so when somebody types a code.
 
 ## 2. What is missing for it
 
@@ -64,6 +64,16 @@ ten times, then the guest reads "The host cannot save its world right now, so no
 6. **Go to Ana**: on the page of a person, for the host and for guests (a guest's tap on a name opens that page, too). `session::visit(s, who)` keeps the wish; `player` puts the own body and the
    camera two metres beside her in the next frame, behind her if there is room and no wall between, else at another side, else exactly where she is. Only for whoever may fly: the others are
    checked for how fast they are. Afterwards no page lies in front of the world: `net::to_world(n)` is true when `net::closed(n)` is.
+
+## 2c. Buttons, the address field and a silent line (24 December)
+
+1. **Blue is only the next step,** never the way back and never the end. Blue are: the first world nearby (*Join dunes*), *Join this address* as soon as something is typed, *Let in*,
+   *Go to Ana*, and *Open this world to others* when there is nothing to join. Quiet are *Stop sharing*, *Leave*, *Back*, *Cancel*. One such button stands alone below the page, always at
+   the same place (`foot`).
+2. **The address field begins with the first three numbers of the own network,** so it is seen as a field, and only the last number has to be typed. The beginning alone counts as
+   nothing. A whole address behind it counts alone (`whole_address`).
+3. **A silent line is said aloud.** After 3 s without a word: "No answer from the host. Waiting for 57 s more", or "This device is in no network. Waiting for …". Again every 15 s, then "The
+   connection is back". Beside the name stands "no answer for 12 s" instead of the milliseconds. Before, a pulled cable meant 60 s of a world that stands still, without a word.
 
 ## 3. How it is checked
 
