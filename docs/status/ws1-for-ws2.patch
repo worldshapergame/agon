@@ -1,0 +1,39 @@
+diff --git a/tests/mods/whole_phone_together_test.py b/tests/mods/whole_phone_together_test.py
+index 2adc503e..1f2f5d70 100644
+--- a/tests/mods/whole_phone_together_test.py
++++ b/tests/mods/whole_phone_together_test.py
+@@ -31,8 +31,8 @@ def page(ben, wanted, seconds=40):
+         elif ben.has('Cancel'):                                     # the page is open, the world is still arriving
+             end = time.time() + 0.2
+         else:
+-            ben.game.key('Escape')
+-            end = time.time() + 1.5
++            ben.answer(lambda: ben.game.key('Escape'))              # Back opens the quick menu. Once more, in that menu, it leaves the game (UI_SPEC.md §4.5): so wait for the menu
++            end = time.time() + 0.2
+         while time.time() < end and not ben.has(wanted) and not (ben.has('Cancel') and end - time.time() > 0.2):
+             time.sleep(0.05)
+     return taps, time.time() - begun, two.shown(ben.game.lines[first:])
+@@ -90,9 +90,8 @@ def main():
+         print(f'  right after the world arrived: "Play together" was tapped {taps} times in {took:.1f} s; the phone showed: {pages}', flush=True)
+         again = []
+         for _ in range(5):
+-            while ben.has('Leave') or ben.has('Play together'):
+-                ben.game.key('Escape')
+-                time.sleep(0.6)
++            while ben.has('Leave'):                                 # not also in the quick menu: there Back leaves the game (UI_SPEC.md §4.5), and no page comes any more
++                ben.answer(lambda: ben.game.key('Escape'))
+             again.append(page(ben, 'Leave')[0])
+         well('later "Play together" opens its page at the first tap, five times:', again == [1] * 5, *again)
+         ben.picture('together-guest')
+diff --git a/tests/mods/whole_test.py b/tests/mods/whole_test.py
+index 36c5972e..3ec9e914 100644
+--- a/tests/mods/whole_test.py
++++ b/tests/mods/whole_test.py
+@@ -114,6 +114,7 @@ class Play:
+     def picture(self, name):
+         if '--pictures' in sys.argv or name.startswith('stopped'):
+             w, h, rgb = self.game.shot()
++            OUT.mkdir(parents=True, exist_ok=True)                 # a test that only borrows this class has not made it
+             (OUT / f'{name}.png').write_bytes(screenshot.png(w, h, rgb))
+ 
+     def until(self, what, text, seconds=15):
