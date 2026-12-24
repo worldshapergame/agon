@@ -72,7 +72,7 @@ def agonc(name, *lines):
             job += line.encode() + b'\n'
     (box / 'job.txt').write_bytes(job)
     start = time.time()
-    run = subprocess.run([build.agonc(), 'shader', box], capture_output=True, text=True, timeout=60)
+    run = subprocess.run([build.alone(), 'shader', box], capture_output=True, text=True, timeout=60)
     seconds, made = time.time() - start, {}
     if (box / 'shaders.bin').exists():
         data, at = (box / 'shaders.bin').read_bytes(), 0
@@ -171,7 +171,7 @@ MISTAKES = [
 
 
 def main():
-    build.agonc()
+    build.alone()
     # 1. The engine as it is: the same shaders as the build makes, and valid.
     code, said, made, seconds = agonc('every', 'every')
     build_shaders.build()

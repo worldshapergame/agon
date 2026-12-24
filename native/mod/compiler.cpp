@@ -47,13 +47,9 @@
 #include "codegen_debugmap.h"
 #include "runtime_inline.h"
 #include "../abi.h"
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#else
-#include <pthread.h>
-#endif
+#include "agonc.h"
+#include "inside.h"
+#include <new>
 
 using namespace goose;
 
@@ -140,35 +136,30 @@ namespace {
         std::stable_sort(ast.globals.begin(), ast.globals.end(), [&](VarDecl *a, VarDecl *b) { return order[a->line.fileidx] < order[b->line.fileidx]; });
     }
 
-    // The compiler calls itself as deep as the code is nested, and stops with a message before its stack ends. For that it needs a
-    // stack of known size: main.cpp does the same with its RunOnCompilerStack.
-    constexpr size_t DEEP = (size_t)64 << 20, SPARE = (size_t)4 << 20;
-    struct Deep { const function<bool()> &work; bool fine = false; };
-    void run_deep(Deep *d) { stackfloor = StackPointer() - (DEEP - SPARE); d->fine = d->work(); }
-#ifdef _WIN32
-    DWORD WINAPI deep_main(void *d) { run_deep((Deep *)d); return 0; }
-    bool deep(const function<bool()> &work) {
-        Deep d { work };
-        auto thread = CreateThread(nullptr, DEEP, deep_main, &d, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
-        if (!thread) return false;
-        WaitForSingleObject(thread, INFINITE);
-        CloseHandle(thread);
-        return d.fine;
-    }
-#else
-    void *deep_main(void *d) { run_deep((Deep *)d); return nullptr; }
-    bool deep(const function<bool()> &work) {
-        Deep d { work };
-        pthread_attr_t how;
-        pthread_t thread;
-        pthread_attr_init(&how);
-        bool started = !pthread_attr_setstacksize(&how, DEEP) && !pthread_create(&thread, &how, deep_main, &d);
-        pthread_attr_destroy(&how);
-        if (started) pthread_join(thread, nullptr);
-        return started && d.fine;
-    }
-#endif
+    // The compiler calls itself as deep as the code is nested, and stops with a message before its stack ends. The thread of a job has a
+    // stack of known size (agonc.h); main.cpp does the same with its RunOnCompilerStack.
+    constexpr size_t SPARE = (size_t)4 << 20;
+    bool deep(const function<bool()> &work) { stackfloor = StackPointer() - (AGONC_STACK - SPARE); return work(); }
 }
+
+// The heap of the compiler, shaders.cpp and glslang included. It says when it is at work, because then nobody may leave the job: a lock would stay closed.
+static void *heap(size_t size) {
+    if (agonc_stopping && !agonc_held) agonc_leave();
+    agonc_busy = true;
+    void *p = malloc(size ? size : 1);
+    agonc_busy = false;
+    if (!p) agonc_leave();                                        // no memory: the job ends, the game goes on
+    return p;
+}
+static void heap_free(void *p) { agonc_busy = true; free(p); agonc_busy = false; }
+void *operator new(size_t size) { return heap(size); }
+void *operator new[](size_t size) { return heap(size); }
+void *operator new(size_t size, const std::nothrow_t &) noexcept { return heap(size); }
+void *operator new[](size_t size, const std::nothrow_t &) noexcept { return heap(size); }
+void operator delete(void *p) noexcept { heap_free(p); }
+void operator delete[](void *p) noexcept { heap_free(p); }
+void operator delete(void *p, size_t) noexcept { heap_free(p); }
+void operator delete[](void *p, size_t) noexcept { heap_free(p); }
 
 extern "C" void agonc_text(Bytes path, Bytes text) {
     texts[string((const char *)path.data, (size_t)path.len)] = string((const char *)text.data, (size_t)text.len);
@@ -223,6 +214,8 @@ extern "C" bool agonc_compile(Bytes root, int64_t reserve, Bytes loops, Out c, O
             if (e.diags.empty()) { Diagnostic d; d.message = e.msg; tell(problems, ast, d); }
             for (auto &d : e.diags) tell(problems, ast, d);
         } catch (Abandoned &) {
+        } catch (std::exception &e) {
+            Diagnostic d; d.message = e.what(); tell(problems, ast, d);
         }
         return false;
     });

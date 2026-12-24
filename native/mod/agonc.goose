@@ -1,5 +1,5 @@
-// native/mod/agonc.goose (WS2): the compiler of mods, a program of its own, because then a mistake in a mod or in the compiler cannot
-// hurt the game. host::compile starts it: agonc <job> <folder>. What it prints are the messages; exit code 0 means that it worked.
+// native/mod/agonc.goose (WS2): the compiler of mods. It runs inside the game: inside.c is around it, so
+// that a mistake in it cannot hurt the game. host::compile starts it: agonc <job> <folder>. What it prints are the messages; code 0 means that it worked.
 //   agonc code <folder>     reads job.txt and the code of all mods, writes unit.c for libagonmod. Design: docs/MODDING.md §21, §22
 //   agonc shader <folder>   reads job.txt and the shader hooks of all mods, writes shaders.bin (shaders.cpp). docs/MODDING.md §23
 //   agonc patch             comes later (docs/WORKSTREAMS.md §5, step 7)
@@ -23,14 +23,14 @@ int32_t agon_rounds;
 #define for(...) for (__VA_ARGS__) if (--agon_rounds < 0) agon_stop(); else
 """;
 
-fn main() {
+export fn agonc_work() -> i64 {                                   // no main and no exit(): the game goes on
     let all = args();
-    if all.len != 3 { print("agonc <job> <folder>: the compiler of Agon's mods. The game starts it by itself."); exit(2); }
+    if all.len != 3 { return 2; }
     let job = all[1];
-    if job == "patch" { print("error\t-1\t\t0\tthis version of Agon cannot build engine patches yet"); exit(3); }
-    if job == "shader" { exit(shader(all[2])); }
-    if job != "code" { print("error\t-1\t\t0\tagonc does not know the job ", job); exit(2); }
-    exit(code(all[2]));
+    if job == "patch" { print("error\t-1\t\t0\tthis version of Agon cannot build engine patches yet"); return 3; }
+    if job == "shader" { return shader(all[2]); }
+    if job != "code" { print("error\t-1\t\t0\tagonc does not know the job ", job); return 2; }
+    return code(all[2]);
 }
 
 fn code(folder: const u8[:]) -> i64 {

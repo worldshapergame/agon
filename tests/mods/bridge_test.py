@@ -60,7 +60,7 @@ def program(name='bridge', bodies=doubles.DOUBLES, out=OUT):
         steps.made(target, inputs, whole)
     if not (out / 'assets').exists():
         (out / 'assets').symlink_to(steps.BUILD / 'assets')
-    shutil.copy2(build.agonc('linux'), out / 'agonc')
+    shutil.copy2(build.agonc('linux'), out / 'libagonc.so')
     shutil.copy2(build.library('linux'), out / 'libagonmod.so')
     return target
 

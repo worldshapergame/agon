@@ -18,6 +18,13 @@ run = steps.run
 steps.run = lambda command, *more, **options: run(['-O0' if c == '-O1' else c for c in command], *more, **options)
 
 
+BROKEN = '''#include "mod/agonc.h"
+static int32_t run(const char *job, const char *folder, void (*say)(void *, const char *, size_t), void *to) { return AGONC_FAILED; }
+static void stop(void) { }
+const CompilerLibrary *agonc(void) { static const CompilerLibrary library = { run, stop }; return &library; }
+'''
+
+
 def play(box, program, *args):
     for part in ('run', 'files'):
         shutil.rmtree(box / part, ignore_errors=True)
@@ -35,13 +42,13 @@ def main():
     program = runner.compile_goose(ROOT / 'tests/mods/live.goose', OUT, tools)
     if not (OUT / 'assets').exists():
         (OUT / 'assets').symlink_to(steps.BUILD / 'assets')
-    (OUT / 'agonc').unlink(missing_ok=True)
+    (OUT / 'libagonc.so').unlink(missing_ok=True)
     play(OUT, program, 'alone')
-    (OUT / 'agonc').write_text('#!/bin/sh\nkill -SEGV $$\n')        # one that crashes at once
-    (OUT / 'agonc').chmod(0o755)
+    (OUT / 'broken.c').write_text(BROKEN)                          # one that makes a mistake at once
+    steps.run([*build.compilers('linux')[0], '-shared', '-I', ROOT / 'native', '-o', OUT / 'libagonc.so', OUT / 'broken.c'], 'building a broken compiler')
     play(OUT, program, 'crash')
-    (OUT / 'agonc').unlink()
-    shutil.copy2(build.agonc('linux'), OUT / 'agonc')
+    (OUT / 'libagonc.so').unlink()
+    shutil.copy2(build.agonc('linux'), OUT / 'libagonc.so')
     play(OUT, program)
 
 

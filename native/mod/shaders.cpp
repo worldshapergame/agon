@@ -16,6 +16,7 @@ extern "C" {
 #include "../exact/exact.h"
 #include "../vk/spirv.h"
 }
+#include "inside.h"
 #include "engine_shaders.inc"                                      // ENGINE_SHADERS: {name, text}, written by build.py
 
 using namespace std;
@@ -444,9 +445,14 @@ namespace {
 
 // Reads the text of job.txt. `said`: the messages, as for code. `result`: for each shader a line "shader <bytes> <bytes of push constants> <name>", its SPIR-V and a line end.
 extern "C" bool agonc_shaders(Bytes job, Out said, Out result) {
+    static bool open;                                             // still true: the job before this one was stopped in the middle
+    agonc_held = true;
+    if (open) glslang::FinalizeProcess();                         // its tables may be half made
+    glslang::InitializeProcess();
+    open = true;
+    agonc_held = false;
     Job j;
     vector<Made> made;
-    glslang::InitializeProcess();
     bool fine = read_job(j, string((const char *)job.data, (size_t)job.len));
     if (!fine) j.said = "error\t-1\tjob.txt\t0\tthere is nothing to compile in this folder\n";
     fine = fine && build(j, made);
@@ -456,6 +462,8 @@ extern "C" bool agonc_shaders(Bytes job, Out said, Out result) {
         out_bytes(result, m.code.data(), (int64_t)m.code.size() * 4);
         out_text(result, "\n");
     }
+    agonc_held = true;
     glslang::FinalizeProcess();
+    open = agonc_held = false;
     return fine;
 }

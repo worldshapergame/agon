@@ -126,7 +126,7 @@ def compilers(system):
     c, _ = build.compilers(system)
     c = [*c, '-std=gnu11', '-O1', '-ffunction-sections', '-fdata-sections', '-DAGON_MODS', '-D_GNU_SOURCE']
     sources = [OUT / 'native/mod/mod.c', OUT / 'native/test/main.c', game, ROOT / 'native/platform/squeeze.c', *sorted((ROOT / 'native/third').glob('mono*.c')), ROOT / 'native/third/miniz.c']
-    agonc = build.agonc(system)
+    agonc = None if system in ('android', 'emulator') else build.alone(system)
     if system == 'linux':
         objects = [compiled([*c, '-I', fetch_toolchain.path('sdl') / 'include'], f, box) for f in sources]
         shutil.copyfile(build.library('linux'), box / 'libagonmod.so')
@@ -141,7 +141,7 @@ def compilers(system):
         else:                                                     # everything in one static program, also agonc
             more += ['-Wl,-z,max-page-size=16384', '-ldl']
             objects += [library.parent / 'unit.o', library.parent / 'libtcc.o']
-            agonc = linked(box / 'agonc', [library.parent / 'agonc.o', library.parent / 'compiler.o'], build.compilers(system)[1], ['-s', *more])
+            agonc = build.alone(system, box, more)
     return agonc, linked(box / ('engine.exe' if system == 'windows' else 'engine'), objects, c, more)
 
 

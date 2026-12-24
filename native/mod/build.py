@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the two programs behind code mods (WS2): agonc, the compiler of mods, and libagonmod, which runs what it made. docs/MODDING.md §22.
+"""Builds the two libraries behind code mods (WS2): libagonc, the compiler of mods, and libagonmod, which runs what it made. docs/MODDING.md §22.
 
   build.py [linux] [windows] [android] [emulator]     default: linux. The results lie in build/mod/<system>/
   build.py source <file.zip>                          the source of libagonmod, as TinyCC's licence asks for (THIRD_PARTY.md §4)
@@ -38,9 +38,11 @@ if fetch_toolchain.pins.__name__ != 'pins_and_own':
 LIBRARY = ('std', 'math', 'vec', 'mat', 'quat', 'dictionary', 'slot_pool', 'slice_pool', 'slice_pool_internal', 'regex', 'base64', 'csv')    # as in agonc.goose
 # What generated code may call of Goose's runtime. Not here: files, clock, threads, queues, other libraries, ending the program.
 NEVER = re.compile(r'gs_(os_\w+|exit|raise_main_stack|stack_stats|dl_bind|hardware_threads|thread_\w+|free_msg|q\w+|trim_memory)')
-SYSTEMS = {                                                        # name of the program, name of the library, defines for TinyCC
-    'linux': ('agonc', 'libagonmod.so', '-DTCC_TARGET_X86_64'),
-    'windows': ('agonc.exe', 'agonmod.dll', '-DTCC_TARGET_X86_64', '-DTCC_TARGET_PE'),
+# One thread at a time uses the compiler of mods. Without locks a job that is stopped in the middle leaves none closed behind it.
+ONE = ['-DDISABLE_THREAD_SUPPORT', '-fno-threadsafe-statics']
+SYSTEMS = {                                                        # name of the compiler, name of what runs its result, defines for TinyCC
+    'linux': ('libagonc.so', 'libagonmod.so', '-DTCC_TARGET_X86_64'),
+    'windows': ('agonc.dll', 'agonmod.dll', '-DTCC_TARGET_X86_64', '-DTCC_TARGET_PE'),
     'android': ('libagonc.so', 'libagonmod.so', '-DTCC_TARGET_ARM64'),
     'emulator': ('libagonc.so', 'libagonmod.so', '-DTCC_TARGET_X86_64'),
 }
@@ -94,7 +96,7 @@ def program():
              'agon.goose': ROOT / 'mods/sdk/agon.goose', **{f'lib/{n}.goose': source() / f'stdlib/{n}.goose' for n in LIBRARY}}
     for name, file in files.items():
         steps.write(stage / name, file.read_bytes())
-    command = [fetch_toolchain.goose(), '--standalone', '--color', 'never', stage / 'agonc.goose', '-o']
+    command = [fetch_toolchain.goose(), '--standalone', '--color', 'never', '--header', OUT / 'agonc_work.h', stage / 'agonc.goose', '-o']           # with a header: without a C main
     if not steps.fresh(target, [stage / n for n in files], command):
         part = target.with_name(f'agonc.{os.getpid()}.c')          # another build may be reading the old one
         steps.run([*command, part], 'compiling agonc.goose')
@@ -122,7 +124,7 @@ def glslang(system, cxx):
     files = [*root.glob('glslang/GenericCodeGen/*.cpp'), *root.glob('glslang/MachineIndependent/**/*.cpp'), root / 'glslang/ResourceLimits/ResourceLimits.cpp',
              *(root / 'SPIRV' / f'{n}.cpp' for n in ('GlslangToSpv', 'InReadableOrder', 'Logger', 'SpvBuilder', 'SpvPostProcess', 'doc')),
              root / 'glslang/OSDependent' / ('Windows' if system == 'windows' else 'Unix') / 'ossource.cpp']
-    return [(f, OUT / system / 'glslang' / f'{f.stem}.o', [*cxx, '-std=c++17', '-Os', '-fno-rtti', '-fno-exceptions', f'-I{root}', f'-I{gen}']) for f in sorted(files)]
+    return [(f, OUT / system / 'glslang' / f'{f.stem}.o', [*cxx, *ONE, '-std=c++17', '-Os', '-fno-rtti', '-fno-exceptions', f'-I{root}', f'-I{gen}']) for f in sorted(files)]
 
 
 def link(target, objects, command):
@@ -132,26 +134,43 @@ def link(target, objects, command):
     return target
 
 
-def agonc(system='linux'):
-    """The compiler of mods for one system."""
+def compiler(system):
+    """The objects of the compiler of mods for one system, and what they need."""
     c, cxx = compilers(system)
     folder, goose = OUT / system, source()
     small = ['-ffunction-sections', '-fdata-sections', '-fvisibility=hidden']
     include = [f'-I{goose / "src"}', f'-I{ROOT / "native"}']
     glsl = fetch_toolchain.path('glslang-source')
     parts = [(f, o, [*command, *small]) for f, o, command in glslang(system, cxx)]
-    parts += [(HERE / 'shaders.cpp', folder / 'shaders.o', [*cxx, '-std=c++20', '-O1', *small, f'-I{engine_shaders()}', f'-I{glsl}']),
+    parts += [(HERE / 'shaders.cpp', folder / 'shaders.o', [*cxx, *ONE, '-std=c++20', '-O1', *small, f'-I{engine_shaders()}', f'-I{glsl}']),
               *((ROOT / f'native/{f}.c', folder / f'{Path(f).name}.o', [*c, '-std=gnu11', '-O2', *small]) for f in ('exact/exact', 'vk/spirv'))]
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 2) as pool:         # the compiler of Goose is one large file: a minute
-        jobs = [pool.submit(steps.compile_one, HERE / 'compiler.cpp', folder / 'compiler.o', [*cxx, '-std=c++20', '-O1', '-mllvm', '-inline-threshold=30', *small, *include]),
-                pool.submit(lambda: steps.compile_one(program(), folder / 'agonc.o', [*c, '-std=gnu11', '-O1', *small]))]
+        jobs = [pool.submit(steps.compile_one, HERE / 'compiler.cpp', folder / 'compiler.o', [*cxx, *ONE, '-std=c++20', '-O1', '-mllvm', '-inline-threshold=30', *small, *include]),
+                pool.submit(lambda: (program(), steps.compile_one(HERE / 'inside.c', folder / 'inside.o', [*c, '-std=gnu11', '-O1', '-D_GNU_SOURCE', *small])))]
         jobs += [pool.submit(steps.compile_one, *part) for part in parts]
         for job in jobs:
             job.result()
-    objects = [folder / 'agonc.o', folder / 'compiler.o', *(o for _, o, _ in parts)]
-    more = {'linux': ['-lpthread', '-ldl', '-lm'], 'windows': ['-Wl,--stack,67108864', '-static'],
-            'android': ['-static-libstdc++', '-Wl,-z,max-page-size=16384', '-pie', '-lm', '-ldl']}[system.replace('emulator', 'android')]
-    target = folder / SYSTEMS[system][0]
+    return [folder / 'inside.o', folder / 'compiler.o', *(o for _, o, _ in parts)]
+
+
+def agonc(system='linux'):
+    """The compiler of mods for one system: a library that works inside the game."""
+    _, cxx = compilers(system)
+    objects, target, names = compiler(system), OUT / system / SYSTEMS[system][0], OUT / 'gen/agonc.map'
+    steps.write(names, '{ global: agonc; local: *; };\n')         # its heap and its C++ library stay inside: a graphics driver has functions of the same names
+    more = {'linux': ['-lpthread', '-ldl', '-lm', '-Wl,-soname,libagonc.so', '-Wl,-z,defs', f'-Wl,--version-script={names}'], 'windows': [],
+            'android': ['-static-libstdc++', '-Wl,-z,max-page-size=16384', '-Wl,-soname,libagonc.so', '-Wl,--no-undefined', f'-Wl,--version-script={names}', '-lm', '-ldl']}[system.replace('emulator', 'android')]
+    return link(target, objects, [*cxx, '-shared', '-s', '-Wl,--gc-sections', '-o', target, *objects, *more])
+
+
+def alone(system='linux', folder=None, more=None):
+    """The same as a program, agonc <job> <folder>: for the tests."""
+    c, cxx = compilers(system)
+    objects, folder = compiler(system), Path(folder or OUT / system)
+    steps.compile_one(HERE / 'alone.c', OUT / system / 'alone.o', [*c, '-std=gnu11', '-O1'])
+    more = more or {'linux': ['-lpthread', '-ldl', '-lm'], 'windows': ['-static'], 'android': ['-static-libstdc++', '-Wl,-z,max-page-size=16384', '-pie', '-lm', '-ldl']}[system.replace('emulator', 'android')]
+    target = folder / ('agonc.exe' if system == 'windows' else 'agonc')
+    objects = [OUT / system / 'alone.o', *objects]
     return link(target, objects, [*cxx, '-s', '-Wl,--gc-sections', '-o', target, *objects, *more])
 
 
