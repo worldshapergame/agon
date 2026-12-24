@@ -221,10 +221,15 @@ Each cut for itself. Old and new stand in the same row only if they were measure
 | short loops written out | cells / particles / nodes | 26.4 / 16.1 / 4.3 ms | 24.8 / 14.1 / 3.9 ms |
 | the images behind walls without conversions | particles, quickest tick | 11.9 and 14.0 ms | 10.4 and 11.3 ms |
 | `float(int(x))` is one instruction for this driver although `int(x)` is 90: whole numbers in three instructions and not nine; what is added for it goes away once per cell (7 rounds in turns) | cells, quickest tick | 19.5 ms | 15.6 ms |
+| the columns joined without reading empty places: rows 0 and 4 of a window share one round, 1 and 5 too; a mask says to which of them a number belongs (5 rounds, then 5 again) | cells, quickest tick | 15.7 ms; 14.1 ms | 14.4 ms; 13.9 ms |
+| the fullest columns side by side, so that threads that walk together have about the same to do: 9,611 rounds in a step were, 9,051 are (counted at tick 40) | cells, quickest tick | 15.7 ms | 14.9 ms |
+| both together | cells, quickest / half | 14.1 / 21.6 ms | 13.7 / 20.6 ms |
 | tried, not taken: whole numbers by way of `uint` | cells | 42.2 ms | 225.3 ms |
 | tried, not taken: memory in words of 8 bytes instead of 4 (9 rounds) | cells / particles / nodes, quickest | 21.1 / 11.0 / 3.2 ms | 21.1 / 10.9 / 2.9 ms |
 | tried, not taken: two particles in one round, so that each sum is taken up half as often (7 rounds) | cells, quickest | 15.6 ms | 16.0 ms |
-| tried, not taken: the columns joined without reading empty places (7 rounds) | cells, quickest | 15.6 ms | 15.8 ms |
+| tried, not taken: the same joining with jumps instead of masks (7 rounds) | cells, quickest | 15.6 ms | 15.8 ms |
+| tried, not taken: planes of columns that are not there skipped by a jump (6 rounds) | cells, quickest | 18.2 ms | 18.3 ms |
+| tried, not taken: the whole numbers of a particle in 8 instructions instead of 13 (6 rounds; my first version was also wrong above 8.4 million, the hash showed it) | particles, quickest | 12.0 ms | 11.8 ms |
 
 **On the virtual Android 11** (arm64 APK, *Check this phone*, both files in one run, 0.0.18 first, one round each):
 

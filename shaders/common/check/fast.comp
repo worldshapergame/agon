@@ -129,6 +129,7 @@ int whole_up(float x) { return floatBitsToInt(float(int(x)) + 8388608.0); }
 const int LINE = 6, COLUMN = 9 * LINE;
 shared ivec4 column_m[16 * COLUMN + 1];                            // the last place stays zero: for a column that is not there
 shared ivec2 column_r[16 * COLUMN + 1];
+shared int full[16], place_of[16];
 #define LET(P, plane) { int to = base + plane * 3 * LINE + l; column_m[to] = P##0 - too_m; column_r[to] = P##a - too_r; \
     column_m[to + LINE] = P##1 - too_m; column_r[to + LINE] = P##b - too_r; column_m[to + 2 * LINE] = P##2 - too_m; column_r[to + 2 * LINE] = P##c - too_r; }
 #define NEXT(P) P##0 = P##3; P##1 = P##4; P##2 = P##5; P##3 = P##6; P##4 = P##7; P##5 = P##8; P##6 = ivec4(0); P##7 = P##6; P##8 = P##6; \
@@ -136,12 +137,21 @@ shared ivec2 column_r[16 * COLUMN + 1];
 void main() {
     int block = int(gl_WorkGroupID.x), t = int(gl_LocalInvocationIndex);
     if (live[IN_IT + block] == 0) { if (t == 0) live[block] = 0; return; }
-    int x_ = planes((block >> 6) * 4 + (t >> 2)), low = (block >> 3 & 7) * 4;
-    int base = t * COLUMN, spills = ALL * 64;
+    // The fullest columns side by side: threads that walk together then have about the same to do.
+    int first = block * 64 + (t >> 2) * 16 + (t & 3), key = (count[first] + count[first + 4] + count[first + 8] + count[first + 12]) << 4 | t, before = 0;
+    full[t] = key;
+    barrier();
+    #define MORE(k) before -= key - full[k] >> 31;
+    MORE(0) MORE(1) MORE(2) MORE(3) MORE(4) MORE(5) MORE(6) MORE(7) MORE(8) MORE(9) MORE(10) MORE(11) MORE(12) MORE(13) MORE(14) MORE(15)
+    place_of[before] = t;
+    barrier();
+    int c_ = place_of[t];
+    int x_ = planes((block >> 6) * 4 + (c_ >> 2)), low = (block >> 3 & 7) * 4;
+    int base = c_ * COLUMN, spills = ALL * 64;
     SUMS(A) SUMS(B) SUMS(C)
     int one = 0, two = 0;                                          // how many entries the last cell had, and the one before
     for (int l = 0; l < 6; l++) {
-        int cell = block * 64 + ((t >> 2) * 4 + l) * 4 + (t & 3), all = l < 4 ? count[cell] : 0, j = -1;
+        int cell = block * 64 + ((c_ >> 2) * 4 + l) * 4 + (c_ & 3), all = l < 4 ? count[cell] : 0, j = -1;
         bool swapped = planes(low + l) < x_;                       // see `turned` above: its entries have x and y exchanged
         for (int e = 0; e < all; e++) {
             int from = cell * 16 + e;
@@ -168,15 +178,17 @@ void main() {
     if (t == 0) { column_m[16 * COLUMN] = ivec4(0); column_r[16 * COLUMN] = ivec2(0); }
     barrier();
     int to = block * PART;
-    for (int i = t; i < WINDOW; i += 16) {
-        int x = (i * 57) >> 11, yz = i - x * 36, y = (yz * 43) >> 8, z = yz - y * 6;
-        ivec4 m = ivec4(0);
-        ivec2 r = ivec2(0);
-#define TAKE(a, c) { int cx = x - a, cz = z - c, from = ((cx | cz) & ~3) != 0 ? 16 * COLUMN : (cx * 4 + cz) * COLUMN + (a * 3 + c) * LINE + y; m += column_m[from]; r += column_r[from]; }
-        TAKE(0, 0) TAKE(0, 1) TAKE(0, 2) TAKE(1, 0) TAKE(1, 1) TAKE(1, 2) TAKE(2, 0) TAKE(2, 1) TAKE(2, 2)
-        window[to + i] = m;
-        if ((i & 1) == 0) window[to + WINDOW + (i >> 1)].xy = r; else window[to + WINDOW + (i >> 1)].zw = r;
-    }
+    // Row 0 of a window gets only from its first column, row 4 only from the last two: together three, like rows 2 and 3 for themselves; and 1 with 5. So 16 threads
+    // take 4 x 4 pairs of rows, nine numbers each, and no place is read in vain. To which of a pair a number belongs says a mask: that needs no jump.
+    int gx = t >> 2, gz = t & 3;
+#define TAKE(a, c) { int from = ((gx - a & 3) * 4 + (gz - c & 3)) * COLUMN + (a * 3 + c) * LINE + y, ux = gx - a >> 31, uz = gz - c >> 31; \
+        ivec4 m = column_m[from], mx = m & ux, mn = m & ~ux; ivec2 r = column_r[from], rx = r & ux, rn = r & ~ux; \
+        m0 += mn & ~uz; m1 += mn & uz; m2 += mx & ~uz; m3 += mx & uz; r0 += rn & ~uz; r1 += rn & uz; r2 += rx & ~uz; r3 += rx & uz; }
+#define PUT(i, m, r) { int k = i; window[to + k] = m; if ((k & 1) == 0) window[to + WINDOW + (k >> 1)].xy = r; else window[to + WINDOW + (k >> 1)].zw = r; }
+#define ROW_OF(y_) { int y = y_; ivec4 m0 = ivec4(0), m1 = m0, m2 = m0, m3 = m0; ivec2 r0 = ivec2(0), r1 = r0, r2 = r0, r3 = r0; \
+        TAKE(0, 0) TAKE(0, 1) TAKE(0, 2) TAKE(1, 0) TAKE(1, 1) TAKE(1, 2) TAKE(2, 0) TAKE(2, 1) TAKE(2, 2) \
+        int i = (gx * 6 + y) * 6 + gz; PUT(i, m0, r0) if (gz < 2) PUT(i + 4, m1, r1) if (gx < 2) { PUT(i + 144, m2, r2) if (gz < 2) PUT(i + 148, m3, r3) } }
+    ROW_OF(0) ROW_OF(1) ROW_OF(2) ROW_OF(3) ROW_OF(4) ROW_OF(5)
     if (t == 0) { live[block] = 1; live[IN_IT + block] = 0; }
     for (int i = t; i < 27; i += 16) {                             // the window reaches over into all blocks around
         ivec3 n = ivec3(block >> 6, block >> 3 & 7, block & 7) + ivec3(i / 9, i / 3 % 3, i % 3) - 1;
