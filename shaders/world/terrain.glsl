@@ -421,7 +421,9 @@ void w_even_out(WorldFrame f) {                // once per frame, before w_colum
 }
 WColumn w_column(WorldFrame f, float x, float z) {
     WColumn c = w_walk(f, x, z, w_mem[W_COLUMNS], true, w_from_far);
-    c.rag = w_value(w_noise(W_RAG, f.at, x, z, f.level).v);    // also where cells are larger than its waves: then every cell gets one of its values, and from afar the share of each material is right
+    // Also where cells are larger than its waves: then every cell gets one of its values, and from afar the share of each material is right.
+    // From cells of 128 km on it is left out: the place in the noise would not fit into 32 bits, and every device makes something else of such a number.
+    c.rag = f.level <= 20 ? w_value(w_noise(W_RAG, f.at, x, z, f.level).v) : 0.0;
     return c;
 }
 

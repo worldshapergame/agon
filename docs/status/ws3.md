@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 04:27 UTC. Everything is committed; nothing runs in the background.
+Updated: 2026-12-24 04:45 UTC. The owner said: **do not land** until they give the word.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -25,17 +25,19 @@ Updated: 2026-12-24 04:27 UTC. Everything is committed; nothing runs in the back
   new test found on the way are gone: a ray that nearly touched ice saw thin sheets of it, and a brick could belong to two pages when bricks ran short.
 - **Sharp while moving:** at the phone's size and limits a picture on the way is nearly the one after standing still (0.04 to 1.4 of 255 apart; the
   most at 320 m/s; turning fast, up to 7 % of the pixels are two or more levels coarser for a moment). Cells stay about two pixels wide. Lists: 2,048 instead of 4,096 (8 MB less); if they ever run short, cells get wider as with bricks.
-- **Together with the others:** the world is in the common base on GitHub. `freebuff-base` = Agon v0.0.22 (325ba99), landed on 2026-12-24 at 04:08 with `scripts/land.py`: 91 of 91 tests passed in 817 s, the APK was built (not started on a phone). In it: loose pieces (put down, turned, moved, solid, seen) and the cure for slits in thin doors. **Only on the branch, not in the base:** saving, falling, Flatten on pieces, land without a
-  number. Their landing stopped at 04:24 at **`world/flush`**, after 65 tests that passed. No slit: that test looked for the wall by its colour and took the land for it, which has another colour now (4094 instead of 0; my test pictures draw it pink, WS6 grey). It asks for the material now and passes (run alone,
-  0 of 400 rays stopped, 0 of 3,200 pixels). **27 tests after it did not run in the landing.** Of these, run alone and right: `halves`, `moved`, `preview`, `regions`, `saved`, `strokes`, `truth`; `halves_edits` before falling was added. The other 19 have not seen this code. **First thing to do: `python3 scripts/land.py -m "World: pieces are saved and fall"`**, started with
-  `setsid nohup`, because a background command of the chat is ended after 30 minutes.
-  430 s for the tests when it is quiet, 15 minutes and more when it takes half of the computing time (`vmstat 2 3`, last column). Do nothing heavy beside it. Close to the limit of 120 s then: `net/mods`, `net/land`, `net/pieces`, `world/pages_edits`, `world/live`, `world/rays`.
+- **Together with the others:** the world is in the common base on GitHub. `freebuff-base` = Agon v0.0.22 (325ba99), landed on 2026-12-24 at 04:08: 91 of 91 tests passed in 817 s, the APK was built (not started on a phone). In it: loose pieces (put down, turned, moved, solid, seen) and
+  the cure for slits in thin doors. **Only on the branch, not in the base:** saving, falling, Flatten on pieces, land without a number (grey, not air), the same material on both halves from very far. **Do not land before the owner says so.** Then: `python3 scripts/land.py -m "World: pieces are saved and fall"`, started with
+  `setsid nohup`, because a background command of the chat is ended after 30 minutes. This branch changes nothing outside the folders of WS3 any more.
+- **The 27 tests that the stopped landing skipped: all run on 2026-12-24, 04:28 to 04:43, all right now.** 26 were right at once: `halves index liquid live look memory moved pages pages_edits pieces preview rays rays_edits regions room saved sharp sharp_balls sharp_fly sharp_high smooth strokes sure thin truth view`.
+  **`halves_edits` was wrong:** 16 of 21,440 places had another material on the processor (0, air) than on the chip (4094), 32 km deep in the ground, the shape was the same. The cause is old and also in the base: from cells of 262 km on, a place in the noise that frays the borders of materials
+  does not fit into 32 bits (`column` in `terrain.goose`, `w_column` in `terrain.glsl`), and every device makes something else of such a number. It is left out now from cells of 128 km on. Now 0 of 105,088 places differ. After the cure run again: `again falls flush halves halves_edits look moved pages pages_edits preview regions saved strokes truth view`.
+- **How long a landing takes:** 430 s for the tests when it is quiet, 15 minutes and more when the host takes half of the computing time (`vmstat 2 3`, last column). Do nothing heavy beside it. Close to the limit of 120 s then: `net/mods`, `net/land`, `net/pieces`, `world/again`, `world/pages_edits`, `world/live`, `world/rays`.
 - **Pieces: put down, saved, falling** (`src/world/piece.goose`, `region.goose`, `fall.goose`; plan and numbers: `ws3-pieces.md` §5 and §7). `add_piece`, `set_piece`, `remove_piece`, `piece` work, edits with `on` are solid and seen.
   - **Saved** (`world/again`: real session, real world, real file): build a door with a cat flap, a knob and a painted line, close, open again: it is there, ajar as it stood, same number of the world, same matter at 20,000 places,
     a body stops at the same place, and undo still brings it back. Files from before are still read; 557 bytes, each cut off there or damaged: never half read.
   - **Falling** (`world/falls`): a loose piece that nothing holds drops, tips over, rolls and rests. A door that leans by 10 degrees falls flat and rests on its knob, a ball rolls down a slope and stops after about 13 m, two crates
     stand on each other and fall when their shelf goes, a wheel falls against the door, a pinned door stays. Never deeper than 0.1 mm in anything. Three worlds, one of them written and read in the middle of the fall: 900 ticks, the same bits.
-    0.13 ms per tick for five moving things here, 0.9 ms when the host is busy, nothing when they sleep; no phone tried. **It lives in `src/world/fall.goose` because `src/solid` (WS5) is empty.** `session::run_tick` calls it after `matter::step`.
+    0.13 ms per tick for five moving things here, 0.9 ms when the host is busy, nothing when they sleep; no phone tried. **It lives in `src/world/fall.goose` because `src/solid` (WS5) is empty. In the game nothing falls yet: `run_tick` has to call it, and that is a file of WS8 (request below).**
   - **Not yet:** pieces do not push each other or matter, nothing floats, all weigh the same, a thin post can poke through a large face between its marks (up to 50 cm apart on a door), a held piece (`Hold`) falls out of the hand, the pages around a moving
     piece are made anew in every tick, `.agonpiece`, `detach`.
 - **`Flatten` on turned and resized pieces** reaches as far as it should (`works_in` in `shape.goose`, the same number on both halves): `world/moved` with ten Flatten brushes of all shapes in each of 12 things: 532 places near a surface, at most
@@ -108,18 +110,83 @@ of pages came from slopes that asked a free page next door; all four places of a
   (862 MB, free), unpack only its folder `mali_offline_compiler` below `/tmp/agon-tools/arm/`.
 - **Known limits** and the plan against them: `docs/plans/ws3-exact-edits-terrain-regions.md` §10.
 
+## The numbers of the materials, step by step (for WS1, WS4, WS6)
+
+The land calls its materials by name (`terrain/hills.json`: granite, soil, grass, snow, gravel, water). Light, matter and edits use numbers.
+**One rule: 0 means air.** A material with number 0 is a hole: rays go through it.
+Tried on 2026-12-24 in a copy, not only thought out: the newest branches of WS6 (`3861a28`), WS4 (`4686e43`) and WS3 together. They merge without a conflict, except in the text of `docs/MODDING.md`.
+
+| Range | Who gives it | What for |
+|---|---|---|
+| 0 | nobody | air |
+| 1 to 3839 | WS4, `matter::find(m, name)` | materials that have a file in `matter/` |
+| 3840 to 4093 | WS6, `render::OWN_LOOKS + place in the list` | names of the land that have no file in `matter/` |
+| 4094 | WS3, `world::UNNAMED` | nobody has said a number: shown grey |
+| 4095 | WS6, `render::MOST_LOOKS` | sky |
+
+**Done already, change nothing:** WS6 `src/render/land.goose`, `dress`: asks `world::materials(w, names)`, then `matter::find(m, name)`, then calls `world::material(w, name, number)` and `world::clear_recipes(w, clear)`.
+
+**1. WS4, `src/matter/materials.goose`, `materials_take`: keep number 0 empty.** Today granite gets 0, because it is the first row of `ground.json`. Of 2,000 places looked at from above, 264 are granite, and 3 m below the surface 1,998: all of
+that would be air. Put this line right after `var changed = false;`:
+
+```
+    if m.recipes.len == 0 { m.recipes.push(MaterialRecipe { .. });  m.names.push(""); }             // number 0 stays empty: to the world 0 is air
+```
+
+Then granite is 1, soil 2, water 6 (seen in the run). In `tests/matter/materials_test.goose` the numbers grow by one: line 91 `honey == 22 && m.recipes.len == 23`, line 121 `m.recipes.len == 22 && m.names.len == 22`, line 168 `var mass: i64[22] = [0; 22];`. (Being tried now: `matter/materials` with these lines.)
+
+**2. WS4, `mods/agon.base/matter/ground.json`: `grass`, `snow` and `gravel` are missing.** The land shows them, with the looks of WS6, but nobody can dig them out as matter. Three rows with exactly these names are enough; the values are up to WS4.
+
+**3. WS4 and WS1, `src/main/check.goose` line 515:** `stuff.gravity = 9.81;` does not compile with WS4's branch any more, because gravity lies in the rules now. Write `stuff.rules = matter::Rules { .. };` instead.
+
+**4. WS6, `src/render/land.goose`, `dress`: two small things.**
+
+```
+    let number = if is_known && known != 0 { known } else { OWN_LOOKS + i as! u32 };       // instead of `if is_known { known } else …`: never 0
+```
+
+and tell the world what flows, or water stays as hard as stone for a body. After `clear_ones(m, clear);`:
+
+```
+    var flows: u32[>..] = [];                              // nobody can stand on these
+    for i in 0..m.recipes.len { if is_tagged(m.recipes[i].tags, "liquid") { flows.push(i as! u32); } }
+```
+
+and after `world::clear_recipes(w, clear);`:
+
+```
+    world::liquid_recipes(w, flows);
+```
+
+**5. WS1, `src/main/game.goose`:** take both lines as they are in WS6's branch: `let LAND = true;`, and in `reload_all`, after `world::reload(w, d)`: `if LAND { render::reload(r, d); render::dress(r, w, m, d); }`.
+
+**6. Order of landing:** WS2's data layer (`src/data`) and WS6's renderer first. Without the data layer nobody reads `hills.json`, and the land is an endless flat ground. Then WS4, **with step 1 in it**, or the hills get holes.
+
+## The real game window
+
+The real game (PC build) with WS6's newest renderer (`3861a28`) and this branch, 640 x 360, software graphics, started, "Start" tapped, pictures after 5, 15, 30, 60 and 90 s, all opened: **the hills are there**: green land, stones, snow on far mountains, blue sky.
+Before that the window is **black**: 8 to 10 s after the tap when it was started before, 15 to 30 s the very first time (a busy computer that draws without a graphics chip; no phone tried). Nothing tells the player that something is coming.
+
+## Request to WS8: let pieces fall
+
+`world::fall(w, out)` moves all loose pieces by one tick, the same bits on every device (`world/falls`, `world/again`). Nobody calls it yet. In `src/session/session.goose`, `run_tick`, inside `if runs {`, right after `matter::step(…)`:
+
+```
+        var fell: core::PieceId[>..] = [];
+        world::fall(w, fell);                                                   // loose pieces that nothing holds
+        for x in fell { let p, there = world::piece(w, x);  if there { lies_at(s, x.id, p.at, false); } }
+```
+
+And in the stand-in `tests/session/toy/world/world.goose`: `fn fall(w: World&, out: core::PieceId[>..]&) {}`.
+`world/again` finds out by itself who calls it, so it stays right before and after. When WS5's `solid` moves pieces, both go away again.
+
 ## State
 
 - **Steps 1 and 2 of `docs/WORKSTREAMS.md` §6 run, without `Grab`. Step 3 (pages) works.** Plans:
   `docs/plans/ws3-exact-edits-terrain-regions.md`, `docs/plans/ws3-pages.md`
 - **Gives to others:** `world`, `edits.glsl`, `trace.glsl`, page buffers, region bytes and hashes, the kind `terrain`
-- **For WS6, WS1 and WS4: why the land looked grey** (found by running WS6's renderer with this world, the frames in the order of the game; pictures opened). Shaders warm, 2,000 to 3,000 pages baked, style loaded, land under the feet: all
-  right. **But nobody calls `world::material`, so all land had material number 0, and 0 means air.** With WS6's `b07a911` the ray then finds "nothing" and shows the flat ground of the sky: exactly the grey plane, though a hill stands 950 m
-  ahead. With numbers, and nothing else changed, the hills are there. WS6's newest `d4565e6` draws number 0 too, in grey. **WS3 does now:** a name without a number gets 4094, not 0; numbers that come late make the land new.
-  - **WS1**, in `reload_all`, right after `world::reload`: ask `world::materials` for the names, `matter::find` for the number of each, and tell `world::material`. Then `world::clear_recipes` with what `render` calls clear, and `world::liquid_recipes`.
-  - **WS6**, `looks.goose`, `is_clear`: no material file has `absorption` or `scatter`, so wood, rope and soil count as glass, and one sees through the ground. It needs the tag `clear` or `gas` as well. And `look_of` reads `albedo`, the files say `color`.
-  - **WS4**, `materials_take`: granite gets number 0. Keep 0 empty: it is air. `grass`, `snow` and `gravel` are in the land, but no material files have these names, so most of the land stays grey.
-  - And the base cannot show the land in any case: its `src/render` is still the stand-in world, and `LAND` in `src/main/game.goose` is false.
+- **For WS1, WS4 and WS6: the numbers of the materials.** See "The numbers of the materials, step by step" below.
+- **For WS8: let pieces fall.** See "Request to WS8" below.
 - **For WS4 and WS6, solids made of particles look as if they float:** nothing on the side of WS3 draws particles, and nobody else does yet: `shaders/matter/skin.comp` (ARCHITECTURE §6.2) is in no branch. When it is written, let the
   surface lie half a cell of the matter's level farther out: subtract `0.5 * cell` from the distance, for solids only, not for water. By the numbers of WS4 that closes both gaps: 3 cm over the ground (half a cell is 3 cm), and 5.4 to
   5.8 cm between two solids (each comes 3 cm nearer). The price: a block of 25 cm looks 31 cm wide; with cells of 3 cm near the player, half of that.

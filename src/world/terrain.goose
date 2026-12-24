@@ -556,7 +556,9 @@ fn part_of(at: const Spot&, corner: const Spot&, k: i64, grid: i32) -> u32 {    
 
 fn column(w: const World&, f: const Frame&, evens: const Evens&, x: f32, z: f32, wide: bool, parts: Parts&) -> Column {
     var c = walk(w, f, x, z, w.columns, evens, true, wide, parts);
-    c.rag = value(noise(w.rag, f.at, x, z, f.level).v);        // also where cells are larger than its waves: from afar the share of each material is right
+    // Also where cells are larger than its waves: from afar the share of each material is right. From cells of 128 km on it is left out:
+    // the place in the noise would not fit into 32 bits, and every device makes something else of such a number.
+    if f.level <= 20 { c.rag = value(noise(w.rag, f.at, x, z, f.level).v); }
     return c;
 }
 

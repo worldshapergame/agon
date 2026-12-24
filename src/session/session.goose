@@ -503,9 +503,6 @@ fn run_tick(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit
             acts.joints.push(solid::Joint { b: seat.piece, kind: solid::JointKind.Hand, at: seat.to, to: seat.grip, force: s.rules[STRENGTH] as! i32, .. });
         }
         matter::step(m, w, t, acts, logic::senses(c), s.rules[AWAKE] as! i32);
-        var fell: core::PieceId[>..] = [];
-        world::fall(w, fell);                                                   // loose pieces that nothing holds
-        for x in fell { let p, there = world::piece(w, x);  if there { lies_at(s, x.id, p.at, false); } }
         if s.run == Running.OneStep { s.run = Running.Off; }
     }
     s.mix = hash_combine(s.mix, ::hash(s.next_id) ^ ::hash(s.next_world as u64 << 32) ^ ::hash(s.jobs.len << 8));

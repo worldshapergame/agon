@@ -63,7 +63,7 @@ Steps 1 and 2 are about one burst of 80 minutes, with the landing.
 
 ## 6. For the others
 
-WS8: `world::piece` tells the truth, also after a world was opened. `run_tick` calls `world::fall` once per tick, after `matter::step`, only while time goes on. WS5: `src/solid` is empty, so falling lives in `src/world/fall.goose`
+WS8: `world::piece` tells the truth, also after a world was opened. **Asked for, not there yet:** `run_tick` calls `world::fall` once per tick, after `matter::step`, only while time goes on (the exact lines: `docs/status/ws3.md`, "Request to WS8"). WS5: `src/solid` is empty, so falling lives in `src/world/fall.goose`
 for now. When yours works, take the call out of `run_tick`; the way, the turning and the calm ticks of a piece are already in the file and in the number of the world (`Lying.go`, `spin`, `calm`).
 
 ## 7. How a loose piece falls
