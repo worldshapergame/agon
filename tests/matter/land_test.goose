@@ -19,11 +19,11 @@ fn place(x: f64, y: f64, z: f64) -> core::FinePos {                // metres
     p.cell = core::CellPos { x: cell[0], y: cell[1], z: cell[2] };
     return p;
 }
-// One tick in which a brush warms everything within 30 cm of the middle of the snow
-fn warm(m: matter::Matter&, tick: i64, by: i32) {
+// One tick. by: so much warmer (1/256 K) gets everything within 30 cm of the middle of the snow
+fn go(m: matter::Matter&, tick: i64, by: i32) {
     let w = world::World { .. };
     var acts = matter::Acts { .. };
-    acts.brushes.push(matter::Brush { kind: matter::BrushKind.Heat, at: place(0.125, 0.125, 0.125), radius: (0.3 * 16.0 * 65536.0) as! i32, heat: by });
+    if by > 0 { acts.brushes.push(matter::Brush { kind: matter::BrushKind.Heat, at: place(0.125, 0.125, 0.125), radius: (0.3 * 16.0 * 65536.0) as! i32, heat: by }); }
     var late = matter::Late { .. };
     gfx::frame_begin();
     while !matter::late(m, tick, late) { gfx::flush(); }
@@ -59,22 +59,24 @@ fn main() {
     matter::births_mark(m);
     var bits: matter::Bit[>..] = [];  var words: i32[>..] = [];
     var molten: i64 = -1;  var burnt: i64 = 0;
-    var top = 0.0;
+    var top = 0.0;  var melted_at = 0.0;
     for t: i64 in 0..900 {
-        // 40 times 4.25 K: 5 K to 0 degrees, 160 K to melt (334 kJ/kg at 2.09 kJ/kg K), 5 K of snow are left over, for water that is 2.4 K
-        if t >= 60 && t < 100 { warm(m, t, 1088); } else { assert(matter::tick_whole(m, t, false).faults == 0); }
+        // 40 times 4.25 K: 6 K to the end of melting, 159 K for the melting itself (334 kJ/kg at 2.1 kJ/kg K). So 5 K are left over, and it is water of 279.2 K
+go(m, t, if t >= 60 && t < 100 { 1088 } else { 0 });
         if t % 20 != 19 { continue; }
+        assert(m.fault == 0);
         matter::look(m, bits, words);
         var still_snow = 0;  var is_water = 0;  var mass: i64 = 0;  var surface = 0.0;  var warm = 0.0;
         var is_soil = 0;  var hot = 0.0;
         for q in bits {
             if q.recipe == snow { still_snow += 1; }
             if q.recipe == soil { is_soil += 1; }
-            if q.mark >= first && q.mark < first + many { mass += q.mass;  warm += q.kelvin / many;  if q.recipe == water { is_water += 1; }  surface = matter::most(surface, q.at[1]); }
+            if q.mark >= first && q.mark < first + many && (q.recipe == snow || q.recipe == water) {      // smoke has no mark of its own
+                mass += q.mass;  warm += q.kelvin / many;  if q.recipe == water { is_water += 1; }  surface = matter::most(surface, q.at[1]); }
             if q.mark >= turf_first && q.mark < turf_first + turf { hot = matter::most(hot, q.kelvin); }
         }
         if still_snow == 0 && molten < 0 { molten = t + 1; }
-        burnt = is_soil;  top = surface;
+        burnt = is_soil;  top = surface;  if t == 139 { melted_at = warm; }
         if t < 140 || t % 120 == 59 || t == 899 { print("tick ", t + 1, ": snow ", still_snow, ", water ", is_water, ", ", warm, " K, highest ", surface * 100.0, " cm, mass ", mass, " of ", snow_mass, "; turf: ", is_soil, " bits are soil, the hottest ", hot, " K"); }
         if molten < 0 { assert(mass == snow_mass); }
     }
@@ -90,6 +92,7 @@ fn main() {
     print("heaps after 15 s: gravel ", high[0] * 100.0, " cm mean height, spread ", wide[0] * 100.0, "; sand ", high[1] * 100.0, " cm, ", wide[1] * 100.0);
     matter::solver_close(m);
     assert(molten > 0 && top > 0.05 && top < 0.1);
+    assert(abs(melted_at - 279.2) < 0.6);
     assert(burnt > 0);
     assert(high[0] > high[1] && wide[0] < wide[1]);                                // 38 degrees against 34
     c_close();

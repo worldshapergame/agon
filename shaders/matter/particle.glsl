@@ -73,6 +73,12 @@ float warmed(Law l, Warmth w, float t, float d) {
     float whole_ = t + from * w.melt + d, low = l.melt, high = l.melt + width + w.melt;         // heat content in K
     return whole_ <= low ? whole_ : whole_ >= high ? whole_ - w.melt : low + (whole_ - low) * width * exact_rcp(width + w.melt);
 }
+// Temperature is kept in steps of 1/256 K. While something melts, a kelvin's worth of heat moves it by a hundredth of that, and small heat would be rounded away: snow on a
+// warm stone would stay at 0 degrees for ever. So there it goes to the next step by chance, as often as is right on average. chance: 0 to 1, from place and time.
+float fairly(Law l, Warmth w, float t, float chance) {
+    float from = (t - l.melt) * l.melt_range;
+    return w.melt > 0.0 && from > 0.0 && from < 1.0 ? t + (chance - 0.5) * 0.0038 : t;
+}
 // A gas particle stands for all the gas that streams through its place while it is there. It gives as much heat as they.
 const float CARRIES = 200.0, MOST_CONDUCT = 0.012;
 float holds_heat(Warmth w, float mass, bool gas) { return mass * w.capacity * (gas ? CARRIES : 1.0); }

@@ -539,7 +539,7 @@ void warm_up(int i, inout Bit o, int level, Law l, float warm, float low, vec4 a
         burns = burns * breath * (around_ < 0.0 ? 0.0 : around_ > 1.0 ? 1.0 : around_);
         d = d + w.gain * burns;
     }
-    t = warmed(l, w, t, d);
+    t = fairly(l, w, warmed(l, w, t, d), chance);
     if (t < 1.0) t = 1.0;
     // It has melted and is another matter from now on: snow is water. Its mass stays, so it needs less room
     if (l.shape > 0.0 || w.melt > 0.0) {
