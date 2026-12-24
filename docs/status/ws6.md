@@ -1,8 +1,12 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 11:00 UTC)
+## Handover (read this first; refreshed 2026-12-24, 11:32 UTC)
 
-**Landing on v0.0.28 (2026-12-24, 10:38 UTC on).** The base `c58c7d9` (WS4) is merged, without a conflict. Two commits of others came with it, both without a conflict, as the owner decided:
+**Landed as v0.0.29 (`dc95afe`, 2026-12-24, 11:30 UTC).** The whole suite in that landing, nothing killed: **`145 tests, all passed, 2030 s`**, `render/light` and `render/store` in the same run.
+`Agon-v0.0.29.apk`: 10,870,648 bytes, sha256 `091ccc1cdc7cb0d757042ae8f7ec8a67ba3ca21bbb2a0e1d46ae699db1012261`; downloaded from `freebuff-base` without a login: the same file. A world saved by the code of 0.0.27 opened on the PC and its land was drawn.
+**Next, first of all:** at most 8 pieces of the land together. With that world one hand-over took 0.97 s on the PC (0.71 s before), and the drivers of phones give up after about 2 s
+
+**What came with it (from 10:38 UTC on).** The base `c58c7d9` (WS4) is merged, without a conflict. Two commits of others came with it, both without a conflict, as the owner decided:
 `07182ec` (WS8: worlds saved by 0.0.27 open again) and `2967726` (WS1: the source of TinyCC inside and beside every APK). The TEST app is out of `artifacts/`; it stays in the history at `75bddc6`.
 
 - **Leaving Agon while the land loads is no result.** A phone tells the game that another app is in front, and Android may end it then without a word. Now the note in `cache/light.txt` goes back to what it was before this start (`care_left`), and nothing of the land is drawn while Agon is away (`leaves`, `away` in `src/main/game.goose`).
