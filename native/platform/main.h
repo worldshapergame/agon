@@ -75,3 +75,4 @@ void android_leave(void);
 void android_program(const char *name, char *out, size_t room);                   // path of a program inside the APK
 void android_rate(void *window, float hz);
 int android_network(void);
+int android_keyboard(void);                                       // pixels that it covers at the lower edge; -1: this Android does not say

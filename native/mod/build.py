@@ -2,6 +2,7 @@
 """Builds the two libraries behind code mods (WS2): libagonc, the compiler of mods, and libagonmod, which runs what it made. docs/MODDING.md §22.
 
   build.py [linux] [windows] [android] [emulator]     default: linux. The results lie in build/mod/<system>/
+  build.py library <system>                           only libagonmod, the one with TinyCC
   build.py source <file.zip>                          the source of libagonmod, as TinyCC's licence asks for (THIRD_PARTY.md §4)
 
 For other scripts: agonc(system) and library(system) build what is missing and give back the file.
@@ -202,9 +203,10 @@ READ_ME = """The source of libagonmod, the part of Agon {version} that turns cod
 It contains TinyCC (LGPL-2.1, folder tinycc/, unchanged from Goose {goose}). You may change it, build the library again and put it
 into the game in place of the one that came with it:
 
-  python3 native/mod/build.py linux        (or windows, android)
+  python3 native/mod/build.py library android        (or linux, windows; needs Python 3 on Linux and the internet)
 
-native/mod/build.py fetches the compilers named in tools/pins.json and builds build/mod/<system>/libagonmod.so (agonmod.dll).
+It fetches the compilers named in tools/pins.json and builds build/mod/<system>/libagonmod.so (agonmod.dll). Without a change it is the same
+file, bit for bit, as lib/arm64-v8a/libagonmod.so in the APK of this version.
 To build with your own TinyCC, change the files in the folder that `python3 scripts/fetch_toolchain.py path zig` stands beside, named
 goose-source-..., in third_party/tinycc.
 """
@@ -236,6 +238,9 @@ def main():
     args = sys.argv[1:] or ['linux']
     if args[0] == 'source' and len(args) == 2:
         print(source_zip(args[1]))
+        return
+    if args[0] == 'library' and len(args) == 2 and args[1] in SYSTEMS:                      # only the one with TinyCC
+        print(library(args[1]))
         return
     if any(a not in SYSTEMS for a in args):
         sys.exit(__doc__)

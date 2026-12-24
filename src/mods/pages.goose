@@ -134,34 +134,41 @@ fn typed(key: const u8[:]) -> const u8[:] { for &d in drafts { if d.key == key {
 fn forget_typed() { drafts.clear(); }
 fn end_of_list(at: i64) { foot = widgets.len - at; }              // what was put since then stands at the bottom
 
+let BESIDE: f32 = 236.0;                                          // width of the lower buttons, where they stand at the side
+fn is_low() -> bool { let s = host::screen(); return s.w > s.h && s.h < 600.0; }      // a phone held sideways: few rows, but much room beside them
 fn sheet() -> core::Rect {                                        // like the pages of `app`: at the bottom, in a wide window at the right edge
     let s = host::screen();
     let i = host::safe_insets();
     let wide = s.w > s.h;
     let room_w = s.w - i.x - i.z - 24.0;
     let room_h = s.h - i.y - i.w - 24.0;
-    let w = min(room_w, if wide { 420.0 } else { 560.0 });
+    let w = min(room_w, if is_low() { room_w } else if wide { 420.0 } else { 560.0 });
     let h = min(room_h, if wide { room_h } else { max(s.h * 0.8, 360.0) });
     return core::Rect { x: i.x + 12.0 + (room_w - w) * (if wide { 1.0 } else { 0.5 }), y: s.h - i.w - 12.0 - h, w: w, h: h };
 }
 fn draw(all: Reach&, title: const u8[:]) {
     let r = sheet();
     page_at = r;
-    let low: f32 = if foot > 0 { foot * LINE + 12.0 } else { 0.0 };
-    let rows = widgets.len - foot;
+    // The lower buttons stand under the list, or beside it on a phone held sideways, so that the list has the whole height. Those that do not fit
+    // (Android's keyboard is open, for example) are the last rows of the list.
+    let side = is_low() && foot > 0 && r.w > 2.0 * BESIDE;
+    let fit = clamp(((if side { r.h + 8.0 } else { r.h - 220.0 }) / LINE) as! i64, min(foot as i64, 1), foot as i64);
+    let low: f32 = if side { fit * LINE - 8.0 } else if fit > 0 { fit * LINE + 12.0 } else { 0.0 };
+    let above = widgets.len - foot;                               // the rows before them
+    let rows = widgets.len - fit;
     var hit: i64 = -1;
-    if ui::card(all.u, core::Rect { x: r.x, y: r.y, w: r.w, h: r.h - low - (if foot > 0 { 8.0 as f32 } else { 0.0 as f32 }) }, title) {
+    if ui::card(all.u, core::Rect { x: r.x, y: r.y, w: if side { r.w - BESIDE - 8.0 } else { r.w }, h: if side || fit == 0 { r.h } else { r.h - low - 8.0 } }, title) {
         if rows > 0 {
             let first, last = ui::list(all.u, title, rows as! i32, LINE);
-            for i in max(first as i64, 0)..min(last as i64 + 1, rows) { if draw_row(all, widgets[i]) { hit = i; } }
+            for i in max(first as i64, 0)..min(last as i64 + 1, rows) { let at = if i < above { i } else { i + fit };  if draw_row(all, widgets[at]) { hit = at; } }
         }
         ui::card_end(all.u);
     } else {                                                      // once, when its cross was used
         closing = !one_back(all);
         return;
     }
-    if foot > 0 && ui::card(all.u, core::Rect { x: r.x, y: r.y + r.h - low, w: r.w, h: low }, "") {
-        for i in rows..widgets.len { if draw_row(all, widgets[i]) { hit = i; } }
+    if fit > 0 && ui::card(all.u, core::Rect { x: if side { r.x + r.w - BESIDE } else { r.x }, y: r.y + r.h - low, w: if side { BESIDE } else { r.w }, h: low }, "") {
+        for i in above..above + fit { if draw_row(all, widgets[i]) { hit = i; } }
         ui::card_end(all.u);
     }
     if hit < 0 { return; }

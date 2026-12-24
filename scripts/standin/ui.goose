@@ -19,7 +19,7 @@ let ROW: f32 = 48.0;           // height of a button
 let TITLE: f32 = 56.0;
 let FAR: f32 = 1.0e6;
 
-struct Scroll { id: u64 = 0, at: f32 = 0.0, speed: f32 = 0.0, end: f32 = 0.0, below: f32 = 0.0 }      // below: height of what stands under the list
+struct Scroll { id: u64 = 0, at: f32 = 0.0, speed: f32 = 0.0, end: f32 = 0.0, below: f32 = 0.0, most: f32 = 0.0, room: f32 = 0.0 }      // below: height of what stands under the list; most: how far it can go; room: its height in the picture before
 root struct Ui {
     scale: f32 = 1.0,
     letters: gfx::CheckLetters = gfx::CheckLetters { .. },
@@ -33,7 +33,8 @@ root struct Ui {
     // the list that is being filled
     scrolls: Scroll[>..] = [], list: i64 = -1, in_list: bool = false, rows: i32 = 0, row: i32 = 0, row_y: f32 = 0.0, row_height: f32 = 0.0, id: u32 = 0,
     // the text field that has the keyboard
-    focus: u32 = 0, focus_seen: bool = false, start: bool = false,
+    focus: u32 = 0, focus_seen: bool = false, start: bool = false, focus_list: u64 = 0, focus_row: i32 = 0, follow: bool = false,      // follow: bring it back into sight
+    slide: i64 = -1, card_name: u64 = 0, fit: core::Rect = core::Rect { .. },                          // a card that is lower than what stands in it: its place in `scrolls`, and the part that moves
     after: i64 = -1, main_end: i64 = -1, unsure: bool = false,                    // first mark below the list; end of the main button; first frame of a page
     said: u64 = 0, saying: u8[>..] = [],                                         // the widgets of this frame as text, for tools
     short: u8[>..] = [], was_short: u64 = 0,                                     // texts of this frame that end with dots
@@ -183,7 +184,7 @@ fn touch(u: Ui&, r: core::Rect, text: const u8[:]) -> bool {     // whether the 
     }
     if u.began && u.mine && on { u.hit = u.id; }
     if u.hit != u.id { return false; }
-    if u.drags && u.in_list { u.hit = 0; return false; }         // a finger that scrolls presses nothing
+    if u.drags && (u.in_list || u.slide >= 0) { u.hit = 0; return false; }         // a finger that scrolls presses nothing
     return u.ended && on;
 }
 fn box(u: Ui&, r: core::Rect, radius: f32, colour: u32) { gfx::check_box(u.marks, r.x, r.y, r.w, r.h, radius, colour); }
@@ -205,6 +206,7 @@ fn card(u: Ui&, rect: core::Rect, title: const u8[:]) -> bool {  // false once: 
     u.list = -1;
     u.after = -1;
     u.in_list = false;
+    u.slide = -1;
     u.rows = 0;
     u.cursor = rect.y;
     if !u.titled { return true; }
@@ -217,10 +219,51 @@ fn card(u: Ui&, rect: core::Rect, title: const u8[:]) -> bool {  // false once: 
     let colour = if u.hit == u.id { WHITE } else { GREY };
     write_text(u, cross.x + 19.0, cross.y + 24.0, normal(u) + 3.0, colour, "x", false, 40.0);
     u.cursor = rect.y + high;
+    u.fit = core::Rect { x: rect.x, y: u.cursor, w: rect.w, h: max(rect.h - high - 4.0, 0.0) };
+    u.card_name = hash(title);
+    let name = u.card_name + 1;                                  // too much for this card, as the picture before has shown: it scrolls (card_end)
+    for i in 0..u.scrolls.len { if u.scrolls[i].id == name && u.scrolls[i].most > 0.0 { u.slide = i; } }
+    if u.slide >= 0 {
+        let at = scroll(u, u.slide, u.fit, u.scrolls[u.slide].most, ROW);
+        if u.scrolls[u.slide].room != u.fit.h { u.follow = true; }
+        bar(u, u.fit, at, u.scrolls[u.slide].most);
+        part(u, float4 { u.fit.x, u.fit.y, u.fit.x + u.fit.w, u.fit.y + u.fit.h });
+        u.cursor -= at;
+    }
     return !closed;
+}
+// What a finger or the wheel does to something that scrolls: where it stands now.
+fn scroll(u: Ui&, which: i64, area: core::Rect, most: f32, step: f32) -> f32 {
+    var at = u.scrolls[which].at;
+    var speed = u.scrolls[which].speed;
+    if u.mine && u.finger >= 0 && core::inside(area, u.from_x, u.from_y) {
+        if u.drags { at -= u.moved; speed = -u.moved; }
+        if u.began { speed = 0.0; }
+    } else { at += speed; speed *= 0.93; if abs(speed) < 0.2 { speed = 0.0; } }
+    if core::inside(area, u.mouse_x, u.mouse_y) { at -= u.wheel * step; }
+    at = clamp(at, 0.0, most);
+    u.scrolls[which].at = at;
+    u.scrolls[which].speed = speed;
+    return at;
+}
+fn bar(u: Ui&, area: core::Rect, at: f32, most: f32) {
+    if most > 0.0 { gfx::check_box(u.marks, area.x + area.w - 7.0, area.y + at / (most + area.h) * area.h, 3.0, area.h / (most + area.h) * area.h, 1.5, 0x80ffffff); }
 }
 fn card_end(u: Ui&) {
     if u.in_list || u.rows > 0 { u.rows = 0; u.in_list = false; part(u, float4 { -FAR, -FAR, FAR, FAR }); }
+    if u.slide >= 0 { part(u, float4 { -FAR, -FAR, FAR, FAR }); }
+    if u.titled && u.list < 0 && u.fit.h > 0.0 {
+        let moves = u.slide >= 0;
+        let over = u.cursor + (if u.slide >= 0 { u.scrolls[u.slide].at } else { 0.0 }) - GAP - (u.fit.y + u.fit.h);
+        if over > 1.0 && u.slide < 0 {                           // it does not fit: from the next picture on it scrolls
+            let name = u.card_name + 1;
+            for i in 0..u.scrolls.len { if u.scrolls[i].id == name { u.slide = i; } }
+            if u.slide < 0 { u.slide = u.scrolls.len; u.scrolls.push(Scroll { id: name, .. }); }
+            u.unsure = true;
+        }
+        if u.slide >= 0 { u.scrolls[u.slide].most = if over > 1.0 { over + GAP } else { 0.0 }; u.scrolls[u.slide].room = if moves { u.fit.h } else { -1.0 }; }
+    }
+    u.slide = -1;
     if u.list >= 0 {
         let below = u.cursor - u.scrolls[u.list].end;
         let more = below - u.scrolls[u.list].below;
@@ -322,20 +365,31 @@ fn field(u: Ui&, text: const u8[:], value: u8[..120]&) -> bool { // opens the ke
             changed = true;
         }
     }
-    if touch(u, r, text) { u.focus = u.id; host::keyboard(true, value); }
+    if touch(u, r, text) { u.focus = u.id; host::keyboard(true, value); u.follow = true; }
     let writes = u.focus == u.id;
-    if writes { u.focus_seen = true; }
+    let lower = if u.in_list { 14.0 } else { 18.0 };              // in a list it has to be as high as every other row
+    let high = r.h - lower;
+    if writes {
+        u.focus_seen = true;
+        u.focus_list = if u.in_list { u.scrolls[u.list].id } else { 0 };
+        u.focus_row = u.row - 1;
+        if u.follow && u.slide >= 0 {                            // the keyboard came, or the finger chose this one: all of it has to be seen
+            u.scrolls[u.slide].at = max(u.scrolls[u.slide].at + max(r.y + r.h + 4.0 - u.fit.y - u.fit.h, 0.0) - max(u.fit.y - r.y, 0.0), 0.0);
+            u.scrolls[u.slide].speed = 0.0;
+        }
+        u.follow = false;
+    }
     write_text(u, r.x + 4.0, r.y + 6.0, small(u) - 0.5, GREY, text, false, r.w - 8.0);
-    let y = r.y + 18.0;
-    if writes { gfx::check_box(u.marks, r.x - 1.5, y - 1.5, r.w + 3.0, 47.0, 13.0, BLUE); }
-    gfx::check_box(u.marks, r.x, y, r.w, 44.0, 12.0, DARK);
+    let y = r.y + lower;
+    if writes { gfx::check_box(u.marks, r.x - 1.5, y - 1.5, r.w + 3.0, high + 3.0, 13.0, BLUE); }
+    gfx::check_box(u.marks, r.x, y, r.w, high, 12.0, DARK);
     var from = 0;                                                // what is being typed: its end has to be seen
     if writes { while from < value.len && gfx::check_width(normal(u), value[from..]) > r.w - 32.0 { from += 1; } }
-    write_text(u, r.x + 14.0, y + 22.0, normal(u), WHITE, value[from..], false, r.w - 32.0);
+    write_text(u, r.x + 14.0, y + high * 0.5, normal(u), WHITE, value[from..], false, r.w - 32.0);
     if writes && host::now_ms() as! i64 / 500 % 2 == 0 {
         var simple: u8[>..] = [];
         plain(value, simple);
-        gfx::check_box(u.marks, r.x + 14.0 + min(gfx::check_width(normal(u), simple), r.w - 32.0), y + 12.0, 1.5, 20.0, 0.0, WHITE);
+        gfx::check_box(u.marks, r.x + 14.0 + min(gfx::check_width(normal(u), simple), r.w - 32.0), y + high * 0.5 - 10.0, 1.5, 20.0, 0.0, WHITE);
     }
     return changed;
 }
@@ -349,22 +403,18 @@ fn list(u: Ui&, id: const u8[:], rows: i32, row_height: f32) -> i32, i32 {   // 
     let room = max(u.card.y + u.card.h - (if u.titled { PAD - GAP } else { 0.0 }) - u.scrolls[u.list].below - top, row_height);
     let area = core::Rect { x: u.card.x, y: top, w: u.card.w, h: room };
     let most = max(rows * row_height - GAP - room, 0.0);
-    var at = u.scrolls[u.list].at;
-    var speed = u.scrolls[u.list].speed;
-    if u.mine && u.finger >= 0 && core::inside(area, u.from_x, u.from_y) {
-        if u.drags { at -= u.moved; speed = -u.moved; }
-        if u.began { speed = 0.0; }
-    } else { at += speed; speed *= 0.93; if abs(speed) < 0.2 { speed = 0.0; } }
-    if core::inside(area, u.mouse_x, u.mouse_y) { at -= u.wheel * row_height; }
-    at = clamp(at, 0.0, most);
-    u.scrolls[u.list].at = at;
-    u.scrolls[u.list].speed = speed;
+    if u.focus != 0 && u.focus_list == name && u.scrolls[u.list].room != room {      // the keyboard came: what is typed stays in sight
+        u.scrolls[u.list].at = clamp(u.scrolls[u.list].at, (u.focus_row + 1) * row_height - room, max(u.focus_row * row_height, (u.focus_row + 1) * row_height - room));
+        u.scrolls[u.list].speed = 0.0;
+    }
+    u.scrolls[u.list].room = room;
+    let at = scroll(u, u.list, area, most, row_height);
     u.scrolls[u.list].end = top + room + GAP;
     u.cursor = top + room + GAP;
     if rows <= 0 { return 0, -1; }
     let first = (at / row_height) as! i32;
     let last = min(rows - 1, ((at + room) / row_height) as! i32);
-    if most > 0.0 { gfx::check_box(u.marks, u.card.x + u.card.w - 7.0, top + at / (most + room) * room, 3.0, room / (most + room) * room, 1.5, 0x80ffffff); }
+    bar(u, area, at, most);
     part(u, float4 { u.card.x, top, u.card.x + u.card.w, top + room });
     u.rows = last - first + 1;
     u.row = first;

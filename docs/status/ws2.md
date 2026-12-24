@@ -93,11 +93,31 @@ It is one function, `write_text` in `scripts/standin/ui.goose`, and all pages go
 ## Must-do for every build: the source of TinyCC
 
 **Beside every published APK (and every PC build) lies the file `agonmod-source-v<version>.zip`.** Without it we may not publish: TinyCC, which turns the code of mods into machine code, is under the
-LGPL, and that licence asks for its source. This is not done yet for 0.0.23 to 0.0.26.
+LGPL, and that licence asks for its source. **It is still missing for 0.0.23 to 0.0.26.**
 
-1. `python3 native/mod/build.py source build/agonmod-source-v<version>.zip` makes it, in a second. For 0.0.25: 214 files, 1,053,650 bytes (06:14 UTC). It has TinyCC as we use it, `native/mod/`, and what builds the library again.
-2. Put it where the APK is published, side by side, with the same version in its name.
-3. No file, no release. WS1 owns the builds: `scripts/build_android.py` and `scripts/land.py` are the places to make this happen by itself. The duty stands in `THIRD_PARTY.md` §4 too.
+**Where it goes.** Not into the APK: **beside** it, in the main folder of the repository, in the same commit, with the same version in its name. In the APK lies what the source belongs to:
+`lib/arm64-v8a/libagonmod.so` (the only file with TinyCC in it), the licence `assets/docs/licenses/TinyCC.txt`, which the page Settings > About > Licences shows, and `assets/docs/THIRD_PARTY.md`, which names the zip.
+
+**The steps**, in a clean folder at the commit of the APK (Linux, Python 3, internet):
+
+    V=$(cat version.txt)
+    python3 native/mod/build.py source agonmod-source-v$V.zip        # one second, about 1 MB, 215 files
+    git add agonmod-source-v$V.zip                                   # into the same commit as Agon-v$V.apk
+
+**The check** that it is the right source: it builds the library again, and that is the same file as the one in the APK, bit for bit.
+
+    mkdir /tmp/look && cd /tmp/look && unzip -q <folder>/agonmod-source-v$V.zip
+    python3 native/mod/build.py library android                      # 7 s when the compilers are there, else it fetches them first
+    sha256sum build/mod/android/libagonmod.so
+    unzip -p <folder>/Agon-v$V.apk lib/arm64-v8a/libagonmod.so | sha256sum      # the same number
+
+Done so at 07:01 UTC for 0.0.26: both are `3921307d99e5…`.
+
+**What is in the zip** (`source_zip` in `native/mod/build.py` puts it together): TinyCC as Goose brings it, unchanged (`tinycc/`); Goose's licence and runtime files that the library uses (`goose/`); all of `native/mod/` and
+`native/abi.h`; `src/data/words.goose`, `src/data/fields.goose`, `mods/sdk/agon.goose`; what builds it: `tools/pins.json`, `scripts/steps.py`, `scripts/fetch_toolchain.py`; `THIRD_PARTY.md`, `version.txt`, and a `README.txt` with these steps.
+
+**For WS1, one line:** `git apply docs/status/ws2-for-ws1-source.patch` lets `scripts/build_android.py` write the zip beside each new APK (one call, `program.mod_source(ROOT / f'agonmod-source-v{version}.zip')`, and the old zip
+goes with the old APK) and lets `scripts/land.py` take it into the commit (one more name in `MADE`).
 
 ## How landings go: the order, and one rule
 

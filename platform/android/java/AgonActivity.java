@@ -15,6 +15,7 @@ import android.os.Bundle;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.WindowInsets;
 import android.window.OnBackInvokedDispatcher;
 
 import org.libsdl.app.SDLActivity;
@@ -23,6 +24,7 @@ public class AgonActivity extends SDLActivity {
     private static native void nativeNetwork(int kind);          // 0 none, 1 Wi-Fi, 2 mobile, 3 cable
     private static native void nativeBack();
     private static native void nativeOpened(String address);     // content://…, agon://…
+    private static native void nativeKeyboard(int high);         // pixels from the lower edge that Android's keyboard covers, 0: none
 
     private ConnectivityManager.NetworkCallback watch;
 
@@ -40,6 +42,13 @@ public class AgonActivity extends SDLActivity {
         opened(intent);
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, AgonActivity::nativeBack);
+        }
+        if (Build.VERSION.SDK_INT >= 30) {                       // Android 10 does not say how high it is: window.c guesses then
+            nativeKeyboard(0);
+            getWindow().getDecorView().setOnApplyWindowInsetsListener((view, insets) -> {
+                nativeKeyboard(insets.isVisible(WindowInsets.Type.ime()) ? insets.getInsets(WindowInsets.Type.ime()).bottom : 0);
+                return view.onApplyWindowInsets(insets);
+            });
         }
         watchNetwork();
     }

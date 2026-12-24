@@ -1,0 +1,41 @@
+--- a/scripts/build_android.py
++++ b/scripts/build_android.py
+@@ -293,8 +293,9 @@
+                     target = steps.BUILD / 'Agon-try.apk'
+                 else:
+                     target = ROOT / f'Agon-v{version}.apk'
+-                    for old in ROOT.glob('Agon-v*.apk'):
+-                        if old != target:
++                    source = program.mod_source(ROOT / f'agonmod-source-v{version}.zip')          # THIRD_PARTY.md §4: TinyCC is LGPL, its source lies beside every published APK
++                    for old in (*ROOT.glob('Agon-v*.apk'), *ROOT.glob('agonmod-source-v*.zip')):
++                        if old not in (target, source):
+                             old.unlink()
+                 if not target.exists() or target.read_bytes() != made.read_bytes():
+                     shutil.copyfile(made, target)
+--- a/scripts/land.py
++++ b/scripts/land.py
+@@ -34,7 +34,7 @@
+ CHATS = Path('/workspace/chats')                               # each chat has its own folder there, called like its home folder
+ # True: the version stays as it is. It did until 2026-12-23, when Philipi asked for the next one; since then every landing adds 1 to the build.
+ HOLD_VERSION = False
+-MADE = re.compile(r'^(Agon-v[\d.]+\.apk|version\.txt|images/INDEX\.md)$')  # files that tools make; in a conflict they are made again
++MADE = re.compile(r'^(Agon-v[\d.]+\.apk|agonmod-source-v[\d.]+\.zip|version\.txt|images/INDEX\.md)$')  # files that tools make; in a conflict they are made again
+ RAISED = re.compile(r'^(README\.md|docs/STATUS\.md)$')          # here the build writes the number of the new version
+ 
+ 
+--- a/scripts/program.py
++++ b/scripts/program.py
+@@ -90,6 +90,13 @@
+     return build.build(system)
+ 
+ 
++def mod_source(target):
++    """The source of TinyCC and of the library around it, as one file. Its licence asks for it beside every published build."""
++    sys.path[:0] = [str(MODS.parent)] if str(MODS.parent) not in sys.path else []
++    import build
++    return build.source_zip(target)
++
++
+ def native(folder, command, without=()):
+     """Compiles the C of native/ for one platform. Returns the object files."""
+     sources = [f for top in FOLDERS for f in sorted((ROOT / 'native' / top).rglob('*.c')) if f.relative_to(ROOT / 'native').as_posix() not in without]

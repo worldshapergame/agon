@@ -87,6 +87,13 @@ void android_rate(void *window, float hz) {
     host_logf(1, "told the display: %.0f pictures per second%s", hz, answer == 0 ? "" : tell ? " (refused)" : " (this Android cannot be told)");
 }
 
+static SDL_AtomicInt keyboard = { -1 };
+int android_keyboard(void) { return SDL_GetAtomicInt(&keyboard); }
+JNIEXPORT void JNICALL Java_com_brainiac_agon_AgonActivity_nativeKeyboard(JNIEnv *env, jclass c, jint high) {
+    (void)env; (void)c;
+    if (SDL_SetAtomicInt(&keyboard, high) != high) host_logf(1, "Android's keyboard covers %d pixels", (int)high);
+}
+
 static SDL_AtomicInt network;
 int android_network(void) { return SDL_GetAtomicInt(&network); }
 
@@ -120,6 +127,7 @@ void android_haptic(float strength) { (void)strength; }
 void android_share(const char *name, const char *mime) { (void)name; (void)mime; }
 void android_finish(void) {}
 void android_rate(void *window, float hz) { (void)window; (void)hz; }
+int android_keyboard(void) { return 0; }
 void android_program(const char *name, char *out, size_t room) { (void)name; if (room) out[0] = 0; }
 
 void host_device_name(Out out) { out_text(out, SDL_GetPlatform()); out_text(out, " PC"); }

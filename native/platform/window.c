@@ -63,6 +63,9 @@ static void measure(void) {
     info.insets[1] = (float)safe.y * to_points;
     info.insets[2] = (float)(w - safe.x - safe.w) * to_points;
     info.insets[3] = (float)(h - safe.y - safe.h) * to_points;
+    int covered = android_keyboard();                      // the keyboard is an edge of the screen too: every page stands above it
+    if (covered < 0) covered = SDL_ScreenKeyboardShown(window) ? ph / 2 : 0;
+    info.insets[3] = SDL_max(info.insets[3], (float)covered / scale);
     for (int i = 0; i < 4; i++) if (info.insets[i] < 0) info.insets[i] = 0;
     const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
     display_hz = mode && mode->refresh_rate > 1 ? mode->refresh_rate : 60;
