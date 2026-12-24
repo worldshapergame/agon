@@ -12,7 +12,7 @@ What only some pixels do (glass, varnish, thin edges) is counted by itself and a
 reads buffers and reads textures at the same time; the largest of the three is what a pass costs.
 
 Rays: RAYS below, for every pass that sends some. They were counted by drawing two views of WS3's landscape with this renderer at a phone's full
-size, through WS3's real pages (their branch at 74f10c6; `trace.glsl` is not in freebuff-base yet), and priced with the cycles WS3's
+size, through WS3's real pages (v0.0.18, the door of shaders/render/world.glsl; the sun 38 degrees high), and priced with the cycles WS3's
 tests/world/tools/cost.py gets from the same compiler. That 16 rays wait for the longest of them is in it.
 
 Memory: the chip reaches 64 bytes in a cycle, and threads that run together share them ("The Valhall shader core", Arm 102203, Load/store unit).
@@ -47,6 +47,7 @@ const int NOTHING = -1;
 struct Met { float far; int what; float left; };
 vec4 answer(vec3 p, vec3 w) { return vec4(dot(p, w), p.y * w.x + 9.0, w.z - p.x, p.z + w.y); }
 bool find(vec3 from, vec3 along, float begin, float end, float wide, int inside, out Met met) { vec4 a = answer(from, along); met = Met(a.x, int(a.y), a.z); return a.w > begin; }
+bool find_down(vec3 at, vec3 along, float high, float end, float wide, out Met met) { return find(at, along, high, end, wide, NOTHING, met); }
 float clear_way(vec3 from, vec3 along, float begin, float end, float wide) { return answer(from, along).x; }
 vec3 normal_of(Met met, vec3 p) { return normalize(answer(p, p).xyz); }
 uint look_at(Met met) { return uint(met.what); }
@@ -112,8 +113,8 @@ WRITTEN = dict(start=1, closer=1, sun=1, primary=4, bounce=2, filter=2, light=1,
 # What the rays of a thread cost: cycles of arithmetic (16 wait for the longest), and pieces of 64 bytes they read, shared by those 16. Two views: from
 # 1.7 m and from 60 m above the ground. Together 4.17 and 4.40 ms in the 24th frame
 # (before the evening of 2026-12-23: 8.0 and 7.7).
-RAYS = {'1.7 m': {'start': (15.0, 4.8), 'closer': (11.0, 3.1), 'primary': (16.1, 2.1), 'bounce': (53.3, 20.7), 'sun 0': (28.3, 10.7), 'sun 1': (8.6, 2.3), 'sun 2': (8.5, 2.3), 'light': (2.6, 0.5), 'learn 1': (107.5, 30.8), 'caustics 1': (13.5, 6.0)},
-        '60 m': {'start': (14.1, 4.5), 'closer': (11.1, 3.2), 'primary': (18.2, 2.5), 'bounce': (50.3, 19.3), 'sun 0': (19.9, 7.1), 'sun 1': (9.9, 2.8), 'sun 2': (10.9, 3.0), 'light': (3.0, 0.5), 'learn 1': (101.9, 27.7), 'caustics 1': (15.2, 7.1)}}
+RAYS = {'1.7 m': {'start': (15.2, 4.9), 'closer': (11.3, 3.1), 'primary': (16.3, 1.8), 'bounce': (54.7, 20.8), 'sun 0': (28.5, 10.7), 'sun 1': (8.7, 2.3), 'sun 2': (8.6, 2.3), 'light': (2.5, 0.5), 'learn 1': (108.8, 30.9), 'caustics 1': (22.7, 10.7)},
+        '60 m': {'start': (14.2, 4.6), 'closer': (11.1, 3.2), 'primary': (18.4, 2.2), 'bounce': (51.3, 19.4), 'sun 0': (20.0, 7.1), 'sun 1': (10.1, 2.9), 'sun 2': (11.2, 3.1), 'light': (3.1, 0.5), 'learn 1': (105.8, 27.6), 'caustics 1': (14.2, 6.7)}}
 # Passes whose threads walk a table in order or all read the same place, so that neighbours read alike always: pieces of 64 bytes a thread, and one
 # cycle for each number all of them add to
 IN_ORDER = {'learn 0': 2.3, 'caustics 2': 0.6, 'final': 1 / 16}

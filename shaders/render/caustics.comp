@@ -241,7 +241,9 @@ void main() {
     // It looks at the world no finer than the eye does there, and behind a face goes on as if it had begun a little before it: so it stays as wide
     float begin = 0.0, gone = 0.0, thin = 0.0;
     Met first;
-    bool any_ = find_down(on_plane(q), along, HIGH, wanted ? 2.0 * HIGH : 0.0, max(frame.eye.w * distance(on_plane(q), frame.eye.xyz), 2.0e-3), first);
+    // (One that only looks whether something clear is there needs no more than an eighth of its square. These go all around the eye: finer, and WS3's memory for
+    // the world would fill with places nobody sees)
+    bool any_ = find_down(on_plane(q), along, HIGH, wanted ? 2.0 * HIGH : 0.0, max(max(frame.eye.w * distance(on_plane(q), frame.eye.xyz), 2.0e-3), looks_ ? 0.125 * wide : 0.0), first);
     vec3 p = from, n = vec3(0.0, 1.0, 0.0);
     if (wanted) COUNT(looks_ ? LOOKED : STARTED);
     for (; face < faces; ++face) {

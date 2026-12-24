@@ -304,7 +304,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
         old_eye: four(r.last_view.position + moved, dt), old_right: four(old.right, 0.5 / dot(old.right, old.right)), old_down: four(old.down, 0.5 / dot(old.down, old.down)), old_ahead: four(old.ahead, max(q.waves_frames, 0.25)),
         jitter: [jitter[0], jitter[1], r.last_jitter[0], r.last_jitter[1]], size: [r.inner[0], r.inner[1], r.outer[0], r.outer[1]],
         anchor: [view.anchor.x as! i32, view.anchor.y as! i32, view.anchor.z as! i32, if software { 1 } else { 0 }],
-        count: [r.frame as! u32, (r.frame - r.began) as! u32, (r.frame * 2654435769) as! u32, r.look_list.len as u32],
+        count: [r.frame as! u32, (r.frame - r.began) as! u32, (r.frame * 2654435769) as! u32, (MOST_LOOKS + 1) as! u32],
         sun: four(sun_to, radians(r.sky.sun_size) / 2.0), sunlight: light, sun_above: sun_above(r.sun), air: air.air, haze: air.haze, ozone: air.ozone,
         air_facts: [r.sky.haze_forward, r.sky.haze_keeps, r.sky.ground, 1.0 - r.sky.haze_forward * r.sky.haze_keeps],
         haze_wide: [wide_air.x / 1000.0, wide_air.y / 1000.0, wide_air.z / 1000.0, r.sky.haze_height / 1000.0],
@@ -314,9 +314,12 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     gfx::write_buffer(r.facts, 0, bytes_of(facts));
     if r.stand_in_changed { let all = [r.stand_in]; gfx::write_buffer(r.bodies, 0, bytes_of(all)); r.stand_in_changed = false; }
     take_recipes(r, m);
-    if r.looks_changed && r.look_list.len > 0 {
+    if r.looks_changed {
         var packed: u16[>..] = [];
         for k in r.look_list { let p = packed_look(k); packed.append(p); }
+        let grey = look_matt(float3 { 0.5, 0.5, 0.5 });                                                         // of a recipe nobody told about
+        let unknown = packed_look(grey);
+        for i in r.look_list.len..MOST_LOOKS + 1 { packed.append(unknown); }
         gfx::write_buffer(r.looks, 0, bytes_of(packed));
         r.looks_changed = false;
     }

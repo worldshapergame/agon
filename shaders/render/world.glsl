@@ -12,9 +12,9 @@ const int NOTHING = -1;
 struct Met { float far; int what; float left; };       // how far along the ray; what is there, or NOTHING; how far that still is from there
 
 #if defined WORLD && WORLD == 1
-// A ray to the sun looks at the world twice as fine as trace.glsl has it by itself. Else far ridges are too high, by up to a block as wide as the sun's
-// disc is there: with a low sun a strip of sunlight on a hillside was lost
-#define T_TRY(which, usual) (which == 6 ? 0.5 : (usual))
+// With a low sun a ray to it looks at the world up to twice as fine as trace.glsl has it by itself. Else far ridges are too high, by up to a block as wide as
+// the sun's disc is there: a strip of sunlight on a hillside was lost. From 30 degrees on nothing far away stands in the sun's way, and this would cost 0.2 ms
+#define T_TRY(which, usual) (which == 6 ? clamp(2.0 * frame.sun.y, 0.5, 1.0) : (usual))
 #include "../world/trace.glsl"
 float w_wide = 0.0;                            // of the last thing met: how wide the ray was there
 uint w_inside = 0u;

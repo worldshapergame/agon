@@ -42,7 +42,16 @@ What the picture needs from `trace.glsl` (names as in `world.glsl`):
 **Clear matter:** a ray that enters water must find the stone in it, and a ray inside glass the air behind it. WS3's
 `trace_find` does that: it is told what the ray is in. No picture of their water or glass was compared with an exact one yet.
 
-**The test** is `tests/render/land_test.goose`: their landscape beside a picture in which every path of light is followed by itself.
+**Three things to know about WS3's world** (each was a fault here first):
+
+- How fine it is for a ray goes by the ray's width, and by how far from the eye the ray may get, counted from where it begins. So a ray must begin
+  near the eye. Sunlight comes down from 200 m in four pieces (`find_down`).
+- A ray that goes on from a mirror or a clear face has to go on as wide as it is by then, and half that width off the face. Else it asks for much
+  finer pages than the picture needs, or meets the same face again.
+- When its memory for pages runs short, all of it gets coarser with every frame (`pages.sharp`), far ridges too. A low sun shows that first.
+
+**The tests** are `tests/render/land_test.goose`, their landscape beside a picture in which every path of light is followed by itself, and
+`tests/render/door_test.goose`, the same bodies in both worlds.
 
 ## 3. Light
 
@@ -163,6 +172,8 @@ phone), if neighbours read the same memory … if each reads elsewhere (`python3
 | `tone.comp PASS=0` (tone) | 32³, only when the eye changes | the cube of colours | 0.0 | |
 | `final.vert/.frag` | 1080 × 2400 | the colour from the cube, dither | 0.2 | |
 | **together** | | | **3.3 … 4.0** | **7.5 … 8.1** |
+
+Counted again on 2026-12-24 with v0.0.18 and the door in the repository: rays 4.2 and 4.5 ms, without rays 3.3 … 4.1, together **7.6 … 8.2**; with the sun 8° high rays 6.6.
 
 `PLAN.md` §5 gives the picture 5.8 ms by the count and 8.2 ms with cache misses. A pixel that is written is counted as lying beside its
 neighbours', which it always does (Arm, "The Valhall shader core", Load/store unit). **This is with the sun 38° high. With the sun 8° high it is

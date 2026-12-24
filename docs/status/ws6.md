@@ -1,20 +1,20 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 02:36 UTC)
+## Handover (read this first; refreshed 2026-12-24, 02:50 UTC)
 
-| Number (all run on 2026-12-23 and 24) | Before this chat's work of the evening | Now |
+| Number (all run on 2026-12-23 and 24) | Before | Now |
 | --- | --- | --- |
-| Rays in WS3's landscape, by count, from 1.7 m / 60 m | 8.0 / 7.7 ms | 4.2 / 4.4 ms |
-| All of the picture with them, by count (limit 8.2) | about 11.5 ms (reckoned, not run) | 7.5 … 8.1 ms |
-| Colour difference to the truth, `noon` / `evening` / `optics` | 0.55 / 2.09 / 0.35 | 0.58 / 2.09 / 0.35 |
-| Colour difference in the moving pool, squares of 16: half / 95 of 100 are under | 1.95 / 4.24 | 1.44 / 3.57 |
-| Floor in the shade under water beside the truth: red / green / blue | 1.14 / 1.07 / 0.96 | 0.96 / 1.01 / 1.00 |
-| Light in WS3's landscape beside an exact picture (new), 1.7 m / 60 m | 0.993 / 0.989 at 00:03 | 0.994 / 0.995 |
-| the same, squares of 12 inner pixels: 95 of 100 are off by less than | 4.1 % / 6.4 % at 00:03 | 3.6 % / 3.9 % |
-| the same, the darkest 3 of 100 places: light | 0.948 / 0.926 at 00:03 | 0.971 / 0.994 |
-| **Sun only 8° high**, landscape: rays by count, 1.7 m / 60 m | not measured | 5.2 / 5.5 ms; with its light right 5.8 / 6.4 |
-| the same, all of the picture (limit 8.2) | not measured | **8.5 … 9.2 ms; with its light right 9.1 … 10.0: over the limit** |
-| the same, light beside the exact picture | 0.929 (60 m) | 0.980 / 1.013 with the repair in the door to WS3's world |
+| Rays in WS3's landscape, by count, sun 38° high, from 1.7 m / 60 m | 8.0 / 7.7 ms | 4.2 / 4.5 ms, through the door that is in the repository |
+| All of the picture with them, by count (limit 8.2) | about 11.5 ms (reckoned, not run) | 7.6 … 8.2 ms |
+| **Sun only 8° high**: rays by count, 60 m | not measured | 6.6 ms, so all of it **about 9.9 … 10.7: over the limit** |
+| Light in the landscape beside the exact picture, full size, 1.7 m / 60 m | 0.993 / 0.989 | 0.994 / 0.995 |
+| the same, squares of 12 inner pixels: 95 of 100 are off by less than | 6.4 % (60 m) | 4.3 % / 6.3 % (the exact picture itself still has grain: 16 frames) |
+| the same, the darkest 3 of 100 places: light | 0.948 / 0.926 | 0.972 / 0.996 |
+| the same with the sun 8° high, 60 m: light | 0.929 | **0.94 … 0.96: a strip of sunlight is missing** (see below) |
+| The same bodies in WS3's world and in the test world (`render/door`): squares of 8, 95 of 100 are off by less than | 48 % | 9 % |
+| Colour difference in the moving pool, squares of 16: half / 95 of 100 are under | 1.95 / 4.24 | 1.41 / 3.57 (run again 02:10) |
+| Floor in the shade under water beside the truth: red / green / blue | 1.14 / 1.07 / 0.96 | 0.97 / 1.02 / 1.01 (run again 02:10) |
+| Colour difference to the truth, `noon` / `evening` / `optics` | 0.55 / 2.09 / 0.35 | 0.57 / 2.09 / 0.35 |
 | Render tests | 8 of 8 | 10 of 10 (new: `render/land`, `render/door`) |
 
 - **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`7b5dc58`, v0.0.18, with WS3's world) is merged into it; all 8 render tests pass on that
@@ -22,7 +22,7 @@
 - **Done in this chat, and checked**
   - **The renderer reaches WS3's real world now, in the repository** (`shaders/render/world.glsl`). Two worlds are behind that door: `WORLD=1` is the
     game's, WS3's `trace.glsl`; `WORLD=0` is the few bodies of the test scenes. The game gets the real one without doing anything; a test says
-    `shows_stand_in: true`. New test `render/land` (68 s): WS3's landscape beside an exact picture that the test makes itself
+    `shows_stand_in: true`. New test `render/land` (54 s): WS3's landscape beside an exact picture that the test makes itself
     (`shaders/render/exact.comp`): sun 38° high, from 1.7 m: light 0.994, 95 of 100 squares less than 5.1 % off; sun 8° high, from 60 m: 0.976 and 13.4 %.
     (Small pictures, 240 × 108 inside, few frames; the numbers in the table are from a phone's full size)
   - **The same bodies through both doors** (new test `render/door`, 55 s): gold, glass, a pool, matt balls, once in WS3's world and once in the test world. It
@@ -38,8 +38,9 @@
   - **Rays cost 4.2 and 4.4 ms instead of 8.0 and 7.7** (two views, 1.7 m and 60 m above the ground). For the first time these are real rays: this
     renderer drew WS3's landscape through WS3's own `trace.glsl` (their branch, `74f10c6`) at a phone's full size, and every step was counted.
     What was wasteful, and what each repair saved: plan, §4
-  - **All of the picture with those rays: 7.5 … 8.1 ms**, by Arm's compiler (plan: 5.8 … 8.2). Without rays 3.3 … 4.0. The repairs in water cost 0.1 to 0.2 of it.
-    The old 3.4 ms for rays was only a guess; the truth was about 8, so before today's repairs the picture took about 11.5 (reckoned, not run)
+  - **All of the picture with those rays: 7.6 … 8.2 ms**, by Arm's compiler (plan: 5.8 … 8.2). Without rays 3.3 … 4.1.
+    The old 3.4 ms for rays was only a guess; the truth was about 8, so before these repairs the picture took about 11.5 (reckoned, not run).
+    Counted again at 02:43 through the new door on v0.0.18 (`ws6-tools/countsync.py`, `count3.sh`)
   - **The picture stayed the same.** All 8 render tests pass. Colour difference to the truth (half of the picture is under it): `noon` 0.58,
     `evening` 2.09, `optics` 0.35; before these repairs 0.55, 2.09 and 0.35. Light: 1.000, 0.960, 0.987; before 1.000, 0.960, 0.988.
     **One thing had not stayed the same, and this file said it had:** in the landscape one of the savings took light away. See below
@@ -59,10 +60,12 @@
     of that light, and it costs 0.1 to 0.2 ms. Picture: `images/4744772-20261224-0027-light-landscape-repaired.png`
   - **With a low sun two more things came out** (`images/4744747-20261224-0052-light-landscape-evening-sun.png`)
     - A strip of sunlight on a hillside was nearly gone. A ray to the sun looks at the far world in blocks as large as the sun's disc is
-      wide there; that makes a far ridge too high. Looked at twice as fine (`T_TRY` 6 = 0.5 in WS3's `trace.glsl`), the light is 1.013 of the
-      exact, and 95 of 100 squares are less than 9.9 % off instead of 28.8 %. At noon it changes nothing one could see and costs 0.2 ms: then
-      the view from 60 m comes to about 8.3 at most (reckoned: 8.1 and 0.2), just over the limit too.
-      The repair is in the door, `shaders/render/world.glsl`
+      wide there; that makes a far ridge too high. With a low sun the door now lets it look up to twice as fine. That repaired it on WS3's
+      older branch (1.013), **but not on the world that landed** (0.96 after 48 frames, 0.94 after 128). There the world itself gets coarser with time
+      (WS3's `pages.sharp`: 1 % in each frame while its memory for pages is more than 85 % full), and with it the far ridge higher.
+      The exact picture is drawn in the same coarser world, so it is no longer exact there either
+      Measured at full size from 60 m after 96 frames (`ws6-tools/coarse.sh`): coarseness 4.8 with the low sun, 4.3 with a high one; it begins at 2.0, 1.4 is
+      the finest. With the high sun the light stays right (0.994). Which of this renderer's rays ask for most pages was not looked at yet: do that first
     - Rays to a low sun run much farther. So **8.2 ms are kept with a high sun only**
   - **The sun goes as the world's day does** (`render::sun_of_day`): the rule of WS4's `matter::sun_way` word for word, checked against 33 numbers their
     own code gave (0.0 off). It is a copy for now, because their function is not in the base. When it is: in `render::frame` ask `matter::sun_way(m, m.now)`,
@@ -76,11 +79,11 @@
 - **From others** (looked at 01:48): WS3's `trace.glsl` is in. WS2's data layer (`src/data`) is not. `matter::sun_way` is only on WS4's own branch
   (`c1ef8826…`, `src/matter/light.goose`), and `Matter` in the base has no rules of the day yet, which it needs
 - **Next, in this order**
-  0. The low sun: 9.1 … 10.0 ms have to get under 8.2. Of that 2.4 ms are rays to the sun (`sun.comp PASS=2`, `light.comp PASS=1`, 60 m). First idea: beams of
+  0. The low sun: 9.9 … 10.7 ms have to get under 8.2. Of that 2.4 ms are rays to the sun (`sun.comp PASS=2`, `light.comp PASS=1`, 60 m). First idea: beams of
      8 × 8 pixels tell only from where on nothing is in the way; let them also tell where *everything* is in the shade of a far ridge
   1. See the picture in the running app and on a phone, with the real milliseconds of every pass (`gfx::times`), as soon as the app shows it
   2. When WS2's data layer is there: the body of `read_light` in `src/render/light.goose` becomes `return data::item(d, "light", name, v);`
-  3. Count the milliseconds of the rays with the new door (the last count, 4.2 / 4.4, is from before it: sunlight now comes down in four pieces)
+  3. The strip of sunlight with a low sun, together with WS3: how to keep far ridges fine when pages run short
   4. Speed control: inner size by the measured milliseconds; `hooks.glsl`; `lamp`
 - **To go on** (from the workspace of the chat, on this branch):
   ```bash
@@ -105,6 +108,8 @@
   python3 ws6-tools/landsync.py && ws6-tools/land2.sh new 24                       # 75 s
   # WS3's landscape at a phone's full size beside the exact picture, with what is in the repository: three views, 2 minutes each; then where it is off
   ws6-tools/fullland.sh full && python3 ws6-tools/fromlight.py full-60 && python3 ws6-tools/exactdiff.py full-60x full-60o 60
+  # what the rays cost: a copy of the repository in /tmp/count (git archive HEAD), then its rays counted, 4 minutes (HIGH=1: without the low sun, 1 minute)
+  python3 ws6-tools/countsync.py && ws6-tools/count3.sh
   # the pool of render/door from above, in WS3's world, and how many paths of sunlight get where: 25 s
   ws6-tools/one.sh name
   freebuff git push freebuff/d4565e630e4e1c82f33b4191

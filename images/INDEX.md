@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744628-20261224-0251-light-landscape-low-sun-strip-missing.png`](4744628-20261224-0251-light-landscape-low-sun-strip-missing.png): Sun 8 degrees high: the exact picture above, ours in the middle, below where ours is too dark (blue): the strip of sunlight is lost when the world gets coarse
 - [`4744645-20261224-0234-light-one-scene-two-worlds-repaired.png`](4744645-20261224-0234-light-one-scene-two-worlds-repaired.png): The same bodies: above the renderer's own test world, below WS3's world, after the repairs: light through water, glass and from gold lies right
 - [`4744654-20261224-0225-light-landscape-beside-exact-new-door.png`](4744654-20261224-0225-light-landscape-beside-exact-new-door.png): WS3's landscape from 60 m through the renderer's new door: the exact picture above, ours below
 - [`4744654-20261224-0225-light-one-scene-two-worlds.png`](4744654-20261224-0225-light-one-scene-two-worlds.png): The same bodies: above as the renderer's own test world has them, below as WS3's world has them
