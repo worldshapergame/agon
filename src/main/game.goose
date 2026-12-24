@@ -23,6 +23,7 @@ export fn agon_boot() -> bool {
     if !host::init() || !gfx::init(false) { return false; }
     let wide, high = host::pixel_size();
     if !mods::boot(all) || !ui::create(u) { return false; }
+    if LAND { render::early_open(r.early); }                  // the smallest one first: with it there is always something to see
     check::prepare(false);                                    // shaders are made one after the other: those behind the pages first, or the page Check this phone waits for all of the land's
     if LAND && !render::create(r, wide, high) { return false; }
     audio::create(a); build::create(b); reload_all();
@@ -65,6 +66,7 @@ export fn agon_screen_begin() {
     });
     let link = net::status(n);
     let asked = app::frame(g, u, d, picture, link);  if asked != app::Wish.Stay { wish = asked; }
+    if early() { say_wait(); }
     if app::shown(g) == app::Page.Mods { mods::frame(); if mods::closes() { app::back(g); } }                  // its cross
     mods::room(if app::shown(g) == app::Page.Together { core::Rect { .. } } else { app::room(g) });             // no panel of a mod covers a page
     if app::shown(g) == app::Page.Together { net::frame(n, s, u); }
@@ -86,8 +88,14 @@ export fn agon_frame_end() {
     let ready = LAND && world::warm() && render::warm(r) && app::in_world(g);          // (asked on the start page too: it begins to make them)
     // Without a graphics chip the first picture of the land holds everything up for seconds. So there a page keeps what was behind it before.
     let covered = app::shown(g) != app::Page.None && render::by_processor();
-    if app::in_world(g) { how_long(ready && !covered); }
-    if ready && !covered { session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people(); picture = render::frame(r, w, m, c, view, dt); }
+    if early() {
+        let had = r.early.whole;
+        if render::early_work(r, r.early, w, view, m.now, 8.0) && !had { var line: u8[>..] = []; format(line, "land: first drawn by the processor, ", round(host::now_ms() - opened_at), " ms after the world was asked for, ", r.early.rays, " rays"); host::log(1, line); }
+        render::early_show(r.early);
+    }
+    else if ready && !covered {
+        how_long(); session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people(); picture = render::frame(r, w, m, c, view, dt);
+    }
     else if !ready || !render::again(r) { check::behind(dt, app::room(g)); }
     ui::draw(u); gfx::frame_end();
     hear(false); lists.signals.clear();
@@ -101,15 +109,29 @@ fn reload_all() {
     matter::reload(m, d); logic::reload(c, d); world::reload(w, d); session::reload(s, d); player::reload(p, d);
     ui::reload(u, d); build::reload(b, d); if LAND { render::reload(r, d); render::dress(r, w, m, d); } audio::reload(a, d); app::reload(g, d);
 }
-// How long a player waits for the land, in the log: since the world was opened, until its shaders are there, and until its first pictures.
-var opened_at = 0.0;              var drawn: i64 = 0;
-fn how_long(ready: bool) {
-    if opened_at <= 0.0 || (!ready && drawn > 0) { return; }
-    if !ready { drawn = 0; return; }
+// A world is open, no page lies over it, and the shaders of its picture are still being made: the first time that takes seconds on a fast phone and may
+// take minutes on a slow one. So the processor draws the land until then (src/render/early.goose), and a line says what is going on. Never a black screen.
+fn early() -> bool { return LAND && app::in_world(g) && app::shown(g) == app::Page.None && !(world::warm() && render::warm(r) && (r.frame > 0 || render::early_seen(r.early))); }
+var opened_at = 0.0;              var drawn: i64 = 0;                var waited = false;               var counted: i64 = -1;              var unwanted = false;      // the player closed the line
+fn say_wait() {
+    let all = host::screen(); let made, many = render::made(r); let seconds = floor((host::now_ms() - opened_at) / 1000.0) as! i64;
+    if made != counted { counted = made; var line: u8[>..] = []; format(line, "land: ", made, " of ", many, " shaders after ", seconds, " s"); host::log(1, line); }
+    if seconds < 1 { return; }                                // a phone that has them all needs no text
+    waited = true;
+    if unwanted { return; }
+    var text: u8[..200] = ""; format(text, made, " of ", many, " parts are ready after ", seconds, " s. You can already look around.");
+    let wide = min(440.0, all.w - 24.0); let edges = host::safe_insets();
+    if ui::card(u, core::Rect { x: (all.w - wide) * 0.5, y: edges.y + 12.0, w: wide, h: 82.0 }, "The light is loading") { ui::label(u, text); ui::card_end(u); } else { unwanted = true; }
+}
+// How long a player waits for the land: in the log, and once on the screen if it was long.
+fn how_long() {
+    if opened_at <= 0.0 { return; }
     drawn += 1;
-    if drawn > 64 { opened_at = 0.0; return; }
+    let seconds = (host::now_ms() - opened_at) / 1000.0;
+    if drawn == 3 && waited && seconds > 10.0 { var note: u8[>..] = []; format(note, "The light is ready\nIt took ", round(seconds) as! i64, " seconds."); app::tell(g, note); }
+    if drawn > 64 { opened_at = 0.0; waited = false; return; }
     if drawn & (drawn - 1) != 0 { return; }                   // the pictures 1, 2, 4, 8 … 64
-    var text: u8[>..] = "land: picture ";  format(text, drawn, " begins ", round((host::now_ms() - opened_at) / 100.0) / 10.0, " s after the world was asked for");
+    var text: u8[>..] = "land: picture ";  format(text, drawn, " begins ", round(seconds * 10.0) / 10.0, " s after the world was asked for");
     host::log(1, text);
 }
 fn show_people() {                                            // the bodies of the others, until they are pieces of the world
@@ -135,7 +157,7 @@ fn follow() {                                                 // what the player
     if app::in_world(g) { session::save(s, w, m, c); }        // also before another world is opened
     if wish == app::Wish.Leave { host::leave(); }
     if wish != app::Wish.OpenWorld && wish != app::Wish.NewWorld { return; }
-    opened_at = host::now_ms();  drawn = 0;
+    opened_at = host::now_ms();  drawn = 0;  counted = -1;  unwanted = false;  if LAND { render::early_again(r.early); }
     let choice = app::fresh(g); if wish == app::Wish.NewWorld && choice.seed != 0 { session::new_world(s, choice.seed, 0); }
     let begins = wish == app::Wish.NewWorld || never_saved();
     let worked = open_world(begins);

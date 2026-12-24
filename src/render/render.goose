@@ -18,6 +18,7 @@ import .looks;
 import .land;
 import .people;
 import .display;
+import .early;
 import .light;
 import .stand_in;
 namespace render;
@@ -73,6 +74,7 @@ root struct Renderer {
     recipes: matter::MaterialRecipe[>..] = [],                 // what the looks were made of
     people: People = People { .. },                            // the bodies of the other players (people.goose)
     grounds: Dressed[>..] = [],                                // the materials of the land, with numbers and looks of their own (land.goose)
+    early: Early = Early { .. },                               // the picture that the processor draws until all shaders are made (early.goose)
 }
 
 fn find_pass(r: const Renderer&, name: const u8[:]) -> i64 {             // by its name, or by its shader: "render/light.comp PASS=1"
