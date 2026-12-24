@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 05:50 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
+Updated: 2026-12-24 05:58 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
 **Not in `freebuff-base` yet. The owner's order: WS1, then WS8, then WS4, then WS6. WS4 lands only when the owner sends the word.** What has to be done then: "Landing", below.
 
 **All 31 matter tests are green**, on the code of this commit: 19 in one run, then the machine was restarted, then the other 12 (`sand` to `wet`) in a second run. Not one run in one piece. The nine known numbers are new for scenes 0 and 1 (solids),
@@ -45,8 +45,10 @@ Whether a solid cube of 39 kg that lands perfectly flat on perfectly flat stone 
 **Landing.** Tried in a scratch folder with `freebuff-base` of 05:32 (`f466a0e`, version 0.0.24), not in any branch:
 1. One conflict, `docs/MODDING.md`, the row `rules/`: take the row of the base, it says everything ours says and `goes_on` too.
 2. `git apply docs/status/ws4-check.patch`. Without it the game does not build: `struct Matter has no field gravity` (`src/main/check.goose`, line 515). With it the whole merged game passes the language check, 0 errors.
-3. The matter tests on the merged state: still being built when this was written.
-4. Tell the others: the number of saved matter is 5, number 0 of the materials is empty.
+3. `git apply docs/status/ws4-data-test.patch`. Without it WS2's test `data/merge` fails: its speed test makes up materials of up to 200 g/cm³, and `rest_density` now has a range, up to 30 g/cm³ (the densest metal has 22.6). With it: green.
+4. `python3 scripts/check_moddable.py --write`: `mods/sdk/schemas/matter.json` and `rules.json` are made from the code, and `check_moddable.py` fails until they are new. After it: 0 wrong.
+5. What ran on the merged state: `materials`, `clear`, `land`, `thin`, `reference`, green, with WS2's real data layer (it reads all rows of our files without a complaint); `data/numbers`, `data/parse`, `check_docs.py`. **Not run there:** the other matter tests, all other tests of the base, the game in a window, the APK.
+6. Tell the others: the number of saved matter is 5, number 0 of the materials is empty.
 
 **The number of saved matter is now 5** (`SAVE_VERSION` in `src/matter/saves.goose`; 4 before; unchanged in this turn: a save brings its own materials along): it also holds which bits belong to one piece. Older saves of matter do not load: `read` refuses them. The other workstreams have to know this.
 
