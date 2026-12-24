@@ -1,6 +1,6 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-24, @TIME@ UTC. If you read this in `freebuff-base`, WS2 has landed: its own folders, its two patches in files of WS1 (allowed by the owner), and the time limit of the tests.
+Updated: 2026-12-24, 04:20 UTC. If you read this in `freebuff-base`, WS2 has landed: its own folders, its two patches in files of WS1 (allowed by the owner), and the time limit of the tests.
 
 ## Start here
 
@@ -15,6 +15,10 @@ on a virtual phone (20 checks). Commands and numbers are in the table below.
 **What a player has of this now.** The base carries the compiler for mods, so code of mods runs in the normal game, on PC and in the APK. The start page has the button *Mods*.
 (Before, the base had `HAS_MODS = false`: no button at all. An earlier report of WS2 said that the page was there and ran no code. That was wrong.)
 
+**The start page does not show *Play together* yet.** The first landing try at 04:17 UTC found why it must not: the page stayed open after Ben had arrived, and its cross did nothing, because the
+main program does not listen to it. That is `ws8-for-ws1.patch`, which WS1 has in its branch. So `HAS_NET` stays `false` here, and `whole_together_test.py` says "not tested" until WS1 lands.
+Then it runs in every landing. It passed (15 checks) in the copies that had all patches.
+
 **The page Mods tells the truth about code.** A mod that is on counts as running only when `native/mod/mod.c` said so (`mods_attached`). Otherwise its row and its own page say
 "Its code does not run: …" with the reason, or "Its code is being made ready and does not run yet." When no code can run at all, the top of the page says it too. The same for shader hooks: **no shader of the engine
 calls a hook yet**, so every mod with a hook now says "Its graphics code does not run: shaders/sky.glsl: nothing in this version of Agon calls this hook yet".
@@ -27,7 +31,7 @@ of the other one slower. So: before you start, ask whether another landing runs;
 **The order now** (what was not in the base at 03:52 UTC, small and needed by others first):
 
 1. **WS2** (this one). It changes the build and `src/app`, so everybody else should have it below them.
-2. **WS1**, 8 commits. Touches the same files as WS2 (`src/app`, `src/main`), so it goes right after it.
+2. **WS1**, 8 commits. Touches the same files as WS2 (`src/app`, `src/main`), so it goes right after it. It also brings *Play together* into the game.
 3. **WS8**, 8 commits. `src/session`, `src/net`.
 4. **WS3**, 3 commits. `src/world`.
 5. **WS4**, 43 commits. Matter. Large, and WS6 draws what it makes.
@@ -45,7 +49,8 @@ anew. **WS1 has conflicts in nine files**, because its branch holds an older cop
 
 - A test is stopped after 300 seconds, not after 120. `world/clear` takes 84 s alone and took more than 120 s beside another test. That stopped a landing at 03:01 UTC. The limit is there
   for a test that hangs. A test that takes more than 120 s is named at the end of the list, so it does not stay unseen.
-- All tests are compiled first, four at a time. Then they run, two at a time as before. So no compiler takes the processor from a test that measures.
+- All tests are compiled first, four at a time. Then they run, two at a time as before. So no compiler takes the processor from a test that measures. At 04:04 UTC compiling took 430 s with
+  nothing in the cache; after that `mods/pages` took 21.5 s (106 s before), `app/shell` 31.9 s, `app/check` 61.4 s.
 
 **Next, in this order:**
 
@@ -60,7 +65,7 @@ anew. **WS1 has conflicts in nine files**, because its branch holds an older cop
 | `ws2-for-ws1-licences.patch` | WS1 | the page Licences shows TinyCC and glslang. Until then their texts lie in the app as `sdk/licenses/` (from `mods/sdk/licenses/`), because the licences ask for them |
 | `ws2-for-ws6.patch` | WS6 | the renderer calls the hook `sky`, and finds a pass by the name of its shader. Fits on WS6's `dec7fa8`, not on the base |
 
-`whole_phone_test.py` and `whole_phone_together_test.py` say "not tested" when no virtual phone is on. The other tests with the whole game run in `scripts/test.py` now.
+`whole_phone_test.py` and `whole_phone_together_test.py` say "not tested" when no virtual phone is on. `whole_test.py` runs in `scripts/test.py` now (33.9 s, 16 checks).
 
 **To go on in another chat:** check out `freebuff/6d31ffee3ac72679abf98ae5`. Then:
 

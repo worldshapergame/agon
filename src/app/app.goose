@@ -15,7 +15,7 @@ namespace app;
 
 // Pages that other packages draw. A row for one appears as soon as there is a page behind it.
 let HAS_MODS = true;                                             // mods::frame (WS2)
-let HAS_NET = true;                                              // net::frame (WS8)
+let HAS_NET = false;                                             // net::frame (WS8). True together with docs/status/ws8-for-ws1.patch: without it the page never closes
 let HAS_DATA = true;                                             // data::choose keeps settings (WS2)
 
 root struct App {                                                // private

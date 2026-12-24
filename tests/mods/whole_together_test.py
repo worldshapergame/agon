@@ -2,7 +2,7 @@
 """Two whole games play together with mods (WS2), in two real windows on this computer: Ana opens her world, Ben comes with no mods at all, gets
 hers, sees what they do, and changes along when she saves a file. Real session, real net, real mods: no doubles.
 
-It needs the program with mods (the normal build has them) and a page to open and join a world (WS8, version 0.0.16). Without them
+It needs the program with mods (the normal build has them) and a page to open and join a world (WS8; the main program has to show it: HAS_NET). Without them
 it says so and tests nothing.
 
   whole_together_test.py --show      also prints both logs
@@ -17,6 +17,10 @@ from whole_test import ROOT, OUT, Play, well
 
 if not any('Join this address' in file.read_text() for file in (ROOT / 'src/net').glob('*.goose')):
     print("not tested: nobody can open or join a world yet (it needs WS8's version 0.0.16)")
+    sys.exit(0)
+
+if 'let HAS_NET = false' in (ROOT / 'src/app/app.goose').read_text():
+    print('not tested: the game does not show the page Play together yet (docs/status/ws8-for-ws1.patch is not in src/main/game.goose)')
     sys.exit(0)
 
 # The world counts. Every screen shows the number on a button, says what it sees, and tells the world when somebody taps it.
