@@ -37,7 +37,7 @@
   importing `os`), `app/shell` (the cross of the loading line counted as an open page), `mods/moddable` (`mods/sdk/schemas/light.json` was older than the code)
 - After the repair, 06:45: `render/display`, `optics`, `sky` and `spectral` pass, each run alone.
   Then as one real test run of the repaired state: `app/shell` 36.4 s, `render/display`, `optics`, `sky`, `spectral`, `early`: **6 tests, all passed** (06:48). `check_moddable.py`: 0 wrong (06:47)
-- `mods/moddable` passes (06:51, 10.1 s). WS3's 23 world tests were compiled on this state; 8 passed and 2 failed before I stopped at 06:53, the others have not run
+- `mods/moddable` passes (06:51, 10.1 s). WS3's 23 world tests were compiled on this state; 8 passed before I stopped at 06:53. I ended `rays` and `rays_edits` in the middle, so they have no result; the other 13 have not run
 - The loading line without a cross, seen on the PC (06:48): `images/4744390-20261224-0649-render-loading-line-without-a-cross-pc.png`. With four compilers beside it the first land came 2.2 s after *Start*; alone it was 0.5 to 0.6 s.
   Until then the start page stays on the screen
 - **The base is v0.0.26 now** (`6981ac3`, WS1). A merge into this branch was tried without changing files: two conflicts, `src/main/game.goose` (WS1's `together()` and `world::create` beside my early picture) and `images/INDEX.md`.
