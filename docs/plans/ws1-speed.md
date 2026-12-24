@@ -220,6 +220,8 @@ Each cut for itself. Old and new stand in the same row only if they were measure
 | the columns of cells go up and not sideways: matter lies in layers, so 57 to 61 of 100 threads have work and not 48 to 50 | cells, quickest tick | 22.8 ms | 20.8 ms |
 | short loops written out | cells / particles / nodes | 26.4 / 16.1 / 4.3 ms | 24.8 / 14.1 / 3.9 ms |
 | the images behind walls without conversions | particles, quickest tick | 11.9 and 14.0 ms | 10.4 and 11.3 ms |
+| tried, not taken: whole numbers by way of `uint` | cells | 42.2 ms | 225.3 ms |
+| tried, not taken: memory in words of 8 bytes instead of 4 (9 rounds) | cells / particles / nodes, quickest | 21.1 / 11.0 / 3.2 ms | 21.1 / 10.9 / 2.9 ms |
 
 **On the virtual Android 11** (arm64 APK, *Check this phone*, both files in one run, 0.0.18 first, one round each):
 
