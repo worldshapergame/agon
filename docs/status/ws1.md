@@ -2,7 +2,30 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 08:45 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS4, WS6 and WS3 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 09:59 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+
+### Where it stands, 2026-12-24, 09:49 to 10:49 UTC (no landing in this turn)
+
+| Job | State |
+| --- | --- |
+| The base v0.0.28 (`c58c7d9`, WS4) | **merged, clean**, no conflict: `d9dc88d` |
+| Why the store has 76 bytes | **found:** the driver of the virtual phone hands back no shader, only its own name. An Adreno driver hands back megabytes; see "Does a driver hand back its shaders?" |
+| `new` and `old`, first and second start | **were not lost:** both ran to the end at 08:00 to 08:19 UTC and are in the tables below. A third series runs now |
+| The source of TinyCC | **0.0.23 to 0.0.28: in `artifacts/`; 0.0.28 also beside its APK.** Inside the APK from the first version that is built with this branch on |
+
+**Does a driver hand back its shaders?** Asked directly, without the game, with the game's real shaders (`tools/ws1/cache.sh`, 09:52 to 10:0x UTC). Two runs: the second one gives the driver what the first one got back
+
+| Driver | Shaders | First time | Handed back | Second time |
+| --- | --- | --- | --- | --- |
+| The virtual phone's | is asked next | | | |
+| Software driver of this computer (lavapipe 25.2.8) | `world/blocks` | 1.6 s | **32 bytes: its name, no shader** | 1.7 s, nothing gained |
+| **Mesa's driver for an Adreno 810** (Turnip 26.3.3, the chip only played) | `world/blocks`, `world/bake` | **21.6 s** | **1,113,726 bytes** | **0 ms** |
+| the same | the 83 others of `render`, `world`, `matter` | **63.5 s** | **4,463,278 bytes** | **1 ms** |
+
+- **So the 0 kB are not a fault of our code.** The store file is our head (56 bytes) and what the driver gives. The virtual phone's driver gives nothing worth keeping, whatever we do
+- **The real Xiaomi, in one line:** its Adreno 810 should hand back several megabytes and skip nearly all the waiting at the second start; **not measured**, because it runs Qualcomm's own driver and not Mesa's, and I found no published number for that one
+- Seconds are of this computer, one thread; the chip's own processor needs other times. What counts is: megabytes back, and nothing to make the second time
+- **What proves it on the Xiaomi:** the line `… kB of stored shaders are there` in the game's log at the second start. 0 there would mean that Qualcomm's driver keeps them itself or not at all
 
 ### Where the three jobs of 2026-12-24, 07:49 to 08:49 UTC stand (no landing in this turn)
 
@@ -10,7 +33,7 @@ Last update: 2026-12-24 08:45 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS
 | --- | --- |
 | 1. The report of the tick | **done**, the table below. It was pushed at 06:33 (`2a47994`), all eight runs, nothing is missing |
 | 2. Shaders are kept, three at once | **on my branch, green, measured** on the virtual phone: with a trial driver as slow as we guess for a phone, 54 s instead of 119 s until the real picture on a first start, 9 s instead of 119 s on a second one. **No real phone has run it** |
-| 3. The source of TinyCC | **done on my branch, proved on an APK**: inside and beside every APK that this script builds, and for 0.0.23 to 0.0.27 in `platform/sources/`. It reaches the shared base only when I land |
+| 3. The source of TinyCC | **done on my branch, proved on an APK**: inside and beside every APK that this script builds, and for the published ones in `artifacts/`. It reaches the shared base only when I land |
 
 **2. Finished shaders are stored while the game runs, and up to three are made at once** (`native/vk/vk_pipeline.c`)
 
@@ -70,9 +93,9 @@ In the last eight starts I took six pictures each, over 40 to 65 s, and none of 
   Tried with a wrong file, too: one changed word in TinyCC, and it refuses
 - **Proved at 08:28 UTC on an APK that was built with it** (`build_android.py --try`, 94 s, 8.58 MB, the state of this branch): the source lies inside, 209 files, and the library built from it is the same, bit for bit
 - **Of the published ones, 0.0.27 is the newest.** Its source lies beside it on this branch, and the same check says right. It is **not inside** that APK: the check without the second file says `NOT RIGHT`. Inside begins with the first version that lands with this script
-- **0.0.23 to 0.0.27** all have the same library (`3921307d99e5…`), so one source file serves all five: `platform/sources/`, with a table. Beside `Agon-v0.0.27.apk` it lies in the main folder
+- **0.0.23 to 0.0.27** all have the same library (`3921307d99e5…`), so one source file serves them all, 0.0.28 too: `artifacts/README.md`
 - **Gap until I land:** WS4, WS6 and WS3 land before me with the old build script, so 0.0.28 to 0.0.30 come without the source again. **The way out: the first of them takes one commit along, `git cherry-pick 2967726`.** Tried by Git at 08:31 UTC on the
-  newest states of WS4 (`0bff62a`), WS6 (`72816f9`) and WS3 (`7e21b8f`): no conflict on any of them (only the merge, I built no APK there). If nobody takes it, two commands per APK afterwards: `platform/sources/README.md`
+  newest states of WS4 (`0bff62a`), WS6 (`72816f9`) and WS3 (`7e21b8f`): no conflict on any of them (only the merge, I built no APK there). If nobody takes it, two commands per APK afterwards: `artifacts/README.md`
 
 ### The tick of the landed version (0.0.26, `6981ac3`), measured 2026-12-24 06:15 to 06:31 UTC
 
