@@ -1,0 +1,14 @@
+// mods/philipi.geyser/mod.json
+{
+  "name": "Geyser",
+  "version": "1.2.0",
+  "author": "Philipi",
+  "about": "A hot spring that erupts every now and then.",
+  "api": 1,
+  "tags": ["water", "heat", "nature"],
+  "settings": {
+    "pause":  { "name": "Seconds between eruptions", "slider": [5, 120], "start": 30, "for": "everyone" },
+    "height": { "name": "Height", "choice": ["low", "tall", "huge"], "start": "tall", "for": "everyone" },
+    "count":  { "name": "Show the counter", "switch": true, "for": "me" },
+  },
+}

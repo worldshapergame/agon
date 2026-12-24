@@ -1,0 +1,81 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Agon data folder light/",
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "$schema": {
+   "type": "string"
+  },
+  "add": {
+   "description": "New items",
+   "additionalProperties": {
+    "$ref": "#/definitions/item"
+   },
+   "type": "object"
+  },
+  "change": {
+   "description": "Items that exist, or tag:metal for all with this tag",
+   "additionalProperties": {
+    "$ref": "#/definitions/item"
+   },
+   "type": "object"
+  },
+  "remove": {
+   "description": "Items to take out",
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ },
+ "definitions": {
+  "number": {
+   "anyOf": [{"type": "number"}, {"type": "string"}, {"type": "object", "additionalProperties": false, "properties": {"times": {"type": ["number", "string"]}, "plus": {"type": ["number", "string"]}, "at_least": {"type": ["number", "string"]}, "at_most": {"type": ["number", "string"]}}}]
+  },
+  "item": {
+   "type": ["object", "string", "number"],
+   "additionalProperties": false,
+   "properties": {
+    "like": {"type": "string", "description": "Copy this item first"},
+    "haze": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How much haze: 1 is a clear day, 0 none, 10 thin fog, from 0.0 to 100.0"},
+    "haze_height": {"allOf": [{"$ref": "#/definitions/number"}], "description": "So high up haze is thinner by two thirds. a length like \"30 cm\", from 10.0 to 20000.0"},
+    "haze_forward": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How much brighter haze is around the sun: 0 not at all, from 0.0 to 0.95"},
+    "haze_keeps": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How much light haze sends on; the rest it swallows. a share like 0.5 or \"50 %\", from 0.0 to 1.0"},
+    "ozone": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How much ozone, beside the Earth's: it makes evenings blue, from 0.0 to 20.0"},
+    "air": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How much air, beside the Earth's: it makes the sky blue, from 0.0 to 20.0"},
+    "ground": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How much light the land far around gives back to the sky. a share like 0.5 or \"50 %\", from 0.0 to 1.0"},
+    "sun_size": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How large the sun looks: larger ones make softer shadows. an angle like \"15 deg\", from 0.05 to 20.0"},
+    "up": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How high the sun stands where no day passes. an angle like \"15 deg\", from -90.0 to 90.0"},
+    "around": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Where it stands then, from +x towards +z. an angle like \"15 deg\", from -360.0 to 360.0"},
+    "strength": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How bright the sun is, beside the real one, from 0.0 to 1000.0"},
+    "color": {"anyOf": [{"type": "array", "items": {"allOf": [{"$ref": "#/definitions/number"}]}, "maxItems": 3}, {"type": ["object", "number", "string"]}], "description": "Its colour beside the real one's: red, green, blue, from 0.0 to 100.0"},
+    "exposure": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Brighter or darker than the eye wants it: +1 is twice as bright, -1 half, from -20.0 to 20.0"},
+    "nerves": {"anyOf": [{"type": "array", "items": {"allOf": [{"$ref": "#/definitions/number"}]}, "maxItems": 2}, {"type": ["object", "number", "string"]}], "description": "Until the eye is used to more light, and to less. a time like \"20 ms\", from 0.001 to 3600.0"},
+    "pupil": {"anyOf": [{"type": "array", "items": {"allOf": [{"$ref": "#/definitions/number"}]}, "maxItems": 2}, {"type": ["object", "number", "string"]}], "description": "Until its pupil has closed, and has opened. a time like \"20 ms\", from 0.001 to 3600.0"},
+    "screen": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How bright white is on the screen, in candela per square metre, from 20.0 to 4000.0"},
+    "room": {"anyOf": [{"enum": ["dark", "dim", "daylight"]}, {"type": "object"}], "description": "Where the screen is looked at: dark, dim or daylight"},
+    "saturation": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How strong colours are: 1 as an eye would see them, 0 grey, from 0.0 to 4.0"},
+    "lively": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How much stronger weak colours are made, from 0.0 to 1.0"},
+    "knee": {"allOf": [{"$ref": "#/definitions/number"}], "description": "From this brightness on, of 100, bright light is pressed together, from 1.0 to 100.0"},
+    "dark": {},
+    "dim": {},
+    "daylight": {},
+    "scale": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Light is followed for so much of the picture's width and height. a share like 0.5 or \"50 %\", from 0.1 to 1.0"},
+    "short_side": {"allOf": [{"$ref": "#/definitions/number"}], "description": "At most so many pixels along the short side, from 120.0 to 4320.0"},
+    "still_frames": {"allOf": [{"$ref": "#/definitions/number"}], "description": "So many frames count where the picture stands still, from 1.0 to 1000.0"},
+    "moving_frames": {"allOf": [{"$ref": "#/definitions/number"}], "description": "So many frames count where it moves, from 1.0 to 100.0"},
+    "bounce_frames": {"allOf": [{"$ref": "#/definitions/number"}], "description": "So many frames count in light that came by way of matt surfaces, from 1.0 to 31.5"},
+    "learns": {"allOf": [{"$ref": "#/definitions/number"}], "description": "So many places look anew at the light around them, in each frame, from 256.0 to 16384.0"},
+    "searches": {"allOf": [{"$ref": "#/definitions/number"}], "description": "So many looks for glass, water and mirrors in each frame, from 64.0 to 24576.0"},
+    "paths": {"allOf": [{"$ref": "#/definitions/number"}], "description": "So many paths of sunlight go by way of them in each frame; 0: none, from 0.0 to 262144.0"},
+    "caustic_frames": {"allOf": [{"$ref": "#/definitions/number"}], "description": "So many frames count in the light they bring, from 1.0 to 1000.0"},
+    "caustic_moving_frames": {"allOf": [{"$ref": "#/definitions/number"}], "description": "So many frames count where that light changes, from 1.0 to 100.0"},
+    "size": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "rays": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "rate": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "show_speed": {"type": "boolean"}
+   }
+  }
+ }
+}
