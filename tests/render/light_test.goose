@@ -43,6 +43,9 @@ fn main() {
         var l = render::ScreenLook { screen: 9.0, room: render::Room.Dark, saturation: 9.0, lively: 9.0, knee: 9.0 };
         var q = render::Quality { scale: 0.9, short_side: 9, still_frames: 9.0, moving_frames: 9.0, waves_frames: 9.0, bounce_frames: 9.0, learns: 9, searches: 9, paths: 9, caustic_frames: 9.0, caustic_moving_frames: 9.0 };
         let all = render::read_light(d, "sky", s) && render::read_light(d, "sun", u) && render::read_light(d, "eye", e) && render::read_light(d, "look", l) && render::read_light(d, "quality", q);
+        var grounds: data::Row<render::Ground>[>..] = [];
+        assert(data::table(d, "light/ground", grounds) && grounds.len >= 6);
+        for &g in grounds { for v in g.value.gives { assert(v > 0.0 && v < 1.0); }  assert(g.value.rough == 1.0 && g.value.ior == 1.0); }       // all of them matt today
         for &p in data::problems(d) { print(p.file, " line ", p.line, ": ", p.text); }
         assert(all && data::problems(d).len == 0);
         assert(s == sky && u == sun && e == sight && l == look && q == quality);

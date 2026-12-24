@@ -113,6 +113,7 @@ fn reload_all() {
 // take minutes on a slow one. So the processor draws the land until then (src/render/early.goose), and a line says what is going on. Never a black screen.
 fn early() -> bool { return LAND && app::in_world(g) && app::shown(g) == app::Page.None && !(world::warm() && render::warm(r) && (r.frame > 0 || render::early_seen(r.early))); }
 var opened_at = 0.0;              var drawn: i64 = 0;                var waited = false;               var counted: i64 = -1;              var unwanted = false;      // the player closed the line
+fn wait_begins() { opened_at = host::now_ms();  drawn = 0;  counted = -1;  waited = false;  unwanted = false;  if LAND { render::early_again(r.early); } }
 fn say_wait() {
     let all = host::screen(); let made, many = render::made(r); let seconds = floor((host::now_ms() - opened_at) / 1000.0) as! i64;
     if made != counted { counted = made; var line: u8[>..] = []; format(line, "land: ", made, " of ", many, " shaders after ", seconds, " s"); host::log(1, line); }
@@ -157,7 +158,7 @@ fn follow() {                                                 // what the player
     if app::in_world(g) { session::save(s, w, m, c); }        // also before another world is opened
     if wish == app::Wish.Leave { host::leave(); }
     if wish != app::Wish.OpenWorld && wish != app::Wish.NewWorld { return; }
-    opened_at = host::now_ms();  drawn = 0;  counted = -1;  unwanted = false;  if LAND { render::early_again(r.early); }
+    wait_begins();
     let choice = app::fresh(g); if wish == app::Wish.NewWorld && choice.seed != 0 { session::new_world(s, choice.seed, 0); }
     let begins = wish == app::Wish.NewWorld || never_saved();
     let worked = open_world(begins);
@@ -186,7 +187,7 @@ var renewals: u32 = 0;
 fn again() {
     check::renewed();
     reload_all();
-    if app::in_world(g) { open_world(false); }
+    if app::in_world(g) { open_world(false); wait_begins(); }
     app::tell(g, "The graphics driver gave up\nAgon goes on from where the world was saved last.");
 }
 // F11: the whole screen, F12: a picture of it. On a phone the system does both.

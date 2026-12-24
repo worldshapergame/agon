@@ -1,6 +1,22 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 05:54 UTC)
+## Handover (read this first; refreshed 2026-12-24, 06:45 UTC)
+
+**The first start on a real phone (2026-12-24, 05:54 to 06:54 UTC).** Philipi's Xiaomi (Adreno 810) showed no picture for four minutes after *Start*. What was found and changed:
+
+- **Why the virtual phone never showed it:** it has no graphics chip. Its driver runs on this computer, takes every shader at once, makes the machine code later, and this computer keeps that outside of the app.
+  A real driver makes all shaders **before** the first picture, on the phone, and the app has to keep them itself
+- **The work:** Arm's compiler needs **41.7 s of one core of this PC** for the 31 shaders: `world/blocks.comp` 17.0, `world/bake.comp` 14.9, the 21 of the renderer 10.1 together. They are made one after the other on **one** thread
+  with the lowest priority (`native/vk/vk_pipeline.c`), so on a phone likely on one of its slow cores. If such a core is four to six times slower than this PC's (a guess, not measured), that is three to four minutes
+- **Keeping them:** `pipelines_close` writes them **only when the app closes by itself**. Android simply ends apps. So every start may be a first start. STOREPROOF
+  The repair is four lines of thought and lies in **`docs/status/ws6-for-ws1.patch`** (WS1's file, so not in this branch): the thread writes the store when it has made the last shader, and every 5 s before that; the lowest
+  priority is gone; and the log says for each shader how long it took
+- **Now there is a picture at once** (`src/render/early.goose`, `shaders/render/early.frag`): after *Start* the processor draws the land itself, with WS3's `world::ray`: sky first, then 20 x 44 squares, then 80 x 176 while nobody
+  moves. It needs one tiny shader. One can walk in it. A line counts: "The light is loading. 12 of 32 parts are ready after 47 s". **A screenshot of that line from the real phone tells which step takes so long.** When all is ready
+  and it took more than 10 s, the game says how long
+- Test: `render/early`
+
+PHONETABLE
 
 **The game draws the world since 04:03 UTC** (`LAND = true` in `src/main/game.goose`): hills from `terrain/hills.json`, grass, soil, gravel, granite and snow in
 their colours, sky, sun by the day, and the bodies of the other players. Pictures: `images/4744556-…-render-game-first-world-pc.png`, `images/4744552-…-render-players-bodies-with-shadows.png`.
