@@ -1,6 +1,40 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 08:40 UTC)
+## Handover (read this first; refreshed 2026-12-24, 09:20 UTC)
+
+**A weak or crashing graphics chip no longer ends the game (2026-12-24, 08:28 to 09:20 UTC).** Branch `freebuff/d4565e630e4e1c82f33b4191`, still on the base **v0.0.27** (`d254057`): the new base of WS4 was not there yet at 09:10
+
+- **What most likely killed the Adreno 810.** The first real picture went to the chip as **one** piece of work: 12 rounds of the first look at the land (`look_around` in `src/world/pages.goose`, up to 48,000 pages) and all passes of the light behind it.
+  A Qualcomm driver ends a piece of work that takes longer than 2 s, and the game then gets `VK_ERROR_DEVICE_LOST`. WS3 came to the same place on their own.
+  **Copied here:** with a pretended watchdog of 1.5 s, the way before loses the chip in the very first real picture, after all shaders and the coarse land, just like on the phone. The new way passes the same watchdog.
+  **It is not proven for the real phone.** No log of it is here. Memory looks innocent: the picture needs 64 MB at 1280 x 2772, the whole game about 300 MB, the largest buffer is 17.7 MB
+- **Now in small pieces:** every round and every pass goes by itself, in the first 90 pictures and always with little light (`in_pieces` in `src/render/weak.goose`)
+- **Three steps of light** (`Care` in `src/render/weak.goose`). 0: the whole light. 1: `low`, the same light with less of everything. 2: only the land that the processor draws, with flat light. A lost chip, a refused shader, missing memory or
+  pictures that are far too slow lead one step down. A note says it in plain words. `cache/light.txt` keeps it for the next start; another driver begins anew. If a first picture takes the whole app with it, the next start begins one step lower
+- **All its numbers** are in `mods/agon.base/light/weak.json` (`low` and `weak`), with words for the data editor. A mod can change them
+- **The chip is asked first** (`ask_limits` in `native/vk/vk_device.c`): the log has lines that begin with `chip can:` with memory, largest buffer, largest workgroup, largest pictures. `gfx::device_info` has the same numbers, and the sizes follow them (`care_limits`, `resize`)
+- **When a chip gives up, the log says at what:** `the chip was at work on: …`, how much memory was in use, and the longest piece of work before. That is the line to ask the owner of the phone for
+- **To make any driver weak:** `AGON_WEAK=1500,384` (a piece of work of more than 1500 ms loses the chip; 384 MB of memory and no more; 0: as it is). Test: `render/weak`
+
+(the numbers of the proof runs follow)
+
+**What I changed in files of others, and why**
+
+- **WS1, `native/vk/vk_pipeline.c`** (since `d254057`; the owner asked for shaders that are kept):
+  - lines 28, 187 to 194 and 475: a shader that somebody waits for goes before the others; else the longest first
+  - lines 36, 37, 40 and 517 to 530: up to three threads instead of one, half the cores at most
+  - lines 123 to 185: `StoreHead`, `cache_store`, `store_if_due`: the shaders are written to `cache/pipelines.bin` while the game runs, not only at its end, because Android ends an app without asking. A damaged file, or one of another chip or driver, is not shown to the driver
+  - line 199: no low priority on Android, because such threads run on the slowest cores
+- **WS1, today:** `vk_device.c` (`ask_limits`, `weak_read`, more numbers in `gfx_device_info`), `vk_frame.c` (`frames_say_lost`, the longest piece of work, the pretended watchdog in `submit`), `vk_memory.c` (`block_bytes`: smaller blocks below 1 GB; `room_for`: the pretended
+  end of memory), `vk_resource.c` (`resources_again`: a thing that finds no room after a loss is gone, before the whole game ended), `abi.h` and `src/gfx/gfx.goose` (`DeviceInfo` has 122 bytes, before 82), `tests/host/shapes_test`, the block in `docs/ARCHITECTURE.md`
+- **WS2, `tests/mods/whole_test.py`:** new `answer()` (line 158): after a key or a tap it waits until other buttons are there, before 0.4 s. `page()` and `world()` use it. Why: without a chip a picture of the land takes a second, and a key pressed twice closed the page again
+- **WS2, `tests/mods/whole_together_test.py`:** `together()` uses `answer()`; `join()` waits for "Join World" before it taps the address, because the page moves up at that moment; the two numbers are compared when Ben says a new one, and he has up to 30 s to catch up. **The limit is the same: 60 ticks**
+- **WS3, `src/world/pages.goose`:** one line, `gfx::flush()` at the end of each round of `look_around`. Your branch has a better one (48 small pieces): in a conflict take yours
+
+---
+
+**Before this turn**
+
 
 **Shorter first start, and the shaders are kept (2026-12-24, 06:54 to 08:40 UTC).** Branch `freebuff/d4565e630e4e1c82f33b4191`, code of `8463d6c`, on the base **v0.0.27** (`d254057`).
 

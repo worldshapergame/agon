@@ -24,7 +24,7 @@ export fn agon_boot() -> bool {
     let wide, high = host::pixel_size();
     if !mods::boot(all) || !ui::create(u) { return false; }
     if LAND { let file = "cache/light.txt"; var notes: u8[>..] = []; host::storage_read(file, notes); render::care_begin(r, d, notes); world::limits(render::care_limits(r)); }        // how much this chip can do
-    if LAND { render::early_open(r.early); }                  // the smallest one first: with it there is always something to see
+    if LAND { render::early_open(r.early, wide, high); }                  // the smallest one first: with it there is always something to see
     check::prepare(false);                                    // shaders are made one after the other: those behind the pages first, or the page Check this phone waits for all of the land's
     began_at = host::now_ms();  r.lean = true;                                        // the first picture waits only for what it needs
     if LAND && r.care.level < 2 && !render::create(r, wide, high) { return false; }
@@ -140,7 +140,7 @@ fn made() -> bool {
 fn rests() -> bool { return render::by_processor() && r.frame > 0 && host::now_ms() < drew_at + min(3.0 * picture.gpu_ms, 4000.0); }
 var drew_at = 0.0;                var asked = false;                var frames: i64 = 0;              var entered = false;              var began_at = 0.0;               var opened_at = 0.0;              var drawn: i64 = 0;                var waited = false;               var counted: i64 = -1;
 fn wait_begins() { opened_at = host::now_ms();  entered = false;  drawn = 0;  counted = -1;  waited = false;  if LAND { render::early_again(r.early); } }
-fn line_at() -> f32 { return host::safe_insets().y + (if g.note.len > 0 { 108.0 } else { 12.0 }); }      // a note of `app` stands above: the line goes below it
+fn line_at() -> f32 { return host::safe_insets().y + (if g.note.len > 80 { 128.0 } else if g.note.len > 0 { 108.0 } else { 12.0 }); }      // a note of `app` stands above: the line goes below it
 fn say_wait() {
     if r.care.level == 2 { return; }                          // this picture stays
     let all = host::screen(); let made, many = render::made(r); let seconds = floor((host::now_ms() - opened_at) / 1000.0) as! i64;
@@ -237,7 +237,7 @@ fn other_step(lost: bool) {
     say_step();
     if said == before { return; }
     note_step(false);
-    app::tell(g, if said == 2 { "Simplest picture now\nThe graphics chip cannot do more: rough land, flat light, no shadows. Your world is safe." }
+    app::tell(g, if said == 2 { if lost { "Simplest picture now\nThe graphics chip cannot do more: rough land, no shadows. Your world is as last saved." } else { "Simplest picture now\nThe graphics chip cannot do more: rough land, flat light, no shadows." } }
         else if lost { "The picture is simpler now\nThe graphics driver gave up. Less detail, no mirrors. Your world is as last saved." }
         else { "The picture is simpler now\nThis graphics chip is weak. Less detail, no mirrors, no light lines under water." });
 }

@@ -31,7 +31,8 @@ struct Early {
 }
 
 // Its shader is the first that the renderer asks for: it is there long before the others
-fn early_open(e: Early&) { if e.pipeline.generation == 0 { e.pipeline = gfx::graphics("render/final.vert", "render/early.frag", 4); } }
+// `wide`, `high`: the window. Its image takes 60 kB, and it is there before anything else asks for memory: this picture has to work when nothing else does
+fn early_open(e: Early&, wide: i32 = 0, high: i32 = 0) { early_shape(e, wide, high);  if e.pipeline.generation == 0 { e.pipeline = gfx::graphics("render/final.vert", "render/early.frag", 4); } }
 
 fn early_shape(e: Early&, wide: i32, high: i32) {
     if e.window == [wide, high] || wide <= 0 || high <= 0 { return; }
