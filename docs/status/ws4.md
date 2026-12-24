@@ -9,9 +9,9 @@ Updated: 2026-12-24 02:22 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
 
 | What | before | now | right would be |
 | --- | --- | --- | --- |
-| waves run up the beach to | x = 29.8 m | **x = 29.7 m** while the wind blows; one thin slosh later up to 31.5 m | the owner's limit is 29.8 m; by the engineers' rule for a smooth beach about 33 m |
-| water left after the storm | 19,929 of 19,958 particles, surface -1.6 cm | **19,951 of 19,958, +1.3 cm** | 19,958, 0 cm |
-| the bay 12 s after the storm | 13 of 19,624 asleep, for ever 20 to 24 ms per tick | **all 19,644 asleep, 0.2 ms** | all |
+| waves run up the beach to | x = 29.8 m | **x = 29.7 m** while the wind blows. 5 s after it the bay sloshes once up to 31.5 m, 602 l beyond 30 m (before 31.9 m, 1,231 l) | the owner's limit is 29.8 m; by the engineers' rule for a smooth beach about 33 m |
+| water left after the storm | 19,929 of 19,958 particles, surface -1.6 cm; 9 s later 19,838, -4.9 cm | **19,951 of 19,958, +1.3 cm**; 9 s later the same | 19,958, 0 cm |
+| the bay 12 s after the storm | 13 of 19,624 asleep, for ever 20 to 24 ms per tick | **all 19,644 asleep, 0.09 to 0.13 ms** | all |
 | drops in the lowest 50 cm of deep water that lie squashed in the lowest 12 cm | 445 of 455 | **178 of 479** | a quarter to a half |
 | a ditch of 25 m³ is full after | 3.0 s | 4.0 s: **slower than before** | less than 2 s |
 | full run of all matter tests | 23 of 23 green | **26 of 26 green in one run, 259 s** | |
@@ -31,7 +31,7 @@ Updated: 2026-12-24 02:22 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
   | still life: water, sand, stone, rubber; cells of 6 cm | 41 | 0.15 | 11,456 of 11,456, from 1.4 s on |
   | the calm bay, cells of 50 cm | 18 | 0.15 | 19,648 of 19,648, from 2.2 s on |
   | the bay in a storm | 19 to 23 | the same | none: all of it really moves |
-  | the bay 12 s after the storm | 20 to 24 | **0.2** | **19,644 of 19,644** (until 2026-12-24 only 13 of 19,624) |
+  | the bay 12 s after the storm | 20 to 24 | **0.09 to 0.13** | **19,644 of 19,644** (until 2026-12-24 only 13 of 19,624) |
 
 - **The sea in real runs** (bay of 40 m, cells of 50 cm, about 20,000 particles):
   - waves run up the beach to x = 29.7 m, 951 l on the beach, and the water runs back
@@ -184,7 +184,7 @@ Updated: 2026-12-24 02:22 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
 
 | Flaw | Will it show? |
 | --- | --- |
-| **Waves on the beach are held back by a friction that nature does not have** (0.08, only for what runs uphill). Without it they run far up the beach | **A little:** the edge of a wave stops earlier than one expects. After a storm one thin slosh still reaches 31.5 m |
+| **Waves on the beach are held back by a friction that nature does not have** (0.08, only for what runs uphill). Without it they run far up the beach | **A little:** the edge of a wave stops earlier than one expects. After a storm one slosh still reaches 31.5 m, as before |
 | **Some water stays lying on the beach:** about 16 drops, 243 l, up to 1.1 m above the shore line | **Yes, as flat puddles** on dry sand that do not run off. Drops are 25 cm large there; near the player they are finer |
 | **A narrow channel behind a step fills too slowly.** The ditch takes 4 s where nature needs less than 2 (last turn 3 s) | **A little:** it looks lazy, not wrong. Near the player cells are finer, and there it is better |
 | **Water spills over a low edge too slowly:** 77 drops in 4 s, 202 with the older solver; it stands at 35.8 cm behind an edge of 31 (35.1 before) | **A little:** a full basin stands a finger above its rim |
@@ -297,7 +297,7 @@ Software graphics chip (lavapipe); the milliseconds are real, but of this machin
 | `budget` | 48,384 particles poured in, limit 4,000 | settles at 4,695 larger ones, 59 % of the allowed work, 0 units of mass lost | 28 |
 | `cost` | everything at once, 15,578 particles / 3,812 particles | see below | 52 to 71 / 16 to 33; eight ticks sent together 14 to 26 |
 
-**The same numbers everywhere.** All nine hashes, those of 2026-12-24 too, are equal on two graphics drivers that share no code for this: lavapipe (LLVM)
+**The same numbers everywhere.** All nine hashes, the newest of 2026-12-24 too (run again after the last change), are equal on two graphics drivers that share no code for this: lavapipe (LLVM)
 and SwiftShader (Subzero), both on x86-64. The numbers before the sea were also equal when lavapipe had to do without wide registers and without fused
 multiply-add (`LP_NATIVE_VECTOR_WIDTH=128`, processor features down to SSE2): four numbers at a time, as on a phone's processor.
 Not proven yet: an ARM processor, a real phone chip.
@@ -350,6 +350,9 @@ of a cell each fetch the same entries again. The new way still cannot replace a 
 - **WS3:** `ground_at(p)` with exact distance and recipe, only `+ - *`; then `shaders/matter/walls.glsl` goes away
 - **WS5:** solid blocks have to look like walls to matter (distance and speed), and give back the push; `law_ask`/`law_keep` in
   `law.glsl` already work for a bond, `law_bond` will only wrap them
+- **WS5:** a lamp built from parts hands its light over with `matter::lamp_set` (place, lumen, direction, width of its cone), again in every tick in which it moves, and `matter::lamp_remove` when it is gone. A hot lamp warms
+  nothing by that. Light sensors read `Sensing.Light`, in 1/256 lux; they are dear, so ask now and then, not in every tick
+- **WS6:** solids made of particles stop up to 3 cm above the ground and almost a cell above each other ("What will show"). A drawing that lets the surface reach half a cell farther hides most of it
 - **Whoever joins world and matter:** `rules/world.json` says `"sea_level": "0 m"` and means the water level of the terrain. `matter::Rules` takes it as a height in the world. Somebody has to convert it
 - **WS2:** `reload` asks the data layer for `matter` and for `rules/world`
 - **WS7, WS8:** what every number of a `Brush` means stands at the top of `src/matter/brushes.goose`. Motion is in 1/16384 m/s, `recipe` 0 in `Take` means everything. `write` ends within one frame when it is asked

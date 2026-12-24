@@ -177,7 +177,7 @@ The bay with these mends. The storm is the same everywhere. "Current" is the mea
 **What is still not right**
 
 - The friction is tuned, not nature's: 0.08 is far rougher than sand, and "only uphill" is a trick. By the engineers' rule for a smooth beach of 1 in 5 such waves would run up to about 33 m
-- 29.7 m holds until 3 s after the wind has gone. After that the bay sloshes once up to 31.5 m, thinly
+- 29.7 m holds until 3 s after the wind has gone. After 5 to 7 s the bay sloshes once up to 31.5 m, with 602 l beyond 30 m. The old solver did that too: 31.9 m, 1,231 l
 - About 16 drops (243 l) stay lying on the beach between the line at 28.0 m and 29.1 m
 - A calm bay begins at +2.9 cm, because it is filled a little too full for its own weight
 - After a ditch has filled, the bay ends 1.0 cm below the line; it is 314 particles short of what it had at +2.9 cm. `hole` allows 2 % now, it was 1 %
