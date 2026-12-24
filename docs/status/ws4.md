@@ -2,12 +2,12 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24, 11:00 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
+Updated: 2026-12-24, 11:25 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
 
 - **In the base since 09:29:** version 0.0.28, `c58c7d9`, `138 tests, all passed, 834 s`. `Agon-v0.0.28.apk`, 9,018,192 bytes, sha256 `1fa7fe6bb45d933c06580e9093b7791ff8e6b62748f54db2abff862c0191b552`.
 - **The base is merged into this branch:** merge `ae65a34f`. The whole suite ran once on it (state `66b9056b`, that is the merge and this file), all packages, not cut short: **`140 tests, all passed, 2020 s`**. (Two more than the base: `matter/ground` and `matter/grains`. It took longer than the landing because my own runs shared the machine.)
 - **After that run, mended:** a heap of sand under water, thin things as ground, and what a change of the world costs. The table and the parts below.
-- **The whole suite on the final code of this branch (`8159db86`): started at 10:52, still running at 11:15: 86 of 143 done, all green so far, all of `tests/matter` among them.**
+- **The whole suite on the final code of this branch (`8159db86`, only this file changed since): `143 tests, all passed, 1796 s`.** All packages, nothing cut short, 10:52 to 11:22. (Three more than before: `matter/heap`, `matter/thin_ground`, `matter/near`.)
 - **WS8's repair for worlds saved by 0.0.27 is on this branch:** `a7375ee5`, picked from WS8's `07182ec`, word for word the same as `docs/status/ws8-saves-repair.patch`. The base (`c58c7d9`) did not have it at 10:30. Whoever lands this branch: if the base has it by then, the merge finds the same lines on both sides; do not apply it a second time.
 
 | | Before (`66b9056b`) | Now | Test |
