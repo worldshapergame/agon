@@ -58,6 +58,9 @@ class Side:
         self.game.release()
         return time.time()
 
+    def names(self):                                                 # what the others see it called
+        return ('Google', 'sdk') if self.phone else ('Linux PC',)
+
     def back(self):
         self.game.key('BACK' if self.phone else 'Escape')
 
@@ -105,7 +108,33 @@ def pictures(name, *sides):
         print(f'{time.time() - begun:6.1f} s  {name}, {s.name}: {", ".join(s.game.buttons())}', flush=True)
 
 
-def visit(host, guest, address=None, stay=8):
+def rejoin(host, guest, address, what):
+    """After leaving: the guest is in its own world, and comes once more. Whoever was let in before is not asked for again."""
+    guest.world()
+    time.sleep(3)
+    pictures(what + '-3-own-world', guest)
+    first = {s.name: len(s.game.lines) for s in (host, guest)}
+    guest.together()
+    if address:
+        guest.types('Address', address)
+    tap = guest.tap('Join this address' if address else 'Join World 1')
+    guest.wait(lambda: not guest.game.buttons(), 'the world of the host once more', 60)
+    took = time.time() - tap
+    guest.back()
+    guest.tap('Play together')
+    guest.wait(lambda: guest.has('Leave'), 'the list once more')
+    time.sleep(5)
+    assert guest.has('Leave') and host.has('Stop sharing') and any(host.has(x) for x in guest.names()), 'they are not together again'
+    assert not host.has('Let in'), 'the host is asked again for somebody it has let in'
+    bad = [x for s in (host, guest) for x in s.game.lines[first[s.name]:] if re.search('No answer|another one here', x)]
+    assert not bad, bad
+    pictures(what + '-4-again', host, guest)
+    print(f'{what}: left, and in the world again {took:.2f} s after the tap, without a question', flush=True)
+    guest.tap('Leave')
+    guest.wait(lambda: not guest.has('Leave'), 'the end of the second visit')
+
+
+def visit(host, guest, address=None, stay=8, again=False):
     """The guest joins the host, by an address or by the button that appears by itself."""
     what = f'{guest.name}-joins-{host.name}'
     host.together()
@@ -133,6 +162,9 @@ def visit(host, guest, address=None, stay=8):
     assert not bad, bad
     guest.tap('Leave')
     guest.wait(lambda: not guest.has('Leave'), 'the end of the visit')
+    host.wait(lambda: sum(host.has(x) for x in guest.names()) == 0, 'a list without the guest', 20)
+    if again:
+        rejoin(host, guest, address, what)
     host.tap('Stop sharing')
     time.sleep(2)
 
@@ -262,7 +294,7 @@ def pair():
     a, b = Side('computer', here), Side('phone', game, True)
     a.begin()
     b.begin()
-    visit(a, b, '10.0.2.2')
+    visit(a, b, '10.0.2.2', again=True)
     a.world()
     bridge(game.device)
     visit(b, a, '127.0.0.1')
