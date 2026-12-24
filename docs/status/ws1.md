@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 12:39 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: WS2 applies `ws1-for-ws2.patch`, WS3 lands v0.0.30; then, with the owner's word, merge that and nothing else, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 12:52 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: WS2 applies `ws1-for-ws2.patch`, WS3 lands v0.0.30; then, with the owner's word, merge that and nothing else, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where it stands, 2026-12-24, 12:38 to 13:38 UTC (no landing in this turn)
 
@@ -11,7 +11,7 @@ Then the owner's word, and then only on top of WS3's v0.0.30.
 
 | Job | State |
 | --- | --- |
-| The whole run on the merged state, with the real virtual phone | runs since 12:38:35 UTC, on `391ae6e` |
+| The whole run on the merged state, with the real virtual phone | runs since 12:38:35 UTC, on `391ae6e`. At 12:52: 79 of 146 passed, none failed, `mods/whole` among them |
 | The new order on the real virtual phone | in that run |
 | A test that tests nothing stops the run | tried after that run |
 | Older numbers | "139 tests, all passed" (11:26 UTC) was 137 passed and 2 not tested, see below |
