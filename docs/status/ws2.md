@@ -23,7 +23,7 @@ Shader hooks compile on the device too (`mods/shader`, `docs/MODDING.md` §23). 
 
 - **Sideways** (a window that is wide and lower than 600 points) the list of the page Mods has the whole height and scrolls, and its lower buttons stand beside it. Before, one and a half rows were left.
 - **The keyboard is an edge of the screen.** Java tells how high it is (`AgonActivity.java`, `nativeKeyboard`), `native/platform/window.c` adds it to the lower edge, and `host::safe_insets()` gives that to everybody. So **every** page
-  stands above it, not only Mods. Android 10 does not say the height; there the game takes half of the screen. **Nobody has tried that.**
+  stands above it, not only Mods. Android 10 does not say the height: see "The keyboard on Android 10" below.
 - **A page without a list that does not fit scrolls** (`card` and `scroll` in `scripts/standin/ui.goose`). So "Create" on the page New world can be reached sideways with the keyboard open.
 - With both together the first mod that was found stands right under the search; "Show only", "Sort" and the notes come back when the keyboard goes.
 
@@ -99,6 +99,22 @@ not show the world yet. What mods change in it cannot be seen." `scripts/check_m
 4. In a field that is being typed in, the end is shown.
 
 It is one function, `write_text` in `scripts/standin/ui.goose`, and all pages go through it: `app`, `mods`, `net` and the panels of mods. **WS7: the real `ui` has to keep this rule.** Checked at 07:35 UTC by `tests/mods/lines_test.py`: all 12 pages in windows of 360 x 740 and 740 x 360 points, no text ends with dots.
+
+## The keyboard on Android 10
+
+Android 10 does not tell a game how high the keyboard is. On `-sideways` the game takes half of the screen then. **Tried on 2026-12-24 on a virtual phone with Android 10 (built for a PC chip): not good enough.** The lower buttons do
+stand above the keyboard, but upright it begins at 571 points and the game assumes 457: a strip stays empty, and the mod that was searched for is out of sight.
+
+**The repair is on its own branch, `freebuff/6d31ffee3ac72679abf98ae5-android10`**: `-sideways` and one change in `AgonActivity.java`. The game asks the part of Android that shows the keyboard, four times a second while a text is typed.
+It touches phones with Android 10 only; newer ones go the same way as before. Pictures: `artifacts/ws2-android-10/`. Seen with it:
+
+- Android 10: the game says 901 pixels, and the keyboard covers 901 of 2,400. The searched mod is in sight, upright and sideways, and "Create" on the page New world can be reached and works.
+- `sideways_phone_test.py` on Android 10: **9 of 12, then it stops.** Its rule wants 20 points between the middle of the lowest thing and the keyboard. On the page New world the field "Seed" is cut off by the edge of the card that scrolls, and
+  misses that by less than one point. It does not lie under the keyboard. The rule was not changed. What comes after it ("Create") was checked by hand.
+- `whole_phone_test.py` on Android 10: **14 of 20, then it stops.** Code of mods runs 1.2 s after the tap. The test cannot swipe an app away there: Android 10 wants the number of the stack, not of the task. By hand: the game closes in 2.6 s, and
+  the mod hears of it. Not checked there: starting again after that.
+- The arm64 app with the repair on Android 11: `sideways_phone_test.py` 12 of 12, as before.
+- `python3 tools/phone.py on android-10` starts such a phone (new, on that branch only).
 
 ## A build to try on a real phone
 
