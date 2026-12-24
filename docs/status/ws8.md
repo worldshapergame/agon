@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 05:26 UTC)
+## Handover (read this first; refreshed 2026-12-24, 05:51 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
@@ -21,9 +21,13 @@
 - **No landing now** (owner, 05:13): WS1 lands next, alone; then WS8, WS4, WS6. The owner sends the word. My landing is written down command by command below: *Landing WS8, step by step*
 - **The base as it is now, exactly 0.0.24, in two real windows (05:20):** no *Join* on the start page and no *Play together* in the menu, neither for Ana nor for Ben. Cause: `HAS_NET = false` in `src/app/app.goose:18`; WS1's
   branch has no such switch any more. Picture: `images/4744478-20261224-0521-base-0024-two-windows-no-play-together.png`
-- **WS1's newest (`f1d26aa`, 05:19) and this branch** join with one conflict, `images/INDEX.md`, which a tool makes; the joined copy type-checks. Not run in this form
+- **0.0.25 is in the base since 05:45, and it is WS2's (the page Licences), not WS1's.** It stopped WS1's landing (WS1's note of 05:48). It changes `scripts/program.py` and the version, nothing of WS8, and joins this branch
+  without a conflict; the joined copy type-checks. Not merged here yet: step 3 of the landing does it. *Play together* is still switched off in it
+- **WS1's newest (`ab3841f`, 05:48) and this branch** join with one conflict, `images/INDEX.md`, which a tool makes; the joined copy type-checks. Not run in this form
 - **After the landing:** two windows on exactly the base; `python3 tests/net/windows.py --lan` in the joined copy `build/others/all` (this branch is merged in there, `4bd1747`, type-checks, not built, not run)
-- **The whole suite on WS8's newest code** (`4cfba50`, base 0.0.24 merged in; later commits change only this note and `images/`): one run of `scripts/test.py`, 112 tests, began at 05:21. **Still running at 05:26, no result yet**
+- **The whole suite on WS8's newest code** (`4cfba50`, base 0.0.24 merged in; later commits change only this note and `images/`): **112 tests, all passed, none failed**. 111 of
+  them in one run, 05:21:03 to 05:48:03, 27 minutes (712 s of them compiling, because the folder was new). There the runner of the chat restarted and cut off the last test, `world/view`; I ran it alone on the same
+  state at 05:49: passed, 13.9 s. So the run has no summary line of its own. Slowest: `world/building` 94 s, `session/replay_tool` 79 s; the limit is 300 s
 - **Not run on it:** the joined program with WS1's newest, `windows.py --lan` with the four kinds of lines, a real Wi-Fi card, real phones
 - **Is anything in the base a copy of work that its owner had not landed?** Looked at every file and every long line of the base 0.0.23 (04:43): no. `native/platform/compile.c` is the same as on WS1's branch, but WS2 wrote
   it (its patch of 23 December, 22:44), and WS1 had taken this patch early. In the game two comment lines in `rules/world.json` were written first by WS4; WS8 took them over on 23 December, 22:09
@@ -249,7 +253,7 @@ last turn is useless, and a landing that is still running when the next turn beg
    git log --format='%h %cd %s' -1 refs/agon/base
    git show refs/agon/base:src/app/app.goose | grep -c HAS_NET
    ```
-   → a title `Agon v0.0.25: WS1: …`, then `0`. A `1` means that WS1 is not in: stop
+   → a title of WS1, `Agon v0.0.26: WS1: …` if nobody else comes first, then `0`. A `1` means that WS1 is not in: stop. (0.0.25 is WS2's, 05:45, and has the `1`)
 3. Take the base into my branch:
    ```bash
    $G merge --no-edit refs/agon/base
@@ -293,7 +297,7 @@ last turn is useless, and a landing that is still running when the next turn beg
    ```bash
    grep "^──\|^FAILED\|tests,\|another chat\|landed" $LOG;  grep -c "^ok" $LOG;  git ls-remote $GH refs/heads/freebuff-base
    ```
-   → at the end, after about 30 minutes: `112 tests, all passed`, `Agon-v0.0.26.apk`, `landed … in freebuff-base on GitHub`.
+   → at the end, after about 30 minutes: `112 tests, all passed`, the APK with the next version (`Agon-v0.0.27.apk` if WS1 is 0.0.26), `landed … in freebuff-base on GitHub`.
    Between `── APK` and `landed` do not commit or push in my own folder: for these seconds its HEAD points to the landing.
    `FAILED`: the base is untouched; read the lines behind it. `another chat was faster`, or `ls-remote` shows another commit than step 2: somebody else landed. Stop with
    `kill -TERM -- -$(cat $LOG.pid)`, tell the owner, begin again at step 2. For a second try the landing gets a new branch, because the old one may hold a commit of the first try. In step 5 this line stands
@@ -303,7 +307,7 @@ last turn is useless, and a landing that is still running when the next turn beg
     git fetch -q $GH +refs/heads/freebuff-base:refs/agon/base
     git log --format='%h %s' -1 refs/agon/base;  git rev-parse refs/agon/base^;  git diff --stat refs/agon/base^ refs/agon/base;  git status -sb
     ```
-    → `Agon v0.0.26: WS8: Play together: …`; then exactly `TESTED` of step 6; then four files: the APK, `README.md`, `docs/STATUS.md`, `version.txt`; then my own branch as in step 1
+    → `Agon v0.0.27: WS8: Play together: …`; then exactly `TESTED` of step 6; then four files: the APK, `README.md`, `docs/STATUS.md`, `version.txt`; then my own branch as in step 1
 11. Afterwards: `$G merge --no-edit refs/agon/base`, the numbers into this handover, push. Then two windows on exactly the base: *Play together* must be there and work
 
 ## What was measured
