@@ -103,7 +103,8 @@ export fn agon_frame_end() {
         if render::early_work(r, r.early, w, view, m.now, if had { 8.0 } else { 60.0 }) && !had { var line: u8[>..] = []; format(line, "land: first drawn by the processor, ", round(host::now_ms() - opened_at), " ms after Start, ", r.early.rays, " rays"); host::log(1, line); }
         render::early_show(r.early, (line_at() + 70.0) / max(host::screen().h, 1.0));
     }
-    else if ready && !covered {
+    else if ready && !covered && !rests() {
+        drew_at = host::now_ms();
         how_long(); session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people(); picture = render::frame(r, w, m, c, view, dt);
     }
     else if !ready || !render::again(r) { check::behind(dt, app::room(g)); }
@@ -128,7 +129,10 @@ fn made() -> bool {
     if !asked { asked = if render::by_processor() { r.early.shows > 1 } else { frames > 4 }; }
     return asked && world::warm() && render::warm(r);
 }
-var asked = false;                var frames: i64 = 0;              var entered = false;              var began_at = 0.0;               var opened_at = 0.0;              var drawn: i64 = 0;                var waited = false;               var counted: i64 = -1;
+// Without a graphics chip a picture of the land takes a second of all cores, and the world stands still in it. So the world gets twice that time before the next one, and the last picture is shown
+// again: without that a guest falls behind the host and never catches up (tests/mods/whole_together). With a chip nothing rests.
+fn rests() -> bool { return render::by_processor() && r.frame > 0 && host::now_ms() < drew_at + min(3.0 * picture.gpu_ms, 4000.0); }
+var drew_at = 0.0;                var asked = false;                var frames: i64 = 0;              var entered = false;              var began_at = 0.0;               var opened_at = 0.0;              var drawn: i64 = 0;                var waited = false;               var counted: i64 = -1;
 fn wait_begins() { opened_at = host::now_ms();  entered = false;  drawn = 0;  counted = -1;  waited = false;  if LAND { render::early_again(r.early); } }
 fn line_at() -> f32 { return host::safe_insets().y + (if g.note.len > 0 { 108.0 } else { 12.0 }); }      // a note of `app` stands above: the line goes below it
 fn say_wait() {
