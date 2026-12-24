@@ -209,6 +209,7 @@ const uint INDEX = 0x3ffffu;  // 18 bits: MOST + 3 POOL entries
 const uint IS_BIG = INDEX + 1u;                         // marks beside the number of the next entry: big() in particle.glsl;
 const uint IS_FIRM = INDEX * 4u + 4u;                    // it has a shape: no liquid and no gas
 const uint IS_WHOLE = INDEX * 8u + 8u;                   // a solid in one piece: no grains, no liquid, no gas. The ground stops it in the nodes (step.comp, PASS 2)
+const int SLIPS = 25;                                    // from this bit on: 1 + 126 x its friction, only beside IS_WHOLE
 const uint IS_IMAGE = INDEX * 2u + 2u;                   // nobody who reads from the grid: an image, or water of the sea outside of a window
 const int JOINING = 6, EMPTIED = 7;
 uint stamp_of(int run, int which) { return uint((run * 8 + which) & 0x3fff) << 18; }

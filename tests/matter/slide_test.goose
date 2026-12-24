@@ -37,8 +37,15 @@ fn main() {
         print("tick ", t + 1);
         for i in 0..6 { print("    ", NAMES[i], ": slid ", way[i] - 0.125, " m, speed ", speed[i], " m/s"); }
     }
-    for i in 0..5 { assert(way[i] - 0.125 > 0.1 && way[i] - 0.125 < 1.0 && abs(speed[i]) < 0.1); }           // what is left: the block tipped and rocks
-    assert(way[5] - 0.125 > 1.3);
+    for i in 0..6 {
+        let id, there = matter::find(m, NAMES[i]);
+        let angle = m.recipes[id].friction_angle as f64 * 3.14159265358979 / 180.0;
+        let right = 4.0 / (2.0 * 9.81 * sin(angle) / cos(angle));      // what a textbook says for 2 m/s
+        print("    ", NAMES[i], ": slid ", way[i] - 0.125, " m, a textbook says ", right);
+        assert(there && abs(speed[i]) < 0.01);
+        if i == 1 { assert(way[i] - 0.125 > 0.1 && way[i] - 0.125 < right); }       // granite holds so well that the block tips forward and back: that takes part of its motion too
+        else { assert(abs(way[i] - 0.125 - right) < 0.05 * right); }
+    }
     matter::solver_close(m);
     c_close();                                 // or a shader that is still being built in the background is cut off
 }

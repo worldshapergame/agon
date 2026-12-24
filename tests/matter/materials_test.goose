@@ -182,7 +182,7 @@ fn main() {
         assert(mass[o.id] + air == o.mass && o.left > 0);                                   // to the last unit; what cooled down to air is counted
         if matter::has_tag(m.recipes[o.id], "metal") { assert(o.cracked == 0); }              // metal rings, it does not crack from 6 cm
         match o.kind {
-            Solid => { assert(o.left == o.count && o.wide < 0.14 && o.top > 0.25); },        // still a block
+            Solid => { assert(o.left == o.count && o.wide < 0.14 && abs(o.top - 0.234375) < 0.01); }, // still a block, and it lies on the ground: the uppermost bits at 7.5 x 3.125 cm
             Thin => { assert(o.left == o.count && o.wide < 0.20); },                         // a pile of sheets: soft, but it holds together
             Grains => {
                 assert(o.left == o.count);

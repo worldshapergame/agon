@@ -1,5 +1,5 @@
 // tests/matter/hop_test.goose (WS4): every solid of the base game falls 6 cm, a block of 25 cm. It hops, each hop is lower than the one before,
-// and after two seconds iron and copper lie still. Nothing may gain motion by touching the ground, wherever the ground lies between the cells.
+// and after two seconds iron and copper lie still, on the ground and not above it. Nothing may gain motion by touching the ground, wherever the ground lies between the cells.
 import core from "../../src/core";
 import host from "../../src/host";
 import gfx from "../../src/gfx";
@@ -76,6 +76,9 @@ fn main() {
     for b in all {
         assert(b.higher == 0 && b.cracked == 0 && b.part < 0.05);
         assert(b.still > 0 && b.still <= 120);
+        // It lies on the ground itself: its lowest bits a quarter of a cell above it (1.5625 cm, half their distance from each other), its middle at 12.5 cm.
+        assert(abs(b.low * 100.0 - 1.5625) < 0.05);
+        assert(abs(b.now * 100.0 - 12.5) < 0.75);
     }
     matter::solver_close(m);
     c_close();                                 // or a shader that is still being built in the background is cut off

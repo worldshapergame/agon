@@ -100,8 +100,11 @@ void main() {
     float unit = real(rule[R_HEAD + 1].w), ox = float(a) - 0.5;
     ivec4 s0 = ivec4(0), s1 = ivec4(0), s2 = ivec4(0), s3 = ivec4(0), s4 = ivec4(0), s5 = ivec4(0), s6 = ivec4(0), s7 = ivec4(0), s8 = ivec4(0);
     ivec3 r0 = ivec3(0), r1 = ivec3(0), r2 = ivec3(0);
-    int held_ = 0, quicks = 0;
-    uint readers = 0u, marks = 0u;                      // is there anybody who will read from the grid? Is there something with a shape, or a solid in one piece?
+    int held_ = 0, quicks = 0, near_ = 0;     // near_: how close solids in one piece are to walls
+    uint readers = 0u, marks = 0u, rough = 0u;                      // is there anybody who will read from the grid? Is there something with a shape, or a solid in one piece?
+    bool walled = brick_has_walls(cell);
+    Planes w;
+    if (walled) w = walls_of(cell);
     uint j = list[cell] & INDEX;
     for (int n = 0; j != INDEX && n < 8192; n++) {
         int e = entry_of(int(j), 0);
@@ -110,6 +113,10 @@ void main() {
         vec3 da = uintBitsToFloat(row.xyz), db = uintBitsToFloat(entry[e + 48].xyz), dc = uintBitsToFloat(entry[e + 64].xyz);
         j = row.w & INDEX;
         readers |= ~row.w & IS_IMAGE; marks |= row.w;
+        if ((row.w & IS_WHOLE) != 0u) {
+            rough = max(rough, row.w >> SLIPS);
+            if (walled) for (int k = 0; k < w.have; k++) near_ |= nearness(wall_in(w, k), p.xyz);
+        }
         float x = ox - p.x, y = -0.5 - p.y, z = -0.5 - p.z, wx = pick(weights(p.x), a) * unit;
         vec3 wy = weights(p.y), wz = weights(p.z), dz = vec3(da.z, db.z, dc.z), dy = vec3(da.y, db.y, dc.y), my = (wx * p.w) * wy, ry = (wx * v.w) * wy;
         vec3 line = vec3(v.x + da.x * x + da.y * y + da.z * z, v.y + db.x * x + db.y * y + db.z * z, v.z + dc.x * x + dc.y * y + dc.z * z);
@@ -126,8 +133,8 @@ void main() {
     int bias = quicks * BIAS, s = sum_of(q, a * 9), r = sum_of(q, 27 + a * 9);
     sum[s] = s0 - bias; sum[s + 16] = s1 - bias; sum[s + 32] = s2 - bias; sum[s + 48] = s3 - bias; sum[s + 64] = s4 - bias;
     sum[s + 80] = s5 - bias; sum[s + 96] = s6 - bias; sum[s + 112] = s7 - bias; sum[s + 128] = s8 - bias;
-    int kinds = ((marks & IS_FIRM) != 0u ? 8 : 0) | ((marks & IS_WHOLE) != 0u ? 16 : 0);
-    sum[r] = ivec4(r0 - bias, held_ & 7 | kinds); sum[r + 48] = ivec4(r1 - bias, held_ >> 3 & 7 | kinds); sum[r + 96] = ivec4(r2 - bias, held_ >> 6 | kinds);
+    int kinds = ((marks & IS_FIRM) != 0u ? 8 : 0) | near_ | int(rough << 25);
+    sum[r] = ivec4(r0 - bias, held_ & 7 | kinds); sum[r + 48] = ivec4(r1 - bias, held_ >> 3 & 7 | kinds); sum[r + 96] = ivec4(r2 - bias, held_ >> 6 & 7 | kinds);
     if (readers == 0u) return;                          // only images: their nodes count only where somebody else reads them
     ivec3 l = cell_local(cell) + ivec3(a - 1, 0, 0);
     Corner c = corner_of(cell >> 9, cell_local(cell));
@@ -169,6 +176,7 @@ ivec4 m = ivec4(0);
 ivec3 r = ivec3(0);
 bool still_ = false;
 int marks_ = 0;
+uint rough_ = 0u;                                      // its uppermost seven bits: 1 + 126 x friction of the roughest solid in one piece around the node; 0: there is none
 // All 27 cells lie in the eight bricks around this corner. at_: which of these bricks (upper half), and the cell in it, added up from three axes
 void take(uvec4 near_, int at_, uint now, int k) {      // what this cell counts for its node k
     int b = at_ >> 16;
@@ -179,7 +187,7 @@ void take(uvec4 near_, int at_, uint now, int k) {      // what this cell counts
     int q = int(used & INDEX), line = sum_of(q, 27 + k / 3 * 3), z = k % 3;
     m += sum[sum_of(q, k)];
     ivec4 full = sum[line];
-    r.x += full[z]; still_ = still_ || (full.w >> z & 1) != 0; marks_ |= full.w;
+    r.x += full[z]; still_ = still_ || (full.w >> z & 1) != 0; marks_ |= full.w; rough_ = max(rough_, uint(full.w));
 #if HEAT == 1
     r.y += sum[line + 16][z]; r.z += sum[line + 32][z];
 #endif
@@ -225,29 +233,36 @@ void main() {
     else {
         float per_ = exact_rcp(float(m.w));
         vec3 v = vec3(float(m.x) * per_, float(m.y) * per_, float(m.z) * per_);
-        if (brick_has_walls(n) && (marks_ & 24) != 8) {
+        if (brick_has_walls(n) && (rough_ >= 1u << 25 || (marks_ & 8) == 0)) {
             Planes w = walls_of(n);
             float some = 0.25 * level_of(region_level(int(brick[slot * BRICK].x >> 15))).weight;
             for (int k = 0; k < w.have; k++) {
                 Wall one = wall_in(w, k);
-                float vn = exact_dot(v, one.n), takes = 0.0;
-                if (marks_ >= 16) {
-                    // Here the ground stops solids: a node in it (it lies in the middle of its cell, and from there the walls are measured) never moves deeper. In the
-                    // last quarter of a cell above the ground that begins little by little. And up to 1.5 cells above it a landing costs a little of the motion down
-                    // and up: else iron would ring for seconds. All of it only ever takes motion away, so whatever falls hops lower each time. And the ground counts
-                    // as full there: wood that lies on it gets no air from below.
-                    float least = one.at > 0.0 && one.at < 1.5 ? LANDING : 0.0, below = 0.5 - 0.6667 * one.at;
-                    if (vn < 0.0) takes = 1.0 - 4.0 * one.at;
-                    takes = takes > 1.0 ? 1.0 : takes > least ? takes : least;
+                float vn = exact_dot(v, one.n);
+                if (rough_ >= 1u << 25) {
+                    // The ground stops a solid in one piece here, bit by bit: this node carries the bits around it no farther to the wall in this step than there is room
+                    // under the nearest of them (its surface, a quarter of a cell in front of its middle). So a block comes to lie exactly on the ground, wherever that
+                    // is between the nodes, and nothing is thrown back. Friction as in nature: at most `slip` times what the ground takes here holds it back along the
+                    // ground. And the ground counts as full there: wood that lies on it gets no air from below.
+                    int close = marks_ >> (4 + 7 * axis_of(one.n)) & 127;
+                    float below = 0.5 - 0.6667 * one.at;
+                    if (close != 0 && one.at < 0.6) {
+                        int k = findLSB(close);
+                        float took = (k == 0 ? 0.0 : float(1 << k) * -0.00390625) - vn;
+                        if (took > 0.0) {
+                            vec3 along = v - vn * one.n;
+                            float u2 = exact_dot(along, along), holds = u2 > 1.0e-14 ? float(rough_ - (1u << 25) >> 25) * 0.007936508 * took * exact_rsq(u2) : 0.0;
+                            v = v + took * one.n - (holds > 1.0 ? 1.0 : holds) * along;
+                        }
+                    }
                     if (below > 0.0 && fill < 1.0) { fill = fill + below; if (fill > 1.0) fill = 1.0; }
-                    v = v - (takes * vn) * one.n;
                 } else if (one.at < 0.0) {
                     // Only liquid here: a node in the ground hardly moves to the wall or away from it. Where drops left a gap at the wall, it would else push those above
                     // it away, and not pull them in as its mirror image in front of the wall does: but there the grid has no node. The gap would stay, and the water
                     // would be driven up every slope. A quarter of what the weight does in a step is left alone: so much moves when water is pressed together
                     // evenly, and without it a column of water would swing for ever. Only while it is slow: nothing may stick to a wall.
                     float over = vn > some ? vn - some : vn < -some ? vn + some : 0.0;
-                    takes = 2.0 - 50.0 * abs(vn);
+                    float takes = 2.0 - 50.0 * abs(vn);
                     if (takes > 0.0) v = v - ((takes > 1.0 ? 1.0 : takes) * over) * one.n;
                 }
             }
@@ -521,8 +536,8 @@ void main() {
     if (held(o.wear)) v = vec3(0.0);
     else if (brick_has_walls(cell)) {
         Planes w = walls_of(cell);
-        float push = l.slip > 0.0 ? l.press * (exact_rcp(o.J) - 1.0) : 0.0, cling = CLINGS * float(here.every);
-        for (int k = 0; k < w.have; k++) { Wall one = wall_in(w, k); float dist = wall_far(one, f); if (dist < 1.5) wall_stop(v, G, o.v, one, dist, l.slip, push, cling, slope.w); }
+        float push = l.slip > 0.0 ? l.press * (exact_rcp(o.J) - 1.0) : 0.0, cling = CLINGS * float(here.every), rest = l.slip == 0.0 ? GAP : l.shape > 0.0 && !is_grains(l) ? REST : 0.0;
+        for (int k = 0; k < w.have; k++) { Wall one = wall_in(w, k); float dist = wall_far(one, f); if (dist < 1.5) wall_stop(v, G, o.v, one, dist, rest, l.slip, push, cling, slope.w); }
     }
     ivec3 move = near(vec3(within(v.x, 0.9), within(v.y, 0.9), within(v.z, 0.9)) * 16777216.0);
     v = vec3(move) * P24;

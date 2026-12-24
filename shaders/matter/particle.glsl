@@ -84,7 +84,8 @@ const float GAP = 0.1;
 // What runs up a slope, a wave on the beach, loses this share of its speed on a way as long as it is deep: far more than on sand in nature, and without it waves
 // would run up the whole beach. Not what runs down or over level ground: a breaking dam is as fast as in nature.
 const float ROUGH = 0.08;
-const float LANDING = 0.05;         // share of the motion towards and away from the ground that a solid loses close above it in 1/360 s
+// The surface of a solid in one piece lies this far in front of the middle of its outermost bits: bits stand half a cell apart, so that is a quarter of a cell.
+const float REST = 0.25;
 const float CLINGS = 0.016666668;   // share of the slowest motion along a wall that the friction of a liquid takes away in 1/360 s
 bool brick_has_walls(int cell) { return brick[(cell >> 9) * BRICK].w != 0u; }
 // No arrays with a changing index here: on phones they live in slow memory and push everything else out there too.
@@ -92,12 +93,21 @@ struct Planes { uvec4 a; uvec2 b; int have; };
 Planes walls_of(int cell) { uvec4 b = wall[cell * 2 + 1]; return Planes(wall[cell * 2], b.xy, int(b.w)); }
 Wall wall_in(Planes w, int k) { uvec2 u = k == 0 ? w.a.xy : k == 1 ? w.a.zw : w.b; return wall_of(u.x, u.y); }
 float wall_far(Wall w, vec3 f) { return exact_dot(w.n, vec3(f.x - 0.5, f.y - 0.5, f.z - 0.5)) + w.at; }     // f: place in the cell
+// How near a solid comes to this wall, for the nodes that will move it (step.comp, PASS 2). One of seven bits says it, and all above are set too: when cells put
+// theirs together (or), the lowest one left is that of the nearest bit. Bit 0: nearer than 1/128 cell (half a millimetre), bit k: nearer than 2^k / 128. Seven
+// bits per axis: a wall counts for the axis that it faces most, so a block that lies on the ground still gets close to a wall beside it.
+int axis_of(vec3 n) { float x = abs(n.x), y = abs(n.y), z = abs(n.z); return y >= x && y >= z ? 1 : x >= z ? 0 : 2; }
+int nearness(Wall w, vec3 f) {
+    float room = wall_far(w, f) - REST;
+    int k = room < 0.0078125 ? 0 : int(floatBitsToUint(room) >> 23) - 119;
+    return k > 6 ? 0 : (127 << k & 127) << (4 + 7 * axis_of(w.n));
+}
 // Never come closer to a wall than it is far. What is inside is let out slowly. Friction for what was taken away there and
 // for the pressure (push, as in law_ask) with which the lowest layer lies on the wall. What friction holds back along the
 // wall is also taken out of the gradient: else the shape would remember a stretch that never happened, and grow forever.
-void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float slip, float push, float cling, float full) {
+void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float rest, float slip, float push, float cling, float full) {
     vec3 n = w.n;
-    float room = slip == 0.0 ? dist - GAP : dist, vn = exact_dot(v, n), free = room < -0.05 ? 0.05 : -room, took = 0.0;
+    float room = dist - rest, vn = exact_dot(v, n), free = room < -0.05 ? 0.05 : -room, took = 0.0;
     if (vn < free) { took = free - vn; v = v + took * n; vn = free; }
     if (slip == 0.0) {                                  // a liquid: slow, it clings to its bed, and so it comes to rest; fast, it slides
         // What the wall stopped did not move away from it either. Else a layer that lies pressed on the ground would believe that it
@@ -115,7 +125,7 @@ void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float sl
         v = v - (k > 0.5 ? 0.5 : k) * along;
         return;
     }
-    if (dist < 1.0) {
+    if (rest != REST && dist < 1.0) {                   // grains; a solid in one piece rubs on the ground in the nodes (step.comp, PASS 2), where the ground carries it
         float load = 0.5 * push, own = vn - exact_dot(was, n);
         if (own > load) load = own;
         if (load > 0.0) took = took + load * (dist < 0.5 ? 1.0 : 2.0 - 2.0 * dist);
@@ -248,7 +258,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
     const bool shared_ = EDGE == 1;
     bool still = held(o.wear);
     float lets = l.shape > 0.0 ? 0.0 : 0.01;
-    uint firm = l.shape > 0.0 ? is_grains(l) ? IS_FIRM : IS_FIRM | IS_WHOLE : 0u;
+    uint firm = l.shape > 0.0 ? is_grains(l) ? IS_FIRM : IS_FIRM | IS_WHOLE | uint(near(1.0 + l.slip * 126.0)) << SLIPS : 0u;
     if (still && !tied(o.extra)) room = HOLDS;          // a nail in a cloth is no wall: beside it the cloth would seem to lie on something
     else if (room > 4.0) room = 4.0;                    // a gas that was let in much too dense: sums must not run over
 #if HEAT == 1 && PASS == 0
