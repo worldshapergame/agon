@@ -105,9 +105,9 @@ calculated. In a list one byte per player is added:
   fixed number of ticks per picture: it runs as many as are missing, for at most three times as long as everything else in the
   picture took, and never longer than 0.6 s. While it is behind it also waits for its chip inside a picture; without that only
   four ticks would fit into one in a world with loose matter (`core::LATE`).
-- **Behind is said aloud:** from 2 seconds on "This device is 6 s behind the others. What you see is old. It is catching up.", with
-  a new number every 5 seconds for as long as it lasts, beside the own name on the page *Play together*, and at the end "This
-  device has caught up with the others". If it gets no better: "It is too slow for this world".
+- **Behind is said aloud:** from 2 seconds on "You are 6 s behind the others. What you see is old. This device is catching up.", with
+  a new number every 5 seconds for as long as it lasts, beside the own name on the page *Play together*, and at the end "You
+  have caught up again". If it gets no better: "This device is too slow for this world".
 - **A slow device** first lowers the size of its inner picture. If matter itself is too much for it, it
   reports that, and the host lowers `limits.awake_matter` by command: everyone's moving matter gets a little
   coarser at the same tick. The host may instead set a lowest value; a device that cannot keep up with it

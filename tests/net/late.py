@@ -9,6 +9,7 @@ A mod of the host counts its ticks, both screens write the number down twice a s
 Not one of the tests that always run. First: python3 tools/phone.py on android-16. Afterwards: python3 tools/phone.py off
   late.py --pour      also part 3
   late.py --short     part 1 takes 8 s instead of 40
+  late.py --again     not the first start on this phone: its driver keeps what it has made of the shaders
   late.py --at-once   joins while the first picture of the land is still being made. Without it the phone joins afterwards: with 0.0.29 this picture is one piece of work of up to 54 s on a phone without a graphics chip"""
 import re
 import shutil
@@ -72,7 +73,7 @@ def watch(clock, ben, seconds, name='', until=None):
     out, begun, said, line = [], time.time(), 0, len(ben.game.lines)
     while time.time() < begun + seconds:
         time.sleep(0.1)
-        new = [x for x in ben.game.lines[line:] if 'This device' in x]
+        new = [x for x in ben.game.lines[line:] if 'behind the others' in x or 'You have caught up' in x]
         if name and len(new) > said:
             said = len(new)
             print(f'    {time.time() - begun:5.1f} s, the phone says: {new[-1]}', flush=True)
@@ -104,7 +105,10 @@ def main():
     game = on_phone.Finger(start=False)
     on_phone.root(game.device)
     game.stop()
-    game.device.shell(f'pm clear {on_phone.phone.APP}')
+    if '--again' in sys.argv:                                       # the shaders of the start before stay
+        game.device.shell(f'rm -rf {on_phone.FOLDER}/worlds {on_phone.FOLDER}/net {on_phone.FOLDER}/mods')
+    else:
+        game.device.shell(f'pm clear {on_phone.phone.APP}')
     game.start()
     with whole.Play(OUT / 'ana', (640, 600)) as ana, on_phone.Play(game) as ben:
         ana.start()
@@ -163,6 +167,9 @@ def main():
             print('    12 s more: ' + row(watch(clock, ben, 12, 'heavy')), flush=True)
             ben.picture('late')
         clock.on = False
+        for x in ben.game.lines:
+            if 'longest piece' in x or 'behind the others' in x or 'You have caught up' in x:
+                print('    log of the phone:', x[:150])
     print('ok' if not late else f'FAILED: {len(late)} of the last 20 seconds were 2 s behind or more')
     return 1 if late else 0
 

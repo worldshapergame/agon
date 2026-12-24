@@ -221,10 +221,10 @@ fn ::main() {
     frames(110);
     must(lg.news.len == 0, str("less than two seconds behind is nobody's business: ", lg.news));
     frames(70);
-    must(has(lg.news, "This device is 2 s behind the others") || has(lg.news, "This device is 3 s behind the others"), str("the guest is told: ", lg.news));
-    must(has(lg.news, "It is catching up."), "at first there is hope");
+    must(has(lg.news, "You are 2 s behind the others") || has(lg.news, "You are 3 s behind the others"), str("the guest is told: ", lg.news));
+    must(has(lg.news, "This device is catching up."), "at first there is hope");
     frames(600);
-    must(has(lg.news, "It is too slow for this world."), str("then not any more: ", lg.news));
+    must(has(lg.news, "This device is too slow for this world."), str("then not any more: ", lg.news));
     must(person_row(lg, pair::g, ug, pair::s2, "Ana", "builds, you, 1"), "beside the own name");
     print("too slow: \"", lg.news, "\"");
     lg.news = "";
@@ -232,7 +232,7 @@ fn ::main() {
     var frames_back = 0;
     while session::behind(pair::s2) >= 1.0 && frames_back < 600 { frames(1);  frames_back += 1; }
     frames(3);
-    must(has(lg.news, "This device has caught up with the others|"), str("the guest is told that it is over: ", lg.news));
+    must(has(lg.news, "You have caught up again|"), str("the guest is told that it is over: ", lg.news));
     frames(120);
     must(pair::wrong == 0 && person_row(lg, pair::g, ug, pair::s2, "Ana", "builds, you"), "the same world goes on");
     print("caught up after ", frames_back, " pictures: \"", lg.news, "\"");

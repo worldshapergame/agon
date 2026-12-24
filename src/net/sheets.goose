@@ -133,13 +133,13 @@ fn silent_line(n: Net&, s: const session::Session&) {
     tell(n, str(if p.address.len == 0 { "This device is in no network. " } else { "No answer from the host. " }, "Waiting for ", left, " s more"));
 }
 // Guest: this device needs longer for the world than the others, so what it shows is old. Said when it is more than two seconds, again every five seconds for as long as it lasts, and at the end.
-// The note of `app` stays longer than five seconds, so it is there all the time, with a new number each time.
+// The first line has to fit into that of a phone (30 letters): a mod's panel may lie over the second one. The note of `app` stays longer than five seconds, so it is there all the time, with a new number each time.
 fn late_line(n: Net&, s: const session::Session&) {
     let p .= n.sheet;
     if n.hosting || n.state != State.In || s.worlds == 0 || p.silent > 0 { p.late = false;  p.late_since = -1.0;  return; }
     let far = session::behind(s);
     if far < (if p.late { 1.0 } else { 2.0 }) {
-        if p.late { p.late = false;  tell(n, "This device has caught up with the others"); }
+        if p.late { p.late = false;  tell(n, "You have caught up again"); }
         p.late_since = -1.0;
         return;
     }
@@ -147,7 +147,7 @@ fn late_line(n: Net&, s: const session::Session&) {
     if n.now < p.late_next || p.news.len > 0 { return; }
     let slower = n.now - p.late_since > 5000.0 && far > p.late_last - 0.5;       // no better than five seconds ago
     p.late = true;  p.late_next = n.now + 5000.0;  p.late_last = far;
-    tell(n, str("This device is ", (far + 0.5) as! i32, " s behind the others\n", if slower { "It is too slow for this world. What you see is old." } else { "What you see is old. It is catching up." }));
+    tell(n, str("You are ", (far + 0.5) as! i32, " s behind the others\n", if slower { "What you see is old. This device is too slow for this world." } else { "What you see is old. This device is catching up." }));
 }
 fn who_came(n: Net&, s: const session::Session&) {                          // "Ana is here now", "Ana has left"
     let p .= n.sheet;
