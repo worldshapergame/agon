@@ -189,6 +189,22 @@ In the first pictures of try 0 the pass `learn 1` takes seconds on the virtual p
 - **The first look goes to the chip in 48 small pieces** instead of one big one, each with the work of a usual frame, the same rays and at most the same number of pages. That is try 2 of the search. The search asks with rays in all 48 pieces, this branch only in every fourth, so its pieces are never heavier than those of try 2.
   Price, old and new running at the same time (`world/live`, 12 jumps of up to 1,000,000 km): 41.5 s before, 43.7 s now, 0 holes in both. A first version asked 48 times and was more than twice as slow; the measurement found it. **38 of 38 world tests passed** with exactly this code (`3f8a788`, 08:47 to 08:57, 560 s).
 
+### The same crash on the virtual phone, and what keeps it away (2026-12-24, from 10:03)
+
+**How it was measured.** One test app: v0.0.28 (`c58c7d9`), WS6 `e6cb773`, this branch, and a switch that says which version of the first picture a start is. Every try is a fresh start with all data of the app deleted and the same world (seed 4711), so each counts like a build of its own.
+The virtual Android 11 has the size of the Xiaomi's screen (1280 x 2772) and **one processor core**, which also does the work of the graphics chip: that is the slow driver. "The driver gives up" is pretended (`AGON_WEAK` of WS6): a piece of work of more than **1.7 s** loses the chip.
+Why 1.7 and not 2: the old way takes 2.0 s in one piece here, exactly at the limit, and would fall to one side or the other by chance. 1.7 s here is the same as 2 s on a chip that is 18 % slower.
+
+| Try | What is different | rough view | first real picture on the screen | driver gave up, or stayed | longest piece of work | longest standstill |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | as it was when the phone crashed: the land and the light of the first picture in one piece | 17.3 s | never | **gave up 1.8 s after the real picture began** (30.5 s) | below 50 ms | 2.9 s |
+| 2 | land in 48 pieces, all in one frame (my version of this morning); light in one piece | 14.0 s | 27.6 s | stayed | 1430 ms | 3.0 s |
+| 3 | land in 192 pieces, spread over frames; light in one piece | 15.6 s | 33.6 s | stayed | 1251 ms | 1.4 s |
+
+Seconds count from the tap on *Start*. Longest piece and standstill come from a second round without a limit.
+
+**Not finished:** the other tries are running.
+
 ### For WS6: exact lines (`src/render/render.goose` of `bf2d5fb`)
 
 1. **`run_pass`, line 277: the whole light of a picture is still one piece of work.** In the search every pass can be one of its own (try 3). In your file that is one new line below line 277, for the first pictures only, when everything is new and slow:
@@ -207,7 +223,21 @@ In the first pictures of try 0 the pass `learn 1` takes seconds on the virtual p
 - **The world is safe.** It is saved right before the first real picture, the moment in which a driver may give up, and opened again from there. *Back to the start page* then offers *Continue* with its name.
 - **The report** (`graphics-report.txt`): version, chip, driver, screen, size of the light, the last pass, for how many milliseconds the chip had worked on that piece, and the driver's own words if it has some. No names, nothing about the world.
 - **How it knows the pass:** the chip itself writes a number at the start of every pass (`mark` in `vk_frame.c`). After a crash that number is still there.
-- **Run:** in a window on the PC with a pretended loss: the card came 0.7 s after it, *Try again* brought the real picture back, *Back to the start page* the start page, the report was written. **Not run:** on Android, with a real crash, `tests/app/lost_test.py`, and the last change (*Continue* on the start page: only translated, 0 errors).
+- **Run on Android** (2026-12-24, 09:55; virtual Android 11 set to 1280 x 2772 like the Xiaomi, the patch on WS6 `bf2d5fb`, the driver was made to give up in the pass `bounce` of the first real picture):
+
+  | Step | What came |
+  | --- | --- |
+  | *Start* | the rough view, the loading line |
+  | first real picture | the driver gives up; after 0.4 s Agon has opened it again; the card, picture below |
+  | *Send a report* | Android's sharing window with `graphics-report.txt` |
+  | *Try again* | the real picture is tried again, the driver gives up again after 9 s, the card comes again |
+  | *Back to the start page* | the start page with *Continue, World 1*. Agon never ended |
+
+  **What is pretended:** only the moment of the crash. The driver was healthy. With a real crash the card looks the same, but whether the Adreno's driver lets Agon open it again is not known.
+- **Run on the PC:** the same in a window. **Not run:** `tests/app/lost_test.py` with the patch.
+- **What WS6 has built since** (`e6cb773`): after a crash the light goes one step down by itself and the game goes on, and a card *Send the log?* comes. That is better than a card that asks, as long as a simpler picture is left. The patch does not fit on that version any more. What is still worth taking from it: the world is saved right before the first real picture (`kept_once`), and *Continue* on the start page (`to_start`). **WS6 decides.**
+
+![On Android: The picture stopped](../../images/4744203-20261224-0956-android11-driver-gave-up-the-card.png)
 
 ### For WS8 and whoever owns `src/ui`: found on the way
 
