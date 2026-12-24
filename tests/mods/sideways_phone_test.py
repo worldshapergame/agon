@@ -55,6 +55,7 @@ def main():
     root(device)
     game.stop()
     device.shell(f'pm clear {phone.APP}')
+    device.shell('settings put secure show_ime_with_hard_keyboard 1')              # a virtual phone has a real keyboard, and newer Androids show none on the screen then
     game.turn(0)
     game.start()
     try:

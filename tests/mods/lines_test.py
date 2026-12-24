@@ -71,7 +71,7 @@ def main():
             short = sorted({line.split('ends with dots: ', 1)[1] for line in p.game.lines if 'ends with dots: ' in line})
         print(f'  {wide} x {high}: {len(short)} texts end with dots', *short, sep='\n    ')
         assert not short, 'a text runs off the screen'
-    assert seen >= 11 * len(sizes), f'only {seen} pages were seen'
+    assert seen == len(PAGES) * len(sizes), f'only {seen} pages were seen'
     print(f'ok      {seen} pages in {len(sizes)} narrow windows: every text is there to its end')
 
 
