@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 05:25 UTC)
+## Handover (read this first; refreshed 2026-12-24, 05:23 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
@@ -80,9 +80,9 @@
 
   | No. | What is wrong | Who can cure it |
   | --- | --- | --- |
-  | 1 | The game of the base does not show *Play together* at all (`HAS_NET = false`, also in 0.0.21) | WS1: `ws8-for-ws1.patch` is in its branch (`f2adfaf`), it waits for WS1's landing. After it `ws8-for-ws1-rest.patch` |
-  | 2 | Name, volume and layout of the controls are lost with every start | name: `ws8-for-ws1-rest.patch`; the others: WS1 and WS2 |
-  | 3 | Names over heads are not drawn: `ui::text_at` is empty in the stand-in | WS1 or WS7: `ws8-names-over-heads.patch`, tried in two real windows; fits WS1's `731badf`, too |
+  | 1 | The game of the base does not show *Play together* at all (`HAS_NET = false`; seen in two windows of exactly 0.0.24) | only WS1's landing is missing: its branch `f1d26aa` has the pages always there |
+  | 2 | Name, volume and layout of the controls are lost with every start | the name is cured on WS1's branch (`65e653a`), comes with its landing; the others: WS1 and WS2 |
+  | 3 | Names over heads are not drawn: `ui::text_at` is empty in the stand-in | cured on WS1's branch (`65e653a`), comes with its landing |
   | 4 | The host's whole **device** is gone (switched off, out of the Wi-Fi) and only one guest is left: it waits for a minute. When only the game died: 5 s | on purpose: one alone cannot know whether its own line is broken |
   | 5 | A world that differs: the matter, and what belongs to no region, come again as a whole | WS4: `matter::write` for single regions, plan `ws8-packets-and-joining.md` §6f, half 2 |
   | 6 | Gravity, air, heat and sea of a saved world do not reach the matter | patch `ws8-when-ws4-lands.patch` is ready, waits for WS4 in the base |
@@ -228,7 +228,7 @@ If something else comes out, stop there: until step 8 nothing has left this comp
 **Do all of it in one turn.** When a turn begins, the system takes over git's data of every second folder, and git then refuses to work there (*dubious ownership*, seen on 24 December, 05:14). So a landing folder of the
 last turn is useless, and a landing that is still running when the next turn begins would stop with the same words (not tried).
 
-**Rehearsed on 24 December, 05:20 to 05:25, with these lines:** steps 1, 2, 5, 6, 7 here; steps 3 and 4 in a clone, with WS1's newest (`f1d26aa`, 05:19) in the place of the base; step 8 with `scripts/test.py` instead of
+**Rehearsed on 24 December, 05:20 to 05:22, with these lines:** steps 1, 2, 5, 6, 7 here; steps 3 and 4 in a clone, with WS1's newest (`f1d26aa`, 05:19) in the place of the base; step 8 with `scripts/test.py` instead of
 `scripts/land.py`; step 10 on the landing of 0.0.24. The rehearsal found one wrong line in step 5, it is repaired. Not rehearsed: the push itself, which is what landed 0.0.24.
 
 0. In every new terminal first:
@@ -295,7 +295,8 @@ last turn is useless, and a landing that is still running when the next turn beg
    → at the end, after about 30 minutes: `112 tests, all passed`, `Agon-v0.0.26.apk`, `landed … in freebuff-base on GitHub`.
    Between `── APK` and `landed` do not commit or push in my own folder: for these seconds its HEAD points to the landing.
    `FAILED`: the base is untouched; read the lines behind it. `another chat was faster`, or `ls-remote` shows another commit than step 2: somebody else landed. Stop with
-   `kill -TERM -- -$(cat $LOG.pid)`, tell the owner, begin again at step 2
+   `kill -TERM -- -$(cat $LOG.pid)`, tell the owner, begin again at step 2. For a second try the landing gets a new branch, because the old one may hold a commit of the first try. In step 5 this line stands
+   for both lines with `$ME-land` (tried, too): `git worktree add -b $ME-land2 build/others/land $ME`
 10. Is it really in, and only what was tested?
     ```bash
     git fetch -q $GH +refs/heads/freebuff-base:refs/agon/base
