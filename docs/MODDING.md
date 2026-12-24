@@ -899,7 +899,8 @@ so a mistake in a mod or in the compiler cannot hurt the game (`native/mod/shade
    Reading and writing outside of a buffer does nothing bad (`robustBufferAccess`).
 4. `matter.glsl` hooks change the simulation, so they go through the exact pass (`ARCHITECTURE.md` §11): it makes every `+ − ×` give the
    same bits on all devices and names the line of anything it cannot promise.
-5. A mod with a mistake is left out, with its file, its line and a plain sentence. All others are built without it.
+5. A mod with a mistake is left out, with its file, its line and a plain sentence. All others are built without it. Its hook is out of the
+   picture until it is repaired; an older version of it does not stay, as it does with code.
 6. The result lies in `cache/shaders/`, so the next start does not compile. The driver makes the new pipelines in the background. The
    picture goes on as it was until all of them are ready, then they change between two pictures (`src/mods/hooks.goose`).
 

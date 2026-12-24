@@ -276,8 +276,8 @@ def main():
         if (ROOT / 'shaders/mod/sky.glsl').exists():
             (sky := FILES / 'mods/me.aurora/shaders').mkdir(parents=True)
             (sky / 'sky.glsl').write_text(SKY.format('light'))
-            p.until(lambda: p.has('aurora') or p.has('Aurora'), 'the new mod in the list')
-            p.turn_on('aurora' if p.has('aurora') else 'Aurora', 'aurora')
+            time.sleep(0.5)                                        # it is noticed after 0.2 s
+            p.turn_on('aurora', 'aurora')
             at = p.until(lambda: p.has('Turn on'), 'the question before graphics code runs')
             p.picture('graphics-question')
             line, begun = len(game.lines), time.time()
@@ -290,7 +290,7 @@ def main():
             well('a mistake in a hook is named:', 'there is no lihgt here' in said, said.split('agon: ', 1)[-1])
             line, begun = len(game.lines), time.time()
             (sky / 'sky.glsl').write_text(SKY.format('light * 2.0'))
-            p.says('graphics code of mods', 30, line)
+            p.until(lambda: any(re.search(r'graphics code of mods: [1-9]', x) for x in game.lines[line:]), 'the repaired hook', 30)       # "0 shaders" may still come from the mistake
             well('repaired: the hook is in the picture again after', True, f'{(time.time() - begun) * 1000:.0f} ms')
         else:
             notes.append('no shader of the engine has a hook yet (docs/status/ws2-for-ws6.patch)')

@@ -53,6 +53,11 @@ def together(play):
     """From wherever we are to the page Play together."""
     there = lambda: play.has('Open this world') or play.has('Stop sharing') or play.has('Leave')
     taps = 0
+    begun = time.time()                                            # the world is still arriving: its page has only the button Cancel, and stays
+    while play.has('Cancel') and not there() and time.time() < begun + 40:
+        time.sleep(0.05)
+    if time.time() - begun > 1:
+        print(f'  NOTE: the world was still arriving for {time.time() - begun:.1f} s')
     for _ in range(12):
         if there():
             if taps > 1:
