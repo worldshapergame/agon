@@ -60,7 +60,7 @@ root struct Net {
 
     // the host goes away, somebody comes back: heir.goose
     family: Heir[16] = [Heir { .. }; 16], secret: u8[16] = [0; 16], has_secret: bool = false, telling: u8[>..] = [], told_ms: f64 = -1.0,
-    host_slot: i64 = -1, seen_host: u8 = 0, said_goodbye: bool = false, lost_ms: f64 = 0.0, calling: i64 = -1, waits_for_call: bool = false,       // guest: whose guest; who is called
+    host_slot: i64 = -1, seen_host: u8 = 0, said_goodbye: bool = false, lost_ms: f64 = 0.0, listens: bool = false, refused: i32 = 0, calling: i64 = -1, waits_for_call: bool = false,       // guest: whose guest; who is called. listens, refused: `is_gone`
     gathering: bool = false, gather_until: f64 = 0.0, missing: u32 = 0, missing_until: f64 = 0.0, steps_down: f64 = -1.0,                          // the next host: who has not come yet
 
     // Nearby
@@ -90,6 +90,7 @@ fn clean(n: Net&) {
     n.has_secret = false;  n.telling.clear();  n.told_ms = -1.0;  n.host_slot = -1;  n.said_goodbye = false;  n.calling = -1;  n.waits_for_call = false;
     n.gathering = false;  n.missing = 0;  n.steps_down = -1.0;
     n.next_list = 0;  n.age = 0;  n.leaving = 0;  n.heap_limit = 4194304;  n.addresses.clear();  n.question = 0;
+    listen(n, false);
     if n.socket >= 0 { c_close(n.socket);  n.socket = -1; }
     if n.call >= 0 { c_close(n.call);  n.call = -1; }
     n.open = false;  n.hosting = false;

@@ -162,7 +162,8 @@ player (`ARCHITECTURE.md` §4.7). Regions nobody is near lie in the world file o
 - **The host vanishes:** after 5 seconds the next host takes over from its own last tick. World code goes
   back at most 10 seconds; the world itself loses nothing that had reached a guest. At least two devices must
   have lost the host: one alone may only have lost its own line. If only one guest was there, it waits for a
-  minute and then goes on alone.
+  minute and then goes on alone. It does not have to wait if the host's device itself says that no program
+  listens there any more (the game crashed, or the system ended it): then it goes on after five seconds, too.
 - **Somebody comes back:** a device is known by its key, so it gets its old place and its old role. If it has
   missed no more than 30 seconds, it goes on in its own world and only gets what is missing.
 - **Whoever the host sends away** does not go on, not even alone, and does not learn where the others are.
@@ -249,7 +250,7 @@ Details:
 
 Built with WS7's UI toolkit, one sheet, the same on phone and PC. Quick menu → **Play together**.
 
-**Open: three taps** (menu, Play together, Open this world):
+**Open: three taps** (menu, Play together, Open this world to others):
 
 ```
 ┌────────────────────────────────────────────────┐

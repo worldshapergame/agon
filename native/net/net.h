@@ -12,6 +12,8 @@ int32_t net_port(int32_t socket);
 void net_close(int32_t socket);
 bool net_send(int32_t socket, const NetAddress *to, Bytes bytes);      // false: the line is full or there is none
 int32_t net_receive(int32_t socket, NetAddress *from, Out out);        // bytes of the next packet; -1: none is waiting
+void net_hear_refusals(int32_t socket, bool on);                        // whether the system tells when a device answers "nobody listens at this port". Off at first: it disturbs sending to others
+int32_t net_refusals(int32_t socket, const NetAddress *of);            // how many such answers this address has given since the last question
 bool net_shout(int32_t socket, int32_t port, Bytes bytes);             // to everybody in all networks this device is in
 void net_own_addresses(Out addresses);                                 // NetAddress of every network card that is up, port 0
 

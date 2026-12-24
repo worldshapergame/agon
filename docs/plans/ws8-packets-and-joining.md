@@ -141,7 +141,7 @@ address, right, and a secret of this session (parcel 11). Without that no guest 
 | leaves | It writes one more list, which it does not run itself: `NewHost`, `Leave`. It waits until everybody has confirmed that list, at most 0.6 s. Who runs it knows the new host |
 | hands over and stays (*Take it back*) | The same with `NewHost` alone; it runs that list, too, and is a guest from then on |
 | vanishes | After 5 seconds of silence the guests call the next one: the lowest place that has the whole world. Whoever is that waits for such a call. The secret of the session proves it. Two devices that have both lost the host are enough reason; one alone may just have lost its own line |
-| vanishes, and only one guest was there | It waits for a minute like today, then it goes on alone |
+| vanishes, and only one guest was there | It waits for a minute like today, then it goes on alone. **Shorter, if it is certain:** when a game has crashed or was killed but its device is still on, the system of that device answers every packet with "nobody listens at this port" (ICMP). After 1.5 s of silence the guest lets its own system report such answers (`net_hear_refusals`: `IP_RECVERR` on Linux and Android, `SIO_UDP_CONNRESET` on Windows). Three of them and five seconds of silence: it goes on. A broken line of its own brings no such answer, so it still waits then. Some firewalls keep the answer back: then a minute, as before |
 
 - Each candidate is called for 4 seconds, then the one after it. If the old host is heard again before somebody has answered, nothing happened.
 - The new host first **gathers**, for at most 1.5 seconds: a guest that has newer lists than it hands them over (parcels 12 and 13). So nothing is lost that

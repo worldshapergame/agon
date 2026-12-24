@@ -8,6 +8,7 @@ import binary;
 namespace net;
 
 let HOST_AWAY = 5000.0;                 // milliseconds without a packet: the host has vanished
+let REFUSED = 3;                        // so many times the host's device has said that no program listens there: its game is gone, and not this device's own line
 let CALL_EACH = 4000.0;                 // so long one candidate is called, then the one after it
 let GATHER = 1500.0;                    // so long a new host waits for newer lists
 struct Heir {                           // somebody of this world: Net.family by place in the world
@@ -90,11 +91,19 @@ fn candidate(n: const Net&, s: const session::Session&, k: i64) -> i64 {
     }
     return -1;
 }
+fn listen(n: Net&, on: bool) { if on != n.listens { n.listens = on;  n.refused = 0;  c_hear_refusals(n.socket, on); } }      // a host never does: one guest that is gone would disturb sending to the others
+// Guest: is it certain that the game of the host does not run any more? Only its device can say so, and only while it is on and reachable.
+fn is_gone(n: Net&, silence: f64) -> bool {
+    listen(n, silence > 1500.0 && n.peers[0].stage != Stage.Free);
+    if n.listens { n.refused += c_refusals(n.socket, n.peers[0].address); }
+    return n.refused >= REFUSED;
+}
 fn mind_the_host(n: Net&, s: session::Session&) {                           // guest, once per frame
     if !can_go_on(n, s) || n.host_slot < 0 { return; }
     if s.host.slot != n.seen_host { n.seen_host = s.host.slot;  if s.host.slot != n.host_slot { farewell(n); } }        // that tick has run
     let p .= n.peers[0];
     let silence = if n.said_goodbye { HOST_AWAY + n.now - n.lost_ms } else if p.stage == Stage.Free { KEEP_MS } else { n.now - p.heard };
+    let gone = is_gone(n, silence);
     if silence < HOST_AWAY {
         if n.calling >= 0 || n.waits_for_call { stop_calling(n);  n.state = if p.stage == Stage.In { State.In } else { State.Loading }; }
         return;
@@ -115,7 +124,7 @@ fn mind_the_host(n: Net&, s: session::Session&) {                           // g
         if n.calling >= 0 { stop_calling(n); }
         n.waits_for_call = !s.again;                                        // a world that is not right does not lead
         if n.said_goodbye && session::memory_comes(s, n.now - n.lost_ms) { return; }
-        if n.waits_for_call && (n.said_goodbye || many == 1 && silence > KEEP_MS - 2000.0) { take_over(n, s); }
+        if n.waits_for_call && (n.said_goodbye || many == 1 && (gone || silence > KEEP_MS - 2000.0)) { take_over(n, s); }
         return;
     }
     if n.calling != slot { call(n, slot); }
@@ -147,6 +156,7 @@ fn begin_lists(n: Net&, s: const session::Session&) {                       // t
     n.age = s.age;
 }
 fn take_over(n: Net&, s: session::Session&) {
+    listen(n, false);
     let before = n.host_slot;
     stop_calling(n);
     for &p in n.peers { p = Peer { .. }; }

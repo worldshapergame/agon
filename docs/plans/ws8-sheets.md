@@ -11,7 +11,7 @@ Three things came out differently than planned, see §2a.
 
 | State | Title | From top to bottom |
 | --- | --- | --- |
-| `Off`, `Lost` | Play together | what went wrong the last time, if anything; **Open this world** (only if one is open); a field *Address of a world*; the worlds nearby, a tap joins; "No world nearby is open yet." |
+| `Off`, `Lost` | Play together | what went wrong the last time, if anything; **Open this world to others** (only if one is open); a field *Address of another world*; the worlds nearby, *Join dunes*: a tap joins; "No world nearby is open yet." |
 | `Looking`, `Joining`, `AskMods`, `Loading` | Joining | what happens now: *Looking for it*, *Waiting for the host's yes*, *Comparing the mods*, *Loading the world, 45 %*; **Cancel** |
 | `In`, joining, no place in the world yet | name of the world | *Almost there. The newest pieces are still coming.*; **Cancel**. As soon as the own place is there, the page closes itself |
 | `Hosting` | Playing together | *Address 192.168.1.20* (a tap copies it); switches *People nearby can see this world*, *Ask me before someone joins*; *New people may: build* (a tap changes it); everybody with role and delay; **Stop sharing** |

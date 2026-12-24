@@ -262,17 +262,17 @@ fn ::main() {
     // The guest finds the world among those it has played before. Not when it is open nearby: then it stands there.
     lg.page = true;
     frames(3);
-    must(pair::g.sheet.before.len == 1 && sees(lg, "Dunes") && pair::g.sheet.before[0].host[..] == "Philomena" && pair::g.sheet.before[0].where[..] == "192.168.1.20", "played before");
+    must(pair::g.sheet.before.len == 1 && sees(lg, "Join Dunes") && pair::g.sheet.before[0].host[..] == "Philomena" && pair::g.sheet.before[0].where[..] == "192.168.1.20", "played before");
     pair::g.sheet.read = false;  pair::g.sheet.before = [];                // as after a new start: from the file
     frames(3);
     must(pair::g.sheet.before.len == 1 && pair::g.sheet.before[0].world[..] == "Dunes", "the file knows it, too");
-    tap(lg, eg, "Dunes");
+    tap(lg, eg, "Join Dunes");
     pair::g.addresses.push(pair::HOST);
     lh.page = true;
     wait_for(lh, "Let in Ana", 200);
     tap(lh, eh, "Let in");
     net_in();
-    print("played before: one tap on \"Dunes\", and Ana was at the door again");
+    print("played before: one tap on \"Join Dunes\", and Ana was at the door again");
 
     // Blocked: the host is not asked any more. Until the owner takes it back.
     lh.page = true;  lg.page = true;
@@ -329,7 +329,7 @@ fn ::main() {
     net::heard_call(pair::g, second, call);
     must(pair::g.found.len == 2, "two worlds, two lines");
     frames(2);
-    must(sees(lg, "Dunes"), "the world stands in the list");
+    must(sees(lg, "Join Dunes"), "the world stands in the list");
     pair::g.found.clear();
     net::leave(pair::h, pair::s);
     frames(5);

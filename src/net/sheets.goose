@@ -233,7 +233,7 @@ fn outside(n: Net&, s: session::Session&, u: ui::Ui&) {
             if i - near >= old.len { continue; }
             let x .= p.before[old[i - near]];
             var t: u8[>..] = [];
-            format(t, if x.world.len > 0 { x.world[..] } else { x.where[..] }, "\n");
+            format(t, ui::tr(u, "Join"), " ", if x.world.len > 0 { x.world[..] } else { x.where[..] }, "\n");       // the verb first: else nobody sees that a tap does something
             if x.host.len > 0 { format(t, x.host, ", "); }
             format(t, ui::tr(u, "played before"));
             if ui::button(u, t) { again = old[i - near]; }
@@ -242,16 +242,16 @@ fn outside(n: Net&, s: session::Session&, u: ui::Ui&) {
         if i >= n.found.len { ui::label(u, ui::tr(u, "No world nearby is open yet."));  continue; }
         let x .= n.found[i];
         var t: u8[>..] = [];
-        format(t, if x.name.len > 0 { x.name[..] } else { ui::tr(u, "A world") }, "\n");
+        format(t, ui::tr(u, "Join"), " ", if x.name.len > 0 { x.name[..] } else { ui::tr(u, "a world") }, "\n");
         if x.host.len > 0 { format(t, x.host, ", "); }
         format(t, x.players, " ", ui::tr(u, "of"), " ", x.most, " ", ui::tr(u, "players"));
         if ui::button(u, t) { go = i; }
     }
-    ui::field(u, ui::tr(u, "Address"), p.typed);
+    ui::field(u, ui::tr(u, "Address of another world"), p.typed);
     var where: u8[>..] = [];
     if again >= 0 { where.append(p.before[again].where); }
     if p.typed.len > 0 && ui::button(u, ui::tr(u, "Join this address")) { where.append(trim(p.typed)); }
-    let opens = can && ui::button(u, ui::tr(u, "Open this world"));
+    let opens = can && ui::button(u, ui::tr(u, "Open this world to others"));
     ui::card_end(u);
     var called: u8[..48] = "";
     if go >= 0 && go < n.found.len { put_address(where, n.found[go].address);  called = n.found[go].name; }

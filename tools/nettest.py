@@ -7,6 +7,8 @@
   nettest.py --spoil    the control: one guest changes its own world by hand. It must be noticed and repaired
   nettest.py --away     the host's process is killed after twelve seconds (kill -9). One of the three guests must go on with the same world. Then
                         the host's device comes back, is player 0 again and takes its world back
+  nettest.py --alone    twice one host and one guest without a line between them. One host is killed: its guest must go on after five seconds, and not after
+                        a minute, because the host's device says that nobody listens there any more. The other host only stands still: its guest must wait
   nettest.py --pieces   everybody places a saved piece that only this device has, while they play; one line breaks in the middle of it
   nettest.py --wild     with any of these: everybody does anything at random, many times more than a player can
   nettest.py --fast     with any of these: compiled like the game that is given to players; without it, with every check of the debug mode
@@ -21,6 +23,7 @@ import json
 import random
 import selectors
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -152,9 +155,54 @@ def middle(values, part=0.5):
     return values[min(int(len(values) * part), len(values) - 1)] if values else 0.0
 
 
+def alone(fast):
+    peer, box = build(fast)
+    box = box / 'run--alone'
+    shutil.rmtree(box, ignore_errors=True)
+
+    def start(pair, name, **options):
+        run = box / pair / name
+        run.mkdir(parents=True)
+        return subprocess.Popen([str(peer), f'name={name}', 'play=player', f'file={run / "ticks"}', *(f'{k}={v}' for k, v in options.items())],
+                                cwd=run, env=runner.environment(run), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    pairs = {}
+    for pair in 'killed', 'stopped':
+        host = start(pair, 'Host', host=1, seconds=32, seed=1, edits=100, goes_on=1)
+        port = int(host.stdout.readline().split()[1])
+        pairs[pair] = host, start(pair, 'Ana', to=f'127.0.0.1:{port}', seconds=30, seed=2)
+    time.sleep(8)
+    killed = time.time() * 1000
+    pairs['killed'][0].kill()
+    pairs['stopped'][0].send_signal(signal.SIGSTOP)              # its program is still there, it only does nothing: nobody may take its world
+    time.sleep(12)
+    pairs['stopped'][0].send_signal(signal.SIGCONT)
+    good = True
+    for pair, (host, guest) in pairs.items():
+        text = guest.communicate(timeout=60)[0]
+        host.communicate(timeout=60)
+        rows = [json.loads(x) for x in text.splitlines() if x.startswith('{')]
+        if not rows or guest.returncode != 0:
+            print(f'FAILED: the guest of the {pair} host ended with {guest.returncode}: {text[-600:]}')
+            return 1
+        r = rows[-1]
+        if pair == 'killed':
+            after = (r['led_at'] - killed) / 1000 if r['led_at'] else -1.0
+            print(f'the host was killed; its only guest led after {after:.1f} s, and had run {r["ticks"]} ticks when it ended')
+            good = good and 4.5 < after < 8.0 and r['leads'] == 1
+        else:
+            right = {(age, tick): state for age, tick, state, _, _ in ticks(box / pair / 'Host/ticks')}
+            own = [(right.get((age, tick)), state) for age, tick, state, _, _ in ticks(box / pair / 'Ana/ticks')]
+            same = sum(a == b for a, b in own if a is not None)
+            compared = sum(a is not None for a, _ in own)
+            print(f'the host stood still for 12 s; its only guest {"took the world, which is wrong" if r["led_at"] else "waited"}, and then {same} of {compared} ticks were equal')
+            good = good and not r['led_at'] and same == compared and compared > 900
+    print('right' if good else 'FAILED')
+    return 0 if good else 1
+
+
 def main():
     args = sys.argv[1:]
-    if any(a not in ('--short', '--spoil', '--away', '--pieces', '--wild', '--fast') for a in args):
+    if any(a not in ('--short', '--spoil', '--away', '--alone', '--pieces', '--wild', '--fast') for a in args):
         sys.exit(__doc__)
     guests = [dict(g) for g in (SHORT if '--short' in args or '--spoil' in args else LONG)]
     seconds = 25 if '--short' in args or '--spoil' in args else 45
@@ -169,6 +217,8 @@ def main():
     if away:                                                 # the last one is the host's own device, when it comes back
         guests = [dict(name='Ana', line='Wi-Fi', begins=1), dict(name='Ben', line='mobile', begins=3), dict(name='Cleo', line='bad', begins=5), dict(name='Host', line='Wi-Fi', begins=24)]
         seconds = 36
+    if '--alone' in args:
+        sys.exit(alone('--fast' in args))
     how = 'wild' if '--wild' in args else 'player'
     try:
         peer, box = build('--fast' in args)
