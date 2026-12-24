@@ -81,6 +81,7 @@ const float HOLDS = 48.0;       // cells: what is held says it is this large; on
 // The middle of a drop never lies closer to a wall than this, in cells. Exactly on a mirror everything stands still, however hard it is
 // pushed: water that a wave had pressed onto the ground would never get away again, and more and more of it would gather there.
 const float GAP = 0.1;
+const float LANDING = 0.05;         // share of the motion towards and away from the ground that a solid loses close above it in 1/360 s
 const float CLINGS = 0.016666668;   // share of the slowest motion along a wall that the friction of a liquid takes away in 1/360 s
 bool brick_has_walls(int cell) { return brick[(cell >> 9) * BRICK].w != 0u; }
 // No arrays with a changing index here: on phones they live in slow memory and push everything else out there too.
@@ -187,11 +188,12 @@ Seen mirrored(Seen s, Wall w, float dist, float weight) {
 // One thing and its mirror images behind up to three walls; for corners also the images of images. A wall only pushes: there
 // is an image only while the thing comes nearer or presses on the wall, that is, wants to grow in that direction (G: how it
 // moves now). So nothing sticks to a wall, and the force is zero at the moment it lets go. lets: a liquid comes off from this speed on.
+// Not for a solid in one piece (mark): its images pushed and pulled in turn while it rang, and it hopped higher with every landing.
 void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, float lets, uint mark) {
     ivec3 local = cell_local(cell);
     Corner c = corner_of(cell >> 9, local);
     put(j, s, c, target, mark);
-    if (!brick_has_walls(cell)) return;
+    if ((mark & IS_WHOLE) != 0u || !brick_has_walls(cell)) return;
     Planes w = walls_of(cell);
     vec3 first = vec3(local), f = s.p - first;
     int on = 0;
@@ -236,6 +238,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
     const bool shared_ = EDGE == 1;
     bool still = held(o.wear);
     float lets = l.shape > 0.0 ? 0.0 : 0.01;
+    uint whole_ = l.shape > 0.0 && !is_grains(l) ? IS_WHOLE : 0u;
     if (still && !tied(o.extra)) room = HOLDS;          // a nail in a cloth is no wall: beside it the cloth would seem to lie on something
     else if (room > 4.0) room = 4.0;                    // a gas that was let in much too dense: sums must not run over
 #if HEAT == 1 && PASS == 0
@@ -253,7 +256,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
         q.shape = shape; q.press = press;
         ivec3 local = cell_local(int(place.x));
         Seen s = Seen(vec3(local) + part(o.pos), o.v, law_ask(o.G, o.b, o.J, damage, q, slow), (1.0 - a) * mass, room, o.heat, conduct);
-        put_with_images(i, s, o.G, int(place.x), target, weight, lets, 0u);
+        put_with_images(i, s, o.G, int(place.x), target, weight, lets, whole_);
     }
     if (shared_ && target % level_of(level + 1).every == 0) {
         up.shape = shape * here.to_up * here.to_up; up.press = press * here.to_up * here.to_up;
@@ -263,7 +266,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
         vec3 v = here.to_up * o.v;
         Seen s = Seen(vec3(local) + f, v, law_ask(G, o.b, o.J, damage, up, exact_dot(v, v)), a * mass * 0.125, room * 0.125, o.heat, conduct);
         int e = extra_entry(target);
-        if (e >= 0) put_with_images(e, s, G, int(place.y), target, l.shape > 0.0 ? 0.0 : level_of(level + 1).weight * law_weight(l, o.J), lets, 0u);
+        if (e >= 0) put_with_images(e, s, G, int(place.y), target, l.shape > 0.0 ? 0.0 : level_of(level + 1).weight * law_weight(l, o.J), lets, whole_);
     }
 }
 #endif

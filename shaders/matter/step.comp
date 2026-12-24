@@ -101,7 +101,7 @@ void main() {
     ivec4 s0 = ivec4(0), s1 = ivec4(0), s2 = ivec4(0), s3 = ivec4(0), s4 = ivec4(0), s5 = ivec4(0), s6 = ivec4(0), s7 = ivec4(0), s8 = ivec4(0);
     ivec3 r0 = ivec3(0), r1 = ivec3(0), r2 = ivec3(0);
     int held_ = 0, quicks = 0;
-    uint readers = 0u;                                  // is there anybody who will read from the grid?
+    uint readers = 0u, marks = 0u;                      // is there anybody who will read from the grid? Is there a solid in one piece?
     uint j = list[cell] & INDEX;
     for (int n = 0; j != INDEX && n < 8192; n++) {
         int e = entry_of(int(j), 0);
@@ -109,7 +109,7 @@ void main() {
         uvec4 row = entry[e + 32];
         vec3 da = uintBitsToFloat(row.xyz), db = uintBitsToFloat(entry[e + 48].xyz), dc = uintBitsToFloat(entry[e + 64].xyz);
         j = row.w & INDEX;
-        readers |= ~row.w & IS_IMAGE;
+        readers |= ~row.w & IS_IMAGE; marks |= row.w;
         float x = ox - p.x, y = -0.5 - p.y, z = -0.5 - p.z, wx = pick(weights(p.x), a) * unit;
         vec3 wy = weights(p.y), wz = weights(p.z), dz = vec3(da.z, db.z, dc.z), dy = vec3(da.y, db.y, dc.y), my = (wx * p.w) * wy, ry = (wx * v.w) * wy;
         vec3 line = vec3(v.x + da.x * x + da.y * y + da.z * z, v.y + db.x * x + db.y * y + db.z * z, v.z + dc.x * x + dc.y * y + dc.z * z);
@@ -126,7 +126,8 @@ void main() {
     int bias = quicks * BIAS, s = sum_of(q, a * 9), r = sum_of(q, 27 + a * 9);
     sum[s] = s0 - bias; sum[s + 16] = s1 - bias; sum[s + 32] = s2 - bias; sum[s + 48] = s3 - bias; sum[s + 64] = s4 - bias;
     sum[s + 80] = s5 - bias; sum[s + 96] = s6 - bias; sum[s + 112] = s7 - bias; sum[s + 128] = s8 - bias;
-    sum[r] = ivec4(r0 - bias, held_ & 7); sum[r + 48] = ivec4(r1 - bias, held_ >> 3 & 7); sum[r + 96] = ivec4(r2 - bias, held_ >> 6);
+    int whole_ = (marks & IS_WHOLE) != 0u ? 8 : 0;
+    sum[r] = ivec4(r0 - bias, held_ & 7 | whole_); sum[r + 48] = ivec4(r1 - bias, held_ >> 3 & 7 | whole_); sum[r + 96] = ivec4(r2 - bias, held_ >> 6 | whole_);
     if (readers == 0u) return;                          // only images: their nodes count only where somebody else reads them
     ivec3 l = cell_local(cell) + ivec3(a - 1, 0, 0);
     Corner c = corner_of(cell >> 9, cell_local(cell));
@@ -167,6 +168,7 @@ void main() {
 ivec4 m = ivec4(0);
 ivec3 r = ivec3(0);
 bool still_ = false;
+int marks_ = 0;
 // All 27 cells lie in the eight bricks around this corner. at_: which of these bricks (upper half), and the cell in it, added up from three axes
 void take(uvec4 near_, int at_, uint now, int k) {      // what this cell counts for its node k
     int b = at_ >> 16;
@@ -177,7 +179,7 @@ void take(uvec4 near_, int at_, uint now, int k) {      // what this cell counts
     int q = int(used & INDEX), line = sum_of(q, 27 + k / 3 * 3), z = k % 3;
     m += sum[sum_of(q, k)];
     ivec4 full = sum[line];
-    r.x += full[z]; still_ = still_ || (full.w >> z & 1) != 0;
+    r.x += full[z]; still_ = still_ || (full.w >> z & 1) != 0; marks_ |= full.w;
 #if HEAT == 1
     r.y += sum[line + 16][z]; r.z += sum[line + 32][z];
 #endif
@@ -220,7 +222,23 @@ void main() {
     float fill = float(r.x) * per;
     if (still_) node[n] = vec4(0.0, 0.0, 0.0, 1.0);
     else if (m.w <= 0) node[n] = vec4(0.0, 0.0, 0.0, fill);
-    else { float v = exact_rcp(float(m.w)); node[n] = vec4(float(m.x) * v, float(m.y) * v, float(m.z) * v, fill); }
+    else {
+        float per_ = exact_rcp(float(m.w));
+        vec3 v = vec3(float(m.x) * per_, float(m.y) * per_, float(m.z) * per_);
+        // Here the ground stops solids: a node in it (it lies in the middle of its cell, and from there the walls are measured) never moves deeper. In the last
+        // quarter of a cell above the ground that begins little by little. And up to 1.5 cells above it a landing costs a little of the motion down and up:
+        // else iron would ring for seconds. All of it only ever takes motion away, so whatever falls hops lower each time.
+        if ((marks_ & 8) != 0 && brick_has_walls(n)) {
+            Planes w = walls_of(n);
+            for (int k = 0; k < w.have; k++) {
+                Wall one = wall_in(w, k);
+                float vn = exact_dot(v, one.n), takes = vn < 0.0 ? 1.0 - 4.0 * one.at : 0.0, least = one.at > 0.0 && one.at < 1.5 ? LANDING : 0.0;
+                takes = takes > 1.0 ? 1.0 : takes > least ? takes : least;
+                v = v - (takes * vn) * one.n;
+            }
+        }
+        node[n] = vec4(v, fill);
+    }
 #if HEAT == 1
     node[BRICKS * 512 + (n >> 2)][n & 3] = r.z > 0 ? float(r.y) * exact_rcp(float(r.z)) * HEAT_BACK : 0.0;
 #endif
