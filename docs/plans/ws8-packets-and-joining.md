@@ -87,7 +87,9 @@ has moved there.
 3. The lists since S wait at the guest. It opens the state and runs up to 8 ticks per frame until it is where it should be.
 4. Only then its `Join` is ordered: it appears when it can act. (It is not in the world before; the others see its name in the list with "is coming".)
 
-Guests that join at the same time share one snapshot.
+**Several at once** (`Session.images`, since 24 December; `tests/session/door_test.goose`). Whoever comes within 2 s after a snapshot gets the same one and runs the
+lists since then. Whoever comes later gets a snapshot of its own, also while somebody on a slow line still reads an older one. At most 6 lie in the memory at once, and one
+that nobody reads any more is let go. Before, everybody waited until the slowest had read to the end: 2.7 s on a good line, because a friend with 256 kbit/s was still reading.
 
 **Repair.** A guest whose check value differs from the host's says so (parcel 4). The host sends the state of now, the guest runs on meanwhile, takes the
 state when it is whole, and runs the lists after it once more. It ignores check values until then.
@@ -193,6 +195,26 @@ with the tick. A guest gets them with the state when it joins. After that it kno
 Parcel of the session: 9 a part of a round: size of the round, place of this part, bytes (64 KB at most). A round: how many sections; for each its name, then 0 (as
 before) or its size plus one, and its bytes.
 
+## 6f. Repair only what is wrong (`src/session/repair.goose`; half 1 is done, half 2 waits for WS4)
+
+Until 24 December a guest whose world differed got the whole world again. Nearly all of it is right: usually one region differs. In two halves:
+
+**Half 1 needs nothing from WS4.** The host leaves out what the guest has already.
+1. The guest writes in parcel 4 what it has, at the tick in which it asks: for each region its key and its hash (`world::regions`), and the hashes of its files of pieces (`Session.pieces`). It keeps
+   the bytes of these regions (`world::write`) until the answer is there. 16 bytes for each region: 145 regions are 2.3 KB.
+2. The host takes the snapshot as now. For this guest the image has all entries of the index, but the bytes of a region or a piece are left out where the hash is the one that the guest has named.
+   So this image is for this guest alone and is never handed to another (`Image.only`).
+3. The guest puts its own bytes at the empty places and then opens the state as now. Two devices may write the parts of an equal region in another order: the hash of the content counts, not the bytes.
+   If the state cannot be opened, or if a second difference comes within 10 s, the guest names nothing and gets everything.
+4. Session, circuits and the **whole matter** still travel. So nothing can be wrong at the border between new and old. That two different regions have
+   the same hash by chance does not happen: 64 bits.
+5. The same list of hashes helps who comes back after a longer break, and who joins a world of which it has a copy.
+
+**Half 2 waits for WS4:** the matter of single regions, `matter::write(m, only, out)`, as `world` has it. A state of 8,704 particles is 1.1 MB, more than most regions together, so with real
+matter this half counts most. Matter moves over borders in every tick, so a region of matter is right only together with its neighbours: WS4 has to say how many rings of regions belong to it.
+
+Check: `tests/net/repair_test.goose`: one shape of the guest is changed by hand: 328,512 bytes instead of 624,928, every tick after it equal; the same with a guest that kept other bytes than it has named.
+
 ## 7. Interfaces
 
 The functions of the contract; between `session` and `net` those of §10.10 (`parcel`, `posted`, `take_parcel`, `take_packed`, `packed`, `receive`, `waiting`,
@@ -204,6 +226,7 @@ The functions of the contract; between `session` and `net` those of §10.10 (`pa
 | --- | --- |
 | `tests/net/wire` | two ends in one program with a line that loses, doubles, delays and mixes up packets: both flows arrive whole and in order; changed, foreign, old and repeated packets are thrown away; 100,000 random packets never crash |
 | `tools/nettest.py` | separate processes: a host and 1 to 7 guests, each behind a line with its own delay and losses. Joins in the middle, a line that breaks for 5 seconds and comes back from another address, leaving. All check values equal; measured: bytes per second, delay, milliseconds per frame |
+| `tests/net/lan.py` | real processes in networks of their own on one machine (Linux: `unshare`, a switch, one cable for each device, real addresses 10.7.0.x). Cables are pulled out and put in again, one line is slow, one guest leaves and comes back, one is killed and starts again, one gets a new address, the host's own cable is out. `radio`: lines like Wi-Fi with phones: packets in bundles because a phone saves power, losses in bursts, gaps of 1.5 s. This is no radio: the numbers are assumptions |
 | `tools/nettest.py --spoil` | the control: one guest changes one cell. It must be noticed |
 | Later with piece C | killed host, repair, guests that come back after minutes with their own file |
 

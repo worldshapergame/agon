@@ -116,7 +116,7 @@ fn host_open(n: Net&, s: session::Session&, nearby: bool) -> bool {
     return true;
 }
 fn port(n: const Net&) -> i32 { return if n.socket >= 0 { c_port(n.socket) } else { 0 }; }
-fn join(n: Net&, where: const u8[:]) -> bool {                              // an address or a name; codes and links need the meeting server
+fn join(n: Net&, where: const u8[:]) -> bool {                              // an address or a name; there are no codes (docs/MULTIPLAYER.md §15)
     clean(n);
     me_first(n);
     n.problem = "";
