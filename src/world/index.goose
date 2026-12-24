@@ -20,6 +20,7 @@ let PLACE: i64 = 4;                            // words of a cell: two names; it
                                                // lies; for each of its 8 parts 4 bits: 0 nothing smaller, else grid + 1 - the coarsest level that counts
 let ONLY: u32 = 2147483648;
 let SHOWN: u32 = 4294967232;                   // from this place in the order on: previews (preview.goose), on top of everything
+let GOES_ON: i64 = 1048576;                    // a preview that goes on where a real stroke ends: its parts have numbers from here on, behind those of the real one
 let LIST: i64 = 8;                             // smallest list: how many | power of two of its size << 27, then the entries by their order:
                                                // place of the entry | which of the cells of its box this one is
 
@@ -448,7 +449,7 @@ fn longer(w: World&, slot: i64, p: const StrokePoint&) {       // a stroke gets 
         // A new piece. It begins with the last point of the one before.
         let at = room(w, 64);
         var points: StrokePoint[..16] = [];
-        var number = 0;
+        var number = if w.kept[slot].shown && w.kept[slot].order < SHOWN { GOES_ON } else { 0 };
         var from = end;
         if count > 0 {
             var again = point_at(w, last, CHUNK - 1);
@@ -621,7 +622,7 @@ fn take_from(w: const World&, f: const Frame&, cell: i64, c: const i64[4]&, lo: 
         // An entry lies in up to 8 cells. It is taken only from the first one of them that the question looks at.
         if v & 1 != 0 && !first[0] || v & 2 != 0 && !first[1] || v & 4 != 0 && !first[2] { continue; }
         let e = (v & 4294967288) as i64;
-        if w.mem[e + E_ORDER] >= SHOWN { continue; }           // a preview: only the picture knows it
+        if w.mem[e + E_EDIT] & ONLY_SHOWN != 0 { continue; }   // a preview: only the picture knows it
         let kind = w.mem[e + E_WHAT];
         let range = if (kind & 255) as i32 <= REMOVE { range_for(needs, w.mem[e + E_ORDER]) } else { REACH };
         if !see(w, f, e, range, s) { continue; }
