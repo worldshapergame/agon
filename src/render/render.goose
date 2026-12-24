@@ -67,7 +67,8 @@ root struct Renderer {
     cube_for: f32[4] = [0.0; 4],                       // exposure and colour of white the colour cube was made for
     shows_stand_in: bool = false,                      // set before `create`: a few bodies of a test scene instead of the world
     stand_in: StandIn = StandIn { .. }, stand_in_changed: bool = true,
-    look_list: Look[..64] = [], looks_changed: bool = true,
+    look_list: Look[>..] = [], looks_changed: bool = true,      // by recipe number; a test without recipes fills it itself
+    recipes: matter::MaterialRecipe[>..] = [],                 // what the looks were made of
 }
 
 fn find_pass(r: const Renderer&, name: const u8[:]) -> i64 {
@@ -260,6 +261,16 @@ fn own_time(r: const Renderer&) -> f32 {
 }
 fn put_images(images: const gfx::Handle[:]) { for t, i in images { if t.generation != 0 { gfx::put(40 + i as u32, t); } } }
 
+// What things are made of, as light sees it. Somebody may turn a knob of a material at any time, so every frame looks whether one is another now
+fn take_recipes(r: Renderer&, m: const matter::Matter&) {
+    var same = m.recipes.len == r.recipes.len;
+    for i in 0..m.recipes.len { if !same { break; } same = m.recipes[i] == r.recipes[i]; }
+    if same || m.recipes.len == 0 { return; }
+    r.recipes.clear();
+    r.look_list.clear();
+    for &one in m.recipes { if r.recipes.len < MOST_LOOKS { r.recipes.push(one); r.look_list.push(look_of(one)); } }
+    r.looks_changed = true;
+}
 fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: const logic::Circuit&, view: const core::View&, dt: f32) -> Stats {
     let wide, high = gfx::surface_size();
     if wide as i32 != r.window[0] || high as i32 != r.window[1] { resize(r, wide as i32, high as i32); }     // the window has another shape now
@@ -302,6 +313,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     }];
     gfx::write_buffer(r.facts, 0, bytes_of(facts));
     if r.stand_in_changed { let all = [r.stand_in]; gfx::write_buffer(r.bodies, 0, bytes_of(all)); r.stand_in_changed = false; }
+    take_recipes(r, m);
     if r.looks_changed && r.look_list.len > 0 {
         var packed: u16[>..] = [];
         for k in r.look_list { let p = packed_look(k); packed.append(p); }

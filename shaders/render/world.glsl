@@ -16,7 +16,7 @@ struct Met { float far; int what; float left; };       // how far along the ray;
 // disc is there: with a low sun a strip of sunlight on a hillside was lost
 #define T_TRY(which, usual) (which == 6 ? 0.5 : (usual))
 #include "../world/trace.glsl"
-float w_wide = 0.0, w_skip = 0.0;              // of the last thing met: how wide the ray was there; from where on a ray that goes on behind it cannot meet it again
+float w_wide = 0.0;                            // of the last thing met: how wide the ray was there
 uint w_inside = 0u;
 bool w_dull = false;                           // it is not clear: then the way out of it is asked for without water and glass (where stone, water and glass meet, the water has a corner and the stone has none)
 
@@ -25,14 +25,12 @@ bool find(vec3 from, vec3 along, float begin, float end, float wide, int inside,
     met = Met(end, NOTHING, 0.0);
     TraceMet m;
     uint in_ = inside == NOTHING ? 0u : uint(inside);
-    begin = max(begin, w_skip);
     if (!(end > begin && trace_find(from, along, begin, end, wide, in_, m))) return false;
-    met = Met(m.far, m.recipe == 0u ? inside : int(m.recipe), m.left);
+    met = Met(m.far, m.recipe == 0u && in_ != 0u ? inside : int(m.recipe), m.left);
     w_wide = wide * m.far;
     w_inside = in_;
     w_dull = m.recipe != 0u && m.clear == 0u;
-    w_skip = w_dull ? 0.0 : max(m.next - m.far, 0.0);
-    return met.what != NOTHING;
+    return true;
 }
 float clear_way(vec3 from, vec3 along, float begin, float end, float wide) { return trace_clear_way(from, along, begin, end, wide); }
 float open_from(vec3 from, float round_, vec3 along, float begin, float end, float disc) { return end > begin ? trace_open_from(from, round_, along, begin, end, disc) : 0.0; }

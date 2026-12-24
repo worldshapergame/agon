@@ -30,7 +30,7 @@ vec3 sent_on(int how, Look k, float cosine) {
 Bands mirrored_ray(Turned g, ivec2 pixel, out vec3 from, out vec3 along) {
     vec3 straight = normalize(way_through(ray_place(pixel))), n = unpack_way(g.first_way, 16u);
     along = reflect(straight, n);
-    from = frame.eye.xyz + straight * g.first + n * 1.0e-3;
+    from = frame.eye.xyz + straight * g.first + n * off_of(g.first);
     float on;
     return bands(dielectric(-dot(straight, n), index_at(g.first_look & 4095u), on));
 }
@@ -80,7 +80,7 @@ void main() {
     float far;
     // (16 rays that run together ask for remembered light in one of four frames: those of the next frames mostly need the same)
     bool asks = ((hashed(gl_WorkGroupID.x * 4u + (gl_LocalInvocationID.y >> 1) + gl_WorkGroupID.y * 4096u) + frame.count.x) & 3u) == 0u;
-    Bands light = light_along(from, along, 1.0e-3, how == RAY_MATT ? 0.06 : 0.002, how == RAY_MATT ? s.off - 1.0e-3 : 0.0, wanted, exact, how == RAY_GLASS, asks, how == RAY_GLASS ? NOTHING : s.inside, seed, far);
+    Bands light = light_along(from, along, 1.0e-3, how == RAY_MATT ? 0.06 : 0.002, (how == RAY_GLASS ? off_of(turned_pixels[word].first) : s.off) - 1.0e-3, wanted, exact, how == RAY_GLASS, asks, how == RAY_GLASS ? NOTHING : s.inside, seed, far);
     vec3 color = color_of(times(light, weight)) / sent_on(how, k, cosine);
     imageStore(bounce_image, quad, vec4(dithered(color * frame.down.w, even_luck(quad)), 0.0));
     imageStore(quad_image, quad, uvec4(pack_quad(s.ahead, s.n, s.facts)));
@@ -119,7 +119,7 @@ void main() {
     if (wanted || frame.anchor.w != 0) {
         vec3 from, along;
         float far;
-        Bands weight = mirrored_ray(turned_pixels[word], pixel, from, along), found = light_along(from, along, 1.0e-3, 0.002, 0.0, wanted, true, true, false, NOTHING, uvec3(pixel, frame.count.z), far);
+        Bands weight = mirrored_ray(turned_pixels[word], pixel, from, along), found = light_along(from, along, 1.0e-3, 0.002, off_of(turned_pixels[word].first) - 1.0e-3, wanted, true, true, false, NOTHING, uvec3(pixel, frame.count.z), far);
         if (wanted) light = color_of(times(found, weight)) * frame.down.w;
     }
     if (glass) turned_pixels[word].first_way = pack_light(light);

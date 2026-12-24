@@ -238,12 +238,14 @@ void main() {
     Bands took = bands(1.0);
     int inside_of = NOTHING, face = 0, faces = looks_ ? 1 : 8;
     bool landed = false, moving = false;
-    float begin = 0.0;
+    // It looks at the world no finer than the eye does there, and behind a face goes on as if it had begun as far away: so it stays as wide
+    float begin = 0.0, gone = 0.0, thin = max(frame.eye.w * distance(on_plane(q), frame.eye.xyz), 2.0e-3) / HIGH;
     vec3 p = from, n = vec3(0.0, 1.0, 0.0);
     if (wanted) COUNT(looks_ ? LOOKED : STARTED);
     for (; face < faces; ++face) {
         Met met;
-        if (!find(from, along, begin, wanted ? 2.0 * HIGH : 0.0, 0.0, inside_of, met)) break;
+        if (!find(from, along, begin, wanted ? gone + 2.0 * HIGH : 0.0, thin, inside_of, met)) break;
+        float way = met.far - gone;
         p = from + along * met.far;
         vec3 out_ = normal_of(met, p);
         float side = dot(out_, along) > 0.0 ? -1.0 : 1.0;
@@ -256,14 +258,14 @@ void main() {
             break;
         }
         float c = max(-dot(n, along), 1.0e-4);
-        pu += du * met.far; pu += along * (dot(pu, n) / c);
-        pv += dv * met.far; pv += along * (dot(pv, n) / c);
-        ps += ds * met.far; ps += along * (dot(ps, n) / c);
+        pu += du * way; pu += along * (dot(pu, n) / c);
+        pv += dv * way; pv += along * (dot(pv, n) / c);
+        ps += ds * way; ps += along * (dot(ps, n) / c);
         if (face > 0) {                                                      // (they meet at the first face, where the path is)
-            pa += da * met.far; pa += along * (dot(pa, n) / c);
-            pb += db * met.far; pb += along * (dot(pb, n) / c);
+            pa += da * way; pa += along * (dot(pa, n) / c);
+            pb += db * way; pb += along * (dot(pb, n) / c);
         }
-        if (inside_of != NOTHING) took = times(took, fading(more_of(look_at(Met(0.0, inside_of, 0.0))) * met.far));
+        if (inside_of != NOTHING) took = times(took, fading(more_of(look_at(Met(0.0, inside_of, 0.0))) * way));
         if (!clear && !is_mirror(k)) { landed = face > 0; break; }
         moving = moving || moves(met);
         const float FEW = 0.02;                                              // (as far as wavelengths part)
@@ -290,14 +292,15 @@ void main() {
             inside_of = leaves ? NOTHING : met.what;
         }
         along = normalize(along);
-        from = p;
-        begin = off_face(along, n, met.far);
+        gone = HIGH;
+        from = p - along * gone;
+        begin = gone + off_face(along, n, way, thin * gone);
     }
     if (looks_) return;
 #if PASS == 3
     if (wanted) {
         float sent = apart_.x * apart_.y, bright = brightness(color_of(times(frame.sunlight, took))) * sent;
-        COUNT(landed ? LANDED : face == faces ? TOO_MANY_FACES : face > 0 ? INTO_THE_SKY : p == from ? NOTHING_THERE : MATT_AT_ONCE);
+        COUNT(landed ? LANDED : face == faces ? TOO_MANY_FACES : face > 0 ? INTO_THE_SKY : face == 0 && p == from ? NOTHING_THERE : MATT_AT_ONCE);
         if (goes_through) COUNT_LIGHT(LIGHT_SENT, brightness(color_of(frame.sunlight)) * sent);      // (both grids cover all squares)
         if (goes_through || face > 0) COUNT_LIGHT(landed ? LIGHT_LANDED : face > 0 ? LIGHT_SKY : LIGHT_MATT, bright);
         if (landed && inside_of != NOTHING) { COUNT(UNDER_WATER); COUNT_LIGHT(LIGHT_UNDER_WATER, bright); }

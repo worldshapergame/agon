@@ -23,6 +23,8 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744654-20261224-0225-light-landscape-beside-exact-new-door.png`](4744654-20261224-0225-light-landscape-beside-exact-new-door.png): WS3's landscape from 60 m through the renderer's new door: the exact picture above, ours below
+- [`4744654-20261224-0225-light-one-scene-two-worlds.png`](4744654-20261224-0225-light-one-scene-two-worlds.png): The same bodies: above as the renderer's own test world has them, below as WS3's world has them
 - [`4744747-20261224-0052-light-landscape-evening-sun.png`](4744747-20261224-0052-light-landscape-evening-sun.png): WS3's landscape, sun 8 degrees high: exact; Agon's with the far world too coarse, the sunlit strip is nearly gone; Agon's with rays to the sun twice as fine
 - [`4744772-20261224-0027-light-landscape-repaired.png`](4744772-20261224-0027-light-landscape-repaired.png): WS3's landscape from 60 m: exact, Agon's after the repair (0.995 of the light), and the difference: red is too bright, blue too dark, full at a quarter
 - [`4744796-20261224-0003-light-landscape-beside-exact.png`](4744796-20261224-0003-light-landscape-beside-exact.png): WS3's landscape from 60 m: the exact picture above, Agon's below. Agon's light is 0.989 of it; the slope on the right and deep hollows are too dark

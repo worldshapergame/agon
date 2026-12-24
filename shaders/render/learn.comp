@@ -65,7 +65,7 @@ void main() {
     vec3 to_sun = frame.sun.xyz / index + vec3(0.0, down_in - frame.sun.y / index, 0.0);
     float faces = dot(n, to_sun);
     Met top;
-    bool leaves = find(p, to_sun, 1.0e-3, wanted && wet && faces > 0.0 && down > 0.0 ? FAR : 0.0, 0.0, inside_of, top) && top.what == inside_of;
+    bool leaves = find(p, to_sun, 1.0e-3, wanted && wet && faces > 0.0 && down > 0.0 ? FAR : 0.0, 0.002, inside_of, top) && top.what == inside_of;
     if (wet) p += to_sun * (leaves ? top.far : 0.0);
     float sun = open_to(p, frame.sun.xyz, 1.0e-3, wanted && faces > 0.0 && (leaves || !wet) ? FAR : 0.0, frame.sun.w, true);
     if (!wanted) return;

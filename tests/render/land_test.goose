@@ -1,7 +1,7 @@
 // tests/render/land_test.goose (WS6): the picture in WS3's landscape, through the game's own door (shaders/render/world.glsl, WORLD=1), beside an
 // exact picture of the same places, in which every path of light is followed by itself (shaders/render/exact.comp). The pictures lie in
 // build/test/render-land/run/: the exact one above, ours below. AGON_LAND="above tilt up around width height frames exact-frames" draws only that view:
-// metres above the ground, degrees; for looking at it with one's own eyes.
+// metres above the ground, degrees; for looking at it with one's own eyes. Its light goes to light.bin: four numbers of the exact picture, four of ours, for each pixel.
 import core from "../../src/core";     import host from "../../src/host";       import gfx from "../../src/gfx";
 import data from "../../src/data";     import world from "../../src/world";     import solid from "../../src/solid";
 import matter from "../../src/matter"; import logic from "../../src/logic";     import render from "../../src/render";
@@ -73,6 +73,7 @@ fn look(w: world::World&, r: render::Renderer&, p: const Passes&, name: const u8
         off.push(abs(two[1] / two[0] - 1.0) * 100.0);
     } }
     fn under(off: const f64[:], share: f64) -> f64 { var at = 0.0; loop { var n = 0; for d in off { if d <= at { n += 1; } } if n >= off.len * share { return at; } at += 0.05; } }
+    if name == "land" { assert(write_file("light.bin", bytes)); }
     let seen = Seen { sum[1] / sum[0], under(off, 0.5), under(off, 0.95) };
     let white = 0.35 * (all / 64) as f64 * 64.0 / sum[0];
     var picture: u8[>..] = [];

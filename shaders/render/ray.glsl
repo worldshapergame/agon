@@ -41,21 +41,21 @@ Bands light_along(vec3 from, vec3 along, float begin, float wide, float at_first
     float end = wanted ? FAR : 0.0, back = at_first / wide;                 // (as if it had begun so much farther back)
     from -= along * back;
     begin += back;
-    far = -back;
+    far = 0.0;
     Look k;
     for (int face = 0; face < 6; ++face) {
         if (!find(from, along, begin, end, wide, inside, met)) { open_ = true; break; }
         p = from + along * met.far;
-        far += met.far;
+        far += met.far - back;
         vec3 out_ = normal_of(met, p);
         p -= (dot(out_, along) > 0.0 ? -out_ : out_) * met.left;
         k = look_of(look_at(met));
         if (inside != NOTHING) took = times(took, fading(more_of(look_at(Met(0.0, inside, 0.0))) * (met.far - back)));
         if (!is_clear(k) && !is_mirror(k)) { landed = true; n = dot(out_, along) > 0.0 ? -out_ : out_; break; }
         at_face(k, met.what, out_, random3(seed + uvec3(0u, 0u, 101u + uint(face))).x, along, inside, took, n);
-        from = p;
-        begin = off_face(along, n, far);
-        back = 0.0;
+        back = min(met.far, 0.01 / wide);                                   // (as wide as it is by now, but no more than 1 cm: clear things are small)
+        from = p - along * back;
+        begin = back + off_face(along, n, far, wide * back);
     }
     float up = dot(n, frame.sun.xyz);
     bool lit = landed && up > 0.0, sharp = exact;

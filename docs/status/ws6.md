@@ -1,6 +1,6 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 02:09 UTC)
+## Handover (read this first; refreshed 2026-12-24, 02:26 UTC)
 
 | Number (all run on 2026-12-23 and 24) | Before this chat's work of the evening | Now |
 | --- | --- | --- |
@@ -15,7 +15,7 @@
 | **Sun only 8° high**, landscape: rays by count, 1.7 m / 60 m | not measured | 5.2 / 5.5 ms; with its light right 5.8 / 6.4 |
 | the same, all of the picture (limit 8.2) | not measured | **8.5 … 9.2 ms; with its light right 9.1 … 10.0: over the limit** |
 | the same, light beside the exact picture | 0.929 (60 m) | 0.980 / 1.013 with the repair in the door to WS3's world |
-| Render tests | 8 of 8 | 9 of 9 (new: `render/land`) |
+| Render tests | 8 of 8 | 10 of 10 (new: `render/land`, `render/door`) |
 
 - **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`7b5dc58`, v0.0.18, with WS3's world) is merged into it; all 8 render tests pass on that
 - **Landed:** everything up to 17:17. **Not landed:** what came after `cdebc75`: sharp caustics, cheap rays, water
@@ -25,6 +25,14 @@
     `shows_stand_in: true`. New test `render/land` (68 s): WS3's landscape beside an exact picture that the test makes itself
     (`shaders/render/exact.comp`): sun 38° high, from 1.7 m: light 0.994, 95 of 100 squares less than 5.1 % off; sun 8° high, from 60 m: 0.976 and 13.4 %.
     (Small pictures, 240 × 108 inside, few frames; the numbers in the table are from a phone's full size)
+  - **The same bodies through both doors** (new test `render/door`, 55 s): gold, glass, a pool, matt balls, once in WS3's world and once in the test world. It
+    found three faults, now repaired: gold was speckled black (a ray that went on from a mirror met the same mirror again), rays went on behind glass
+    and mirrors as thin as at their start and asked WS3's world for much finer pages than needed, and `render::look_of` stopped the program at its first call.
+    Now half of all squares are under 0.75 % off, 95 of 100 under 13.5 % (before: 1.15 and 48)
+  - **WS4's recipes become looks by themselves** (`take_recipes` in `render::frame`), also when somebody turns a knob. `render::clear_ones(m, out)` tells which
+    of them light goes through; whoever loads the recipes has to give that list to `world::clear_recipes`
+  - **Still wrong in WS3's world, seen in `render/door`:** sunlight under water is missing in blocks around things and along the walls; no bright spot behind the glass
+    ball, no golden glow beside the gold; a bright line at the foot of the white wall. The test world has all of these right
   - **Rays cost 4.2 and 4.4 ms instead of 8.0 and 7.7** (two views, 1.7 m and 60 m above the ground). For the first time these are real rays: this
     renderer drew WS3's landscape through WS3's own `trace.glsl` (their branch, `74f10c6`) at a phone's full size, and every step was counted.
     What was wasteful, and what each repair saved: plan, §4
@@ -70,8 +78,7 @@
      8 × 8 pixels tell only from where on nothing is in the way; let them also tell where *everything* is in the shade of a far ridge
   1. See the picture in the running app and on a phone, with the real milliseconds of every pass (`gfx::times`), as soon as the app shows it
   2. When WS2's data layer is there: the body of `read_light` in `src/render/light.goose` becomes `return data::item(d, "light", name, v);`
-  3. WS4's materials become looks (`render::look_of` is there; nobody calls it for `m.recipes` yet), so that the game's world has its colours. And WS3's water and
-     glass seen through the door: the door maps them (`w_skip`, `w_dull`), but no picture of them was looked at yet
+  3. Caustics in WS3's world (see above). `ws6-tools/one.sh <name>` draws the pool of `render/door` from above in 20 s and counts the paths
   4. Speed control: inner size by the measured milliseconds; `hooks.glsl`; `lamp`
 - **To go on** (from the workspace of the chat, on this branch):
   ```bash

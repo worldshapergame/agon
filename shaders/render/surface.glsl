@@ -19,6 +19,7 @@ struct Surface {
     vec3 mirrored;       // what that face mirrors (after light.comp PASS=2)
     float off;           // how far off the surface a ray has to start, for not meeting it at once
 };
+float off_of(float far) { return 1.0e-3 + 0.5 * frame.eye.w * min(far, 1.0e4); }        // how far off a surface that is so far from the eye a ray has to start
 Surface surface_of(ivec2 pixel) {
     Surface s;
     float far = texelFetch(far_image, pixel, 0).x;
@@ -47,7 +48,7 @@ Surface surface_of(ivec2 pixel) {
         s.mirrored = vec3(0.0);
         s.p = frame.eye.xyz + way * far;
     }
-    s.off = 1.0e-3 + 0.5 * frame.eye.w * min(s.far, 1.0e4);
+    s.off = off_of(s.far);
     return s;
 }
 #endif

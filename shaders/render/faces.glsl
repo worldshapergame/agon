@@ -32,6 +32,6 @@ vec3 turn_to(Met met, vec3 p, vec3 off, vec3 out_) {
     vec3 other = normal_of(met, p + off);
     return dot(other, out_) > 0.7 ? other - out_ : vec3(0.0);                // (beyond an edge is another face)
 }
-// So far from the face it starts on, a ray no longer meets it
-float off_face(vec3 along, vec3 n, float far) { return (2.0e-4 + 1.0e-5 * far) / max(abs(dot(along, n)), 0.05); }
+// So far from the face it starts on, a ray no longer meets it. `wide`: how wide it is there; a surface counts as met from a quarter of that on
+float off_face(vec3 along, vec3 n, float far, float wide) { return max(2.0e-4 + 1.0e-5 * far, 0.5 * wide) / max(abs(dot(along, n)), 0.05); }
 #endif
