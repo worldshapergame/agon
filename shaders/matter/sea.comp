@@ -157,8 +157,13 @@ void main() {
     if (far < -0.9) return;
     uint gave = 0u;
     int missing = -int(have >> 8);
+    // What only keeps the level, a drop now and then, wakes nobody: else a bay would never rest. Only while the level is so
+    // much too low that the sea streams in faster than what counts as calm, the shore stays awake.
+    vec3 way;
+    float depth = window_depth(sides, vec3(size), vec3(c) + 0.5);
+    int trickle = sea_runs(w, window_side(sides, vec3(size), vec3(c) + 0.5, depth, way)) > -MOVES_TOGETHER * 0.0027777778 * float(here.every) ? 1 : 0;
     for (int turn = 0; turn < 2; turn++) {              // first what has to be here, then what of it is missing
-        if (turn == 1 && !all_ && missing <= 3072) break;
+        if (turn == 1 && !all_ && missing <= 2560) break;
         for (int e = 0; e < 8; e++) {
             vec3 f = eighth(e), p = vec3(c) + f;
             Swell s = sea_at(w, p, 0.0);
@@ -167,7 +172,7 @@ void main() {
             if (share > 1.0) share = 1.0;
             if (far < 1.0) { left = free_share(ground_at(corner.xyz + big * p, first, shapes).d * corner.w); if (left <= 0.0) continue; }
             if (turn == 0) { missing += near(share * left * dense * 4096.0); continue; }
-            if (share < 0.5 || (have >> e & 1u) != 0u || (!all_ && missing <= 3072)) continue;
+            if (share < 0.5 || (have >> e & 1u) != 0u || (!all_ && missing <= 2560)) continue;
             if (left < 1.0) {                           // away from the ground
                 vec3 at_ = corner.xyz + big * p;
                 float s2 = 0.05 * big;
@@ -187,7 +192,7 @@ void main() {
             link[j + 1] = ivec4(near(vec3(s.move.x, s.move.y - here.weight * law_weight(l, exact_rcp(dense)), s.move.z) * 16777216.0), near(heat * 256.0));
             link[j + 2] = ivec4(0); link[j + 3] = ivec4(0); link[j + 4] = ivec4(0);
             link[j + 5] = ivec4(4194304, 4194304, 4194304, 0);
-            link[j + 6] = ivec4(mass, kind_of(recipe, region), 0, 0);
+            link[j + 6] = ivec4(mass, kind_of(recipe, region), with_calm(0, trickle), 0);
             gave += uint(mass);
         }
     }

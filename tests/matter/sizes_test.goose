@@ -67,8 +67,8 @@ fn main() {
         var ticks = (4.2 * unit) as! i32 + 1;
         if ticks > 400 { continue; }
         let middle, end, first, last = dam(level as i32, ticks);
-        assert(first == last && middle > 1.05 && middle < 1.45 && end > 2.1 && end < 3.1);
         print("level ", level, ": cell ", h, " m, front in the middle after ", middle, ", at the end after ", end, " fall times (", ticks, " ticks), mass ", first, " -> ", last);
+        assert(first == last && middle > 1.05 && middle < 1.45 && end > 2.1 && end < 3.1);
     }
     print("sizes side by side: an eye over the column; cells grow with the distance");
     let middle, end, first, last = dam(0, 65, -40, true);

@@ -312,42 +312,63 @@ bool faces(vec3 foot, vec3 n, int first, int count, float size) {
     return !((ground_at(foot + t, first, count).d > most && ground_at(foot - t, first, count).d > most)
           || (ground_at(foot + u, first, count).d > most && ground_at(foot - u, first, count).d > most));
 }
-// Three planes around the middle of one cell. The first comes from the distance and its slope. The second and third are
-// found by stepping away from the walls already known and looking again: that finds both sides of a corner.
+// Where two bodies touch, the distance is 0 in the middle of the rock. That seam is no surface: it is solid on both sides.
+bool solid_before(vec3 p, vec3 n, int first, int count, float size) { return ground_at(p + (0.1 * size) * n, first, count).d < -0.04 * size; }
+// Up to three planes around the middle of one cell, the nearest ones. Every place knows only its nearest wall. So the search looks from the middle
+// and from one and two cells beside it, in all six directions: that finds both sides of a corner, however blunt it is, and the bed of a narrow
+// channel whose side walls are nearer.
 void look_for_walls(int slot, int region, ivec3 b, int cell, int first, int count, float size) {
     vec3 middle = region_origin(region) + size * (vec3(b * 8 + cell_local(cell)) + 0.5);
-    vec3 from = middle + size * vec3(0.0, 0.12, 0.24);      // a little beside the middle: there two walls of a corner are never equally far
-    uvec4 lo = uvec4(0u, 32767u, 0u, 32767u), hi = uvec4(0u, 32767u, 0u, 0u);
     vec3 found_[3];
+    float far_[3];
     int have = 0, recipe = 0;
-    for (int look = 0; look < 9 && have < 3; look++) {
+    for (int look = 0; look < 13; look++) {
+        int axis = (look - 1) % 3;
+        float by = look == 0 ? 0.0 : (look > 6 ? 2.0 : 1.0) * ((look - 1) / 3 % 2 == 0 ? -1.0 : 1.0);
+        // A little beside the middle: there two walls of a corner are never equally far.
+        vec3 from = middle + size * (vec3(0.0, 0.12, 0.24) + (look == 0 ? vec3(0.0) : axis == 0 ? vec3(0.0, by, 0.0) : axis == 1 ? vec3(by, 0.0, 0.0) : vec3(0.0, 0.0, by)));
         Ground g = ground_at(from, first, count);
         float d = g.d, e = 0.05 * size;
-        if (d > 4.0 * size) break;
+        if (d > 4.0 * size) { if (look == 0) break; continue; }
         vec3 n = vec3(ground_at(from + vec3(e, 0.0, 0.0), first, count).d - ground_at(from - vec3(e, 0.0, 0.0), first, count).d,
                       ground_at(from + vec3(0.0, e, 0.0), first, count).d - ground_at(from - vec3(0.0, e, 0.0), first, count).d,
                       ground_at(from + vec3(0.0, 0.0, e), first, count).d - ground_at(from - vec3(0.0, 0.0, e), first, count).d);
         float n2 = exact_dot(n, n);
-        if (n2 < 1.0e-9) break;
-        // Shorter than for one flat wall: from here two walls are equally far, and this would be neither of them. Look from beside it.
-        if (n2 < 3.98 * e * e) { from = from + size * vec3(0.24, 0.12, 0.0); continue; }
+        if (n2 < 3.98 * e * e) continue;                // shorter than for one flat wall: from here two walls are equally far, and this would be neither
         n = exact_rsq(n2) * n;
         float at_middle = (d + exact_dot(n, middle - from)) * exact_rcp(size);
-        bool known = false;
-        for (int k = 0; k < have; k++) if (exact_dot(found_[k], n) > 0.995) known = true;
-        if (!known && at_middle < 2.6 && faces(middle - (at_middle * size) * n, n, first, count, size)) {
-            uvec2 plane;
-            plane.x = uint(near(n.x * 16384.0)) << 16 | (uint(near(n.y * 16384.0)) & 0xffffu);
-            plane.y = uint(near(n.z * 16384.0)) << 16 | (uint(near((at_middle < -7.9 ? -7.9 : at_middle) * 4096.0)) & 0xffffu);
-            if (have == 0) { lo.xy = plane; recipe = g.recipe; } else if (have == 1) lo.zw = plane; else hi.xy = plane;
-            found_[have] = n;
-            have++;
+        if (at_middle >= 2.6) continue;
+        if (solid_before(from - d * n, n, first, count, size)) continue;
+        vec3 foot = middle - (at_middle * size) * n;
+        // Matter is in front of all of them. In a corner the foot of the farther wall lies buried behind the nearer one. If it lies there and yet at the
+        // open, this is the far side of something that stands out, and not a wall for this cell.
+        bool fits = have < 3 || at_middle < far_[2];
+        for (int k = 0; k < have && fits; k++) {
+            float same = exact_dot(found_[k], n);
+            if (same > 0.995) fits = false;             // known
+            else if (far_[k] - at_middle * same < -0.02 && ground_at(foot, first, count).d > -0.02 * size && !solid_before(foot, n, first, count, size)) fits = false;
+            else if (at_middle - far_[k] * same < -0.02) {
+                vec3 other = middle - (far_[k] * size) * found_[k];
+                if (ground_at(other, first, count).d > -0.02 * size && !solid_before(other, found_[k], first, count, size)) fits = false;
+            }
         }
-        from = from + (1.25 * size) * n;                // away from this one, to see the next
+        if (!fits || !faces(foot, n, first, count, size)) continue;
+        int k = have < 3 ? have : 2;                    // the nearest first
+        for (; k > 0 && at_middle < far_[k - 1]; k--) { found_[k] = found_[k - 1]; far_[k] = far_[k - 1]; }
+        found_[k] = n; far_[k] = at_middle;
+        if (k == 0) recipe = g.recipe;
+        if (have < 3) have++;
     }
-    hi.z = uint(recipe); hi.w = uint(have);
+    uvec2 plane[3];
+    for (int k = 0; k < 3; k++) {
+        plane[k] = uvec2(0u, 32767u);
+        if (k >= have) continue;
+        vec3 n = found_[k];
+        plane[k].x = uint(near(n.x * 16384.0)) << 16 | (uint(near(n.y * 16384.0)) & 0xffffu);
+        plane[k].y = uint(near(n.z * 16384.0)) << 16 | (uint(near((far_[k] < -7.9 ? -7.9 : far_[k]) * 4096.0)) & 0xffffu);
+    }
     if (have > 0) atomicMax(brick[slot * BRICK].w, 1u);
-    wall[(slot * 512 + cell) * 2] = lo; wall[(slot * 512 + cell) * 2 + 1] = hi;
+    wall[(slot * 512 + cell) * 2] = uvec4(plane[0], plane[1]); wall[(slot * 512 + cell) * 2 + 1] = uvec4(plane[2], uint(recipe), uint(have));
 }
 // One group per brick.
 void main() {

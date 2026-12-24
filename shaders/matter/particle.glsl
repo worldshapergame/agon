@@ -81,6 +81,9 @@ const float HOLDS = 48.0;       // cells: what is held says it is this large; on
 // The middle of a drop never lies closer to a wall than this, in cells. Exactly on a mirror everything stands still, however hard it is
 // pushed: water that a wave had pressed onto the ground would never get away again, and more and more of it would gather there.
 const float GAP = 0.1;
+// What runs up a slope, a wave on the beach, loses this share of its speed on a way as long as it is deep: far more than on sand in nature, and without it waves
+// would run up the whole beach. Not what runs down or over level ground: a breaking dam is as fast as in nature.
+const float ROUGH = 0.08;
 const float LANDING = 0.05;         // share of the motion towards and away from the ground that a solid loses close above it in 1/360 s
 const float CLINGS = 0.016666668;   // share of the slowest motion along a wall that the friction of a liquid takes away in 1/360 s
 bool brick_has_walls(int cell) { return brick[(cell >> 9) * BRICK].w != 0u; }
@@ -92,7 +95,7 @@ float wall_far(Wall w, vec3 f) { return exact_dot(w.n, vec3(f.x - 0.5, f.y - 0.5
 // Never come closer to a wall than it is far. What is inside is let out slowly. Friction for what was taken away there and
 // for the pressure (push, as in law_ask) with which the lowest layer lies on the wall. What friction holds back along the
 // wall is also taken out of the gradient: else the shape would remember a stretch that never happened, and grow forever.
-void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float slip, float push, float cling) {
+void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float slip, float push, float cling, float full) {
     vec3 n = w.n;
     float room = slip == 0.0 ? dist - GAP : dist, vn = exact_dot(v, n), free = room < -0.05 ? 0.05 : -room, took = 0.0;
     if (vn < free) { took = free - vn; v = v + took * n; vn = free; }
@@ -101,8 +104,15 @@ void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float sl
         // expands, forget that it is pressed together, and never push back: more and more water would gather in it.
         float grows = n.x * exact_dot(G.a, n) + n.y * exact_dot(G.b, n) + n.z * exact_dot(G.c, n);
         if (took > 0.0 && grows > 0.0) { G.a = G.a - (grows * n.x) * n; G.b = G.b - (grows * n.y) * n; G.c = G.c - (grows * n.z) * n; }
-        float slow = 1.0 - exact_dot(v, v) * CALM_BELOW;
-        if (dist < 1.0 && slow > 0.0) v = v - (cling * slow) * (v - vn * n);
+        if (dist >= 1.0) return;
+        vec3 along = v - vn * n;
+        float slow = 1.0 - exact_dot(v, v) * CALM_BELOW, u2 = exact_dot(along, along), k = slow > 0.0 ? cling * slow : 0.0;
+        if (u2 > 1.0e-10) {
+            float deep = 0.85 * full * exact_rcp(1.0 - 0.55 * (full > 1.0 ? 1.0 : full * full));        // cells
+            float per_ = exact_rsq(u2), up = 10.0 * (along.y * per_);      // 1 from a slope of 1 in 10 on
+            k = k + ROUGH * (up < 0.0 ? 0.0 : up > 1.0 ? 1.0 : up) * (u2 * per_) * exact_rcp(deep < 0.05 ? 0.05 : deep > 1.0 ? 1.0 : deep);
+        }
+        v = v - (k > 0.5 ? 0.5 : k) * along;
         return;
     }
     if (dist < 1.0) {
@@ -226,7 +236,7 @@ void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, f
         Seen q = entry_load(j, first);
         for (int k = 0; k < w.have; k++) if ((m >> k & 1) != 0) { Wall a = wall_in(w, k); q = mirrored(q, a, wall_far(a, f), weight); }
         int e = extra_entry(target);
-        if (e >= 0) put(e, q, c, target, IS_IMAGE);
+        if (e >= 0) put(e, q, c, target, mark | IS_IMAGE);
     }
 }
 // Tells the grid about a particle for the step `target`: on its own grid and, near a coarser level, also on that one.
@@ -238,7 +248,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
     const bool shared_ = EDGE == 1;
     bool still = held(o.wear);
     float lets = l.shape > 0.0 ? 0.0 : 0.01;
-    uint whole_ = l.shape > 0.0 && !is_grains(l) ? IS_WHOLE : 0u;
+    uint firm = l.shape > 0.0 ? is_grains(l) ? IS_FIRM : IS_FIRM | IS_WHOLE : 0u;
     if (still && !tied(o.extra)) room = HOLDS;          // a nail in a cloth is no wall: beside it the cloth would seem to lie on something
     else if (room > 4.0) room = 4.0;                    // a gas that was let in much too dense: sums must not run over
 #if HEAT == 1 && PASS == 0
@@ -256,7 +266,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
         q.shape = shape; q.press = press;
         ivec3 local = cell_local(int(place.x));
         Seen s = Seen(vec3(local) + part(o.pos), o.v, law_ask(o.G, o.b, o.J, damage, q, slow), (1.0 - a) * mass, room, o.heat, conduct);
-        put_with_images(i, s, o.G, int(place.x), target, weight, lets, whole_);
+        put_with_images(i, s, o.G, int(place.x), target, weight, lets, firm);
     }
     if (shared_ && target % level_of(level + 1).every == 0) {
         up.shape = shape * here.to_up * here.to_up; up.press = press * here.to_up * here.to_up;
@@ -266,7 +276,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
         vec3 v = here.to_up * o.v;
         Seen s = Seen(vec3(local) + f, v, law_ask(G, o.b, o.J, damage, up, exact_dot(v, v)), a * mass * 0.125, room * 0.125, o.heat, conduct);
         int e = extra_entry(target);
-        if (e >= 0) put_with_images(e, s, G, int(place.y), target, l.shape > 0.0 ? 0.0 : level_of(level + 1).weight * law_weight(l, o.J), lets, whole_);
+        if (e >= 0) put_with_images(e, s, G, int(place.y), target, l.shape > 0.0 ? 0.0 : level_of(level + 1).weight * law_weight(l, o.J), lets, firm);
     }
 }
 #endif

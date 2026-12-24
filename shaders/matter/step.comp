@@ -101,7 +101,7 @@ void main() {
     ivec4 s0 = ivec4(0), s1 = ivec4(0), s2 = ivec4(0), s3 = ivec4(0), s4 = ivec4(0), s5 = ivec4(0), s6 = ivec4(0), s7 = ivec4(0), s8 = ivec4(0);
     ivec3 r0 = ivec3(0), r1 = ivec3(0), r2 = ivec3(0);
     int held_ = 0, quicks = 0;
-    uint readers = 0u, marks = 0u;                      // is there anybody who will read from the grid? Is there a solid in one piece?
+    uint readers = 0u, marks = 0u;                      // is there anybody who will read from the grid? Is there something with a shape, or a solid in one piece?
     uint j = list[cell] & INDEX;
     for (int n = 0; j != INDEX && n < 8192; n++) {
         int e = entry_of(int(j), 0);
@@ -126,8 +126,8 @@ void main() {
     int bias = quicks * BIAS, s = sum_of(q, a * 9), r = sum_of(q, 27 + a * 9);
     sum[s] = s0 - bias; sum[s + 16] = s1 - bias; sum[s + 32] = s2 - bias; sum[s + 48] = s3 - bias; sum[s + 64] = s4 - bias;
     sum[s + 80] = s5 - bias; sum[s + 96] = s6 - bias; sum[s + 112] = s7 - bias; sum[s + 128] = s8 - bias;
-    int whole_ = (marks & IS_WHOLE) != 0u ? 8 : 0;
-    sum[r] = ivec4(r0 - bias, held_ & 7 | whole_); sum[r + 48] = ivec4(r1 - bias, held_ >> 3 & 7 | whole_); sum[r + 96] = ivec4(r2 - bias, held_ >> 6 | whole_);
+    int kinds = ((marks & IS_FIRM) != 0u ? 8 : 0) | ((marks & IS_WHOLE) != 0u ? 16 : 0);
+    sum[r] = ivec4(r0 - bias, held_ & 7 | kinds); sum[r + 48] = ivec4(r1 - bias, held_ >> 3 & 7 | kinds); sum[r + 96] = ivec4(r2 - bias, held_ >> 6 | kinds);
     if (readers == 0u) return;                          // only images: their nodes count only where somebody else reads them
     ivec3 l = cell_local(cell) + ivec3(a - 1, 0, 0);
     Corner c = corner_of(cell >> 9, cell_local(cell));
@@ -225,19 +225,31 @@ void main() {
     else {
         float per_ = exact_rcp(float(m.w));
         vec3 v = vec3(float(m.x) * per_, float(m.y) * per_, float(m.z) * per_);
-        // Here the ground stops solids: a node in it (it lies in the middle of its cell, and from there the walls are measured) never moves deeper. In the last
-        // quarter of a cell above the ground that begins little by little. And up to 1.5 cells above it a landing costs a little of the motion down and up:
-        // else iron would ring for seconds. All of it only ever takes motion away, so whatever falls hops lower each time. And the ground counts as full
-        // there: wood that lies on it gets no air from below.
-        if ((marks_ & 8) != 0 && brick_has_walls(n)) {
+        if (brick_has_walls(n) && (marks_ & 24) != 8) {
             Planes w = walls_of(n);
+            float some = 0.25 * level_of(region_level(int(brick[slot * BRICK].x >> 15))).weight;
             for (int k = 0; k < w.have; k++) {
                 Wall one = wall_in(w, k);
-                float vn = exact_dot(v, one.n), takes = vn < 0.0 ? 1.0 - 4.0 * one.at : 0.0, least = one.at > 0.0 && one.at < 1.5 ? LANDING : 0.0;
-                takes = takes > 1.0 ? 1.0 : takes > least ? takes : least;
-                v = v - (takes * vn) * one.n;
-                float below = 0.5 - 0.6667 * one.at;
-                if (below > 0.0 && fill < 1.0) { fill = fill + below; if (fill > 1.0) fill = 1.0; }
+                float vn = exact_dot(v, one.n), takes = 0.0;
+                if (marks_ >= 16) {
+                    // Here the ground stops solids: a node in it (it lies in the middle of its cell, and from there the walls are measured) never moves deeper. In the
+                    // last quarter of a cell above the ground that begins little by little. And up to 1.5 cells above it a landing costs a little of the motion down
+                    // and up: else iron would ring for seconds. All of it only ever takes motion away, so whatever falls hops lower each time. And the ground counts
+                    // as full there: wood that lies on it gets no air from below.
+                    float least = one.at > 0.0 && one.at < 1.5 ? LANDING : 0.0, below = 0.5 - 0.6667 * one.at;
+                    if (vn < 0.0) takes = 1.0 - 4.0 * one.at;
+                    takes = takes > 1.0 ? 1.0 : takes > least ? takes : least;
+                    if (below > 0.0 && fill < 1.0) { fill = fill + below; if (fill > 1.0) fill = 1.0; }
+                    v = v - (takes * vn) * one.n;
+                } else if (one.at < 0.0) {
+                    // Only liquid here: a node in the ground hardly moves to the wall or away from it. Where drops left a gap at the wall, it would else push those above
+                    // it away, and not pull them in as its mirror image in front of the wall does: but there the grid has no node. The gap would stay, and the water
+                    // would be driven up every slope. A quarter of what the weight does in a step is left alone: so much moves when water is pressed together
+                    // evenly, and without it a column of water would swing for ever. Only while it is slow: nothing may stick to a wall.
+                    float over = vn > some ? vn - some : vn < -some ? vn + some : 0.0;
+                    takes = 2.0 - 50.0 * abs(vn);
+                    if (takes > 0.0) v = v - ((takes > 1.0 ? 1.0 : takes) * over) * one.n;
+                }
             }
         }
         node[n] = vec4(v, fill);
@@ -250,8 +262,9 @@ void main() {
 
 #if PASS == 3
 // What the grid says around a place: motion, how it changes, how full it is there, and how warm.
+const float FULLER = 2.0;     // 4 x weight for each cell of depth, one and a half cells deep, over the 3 of a liquid's push
 struct Near { vec3 v; Mat G; float fill, warm, low; vec4 slope; };    // slope: where it gets fuller; w: how full, as measured; low: emptiest node
-Near gather(int cell, vec3 f, Corner c) {
+Near gather(int cell, vec3 f, Corner c, float full) {
     ivec3 l = cell_local(cell);
     vec3 wx = weights(f.x), wy = weights(f.y), wz = weights(f.z), oz = vec3(-0.5 - f.z, 0.5 - f.z, 1.5 - f.z), wo = wz * oz;
     vec4 all = vec4(0.0), gx = vec4(0.0), gy = vec4(0.0), gz = vec4(0.0);
@@ -278,9 +291,10 @@ Near gather(int cell, vec3 f, Corner c) {
     // Near a free surface part of what is measured lies outside. The slope says how much (lab: worst error 0.006).
     vec3 slope = 4.0 * vec3(gx.w, gy.w, gz.w);
     float s2 = exact_dot(slope, slope), s = s2 > 1.0e-12 ? s2 * exact_rsq(s2) : 0.0;
-    // Only up to full: deep inside, where matter lies unevenly, it would make it look too full, and there water would rise for ever.
+    // Only up to full: deep inside, where matter lies unevenly, it would make it look too full, and there water would rise for ever. And a little more: as much as
+    // the uppermost cell and a half of water is pressed together by its own weight. Else those layers would never push back, and still water would sink together.
     o.fill = all.w;
-    if (o.fill < 1.0) { o.fill = o.fill + 0.3 * s + 1.3 * (s2 * s); if (o.fill > 1.0) o.fill = 1.0; }
+    if (o.fill < 1.0) { o.fill = o.fill + 0.3 * s + 1.3 * (s2 * s); if (o.fill > full) o.fill = full; }
     o.warm = warm; o.low = low; o.slope = vec4(slope, all.w);
     return o;
 }
@@ -420,6 +434,9 @@ void sea_leads(inout vec3 v, int recipe, int region, int level, float cell, vec3
 }
 #endif
 
+// Water that hardly moves loses twice its speed per second, ripples and eddies that the grid cannot show. Without it what the grid gets wrong by a
+// thousandth of the weight drives a slow current up every slope, for ever. It ends at this speed, in cells per second: a slope or a wave does not notice.
+const float STILLS = 2.0, STILLS_BELOW = 0.4;
 const float OWN_TIED = 0.5;   // with 0.8 a cloth gets no shorter either
 const float OWN_UNTIL = 0.6;  // so full is it where something else lies against it: there it has to follow the grid, or that would sink through. One layer alone: 0.35
 
@@ -446,13 +463,13 @@ void main() {
     ivec3 from = state[value_of(i, 0)].xyz, half_ = ivec3(0);
     vec3 f = part(from);
     Near g, g2;
-    if (a < 1.0) g = gather(cell, f, corner_of(cell >> 9, cell_local(cell)));
+    if (a < 1.0) g = gather(cell, f, corner_of(cell >> 9, cell_local(cell)), 1.0 + FULLER * here.weight);
     if (shared_) {
         half_ = region_half(region_of(state[value_of(i, 6)].y)) * 268435456;
         if (up_acts) {
             ivec3 p = from + half_;
             vec3 f2 = vec3(float(p.x & 2097151), float(p.y & 2097151), float(p.z & 2097151)) * 0.000000476837158203125;
-            g2 = gather(int(place.y), f2, corner_of(int(place.y) >> 9, cell_local(int(place.y))));
+            g2 = gather(int(place.y), f2, corner_of(int(place.y) >> 9, cell_local(int(place.y))), 1.0 + FULLER * level_of(level + 1).weight);
         }
     }
     Bit o = bit_load(i);
@@ -492,6 +509,10 @@ void main() {
         if (own > 0.0 && brick_has_walls(cell)) { Planes w = walls_of(cell); for (int k = 0; k < w.have; k++) if (wall_far(wall_in(w, k), f) < 1.0) own = 0.0; }        // nor into the ground
         v = v + (OWN_TIED * (own < 0.0 ? 0.0 : own > 1.0 ? 1.0 : own)) * (o.v - v);
     }
+    if (l.shape == 0.0 && l.drag == 0.0) {
+        float steps = 0.0027777778 * float(here.every), most = STILLS_BELOW * steps, k = 1.0 - exact_dot(v, v) * exact_rcp(most * most);
+        if (k > 0.0) v = v - (STILLS * steps * k) * v;
+    }
 #if SEA == 1
     sea_leads(v, recipe_of(o.kind), region_of(o.kind), level, here.cell * 16.0, vec3(from >> 20) + f, float(step_ / here.every));
 #endif
@@ -501,7 +522,7 @@ void main() {
     else if (brick_has_walls(cell)) {
         Planes w = walls_of(cell);
         float push = l.slip > 0.0 ? l.press * (exact_rcp(o.J) - 1.0) : 0.0, cling = CLINGS * float(here.every);
-        for (int k = 0; k < w.have; k++) { Wall one = wall_in(w, k); float dist = wall_far(one, f); if (dist < 1.5) wall_stop(v, G, o.v, one, dist, l.slip, push, cling); }
+        for (int k = 0; k < w.have; k++) { Wall one = wall_in(w, k); float dist = wall_far(one, f); if (dist < 1.5) wall_stop(v, G, o.v, one, dist, l.slip, push, cling, slope.w); }
     }
     ivec3 move = near(vec3(within(v.x, 0.9), within(v.y, 0.9), within(v.z, 0.9)) * 16777216.0);
     v = vec3(move) * P24;

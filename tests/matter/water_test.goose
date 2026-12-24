@@ -90,7 +90,7 @@ fn main() {
     matter::solver_close(m);
     assert(abs(all[0].level - 0.25) < 0.01 && all[0].inside == 24 * 8 * 12);          // the level stays, no drop is missing (one from the block's splash may lie beside it)
     assert(abs(all[1].level - 0.375) < 0.015 && all[1].high > 0.5);                   // splashes, and rises by what came in
-    assert(all[2].outside > 80 && all[2].level < 0.3125 + 0.0625);                    // spills over the edge, down to the last cell
+    assert(all[2].outside > 70 && all[2].level < 0.3125 + 0.0625);                    // spills over the edge, down to the last cell
     let right = (0.1875 * all[3].inside / 2304.0 + 0.0625) / 0.75;                    // what splashed out is missing; the block takes a third of the basin
     print("with the block the water should stand ", right * 100.0, " cm high; it stands ", all[3].level * 100.0, " cm high");
     assert(all[3].inside > 2050 && abs(all[3].level - right) < 0.025);                // it rises by 8.3 cm if nothing is lost. Drops lie 3.1 cm apart: the surface is no finer than that

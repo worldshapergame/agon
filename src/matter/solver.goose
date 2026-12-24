@@ -376,7 +376,8 @@ fn rest_follow(m: Matter&, tick: i64) -> bool {
     let r .= m.rules;
     let rules: f64[8] = [r.gravity, r.air_temperature, r.heat_speed, r.sea_level, r.sea_waves, r.sea_wave_length, r.sea_wave_direction, r.sea_temperature];
     if rules != m.rules_were { m.rules_were = rules;  stir_all(m); }                  // that is everybody
-    for w in m.windows { if w.doing != Doing.Open { let h = cell_of_level(w.level) * 16.0;  stir(m, [w.lo[0] * h, w.lo[1] * h, w.lo[2] * h], [(w.lo[0] + w.size[0]) * h, 1.0e12, (w.lo[2] + w.size[2]) * h]); } }
+    let rough = m.rules.sea_waves > 0.0 || m.swell > 0.02;                           // a swell grows so slowly that water at rest would not notice it
+    for w in m.windows { if rough || w.doing != Doing.Open { let h = cell_of_level(w.level) * 16.0;  stir(m, [w.lo[0] * h, w.lo[1] * h, w.lo[2] * h], [(w.lo[0] + w.size[0]) * h, 1.0e12, (w.lo[2] + w.size[2]) * h]); } }
     var looks: f64[>..] = [m.budget, m.finest];
     for e in m.eyes { looks.append([e.at.x, e.at.y, e.at.z, e.look[0], e.look[1], e.look[2]]); }
     for s in m.sources { looks.append([s.at.x, s.at.y, s.at.z, s.size]); }

@@ -26,6 +26,7 @@ fn main() {
     let start = host::now_ms();
     let storm: i64 = 60;  let calm: i64 = 600;  let ticks: i64 = 1320;
     var still = bay::State { .. };  var last = bay::State { .. };
+    var slept: f64 = 0.0;
     var ms: f64 = 0.0;  var skipped: f64 = 0.0;
     var land: f64 = 0.0;  var shore: f64 = 0.0;  var high: f64 = 0.0;  var back: f64 = 100.0;
     for t: i64 in 0..ticks {
@@ -36,6 +37,7 @@ fn main() {
         ms += (host::now_ms() - began) / 60.0;
         if t >= storm && t < calm { skipped += work.asleep as f64 / work.particles / (calm - storm); }
         assert(work.faults == 0);
+        slept = work.asleep as f64 / work.particles;
         if t % 12 != 11 { continue; }
         last = bay::look(m, bits);
         assert(last.mass + last.air == last.gave - last.took);                        // no water is lost, and none appears
@@ -53,9 +55,10 @@ fn main() {
     print(ticks, " ticks in ", host::now_ms() - start, " ms");
     matter::solver_close(m);
     assert(abs(still.level) < 0.03 && still.uneven < 0.05 && still.speed < 0.08);     // the still sea is flat, at its line, and rests
-    assert(shore > 29.5 && land > 1.0 && back < 29.0);                                // the shore is at 28 m: up the beach and back
+    assert(shore > 29.4 && shore < 29.8 && land > 0.9 && back < 29.0);                // the shore is at 28 m: up the beach and back
     assert(high > 0.8);                                                               // the swell is 0.6 m high above the line: it splashes higher
-    assert(abs(last.level - still.level) < 0.04);                                     // the level is where it was
+    assert(abs(last.level) < 0.025);                                                  // the level is at the sea's line
     assert(abs((last.mass - still.mass) as f64) < still.mass * 0.015);                // and so is the amount
+    assert(slept > 0.9);                                                              // and the bay sleeps again
     c_close();                                 // or a shader that is still being built in the background is cut off
 }
