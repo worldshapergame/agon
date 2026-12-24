@@ -46,14 +46,12 @@ fn main() {
         var name: u8[..48] = "";
         format(name, "door", (more * 100.0) as! i64, ".png");
         assert(host::png_write(name, seen.rgba, 480, 270));
-        // Through the opening one sees the sky and the black ground behind it, never the wall.
+        // Through the opening one sees the sky and the ground behind it, never the wall.
         var walls: i64 = 0;
         for y in 112..192 { for x in 188..228 {
-            let i = (y * 480 + x) * 4;
-            let r = seen.rgba[i] as i64;  let b = seen.rgba[i + 2] as i64;
-            if r > 40 && r > b { walls += 1; }
+            if seen.far[y * 480 + x] >= 0.0 && seen.recipe[y * 480 + x] == 1.0 { walls += 1; }
         } }
         print("   pixels of the opening that show the wall: ", walls, " of 3200");
-        assert(walls == 0);
+        assert(walls == 0 && seen.recipe[150 * 480 + 100] == 1.0);              // beside it there is the wall
     }
 }

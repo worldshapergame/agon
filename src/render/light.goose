@@ -10,14 +10,17 @@ struct Quality {                                       // light/: `quality`
     short_side: i32 = 1080,                            // at most so many pixels along the picture's short side
     still_frames: f32 = 16.0,                          // so many frames count in a picture that stands still
     moving_frames: f32 = 4.0,                          // and where it moves
+    waves_frames: f32 = 1.0,                           // and in what is seen through moving water: its lines of light run on by a few pixels in each frame
     bounce_frames: f32 = 31.5,                         // and in light that came by way of matt surfaces
     learns: i32 = 4096,                                // so many places look anew, in each frame, at the light around them
     searches: i32 = 2048,                              // so many looks in each frame for glass, water and mirrors that send sunlight elsewhere
     paths: i32 = 8192,                                 // so many paths of sunlight go by way of them in each frame
     caustic_frames: f32 = 96.0,                        // so many frames count in the light they bring
-    caustic_moving_frames: f32 = 4.0,                  // and where that changes
+    caustic_moving_frames: f32 = 1.0,                  // and where that changes
+    extras: i32 = 1,                                   // 0: no mirrors in water and glass, no light that is learned, no light by way of water
 }
 let MOST_LEARNS: i32 = 16384;                          // what the lists on the graphics chip hold
+let CELLS: u32 = 131072;                               // of sunlight by way of water, glass and mirrors: as in shaders/render/caustics.glsl
 
 fn field(unit: data::Unit, lo: f64, hi: f64, group: const u8[:], help: const u8[:]) -> data::Field { return data::Field { unit: unit, lo: lo, hi: hi, group: group, help: help }; }
 fn times(hi: f64, group: const u8[:], help: const u8[:]) -> data::Field { return field(data::Unit.None, 0.0, hi, group, help); }
@@ -49,6 +52,7 @@ fn describe(s: const Sight&, name: const u8[:]) -> data::Field {
     if name == "exposure" { return field(data::Unit.None, -20.0, 20.0, "Eye", "Brighter or darker than the eye wants it: +1 is twice as bright, -1 half"); }
     if name == "nerves" { return field(data::Unit.Second, 0.001, 3600.0, "Eye", "Until the eye is used to more light, and to less"); }
     if name == "pupil" { return field(data::Unit.Second, 0.001, 3600.0, "Eye", "Until its pupil has closed, and has opened"); }
+    if name == "colors" { return field(data::Unit.Share, 0.0, 1.0, "Eye", "How much it gets used to the colour of light: at 1 every light looks white after a while"); }
     return data::Field { .. };
 }
 fn describe(s: const ScreenLook&, name: const u8[:]) -> data::Field {
@@ -64,12 +68,14 @@ fn describe(s: const Quality&, name: const u8[:]) -> data::Field {
     if name == "short_side" { return many(120.0, 4320.0, "Picture", "At most so many pixels along the short side"); }
     if name == "still_frames" { return many(1.0, 1000.0, "Picture", "So many frames count where the picture stands still"); }
     if name == "moving_frames" { return many(1.0, 100.0, "Picture", "So many frames count where it moves"); }
+    if name == "waves_frames" { return many(0.25, 100.0, "Picture", "So many frames count in what is seen through moving water: few keep its lines of light sharp, many keep it calm"); }
     if name == "bounce_frames" { return field(data::Unit.None, 1.0, 31.5, "Light", "So many frames count in light that came by way of matt surfaces"); }
     if name == "learns" { return many(256.0, MOST_LEARNS, "Light", "So many places look anew at the light around them, in each frame"); }
     if name == "searches" { return many(64.0, 24576.0, "Caustics", "So many looks for glass, water and mirrors in each frame"); }
     if name == "paths" { return field(data::Unit.None, 0.0, 262144.0, "Caustics", "So many paths of sunlight go by way of them in each frame; 0: none"); }
     if name == "caustic_frames" { return many(1.0, 1000.0, "Caustics", "So many frames count in the light they bring"); }
     if name == "caustic_moving_frames" { return many(1.0, 100.0, "Caustics", "So many frames count where that light changes"); }
+    if name == "extras" { return field(data::Unit.None, 0.0, 1.0, "Light", "1: mirrors, light that goes on from wall to wall, lines of light under water. 0: none of them, for weak chips"); }
     return data::Field { .. };
 }
 

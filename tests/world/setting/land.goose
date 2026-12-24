@@ -52,7 +52,8 @@ fn fill_tables(w: world::World&) {             // instead of formulas, as long a
     world::store(w);
 }
 fn land(w: world::World&) {
-    for name in ["granite", "gravel", "grass", "soil", "sandstone"] { world::material(w, name, 10 + w.known.len as u32); }
+    let names: u8[..16][5] = ["granite", "gravel", "grass", "soil", "sandstone"];
+    for i in 0..5 { let number = 10 + w.known.len as u32; world::material(w, names[i], number); }
     w.styles.push(data::Row<world::Style> { name: "test", from: 0, value: full_style() });
     world::create(w, 0, 77);
     fill_tables(w);

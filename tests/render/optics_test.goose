@@ -12,7 +12,7 @@ fn main() {
     gfx::headless_width = 64;
     gfx::headless_height = 64;
     assert(gfx::init(true));
-    var r = render::Renderer { .. };
+    var r = render::Renderer { shows_stand_in: true, .. };
     assert(render::create(r, 64, 64));
     let metals = [render::SILVER, render::GOLD, render::COPPER, render::IRON];
     for m in metals { r.look_list.push(render::look_metal(m, 0.4)); }

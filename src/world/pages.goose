@@ -20,7 +20,7 @@ struct Limits {                                // these are the numbers of a pho
 // The same numbers as in shaders/world/pages.glsl.
 let P_LEVELS: i64 = 32;                        // level 0 here: cells of 15 micrometres, the exact world's level -12
 let P_TO_WORLD: i32 = -12;
-let P_QUEUES: i64 = 32;   let P_SWEEP: i64 = 72;   let P_SWEEP_ONCE: i64 = 75;   let P_SPARE: i64 = 80;   let P_COUNTS: i64 = 100;
+let P_QUEUES: i64 = 32;   let P_SWEEP: i64 = 72;   let P_SWEEP_ONCE: i64 = 75;   let P_SPARE: i64 = 80;   let P_COUNTS: i64 = 100;   let P_LOOK: i64 = 108;
 let P_LEVEL: i64 = 256;   let P_AT_ONCE_IN: i64 = 768;   let P_CLEAR: i64 = 1024;   let P_AT_LISTS: i64 = 1051648;
 let Q_BLOCKS: u32 = 0;   let Q_PAGES: u32 = 1;   let Q_BLOCKS_NOW: u32 = 2;   let Q_PAGES_NOW: u32 = 3;
 let RINGS: i64[4] = [4096, 16384, 2048, 8192];
@@ -35,9 +35,10 @@ root struct Pages {
     plan: gfx::Handle = gfx::Handle { .. }, come: gfx::Handle = gfx::Handle { .. }, touch: gfx::Handle = gfx::Handle { .. }, near: gfx::Handle = gfx::Handle { .. },
     sweep: gfx::Handle[3] = [gfx::Handle { .. }; 3],
     blocks: gfx::Handle = gfx::Handle { .. }, bake: gfx::Handle = gfx::Handle { .. }, ask: gfx::Handle = gfx::Handle { .. },
-    frame: u32 = 0, world: u32 = 0, version: u32 = 0, clears: i64 = -1,
+    frame: u32 = 0, world: u32 = 0, version: u32 = 0, renewed: u32 = 0, clears: i64 = -1,       // renewed: for which opening of the chip the pages were made
     sharp: f32 = 2.0, finest_sharp: f32 = 1.4, swept: u32[2] = [0; 2],       // sharp: P_SHARP in pages.glsl; it changes by itself, see `listen`; swept: how many bricks and lists were seen lately when they were last counted
     windows: Window[32] = [Window { .. }; 32],
+    looks: i64 = 0, rounds: i64 = 0, looked: u32 = 0, at_leisure: bool = false, pieces: i64 = 1, room: i64 = 0, spent: f32 = 0.0, made_for: f32 = 0.0, fresh_work: i64 = 0, slow: bool = false, share: i32 = 4,       // (WS6) the first look, see look_around
     tickets: u32[..8] = [], counts: u32[8] = [0; 8], done: Statistics = Statistics { .. },
 }
 var pages = Pages { .. };
@@ -45,6 +46,7 @@ var pages = Pages { .. };
 fn limits(l: Limits) {                         // before the first frame, or it begins anew
     if pages.ready { gfx::destroy(pages.memory); gfx::destroy(pages.pool); }
     pages.ready = false;
+    pages.looked = 0;
     pages.limits = l;
 }
 
@@ -73,7 +75,7 @@ fn before(a: const Spot&, b: const Spot&, k: i64) -> bool { return a.cell[k] < b
 fn make_shaders() {
     if pages.made { return; }
     pages.made = true;
-    pages.plan = gfx::compute("world/plan.comp");
+    pages.plan = gfx::compute("world/plan.comp", 4);
     pages.come = gfx::compute("world/windows.comp MODE=0", 64);
     pages.touch = gfx::compute("world/windows.comp MODE=1", 64);
     pages.near = gfx::compute("world/near.comp");
@@ -154,6 +156,7 @@ fn level_for(metres_: f64) -> i32 {            // the finest level that is used 
 fn make_pages(w: World&, view: const core::View&) {
     if gfx::device_info().name.len == 0 { w.touched.clear(); return; }                 // no chip: nobody will look at it
     feed(w);
+    if pages.renewed != gfx::renewals() { pages.renewed = gfx::renewals();  limits(pages.limits); }      // the driver gave up: what shaders had calculated is gone, so everything begins anew
     if !pages.ready { open_pages(); }
     pages.frame += 1;
     let eye = spot_of(core::cell_of(view.position, view.anchor));
@@ -213,9 +216,14 @@ fn make_pages(w: World&, view: const core::View&) {
     }
     gfx::write_buffer(pages.memory, (P_LEVEL * 4) as u64, bytes_of(levels));
 
+    if jump { pages.looks = 0;  pages.pieces = 1;  pages.room = STEP;  pages.spent = 0.0;  pages.made_for = 0.0;  pages.fresh_work = 0;  pages.share = 1;  allow(1);
+        let look: u32[11] = [0, 20, 1, 0, ROUNDS as u32, 1 << 30, (PIECES * STEP) as! u32, 0, 0, STEP as! u32, side_by_side()];                      // P_LOOK in pages.glsl
+        gfx::write_buffer(pages.memory, (P_LOOK * 4) as u64, bytes_of(look));
+        pages.rounds = 0;  pages.tickets.clear();              // what the chip said before belongs to another look
+    }                                          // (WS6)
     gfx::pass("pages");
     gfx::barrier();
-    gfx::run(pages.plan, [], 1);
+    plan(true);
     gfx::barrier();
     for &c in come { run_area(pages.come, c); }
     gfx::barrier();
@@ -223,10 +231,16 @@ fn make_pages(w: World&, view: const core::View&) {
     gfx::barrier();
     gfx::run(pages.near, [], 32);
     gfx::barrier();
+    // The usual work of a frame is no small piece either on a slow chip, and some drivers translate a shader when it is used for the first time
+    let apart = pages.at_leisure && (jump || pages.looks < MOST_LOOKS || pages.slow);
+    if apart { gfx::flush(); }
     sweep();
-    work();
-    if jump { look_around(view); }
-    let ticket = gfx::read_later(pages.memory, (P_SPARE * 4) as u64, ((P_COUNTS - P_SPARE + 8) * 4) as u64);
+    if apart { gfx::flush(); }
+    work(apart);
+    if pages.looks < MOST_LOOKS { look_around(view, if pages.at_leisure { pages.pieces } else { MOST_LOOKS }); }
+    if pages.looks == MOST_LOOKS { pages.looked = w.number; }
+    keep_pace();
+    let ticket = gfx::read_later(pages.memory, (P_SPARE * 4) as u64, ((P_LOOK - P_SPARE + 8) * 4) as u64);
     if pages.tickets.len == 8 { remove_at(pages.tickets, 0); }
     pages.tickets.push(ticket);
     listen();
@@ -239,40 +253,102 @@ fn sweep() {
     gfx::run_indirect(pages.sweep[2], [], pages.memory, (P_SWEEP * 4) as u64);
     gfx::barrier();
 }
-fn work() {
+fn work(apart: bool) {                         // apart: the blocks and the pages are two pieces of work
     for q in [Q_BLOCKS_NOW, Q_BLOCKS] { let one = [q]; gfx::run_indirect(pages.blocks, bytes_of(one), pages.memory, ((P_QUEUES + q * 8) * 4) as u64); }
     gfx::barrier();
+    if apart { gfx::flush(); }
     for q in [Q_PAGES_NOW, Q_PAGES] { let one = [q]; gfx::run_indirect(pages.bake, bytes_of(one), pages.memory, ((P_QUEUES + q * 8) * 4) as u64); }
     gfx::barrier();
+    if apart { gfx::flush(); }
 }
-// After a jump nothing is known: rays look around and ask, and what they ask for is made, a few times over, before the first picture.
+// After a jump nothing is known: rays look around and ask, and what they ask for is made, a few times over, before the first picture. All of it in one piece of
+// work takes a weak chip seconds, and the drivers of phones give up on a piece after about two. So it goes to the chip in small hand-overs. (WS6) The game sets
+// `at_leisure`: then they are spread over some frames, while the coarse land is seen, and `known` says when all is done. Else, as in tests, all is made before
+// `prepare_frame` returns.
+// How much there is to do only the chip knows. The processor must not guess it from the time of the hand-over before: that one may have had nothing to do. So
+// plan.comp counts the work of a hand-over and stops at `room`, and it lets the rays ask again as soon as nothing is left. How much `room` is, the time for a page says.
 struct Glance { right: f32[4] = [0.0; 4], up: f32[4] = [0.0; 4], ahead: f32[4] = [0.0; 4] }
-let ROUNDS: i64 = 12;
-fn look_around(view: const core::View&) {
+let ROUNDS: i64 = 12;                          // so often the rays ask
+let PIECES: i64 = 16;                          // and so many pieces of work follow each time at most: as soon as nothing is left to make, they ask again
+let MOST_LOOKS: i64 = 12 * 17 + 1;             // never more pieces than that; in a game: all of it is made
+let STEP: i64 = 506;                           // the work of a small piece, counted in pages: 64 blocks, each as much as 4 pages, and 250 pages
+let STEPS: i64 = 6;                            // so many small steps in a hand-over at most
+let LOOK_MS: f32 = 500.0;                      // of the chip's time in a frame while only the coarse land and a line of text are seen
+let HAND_MS: f32 = 250.0;                      // of it in one hand-over: far below the 2000 of the drivers, even if one takes ten times as long as those before
+let SLOW_MS: f32 = 100.0;                      // what takes longer goes to the chip in several pieces, later too
+let PACE_MS: f32 = 10.0;                       // and later: what takes longer makes less in a frame, down to a quarter
+fn known(w: const World&) -> bool { return pages.ready && pages.looked == w.number; }
+fn looked_share() -> i64, i64 { return pages.rounds, ROUNDS; }         // for the line that counts what is ready
+// How much wider than high the look is: as wide as the picture and a little more, for somebody who turns. Without a window: as wide as any screen.
+fn wideness() -> f32 {
+    let w, h = host::pixel_size();
+    if w <= 0 || h <= 0 { return 2.2; }
+    return min(w as f32 / h as f32 * 1.25, 2.2);
+}
+fn side_by_side() -> u32 { let n = (30.0 * wideness() / 2.2) as! i64;  return max(n + 1, 10) as! u32; }
+fn look_around(view: const core::View&, most: i64) {
     let half = sqrt((1.0 - core::exact_cos(view.fov_y_rad)) / (1.0 + core::exact_cos(view.fov_y_rad)));                // tan of half the angle
     let f = view.forward;
     let u = view.up;
     let r: f32[3] = [f.y * u.z - f.z * u.y, f.z * u.x - f.x * u.z, f.x * u.y - f.y * u.x];
     let tall = half as! f32;
-    let wide = tall * 2.2;                     // as wide as any screen
+    let wide = tall * wideness();
     var g = Glance { right: [r[0] * wide, r[1] * wide, r[2] * wide, 0.0], up: [u.x * tall, u.y * tall, u.z * tall, 0.0], ahead: [f.x, f.y, f.z, tall / 270.0] };
-    allow(4);                                  // nobody sees a frame that takes longer now
-    for i in 0..ROUNDS {
-        g.up[3] = i;
-        gfx::run(pages.ask, gfx::flat(g), 30, 20);
+    ask(g);                                    // what the frame's own plan has found
+    gfx::flush();
+    // In a game: `most` hand-overs of a few steps, and the chip counts what they do. Else: all of it at once, every step by itself
+    let steps = if pages.at_leisure { STEPS } else { 1 };
+    for n in 0..most * steps {
+        if pages.looks == MOST_LOOKS { break; }
+        plan(n % steps == 0);
         gfx::barrier();
-        gfx::run(pages.plan, [], 1);
-        gfx::barrier();
+        ask(g);
         sweep();
-        work();
+        work(false);
+        if !pages.at_leisure { pages.looks += 1; }
+        if (n + 1) % steps == 0 { gfx::flush(); }
     }
-    allow(1);
+    if pages.looks == MOST_LOOKS && !pages.at_leisure { pages.share = 4;  allow(4); }
 }
-fn allow(times: i32) {                         // so many times the usual work in one go
+fn plan(start: bool) { let one: u32[1] = [if start { 1 } else { 0 }];  gfx::run(pages.plan, bytes_of(one), 1); }
+fn ask(g: const Glance&) { gfx::run_indirect(pages.ask, gfx::flat(g), pages.memory, (P_LOOK * 4) as u64);  gfx::barrier(); }
+fn allow(quarters: i32) {                      // so many quarters of the usual work in one go
     for i in 0..4 {
-        let most = [((if i & 1 == 0 { pages.limits.blocks } else { pages.limits.pages }) * times) as! u32];
+        let usual = if i & 1 == 0 { pages.limits.blocks } else { pages.limits.pages };
+        let most = [(if usual * quarters < 4 { 1 } else { usual * quarters / 4 }) as! u32];
         gfx::write_buffer(pages.memory, ((P_QUEUES + i * 8 + 7) * 4) as u64, bytes_of(most));
     }
+}
+// How long the chip took lately and how much it did then decide how much it gets now. Both numbers are some frames old, and not of the same frame: so sums of the last few are compared.
+fn keep_pace() {
+    if !pages.at_leisure { return; }
+    var times: gfx::PassTime[>..] = [];
+    gfx::times(times);
+    var ms: f32 = -1.0;
+    for &t in times { if t.name == "pages" { ms = t.ms; } }
+    if ms < 0.0 { return; }
+    pages.slow = ms > SLOW_MS;
+    if pages.looks < MOST_LOOKS {
+        pages.spent = pages.spent * 0.8 + ms;
+        pages.made_for = pages.made_for * 0.8 + pages.fresh_work as f32;
+        pages.fresh_work = 0;
+        if pages.made_for >= STEP as f32 {     // else too little was made to say anything
+            let one = max(pages.spent / pages.made_for, 0.00001);                       // milliseconds for a page
+            let fits = HAND_MS / one;
+            let most = (pages.room * 2) as f32;                                         // twice as much as before at most
+            let room = max(min(min(fits, most), (STEP * 16) as f32), STEP as f32);
+            pages.room = room as! i64;
+            pages.pieces = max(min((LOOK_MS / (room * one)) as! i64, 8), 1);
+            allow((pages.room / STEP) as! i32);
+            let words = [pages.room as! u32];
+            gfx::write_buffer(pages.memory, ((P_LOOK + 9) * 4) as u64, bytes_of(words));
+        }
+        return;
+    }
+    let before = pages.share;
+    if ms < PACE_MS * 0.4 && pages.share < 4 { pages.share *= 2; }
+    if ms > PACE_MS && pages.share > 1 { pages.share /= 2; }
+    if pages.share != before { allow(pages.share); }
 }
 fn tell_edits(w: World&, first: i32, eye: const Spot&) {
     var at_once: u32[256] = [0; 256];          // see P_AT_ONCE_IN in pages.glsl
@@ -393,6 +469,11 @@ fn listen() {                                  // how much was done, a few frame
         pages.done.asked = ((now[0] - pages.counts[0]) + (now[2] - pages.counts[2])) as! i32;
         pages.done.baked = ((now[1] - pages.counts[1]) + (now[3] - pages.counts[3])) as! i32;
         pages.counts = now;
+        if pages.looks < MOST_LOOKS {          // the chip says how far the first look is, some frames later
+            pages.fresh_work += pages.done.asked as i64 * 4 + pages.done.baked as i64;
+            pages.rounds = binary::u32le(bytes, (P_LOOK - P_SPARE + 3) * 4) as i64;
+            if binary::u32le(bytes, (P_LOOK - P_SPARE + 7) * 4) == 1 { pages.looks = MOST_LOOKS;  pages.looked = pages.world;  allow(1); }
+        }
         bytes.clear();
     }
 }

@@ -27,7 +27,9 @@ fn main() {
     has_words(sun, ["up", "around", "strength", "color"]);
     has_words(sight, ["exposure", "nerves", "pupil"]);
     has_words(look, ["screen", "room", "saturation", "lively", "knee"]);
-    has_words(quality, ["scale", "short_side", "still_frames", "moving_frames", "bounce_frames", "learns", "searches", "paths", "caustic_frames", "caustic_moving_frames"]);
+    has_words(quality, ["scale", "short_side", "still_frames", "moving_frames", "waves_frames", "bounce_frames", "learns", "searches", "paths", "caustic_frames", "caustic_moving_frames", "extras"]);
+    let limits = render::Weak { .. };
+    has_words(limits, ["memory", "free", "first_pictures", "piece_ms", "good_pictures", "good_ms", "slow_ms", "slow_pictures", "bricks", "lists", "pages", "blocks", "report"]);
 
     // The base game's files, over structs in which everything is another number
     assert(host::storage_write("mods/test.moon/light/moon.json", "{ \"change\": { \"sky\": { \"haze\": { \"times\": 0.1 }, \"sun_size\": \"1.2 deg\" }, \"eye\": { \"exposure\": 0.5 }, \"look\": { \"room\": \"dark\" }, \"quality\": { \"scale\": 0.25 } } }"));
@@ -41,8 +43,16 @@ fn main() {
         var u = render::Sun { up: 1.0, around: 1.0, strength: 9.0, color: [9.0; 3] };
         var e = render::Sight { exposure: 9.0, nerves: [9.0; 2], pupil: [9.0; 2] };
         var l = render::ScreenLook { screen: 9.0, room: render::Room.Dark, saturation: 9.0, lively: 9.0, knee: 9.0 };
-        var q = render::Quality { scale: 0.9, short_side: 9, still_frames: 9.0, moving_frames: 9.0, bounce_frames: 9.0, learns: 9, searches: 9, paths: 9, caustic_frames: 9.0, caustic_moving_frames: 9.0 };
+        var q = render::Quality { scale: 0.9, short_side: 9, still_frames: 9.0, moving_frames: 9.0, waves_frames: 9.0, bounce_frames: 9.0, learns: 9, searches: 9, paths: 9, caustic_frames: 9.0, caustic_moving_frames: 9.0 };
         let all = render::read_light(d, "sky", s) && render::read_light(d, "sun", u) && render::read_light(d, "eye", e) && render::read_light(d, "look", l) && render::read_light(d, "quality", q);
+        var less = render::Quality { .. };
+        var weak = render::Weak { memory: 9, free: 9, first_pictures: 9, piece_ms: 9.0, good_pictures: 9, good_ms: 9.0, slow_ms: 9.0, slow_pictures: 9, bricks: 9, lists: 9, pages: 9, blocks: 9, report: 9.0 };
+        assert(render::read_light(d, "low", less) && render::read_light(d, "weak", weak));                                  // what a weak chip gets: src/render/weak.goose
+        weak.report = 0.0;                                                          // a test build asks for its log
+        assert(weak == render::Weak { .. } && less.extras == 0 && less.short_side < q.short_side && less.still_frames <= q.still_frames);
+        var grounds: data::Row<render::Ground>[>..] = [];
+        assert(data::table(d, "light/ground", grounds) && grounds.len >= 6);
+        for &g in grounds { for v in g.value.gives { assert(v > 0.0 && v < 1.0); }  assert(g.value.rough == 1.0 && g.value.ior == 1.0); }       // all of them matt today
         for &p in data::problems(d) { print(p.file, " line ", p.line, ": ", p.text); }
         assert(all && data::problems(d).len == 0);
         assert(s == sky && u == sun && e == sight && l == look && q == quality);
@@ -53,7 +63,7 @@ fn main() {
     gfx::headless_width = 320;
     gfx::headless_height = 200;
     assert(gfx::init(true));
-    var r = render::Renderer { .. };
+    var r = render::Renderer { shows_stand_in: true, .. };
     assert(render::create(r, 320, 200));
     let view = scene::load(r, "../../../../tests/render/golden/noon.scene");
     let shown = numbers::reader(320, 200);
@@ -70,8 +80,8 @@ fn main() {
         assert(r.quality.scale == 0.25 && r.inner[0] == 80 && r.inner[1] == 50 && r.quality.paths == quality.paths);
     }
     for turn in 0..3 {
-        if turn == 1 { r.quality = render::Quality { scale: 0.1, short_side: 100, still_frames: 1.0, moving_frames: 1.0, bounce_frames: 1.0, learns: 256, searches: 64, paths: 0, caustic_frames: 1.0, caustic_moving_frames: 1.0 }; }
-        if turn == 2 { r.quality = render::Quality { scale: 1.0, still_frames: 1000.0, moving_frames: 100.0, learns: 16384, searches: 5000, paths: 20000, caustic_frames: 1000.0, caustic_moving_frames: 100.0 }; }
+        if turn == 1 { r.quality = render::Quality { scale: 0.1, short_side: 100, still_frames: 1.0, moving_frames: 1.0, waves_frames: 0.25, bounce_frames: 1.0, learns: 256, searches: 64, paths: 0, caustic_frames: 1.0, caustic_moving_frames: 1.0 }; }
+        if turn == 2 { r.quality = render::Quality { scale: 1.0, still_frames: 1000.0, moving_frames: 100.0, waves_frames: 100.0, learns: 16384, searches: 5000, paths: 20000, caustic_frames: 1000.0, caustic_moving_frames: 100.0 }; }
         render::resize(r, 320, 200);
         for i in 0..12 {
             gfx::frame_begin();

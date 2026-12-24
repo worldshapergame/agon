@@ -9,10 +9,13 @@ import air;
 import matter;
 import shapes;
 import light;
+import os;
 
 struct Eye { at: double3, to: double3, tall: f64 }     // `tall`: degrees from the picture's top to its bottom
 
 var eye = Eye { double3 { 0.0, 1.6, 5.0 }, double3 { 0.0, 0.5, 0.0 }, 40.0 };
+
+var water_waves = false;           // there is water with waves in it
 
 // Only the sun's place is set, and its light not worked out: enough for writing a scene down
 var only_places = false;
@@ -130,7 +133,56 @@ fn write_down(out: u8[>..]&) {
     }
 }
 
+// A scene that was written down, as tests/render/scene.goose reads it into the game. The eight numbers of glass and metal
+// say which of the measured ones it is; what is none of them goes straight from each number to the next.
+fn read(path: const u8[:]) -> bool {
+    var text: u8[>..] = [];
+    guard read_file(path, text) else { return false; }
+    let NM = [417.5, 437.0, 463.5, 500.5, 542.5, 586.5, 620.0, 660.0];
+    fn table(eight: const f64[:], NM: const f64[8]&) -> f64[tables::COUNT] {
+        for t in [tables::CROWN_N, tables::CROWN_TAKES, tables::FLINT_N, tables::FLINT_TAKES, tables::DIAMOND_N, tables::DIAMOND_TAKES,
+                  tables::GOLD_N, tables::GOLD_K, tables::COPPER_N, tables::COPPER_K, tables::SILVER_N, tables::SILVER_K] {
+            var off = 0.0;
+            for i in 8 { off = max(off, abs(air::at(t, NM[i]) - eight[i])); }
+            if off < 1.0e-5 { return t; }
+        }
+        var t = [0.0; tables::COUNT];
+        for i in tables::COUNT {
+            let nm = clamp(tables::FIRST + tables::STEP * i, NM[0], NM[7]);
+            var k = 0;
+            while k < 6 && NM[k + 1] < nm { k++; }
+            t[i] = eight[k] + (eight[k + 1] - eight[k]) * (nm - NM[k]) / (NM[k + 1] - NM[k]);
+        }
+        return t;
+    }
+    for line in split(text, '\n') {
+        let words = split(line, ' ');
+        if words.len < 2 || words[0] == "//" { continue; }
+        var v: f64[..24] = [];
+        for i in 1..words.len { let x, good = parse_flt(words[i]); guard good else { print("not a number: ", line); return false; } v.push(x); }
+        fn at(v: const f64[:], i: i64) -> double3 { return double3 { v[i], v[i + 1], v[i + 2] }; }
+        let what = words[0];
+        if what == "eye" { eye = Eye { at(v, 0), at(v, 3), v[6] }; }
+        else if what == "sun" { let way = normalize(at(v, 0)); if only_places { air::sun_way = way; } else { air::prepare(way, true); } }
+        else if what == "matt" { matter::matt(v[0], v[1], v[2]); }
+        else if what == "metal" { matter::metal(table(v[1..9], NM), table(v[9..17], NM), v[0]); }
+        else if what == "clear" { matter::clear(table(v[0..8], NM), table(v[8..16], NM)); }
+        else if what == "water" { matter::clear(tables::WATER_N, tables::WATER_TAKES); }
+        else if what == "half" { shapes::half(at(v, 0), at(v, 3)); }
+        else if what == "ball" { shapes::ball(at(v, 0), v[3]); }
+        else if what == "bar" { shapes::bar(at(v, 0), at(v, 3), v[6]); }
+        else if what == "body" {
+            shapes::body(v[0] as! i32, at(v, 1), v[4]);
+            let b = shapes::bodies[shapes::bodies.len - 1];
+            if v.len > 5 { water_waves = true; shapes::parts[b.first] = shapes::Part { shapes::WAVY, shapes::parts[b.first].r, shapes::parts[b.first].at, shapes::parts[b.first].way }; }
+        }
+        else { print("not known: ", line); return false; }
+    }
+    return true;
+}
+
 fn build(name: const u8[:]) -> bool {
+    if ends_with(name, ".scene") { return read(name); }
     if name == "optics" { optics(); return true; }
     if name == "noon" { open_ground(55.0, 110.0); return true; }
     if name == "evening" { open_ground(6.0, 28.0); return true; }

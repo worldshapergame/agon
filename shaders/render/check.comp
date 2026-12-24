@@ -26,7 +26,7 @@ void main() {
     // One question is four numbers: look, cosine, which function, index; its answer the two halves of eight bands, in its place and the next one's
     if ((i & 1u) != 0u) return;
     vec4 q = asked[i];
-    Look k = looks[uint(q.x)];
+    Look k = look_of(uint(q.x));
     float on;
     Bands b = q.z < 0.5 ? given_back(k, q.y) : q.z < 1.5 ? given_back_all(k, q.y) : q.z < 2.5 ? bands(dielectric(q.y, q.w, on)) : q.z < 3.5 ? index_of(k) : matt_of(k, q.y);
     asked[i] = b[0];

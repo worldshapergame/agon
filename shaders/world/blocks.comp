@@ -6,6 +6,7 @@
 // Plan: docs/plans/ws3-pages.md §3.
 #define WORLD_DUST 10                          // a cube is a page
 const int W_CUBE = 0;
+#define WORLD_GROUP 64
 #define WORLD_CLEAR 3
 #define WORLD_PLACES 8
 #include "make.glsl"

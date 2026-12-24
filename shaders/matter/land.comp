@@ -8,7 +8,7 @@
 #extension GL_GOOGLE_include_directive : require
 layout(local_size_x = 64) in;
 #include "layout.glsl"
-#define WORLD_GROUP
+#define WORLD_GROUP 64
 #define L_TABLE W_L_TABLE
 #define W_AIR W_NO_PIECE
 #define W_BLOCK W_IS_BLOCK
@@ -35,6 +35,7 @@ void main() {
         sub[a] = e >= 0 ? 0 : int(at_.x & ((1u << -e) - 1u)) << (15 + e);
     }
     world_find(world_frame(lo, hi, sub, level));
+    w_last_at = vec2(-9.0);                             // world_find marks "no column yet" with (-1, -1), and that is a place that this shader asks for
     WMix m[22];                                         // up to two columns of eleven places above each other
     int columns = t < 57 ? 2 : 1;
     bool first = true, ground = true;
@@ -42,17 +43,10 @@ void main() {
         world_ready();
         if (first) for (int k = 0; k < columns * 11; k++) { int c = t + k / 11 * 64; m[k] = world_start(vec3(float(c / 11 - 1), float(k % 11 - 1), float(c % 11 - 1))); }
         first = false;
-        if (ground) {
-            WCursor c = w_more;                         // as world_apply does it, but only up to the first piece
-            w_seen_at = 0;
-            for (int n = 0; ; n++) {
-                WItem o;
-                if (n < w_item_count) o = w_items[n];
-                else if (w_item_count < W_ITEMS || !w_next(w_frame, c, o)) break;
-                if ((o.kind & W_FRESH) != 0u) { ground = false; break; }
-                for (int k = 0; k < columns * 11; k++) { int q = t + k / 11 * 64; w_mix_in(m[k], o, vec3(float(q / 11 - 1), float(k % 11 - 1), float(q % 11 - 1))); }
-            }
-            w_end = c;
+        // As world_apply does it with the edits that are ready, but only up to the first piece.
+        for (int n = 0; ground && n < w_item_count; n++) {
+            if ((w_items[n].kind & W_FRESH) != 0u) { ground = false; break; }
+            for (int k = 0; k < columns * 11; k++) { int q = t + k / 11 * 64; w_mix_in(m[k], w_items[n], vec3(float(q / 11 - 1), float(k % 11 - 1), float(q % 11 - 1))); }
         }
     } while (world_more());
     for (int k = 0; k < columns * 11; k++) {

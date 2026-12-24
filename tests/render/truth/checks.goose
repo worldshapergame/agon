@@ -408,6 +408,117 @@ fn sky_by_wandering() {
     }
 }
 
+// Water with waves: rays meet it where a slow search finds it, and it lets through what Fresnel's equations say at each place
+fn waves(r: rng&) {
+    empty();
+    let up = double3 { 0.0, 1.0, 0.0 };
+    let floor_ = matter::matt_even(0.5);
+    let water = matter::clear([1.33; tables::COUNT], [0.0; tables::COUNT]);
+    shapes::half(up, up * -1.0);
+    shapes::body(floor_, double3_0, -1.0);
+    shapes::wavy(0.0);
+    shapes::half(-up, up * -1.1);
+    for way in [double3 { 1.0, 0.0, 0.0 }, double3 { 0.0, 0.0, 1.0 }] { shapes::half(way, way * 3.0); shapes::half(-way, way * -3.0); }
+    shapes::body(water, up * -0.5, 4.5);
+    shapes::seconds = 7.3;
+    fn over(p: double3) -> f64 { return p.y - shapes::water(p.x, p.z); }
+    var missed = 0;
+    var off = 0.0;
+    var met_it = 0;
+    for i in 3000 {
+        let o = double3 { 4.0 * rand_flt(r) - 2.0, 0.6 * rand_flt(r) - 0.3, 4.0 * rand_flt(r) - 2.0 };
+        let d = normalize(double3 { rand_flt(r) - 0.5, (rand_flt(r) - 0.5) * (if i % 3 == 0 { 0.1 } else { 1.0 }), rand_flt(r) - 0.5 });
+        let t, part, inside = shapes::meet(shapes::bodies[1], o, d);
+        // The slow search: a step every tenth of a millimetre, as far as 1.5 m
+        let under = over(o) <= 0.0;
+        var slow: f64 = INF;
+        for k in 1..15000 { let p = o + d * (k * 1.0e-4); if p.y < -1.1 || abs(p.x) > 3.0 || abs(p.z) > 3.0 { break; } if (over(p) <= 0.0) != under { slow = k * 1.0e-4; break; } }
+        if t < 1.5 && shapes::parts[part].kind == shapes::WAVY { met_it++; off = max(off, abs(over(o + d * t))); if inside != under { missed++; } }
+        if slow < INF && t > slow + 1.0e-9 { missed++; }                         // (a nearer one than the slow search finds may be thinner than its step)
+    }
+    near("waves: rays that went past them, of 3000", missed, 0.0, 0.0);
+    near("  how far from the surface the places are, in metres", off, 0.0, 1.0e-9);
+    near("  share of the rays that met them", met_it / 3000.0, 0.5, 0.35);
+    let s = normalize(double3 { -0.42, 0.74, -0.525 });
+    let a, b = ways::across(s);
+    light::told = [0.0; 4];
+    var through = 0.0;
+    let many = 200000;
+    for i in many {
+        let start = a * (2.0 * rand_flt(r) - 1.0) + b * (2.0 * rand_flt(r) - 1.0) + s * 5.0;
+        let t, part, inside = shapes::meet(shapes::bodies[1], start, -s);
+        let p = start - s * t;
+        let back, other = matter::boundary(dot(shapes::water_normal(p.x, p.z), s), 1.0, 1.33);
+        through += (1.0 - back) / many;
+        light::fly(r, start, -s, 550.0, 1.0, -1);
+    }
+    near("  light that lands below them, beside Fresnel's equations", light::told[1] / light::told[0] / through, 1.0, 0.001);
+    near("  all light is accounted for", (light::told[1] + light::told[2] + light::told[3]) / light::told[0], 1.0, 1.0e-6);
+    // A floor that lies in the water gets what the water leaves of the light on its way down, and no more
+    let takes = 0.7;
+    matter::rows[matter::matters[water].first + 1] = [takes; tables::COUNT];
+    light::told = [0.0; 4];
+    var left = 0.0;
+    for i in many {
+        let start = a * (2.0 * rand_flt(r) - 1.0) + b * (2.0 * rand_flt(r) - 1.0) + s * 5.0;
+        let t, part, inside = shapes::meet(shapes::bodies[1], start, -s);
+        let p = start - s * t;
+        let n = shapes::water_normal(p.x, p.z);
+        let cosine = dot(n, s);
+        let back, other = matter::boundary(cosine, 1.0, 1.33);
+        let d = normalize(-s / 1.33 + n * (cosine / 1.33 - other));
+        left += (1.0 - back) * exp(takes * (p.y + 1.0) / d.y) / many;
+        light::fly(r, start, -s, 550.0, 1.0, -1);
+    }
+    near("  light on a floor in water that takes some of it", light::told[1] / light::told[0] / left, 1.0, 0.002);
+    near("  all light is accounted for", (light::told[1] + light::told[2] + light::told[3]) / light::told[0], 1.0, 1.0e-6);
+    shapes::seconds = 0.0;
+}
+
+// Suns everywhere in the sky, one after the other, are an even sky, for a floor under water too: with clear water over a floor
+// that gives back half, seen from the air. An even sky needs no photons, so it knows nothing of what becomes of theirs.
+fn suns_over_water(r: rng&) {
+    fn seen_of_floor(r: rng&, many: i64) -> f64 {
+        var sum = 0.0;
+        for i in many {
+            let o = double3 { rand_flt(r) - 0.5, 1.0, rand_flt(r) - 0.5 };
+            sum += light::follow(r, o, normalize(double3 { 0.3, -1.0, 0.2 }), [550.0; 4])[0] / many;
+        }
+        return sum;
+    }
+    empty();
+    let up = double3 { 0.0, 1.0, 0.0 };
+    let floor_ = matter::matt_even(0.5);
+    let water = matter::clear([1.33; tables::COUNT], [0.0; tables::COUNT]);
+    shapes::half(up, up * -1.0);
+    shapes::body(floor_, double3_0, -1.0);
+    shapes::wavy(0.0);
+    shapes::half(-up, up * -1.1);
+    for way in [double3 { 1.0, 0.0, 0.0 }, double3 { 0.0, 0.0, 1.0 }] { shapes::half(way, way * 1.4); shapes::half(-way, way * -1.4); }
+    shapes::body(water, up * -0.5, 2.1);
+    bare_sun(up);
+    for &c in air::plain { c = 0.0; }
+    for &c in air::hazy { c = 0.0; }
+    air::even = 1.0;
+    let wanted = seen_of_floor(r, 200000);
+    air::even = -1.0;
+    let far = light::reach;
+    light::reach = 0.03;
+    var all = 0.0;
+    let suns = 100;
+    for i in suns {                                // evenly in the sky's half ball, each as strong as its share of an even sky of 1
+        let high = (i + 0.5) / suns;
+        let turn = TAU * fract(i * 0.6180339887498949);
+        let flat = sqrt(1.0 - high * high);
+        bare_sun(double3 { flat * cos(turn), high, flat * sin(turn) });
+        for &v in air::sun_here { v = TAU / suns; }
+        light::send(r, 50000);
+        all += seen_of_floor(r, 3000);
+    }
+    light::reach = far;
+    near("a floor under water, lit by suns everywhere beside an even sky", all / wanted, 1.0, 0.03);
+}
+
 fn run() -> bool {
     var r = rng { 12345 };
     suns_everywhere(r);
@@ -418,6 +529,8 @@ fn run() -> bool {
     shadow_edge(r);
     white_room(r);
     pane(r);
+    waves(r);
+    suns_over_water(r);
     sunlight(r);
     print(if good { "all checks passed" } else { "SOME CHECKS FAILED" });
     return good;

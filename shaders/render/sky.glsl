@@ -15,6 +15,7 @@ float haze_phase(float c) {
 }
 
 #ifdef AT_SKY
+#include "../mod/sky.glsl"
 layout(binding = AT_SKY) uniform sampler2D sky_table;
 Bands sky_light(vec3 way) {
     vec2 flat_ = normalize(way.xz + vec2(1.0e-6, 0.0)), sun = normalize(frame.sun.xz + vec2(1.0e-6, 0.0));
@@ -22,8 +23,10 @@ Bands sky_light(vec3 way) {
     vec2 at = vec2(sqrt(half_turn) * float(SKY_COLUMNS - 1), sqrt(clamp(way.y, 0.0, 1.0)) * float(SKY_ROWS - 1)) + 0.5;
     at /= vec2(SKY_COLUMNS, SKY_ROWS * 4);
     float phase = haze_phase(dot(way, frame.sun.xyz));
-    return Bands(textureLod(sky_table, at, 0.0) + phase * textureLod(sky_table, at + vec2(0.0, 0.5), 0.0),
+    Bands b = Bands(textureLod(sky_table, at, 0.0) + phase * textureLod(sky_table, at + vec2(0.0, 0.5), 0.0),
                  textureLod(sky_table, at + vec2(0.0, 0.25), 0.0) + phase * textureLod(sky_table, at + vec2(0.0, 0.75), 0.0));
+    hook_sky(b, way);
+    return b;
 }
 #endif
 

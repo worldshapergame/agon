@@ -8,6 +8,9 @@ never part of the game.
 goose build -o /tmp/truth tests/render/truth/truth.goose
 /tmp/truth check                                           # 40 seconds: against numbers known without this renderer
 /tmp/truth picture optics 960 540 60 /tmp/optics.pfm       # 60 seconds, every core
+/tmp/truth picture tests/render/golden/pool.scene 480 270 80 /tmp/pool.pfm 1 0.4 only
+                                                           # a scene file as the game reads it; random numbers no. 1; 0.4 s
+                                                           # after the start, for waves; `only`: caustics by themselves
 python3 tests/render/truth/look.py /tmp/optics.pfm         # /tmp/optics.png, to look at
 python3 tests/render/truth/compare.py /tmp/optics.pfm frame.pfm
 ```
@@ -28,6 +31,11 @@ measured tables out again, also needs scipy and pyyaml.
 | `tables.goose` | Measured numbers, written by `tables.py`, which names each source and licence. |
 | `look.py`, `compare.py` | A picture to look at; how far a frame is from the truth. |
 
-**How exact:** two truths of `optics` at 640 x 360, drawn for 24 seconds each from different random numbers, differ by
-0.2 (median) and 1.6 (95 of 100 places) in CIEDE2000. Under 1 cannot be seen. The sun's smallest glints inside glass
-take longest to come out even.
+**Water with waves** is a shape of `shapes.goose`; the waves are those of `shaders/render/world.glsl`, at the same moment.
+What lies in water looks darker by the square of its index, as light spreads out where it leaves.
+
+**Grain.** Caustics seen through water stay grainy for minutes. Grain looks like contrast, so never take the contrast of one
+truth for the true one: draw two with different numbers (1 and 2, say), and `tests/render/study/pool.py a.pfm,b.pfm frame.pfm`
+counts only what both have. Until 2026-12-23 this was impossible: all workers and all numbers gave the same light, only
+shifted (Goose's random numbers count up by a fixed step, and the starts lay just such steps apart). Pictures from before are right on
+average, and grainier than they had to be.

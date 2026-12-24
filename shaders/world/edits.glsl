@@ -7,7 +7,7 @@
 //
 // The answer is in cells of the level: right up to 4, and 4 when it is farther. Negative inside of matter.
 //
-// If all invocations of a group work on the same frame, `#define WORLD_GROUP` before the include: then all of them call
+// If all invocations of a group work on the same frame, `#define WORLD_GROUP 64` before the include (how many they are): then all of them call
 // world_distance together. For several places each, it is faster to keep a WMix for every place:
 //
 //   world_find(f);
@@ -102,7 +102,7 @@ bool w_see(WorldFrame f, uint e, int range, out WSeen s) {
     int unit = max(max(level, f.level - 6), f.level - 13 + w_bits(range));
     if (unit - level > 31) return false;
     if (!w_offset(f.at, uvec3(w_mem[e + E_LO], w_mem[e + E_LO + 1u], w_mem[e + E_LO + 2u]), ivec3((w_i(e + E_HI) << 20) >> 20, w_i(e + E_HI + 1u), w_i(e + E_HI + 2u)),
-        ivec3(w_i(e + E_SUB), w_i(e + E_SUB + 1u), w_i(e + E_SUB + 2u)), unit, f.level, s.whole, s.rest)) return false;
+        ivec3(w_i(e + E_SUB), w_i(e + E_SUB + 1u), w_i(e + E_SUB + 2u)) & 32767, unit, f.level, s.whole, s.rest)) return false;
     s.down = unit - level;
     s.k = w_power(unit - 15 - f.level);
     s.thin = op == W_ADD || op == W_PAINT ? w_steps_in(f.detail + 14 - unit) : 0;
@@ -122,12 +122,7 @@ int w_cells_of(int n, int by) {                // n * 2^by, rounded up, not more
     if (by <= 0) return ((n - 1) >> (by < -31 ? 31 : -by)) + 1;
     return by >= 29 || n > (536870912 >> by) ? 536870912 : n << by;
 }
-int w_works_to(uint e) {                       // Flatten: 2^n cells of level 0, at least 1.5 times the brush
-    uint what = w_mem[e + E_WHAT];
-    if (int((what >> 8) & 255u) == W_STROKE) return w_i(e + E_TURN + 7u);
-    int most = max(max(w_i(e + E_HALF), w_i(e + E_HALF + 1u)), w_i(e + E_HALF + 2u));
-    return int((what >> 16) & 255u) - 79 + w_bits(most + (most >> 1));
-}
+int w_works_to(uint e) { return int(w_mem[e + E_SUB + 2u] >> 16) - 64; }           // Flatten: not farther than 2^n cells of level 0
 int w_need_of(uint e, int level) {
     uint what = w_mem[e + E_WHAT];
     int op = int(what & 255u);
@@ -334,54 +329,44 @@ void w_gather(WorldFrame f, int range) {
     if (w_leaping) { lo = w_moved(w_leap_from, uvec2[3](back, back, back)); hi = w_moved(w_leap_from, uvec2[3](near, near, near)); }
 #endif
     int top = min(f.level + w_bits(8 + 2 * range), 43);
-    // Grids with cells at least as large as the frame and its surroundings: at most 8 cells each.
-    for (int g = top; g < 44; g++) {
-        if ((w_right(used, g - W_GRIDS_FROM).x & 1u) == 0u) continue;
-        for (int n = 0; n < 8; n++) {
-            uvec2 c[3] = w_part_cell(lo, g, n);
-            if (!w_touches(c, lo, hi, g)) continue;
-            uint cell = w_cell_at(g, c);
-            if (cell != 0u) w_take_from(f, cell, c, lo, g);
-        }
-    }
-    // Smaller ones: only where a larger cell says that something counts.
-    for (int n = 0; n < 8; n++) {
-        uvec2 c[3] = w_part_cell(lo, top, n);
-        if (!w_touches(c, lo, hi, top)) continue;
-        uint cell = w_cell_at(top, c);
-        if (cell == 0u) continue;
-        int g = top;
-        w_left_parts[g - W_GRIDS_FROM] = w_parts_for(w_mem[cell + 3u], g + 1 - f.detail);
-#ifdef WORLD_PICTURE
-        if (w_parts_for(w_mem[cell + 3u], 15) != w_left_parts[g - W_GRIDS_FROM]) w_find_dust(f, c, lo, hi, g, w_mem[cell + 3u]);
-#endif
+    // Cells at least as large as the frame and its surroundings: at most 8 in each grid. From those of the grid `top` on also into smaller ones,
+    // where a cell says that something in it counts.
+    for (int k = 0; k < (44 - top) * 8; k++) {
+        int from = 43 - (k >> 3), g = from;
+        if (g != top && (w_right(used, g - W_GRIDS_FROM).x & 1u) == 0u) continue;
+        uvec2 c[3] = w_part_cell(lo, g, k & 7);
         while (true) {
-            uint parts = w_left_parts[g - W_GRIDS_FROM];
-            if (parts == 0u) {                 // done here: back to the larger cell
-                if (g == top) break;
+            uint parts = 0u;
+            if (w_touches(c, lo, hi, g)) {
+#ifdef WORLD_PICTURE
+                if (w_leaping && g < from && g < w_lowest) w_box(c, g); else
+#endif
+                {
+                    uint cell = w_cell_at(g, c);
+                    if (cell != 0u) {
+                        w_take_from(f, cell, c, lo, g);
+                        if (g <= top) {
+                            parts = w_parts_for(w_mem[cell + 3u], g + 1 - f.detail);
+#ifdef WORLD_PICTURE
+                            if (w_parts_for(w_mem[cell + 3u], 15) != parts) w_find_dust(f, c, lo, hi, g, w_mem[cell + 3u]);
+#endif
+                        }
+                    }
+                }
+            }
+            while (parts == 0u && g < from) {  // done here: back to the larger cell
                 g++;
                 c = uvec2[3](w_right(c[0], 1), w_right(c[1], 1), w_right(c[2], 1));
-                continue;
+                parts = w_left_parts[g - W_GRIDS_FROM];
             }
+            if (parts == 0u) break;
             w_left_parts[g - W_GRIDS_FROM] = parts & (parts - 1u);
             uint bit = uint(findLSB(parts)), part = ((bit >> 3) << 1) | (bit & 1u);
-            uvec2 d[3] = uvec2[3](w_left(c[0], 1), w_left(c[1], 1), w_left(c[2], 1));
-            d[0].x |= part & 1u;
-            d[1].x |= (part >> 1) & 1u;
-            d[2].x |= part >> 2;
-            if (!w_touches(d, lo, hi, g - 1)) continue;
-#ifdef WORLD_PICTURE
-            if (w_leaping && g - 1 < w_lowest) { w_box(d, g - 1); continue; }
-#endif
-            uint inner = w_cell_at(g - 1, d);
-            if (inner == 0u) continue;
-            w_take_from(f, inner, d, lo, g - 1);
+            c = uvec2[3](w_left(c[0], 1), w_left(c[1], 1), w_left(c[2], 1));
+            c[0].x |= part & 1u;
+            c[1].x |= (part >> 1) & 1u;
+            c[2].x |= part >> 2;
             g--;
-            c = d;
-            w_left_parts[g - W_GRIDS_FROM] = w_parts_for(w_mem[inner + 3u], g + 1 - f.detail);
-#ifdef WORLD_PICTURE
-            if (w_parts_for(w_mem[inner + 3u], 15) != w_left_parts[g - W_GRIDS_FROM]) w_find_dust(f, c, lo, hi, g, w_mem[inner + 3u]);
-#endif
         }
     }
 }
@@ -557,7 +542,7 @@ void w_end_of(WorldFrame f, uint e, WSeen s, out WItem o) {    // here the opera
     }
     int way = int((w_mem[e + E_WHAT] >> 8) & 255u) == W_STROKE ? w_i(e + E_TURN + 6u) >> s.down : 0;
     o.g[3] = (w_wide(w_plus(w_right(sum, 28), w_long(way))) + w_decimal(sum.x & 268435455u) * W_PER28) * s.k + ((o.g[0] * s.rest.x + o.g[1] * s.rest.y) + o.g[2] * s.rest.z);
-    o.g[4] = w_power(f.level + 1 - w_works_to(e));
+    o.g[4] = (1.0 + float(w_mem[e + E_SUB + 1u] >> 16) * 0.0000152587890625) * w_power(f.level + 1 - w_works_to(e));
 }
 
 // The items of a list one after the other. A stroke gives one for every part that is near, and then one that ends it.
@@ -568,44 +553,40 @@ struct WCursor {
     uint group;                                // the piece of the last item
 };
 const uint W_FRESH = 1048576u;                 // in `kind`: here another piece begins
-void w_mark_group(inout WCursor c, uint v, inout WItem o) {
-    uint g = w_group_of(v);
-    if (g != c.group) { c.group = g; o.kind |= W_FRESH; }
-}
 WSeen w_seen;                                  // of the entry w_seen_at - 1; the next items often come from the same one
 int w_seen_at = 0;
 bool w_next(WorldFrame f, inout WCursor c, out WItem o) {
     for (int guard = 0; guard < 65536; guard++) {
-        bool over = c.i >= w_count;
-        if (c.first != 0u && (over ? !w_rest : c.j == 0 && w_key[c.i] != c.order)) {
-            uint v = c.first;
-            c.first = 0u;
-            WSeen s;
-            if (w_see(f, v & ~7u, w_ranges[v & 7u], s)) { w_end_of(f, v & ~7u, s, o); return true; }
-            continue;
+        bool over = c.i >= w_count, closes = c.first != 0u && (over ? !w_rest : c.j == 0 && w_key[c.i] != c.order);        // closes: a stroke is over
+        if (over && !closes) return false;
+        uint v = closes ? c.first : w_list[c.i], e = v & ~7u;
+        if (closes) c.first = 0u;
+        if (closes || w_seen_at != c.i + 1) {
+            w_seen_at = closes ? 0 : c.i + 1;
+            if (!w_see(f, e, w_ranges[v & 7u], w_seen)) { w_seen_at = 0; if (!closes) { c.i++; c.j = 0; } continue; }
         }
-        if (over) return false;
-        uint v = w_list[c.i], e = v & ~7u;
-        if (w_seen_at != c.i + 1) {
-            w_seen_at = c.i + 1;
-            if (!w_see(f, e, w_ranges[v & 7u], w_seen)) { w_seen_at = 0; c.i++; c.j = 0; continue; }
+        bool stroke = int((w_mem[e + E_WHAT] >> 8) & 255u) == W_STROKE, near = true, fresh = true;
+        if (closes || (!stroke && c.j == 1)) { w_end_of(f, e, w_seen, o); fresh = false; }
+        else if (!stroke) w_item_of(e, w_seen, o);
+        if (closes) return true;
+        if (stroke) {
+            uint points = w_mem[e + E_SIZE + 3u] & 255u;
+            ivec4 a = c.j == 0 ? w_pen_at(e, 0u, ivec4(0)) : c.pen;
+            c.j = max(c.j, 1);
+            ivec4 b = points > 1u ? w_pen_at(e, uint(c.j), a) : a;
+            near = w_link_of(e, w_seen, a, b, o);
+            if (near && c.first == 0u) { c.first = v; c.order = w_key[c.i]; }
+            c.pen = b;
+            c.j++;
+            if (c.j >= int(max(points, 2u))) { c.i++; c.j = 0; }
+        } else if (fresh && int(w_mem[e + E_WHAT] & 255u) == W_FLATTEN) c.j = 1;
+        else { c.i++; c.j = 0; }
+        if (!near) continue;
+        if (fresh) {                           // here another piece begins
+            uint g = w_group_of(v);
+            if (g != c.group) { c.group = g; o.kind |= W_FRESH; }
         }
-        if (int((w_mem[e + E_WHAT] >> 8) & 255u) != W_STROKE) {
-            bool ends = c.j == 1;
-            if (ends) w_end_of(f, e, w_seen, o); else { w_item_of(e, w_seen, o); w_mark_group(c, v, o); }
-            if (!ends && int(w_mem[e + E_WHAT] & 255u) == W_FLATTEN) c.j = 1; else { c.i++; c.j = 0; }
-            return true;
-        }
-        uint points = w_mem[e + E_SIZE + 3u] & 255u;
-        ivec4 a = c.j == 0 ? w_pen_at(e, 0u, ivec4(0)) : c.pen;
-        c.j = max(c.j, 1);
-        ivec4 b = points > 1u ? w_pen_at(e, uint(c.j), a) : a;
-        bool near = w_link_of(e, w_seen, a, b, o);
-        if (near && c.first == 0u) { c.first = v; c.order = w_key[c.i]; }
-        c.pen = b;
-        c.j++;
-        if (c.j >= int(max(points, 2u))) { c.i++; c.j = 0; }
-        if (near) { w_mark_group(c, v, o); return true; }
+        return true;
     }
     return false;
 }
@@ -900,24 +881,25 @@ W_STORE WItem w_items[W_ITEMS];
 W_STORE int w_item_count, w_range_most;
 W_STORE bool w_again;                          // the list is not the first part any more
 W_STORE WCursor w_more;                        // where the items go on that found no room
+W_STORE bool w_full;                           // there can be such items
 WorldFrame w_wanted;
-const int W_NOTHING = 0, W_NEW = 1, W_FIRST = 2, W_NEXT = 3;
-int w_to_do = W_NOTHING;                       // before the next answer: a new frame, the list from its beginning, its next part
-WCursor w_end;                                 // where the items ended at the last place
+const int W_NOTHING = 0, W_NEW = 1, W_FIRST = 2, W_NEXT = 3, W_ON = 4;
+int w_to_do = W_NOTHING;                       // before the next answer: a new frame, the list from its beginning, its next part, its next items
 WColumn w_last;                                // places above each other share it
 vec2 w_last_at = vec2(-1.0);
+bool w_new_frame = true;                       // no place of it was asked yet
 
 WorldFrame world_frame(uvec3 cell_lo, ivec3 cell_hi, ivec3 sub, int level) { return w_frame_of(Spot(cell_lo, cell_hi, sub), level, level); }
-void world_find(WorldFrame f) { w_wanted = f; w_to_do = W_NEW; w_last_at = vec2(-1.0); }
+void world_find(WorldFrame f) { w_wanted = f; w_to_do = W_NEW; w_last_at = vec2(-1.0); w_new_frame = true; }
 
 void w_work() {
     WCursor c = WCursor(0, 0, 0u, 0u, ivec4(0), 0u);
-    bool later = w_to_do == W_NEXT;            // the list goes on after the part that is there
-    if (later) { c.first = w_end.first; c.order = w_end.order; c.group = w_end.group; }
+    bool later = w_to_do == W_NEXT, on = w_to_do == W_ON;      // the list goes on after the part that is there; or only its items do
+    if (on) c = w_more;
+    if (later) { c.first = w_more.first; c.order = w_more.order; c.group = w_more.group; }
     w_asking = w_to_do == W_NEW;
     if (w_asking) {                            // the first search only asks how far around the frame matter counts
         w_frame = w_wanted;
-        w_even_out(w_frame);
         w_needs = 0;
         w_ranges[0] = int(W_REACH);
         w_range_most = w_ranges[0];
@@ -925,7 +907,7 @@ void w_work() {
     w_after_group = 0u;
     w_after = 0u;
     w_after_part = 0u;
-    while (true) {
+    while (!on) {
         if (later) {
             w_after_group = w_group_of(w_list[w_count - 1]);
             w_after = w_key[w_count - 1];
@@ -949,12 +931,13 @@ void w_work() {
         w_after = 0u;
         w_after_part = 0u;
     }
-    w_again = later;
+    w_again = later || on;
     w_seen_at = 0;
     int n = 0;
     WItem o;
     while (n < W_ITEMS && w_next(w_frame, c, o)) w_items[n++] = o;
     w_item_count = n;
+    w_full = n == W_ITEMS;
     w_more = c;
 }
 void world_ready() {
@@ -970,7 +953,11 @@ void world_ready() {
     w_to_do = W_NOTHING;
 }
 WMix world_start(vec3 at) {                    // the landscape
-    if (at.x != w_last_at.x || at.z != w_last_at.y) { w_last = w_column(w_frame, at.x, at.z); w_last_at = at.xz; }
+    if (at.x != w_last_at.x || at.z != w_last_at.y) {          // the first time in a frame all invocations of a group come here together
+        w_last = w_column(w_frame, at.x, at.z, w_new_frame);
+        w_last_at = at.xz;
+        w_new_frame = false;
+    }
     WMix m;
     m.d = w_ground(w_frame, w_last, at, m.recipe);
     m.part = W_FAR;
@@ -990,21 +977,14 @@ WMix world_start(vec3 at) {                    // the landscape
 #endif
     return m;
 }
-void world_apply(inout WMix m, vec3 at) {      // the edits in the list, one after the other
-    WCursor c = w_more;
-    w_seen_at = 0;
-    for (int i = 0; ; i++) {
-        WItem o;
-        if (i < w_item_count) o = w_items[i];
-        else if (w_item_count < W_ITEMS || !w_next(w_frame, c, o)) break;
-        w_mix_in(m, o, at);
-    }
-    w_end = c;
+void world_apply(inout WMix m, vec3 at) {      // the edits that are ready, one after the other
+    for (int i = 0; i < w_item_count; i++) w_mix_in(m, w_items[i], at);
 }
 bool world_more() {                            // is there a next part of the list?
-    if (w_rest) w_to_do = W_NEXT;
+    if (w_full) w_to_do = W_ON;
+    else if (w_rest) w_to_do = W_NEXT;
     else if (w_again) w_to_do = W_FIRST;       // for the next question in this frame
-    return w_rest;
+    return w_full || w_rest;
 }
 float world_end(WMix m, out uint recipe) {
     world_join(m);

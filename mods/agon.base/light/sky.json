@@ -12,7 +12,7 @@
       "sun_size": "0.5331 deg",     // how large the sun looks: larger ones make softer shadows
     },
     "sun": {
-      "up": "38 deg",               // where it stands while no day passes
+      "up": "38 deg",               // in pictures without a day; in a world its rules say where it stands (rules/world.json: day_start, day_length)
       "around": "215 deg",          // from +x towards +z
       "strength": 1.0,
       "color": [1.0, 1.0, 1.0],     // beside the real sun's: red, green, blue

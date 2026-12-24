@@ -330,7 +330,7 @@ struct Piece {
 | --- | --- |
 | Move, turn, scale or copy a selection | `detach`: the chosen cells become a piece. It shares the edits that touch them (and the terrain, at its old place) and gets a **mask** that hides the rest; the ground gets the mask the other way round. So a carved statue keeps its finest lines wherever it goes, and can be moved again without loss |
 | Saved pieces, houses of a mod | `add_piece` with the content of an `.agonpiece` file |
-| Doors, wheels, crates, stones | pieces with `loose`; the matter step moves them (§4.4). Joints and motors hold them (§4.6) |
+| Doors, wheels, crates, stones | pieces with `loose`; the matter step moves them (§4.4). Joints and motors hold them (§4.6). Until `src/solid` exists, `world::fall` (`src/world/fall.goose`) lets them drop, tip, roll and rest on the processor, exactly; they do not push each other yet |
 | Bodies of the players | pieces 1 to 16. Their place comes from the player (`Pose`), matter and loose pieces give way. The look is an `.agonpiece` of the data layer |
 
 - **Pieces share, they do not copy.** Edits and bricks of a piece are its *content*. A moved part, a copy or
@@ -833,7 +833,8 @@ namespace gfx;
 struct Handle { index: u32 = 0, generation: u32 = 0 }  // checked: debug builds report use after free
 enum Format { Rgba8, Rgb10a2, Rgba16f, Rg11b10f, Rg16f, R16f, R32f, R32ui, Rgba32ui }
 struct TextureInfo { width: u32 = 1, height: u32 = 1, depth: u32 = 1, format: Format = Format.Rgba16f }
-struct DeviceInfo { name: u8[..64] = "", vendor: u32 = 0, driver: u32 = 0, discrete: bool = false, memory: u64 = 0 }
+struct DeviceInfo { name: u8[..64] = "", vendor: u32 = 0, driver: u32 = 0, discrete: bool = false, memory: u64 = 0,
+    free: u64 = 0, largest_buffer: u64 = 0, largest_piece: u64 = 0, group: u32 = 0, shared: u32 = 0, side_2d: u32 = 0, side_3d: u32 = 0 }
 struct PassTime { name: u8[..24] = "", ms: f32 = 0.0 }
 
 fn init(headless: bool) -> bool;               // device, and swapchain for the host's window
@@ -1424,6 +1425,7 @@ struct PickedBrick { at: core::CellPos = core::CellPos { .. }, level: i8 = 0, ce
 struct Block { cell: u16 = 0, shift: i16[3] = [0; 3], turn: i16[3] = [0; 3], wear: u8 = 0 }   // a bent or worn cell of a piece (§4.8)
 struct Change { on: core::PieceId = core::PieceId { .. }, box: core::CellBox = core::CellBox { .. }, level: i8 = 0 }
 struct RegionState { key: core::RegionKey = core::RegionKey { .. }, hash: u64 = 0 }
+struct Hand { id: core::PieceId = core::PieceId { .. }, grip: core::FinePos = core::FinePos { .. }, to: core::FinePos = core::FinePos { .. } }                // carries a loose piece: grip: where, in the frame of the piece; to: there this point shall be
 
 fn create(w: World&, style: u32, seed: u64);
 fn reload(w: World&, d: const data::Store&);                     // terrain/ styles
@@ -1438,9 +1440,10 @@ fn settle(w: World&, b: const Brick&);                           // [session] ma
 fn detach(w: World&, id: core::PieceId, cells: const PickedBrick[:], from: core::PieceId, keep: bool,
           rough: i32 = 0, seed: u32 = 0);                        // [session] these cells become a piece; keep: a copy; rough: a crack, its unevenness in cells
 fn bend(w: World&, id: core::PieceId, level: i8, how: const Block&);     // [session] one block of a piece stays bent or worn
-fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool;   // [session] content: .agonpiece, not read yet; edits with `on` may come before or after it
+fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool;   // [session] content: what piece_file wrote, or nothing; its edits get numbers from 3 x 2^30 on; false: damaged, nothing has changed
 fn set_piece(w: World&, id: core::PieceId, p: const Piece&);     // [session]
 fn remove_piece(w: World&, id: core::PieceId);                   // [session] its edits stay with its number and are there again when it comes back
+fn fall(w: World&, out: core::PieceId[>..]&, hands: const Hand[:]);     // [session] once per tick while time goes on: loose pieces fall, hands carry; out: which lie somewhere else now
 fn changed(w: const World&) -> const Change[:];                  // since begin_tick: matter wakes there
 
 fn edit(w: const World&, id: core::EditId) -> Edit, bool;        fn piece(w: const World&, id: core::PieceId) -> Piece, bool;
@@ -1448,7 +1451,7 @@ fn distance(w: const World&, at: core::FinePos) -> i32;          // to the solid
 fn liquid(w: const World&, at: core::FinePos) -> u32;            // which liquid is at this place; 0: none
 fn liquid_recipes(w: World&, which: const u32[:]);               // the recipes that flow: whoever loads the recipes tells it, the same on every device
 fn connected(w: const World&, on: core::PieceId, from: core::FinePos, same_recipe: bool, reach: i32, out: PickedBrick[>..]&);   // for selecting
-fn piece_file(w: const World&, id: core::PieceId, out: u8[>..]&);   // as .agonpiece
+fn piece_file(w: const World&, id: core::PieceId, out: u8[>..]&);   // the content of an .agonpiece: all that was built on this piece
 fn regions(w: const World&, out: RegionState[>..]&);             // of everything that was changed
 fn write(w: const World&, only: const core::RegionKey[:], out: u8[>..]&);   // empty list: everything in memory
 fn read(w: World&, from: const u8[:]) -> bool;                   // [session] replaces the regions in these bytes; false: damaged, nothing has changed
