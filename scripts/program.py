@@ -26,7 +26,7 @@ DECIDES = [f'src/{p}' for p in ('core', 'world', 'solid', 'matter', 'logic', 'se
           [f'shaders/{p}' for p in ('common', 'world', 'solid', 'matter')] + \
           [f'mods/agon.base/{k}' for k in ('matter', 'parts', 'tools', 'builds', 'rules', 'worlds', 'terrain')]
 # Error texts name source files: from the root folder on, never with the folders of the computer that built it.
-OPTIMISE = ['-std=gnu11', '-O2', '-ffp-contract=off', '-fvisibility=hidden', f'-ffile-prefix-map={ROOT}=.']
+OPTIMISE = ['-std=gnu11', '-O2', *(['-DAGON_MODS'] if MODS.exists() else []), '-ffp-contract=off', '-fvisibility=hidden', f'-ffile-prefix-map={ROOT}=.']
 WARN = ['-Wall', '-Wextra', '-Wno-unused-parameter', '-Wno-missing-field-initializers']
 
 
@@ -95,7 +95,6 @@ def native(folder, command, without=()):
     sources = [f for top in FOLDERS for f in sorted((ROOT / 'native' / top).rglob('*.c')) if f.relative_to(ROOT / 'native').as_posix() not in without]
     if MODS.exists():
         sources.append(MODS.with_name('mod.c'))                     # the other files in that folder belong to agonc and libagonmod
-        command = [*command, '-DAGON_MODS']
     return steps.compile_c(sources, folder, [*command, *OPTIMISE, *headers()], lambda f: ['-w'] if 'third' in f.parts or 'gen' in f.parts else WARN)
 
 

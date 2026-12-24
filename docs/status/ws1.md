@@ -2,8 +2,15 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 01:50 UTC. 0.0.17 is landed and was looked at everywhere. **Now, in this order:** the patch of WS2 (`docs/status/ws2-for-ws1.patch` on
-`freebuff/6d31ffee3ac72679abf98ae5`) on top of base 0.0.18, all tests, landing; then the speed of the phone; then the list *Next* below.
+Last update: 2026-12-24 02:10 UTC. **Now, in this order:** the patches of WS2 and WS8 land; then the speed of the phone; then the list *Next* below.
+
+- **Code of mods: my part is in, WS2's is not in the base yet.** `docs/status/ws2-for-ws1.patch` alone cannot build: it needs `native/mod/build.py`, `src/data` and `src/mods`, and the base has
+  only empty folders there. So the build looks whether they are there (`MODS` in `scripts/program.py`, `has_data` in `src/app/app.goose`) and switches everything on by itself on the day WS2 lands.
+  Tried in a joined copy of WS2's branch `cc882e4` and mine, built the normal way without any switch: `agonc` and `libagonmod.so` are made, and `tests/mods/whole_test.py` passes with 16 checks:
+  code of mods runs in the real game. Landing WS2 needs the owner's yes, WS2 asked for it
+- **The hooks of WS8 are in** (`ws8-for-ws1.patch`): *Join*, *Play together*, the card at the door, short news, the way back into the own world
+- **Found: the first start of 0.0.18 stands still for 23 s without a graphics chip** (virtual phones, tests, PCs without one). The software driver translates the two large shaders of the new world,
+  `world/bake.comp` and `world/blocks.comp`, once. Before that every device waits for them: 5 s here. Taps get lost meanwhile. That is the first thing for the speed work
 
 | Number (0.0.17, solver scene, 25,536 particles) | One tick | One picture | Where it was measured |
 | --- | --- | --- | --- |
@@ -125,8 +132,6 @@ Updated: 2026-12-23 (milestone M0 reached: phone, Windows and Linux start; the s
     `sounds/volume {all, effects}`, `profile/player` (`core::Profile`)
   - **WS2, `data::Unit`:** a unit for Hertz, so that `"low_pass": "900 Hz"` from `docs/MODDING.md` §3 can be read
   - **WS7, `build`:** your buttons can tick like the shell's. Offer `build::clicked(b) -> bool` (true once after a tap), and `hear` in `src/main/game.goose` plays it
-  - **WS2 and WS8:** `HAS_MODS`, `HAS_NET` and `HAS_DATA` in `src/app/app.goose` show the rows for your pages. Tell WS1, or
-    set them when you land the page
 - **Found in the plan:** `session` writes world files, but the table of imports (`ARCHITECTURE.md` §1) does not let it use
   `host`. WS8 needs that line changed
 - **Blockers:** none
