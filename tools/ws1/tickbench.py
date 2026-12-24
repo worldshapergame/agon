@@ -11,7 +11,7 @@ for k in range(int(sys.argv[1])):
         p.tap('Check this phone'); p.wait('the check is done', 150)
         text = '\n'.join(p.lines); name = Path(apk).stem
         seconds = [float(x) for x in re.findall(r'milliseconds per tick in each second: ([\d. ]+)', text)[-1].split()]
-        ways = re.findall(r'milliseconds per tick: nine nodes ([\d.]+), three nodes ([\d.]+), not sorted ([\d.]+), first arrangement ([\d.]+)', text)[-1]
+        ways = re.findall(r'Ways to calculate it, milliseconds per tick: ([^;]+)', text)[-1]
         picture = re.findall(r'shortest ([\d.]+), half ([\d.]+), 99 of 100 ([\d.]+), longest ([\d.]+)', text)[-1]
         sums = len(re.findall(r': [0-9a-f]{16} ok', text)); page = re.findall(r'The pages before this check: .*?half ([\d.]+)', text)
         seen.setdefault(name, []).append((statistics.median(seconds), float(picture[1]), min(seconds)))
