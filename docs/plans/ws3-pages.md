@@ -80,6 +80,11 @@ out to have no surface gives its brick back.
 
 **After a jump** (start, teleport) all windows are empty. Then `ask.comp` sends one ray per 8 × 8 pixels through the picture and the
 passes run, a few times over, before the first picture. So not even the first frame has holes.
+This first look goes to the chip in small hand-overs (`look_around`), because the driver of a phone gives up on a piece of work of about two seconds. How much there is to do only the chip knows, so `plan.comp` counts it (a block is as much as
+4 pages), stops when a hand-over has enough, and lets the rays ask again as soon as nothing is left. How much is enough, the processor says: what the chip can do in 250 ms, measured from the time for one page. In a game the hand-overs are spread over
+frames while the coarse land is seen; in tests all of it is made at once. The look is as wide as the picture and a quarter more. Numbers: "The newest version of WS6 in four worlds" in [ws3.md](../status/ws3.md).
+
+**After a crash of the graphics driver** Agon opens the chip again, and everything that shaders had calculated is gone. `make_pages` sees it by `gfx::renewals()` and begins anew, as after a jump (test `world/lost`).
 
 **When bricks or lists run short**, all cells get a little larger in small steps (`P_SHARP`, `listen` in `pages.goose`): the whole picture gets a
 little coarser instead of some places flickering. It goes back by itself. A ray takes cells of 0.5 to 1 times this number, in widths of a
@@ -93,6 +98,16 @@ switched off. So the share of grass, soil and rock stays right however large the
 the game and says when they are done, and the root program shows the land only then. Measured with an empty cache of the driver, a window of 450 x 900: the buttons are there after 2.3 to 3.0 s
 (before 8.0), the first tap is answered after 0.2 to 0.7 s (before 19.7). As long as `LAND` in `src/main/game.goose` is false, nothing of the land is calculated at all: nobody would see it.
 Whoever draws the land (`render`) has shaders of its own that can wait in the same way.
+
+**Few places that call a costly function.** A compiler copies every function into every place that calls it, and its time grows faster than the code. Until 2026-12-24 the noise of the ground stood in `blocks.comp` and `bake.comp`
+dozens of times, and Arm's compiler needed 19.4 and 16.2 s for them: on a real phone most of the wait before the first picture. Now each noise is called in one place, inside a loop, and it takes 8.2 and 6.0 s. How:
+
+- the corners that the ground is smoothed from are shared by the invocations of a group (`w_column` in `terrain.glsl`): each one calculates some, all wait, all read. So `WORLD_GROUP` must say how many invocations a group has
+- the fraying noise is one more layer of the ground, not a call of its own (`w_walk`)
+- the edits are walked through once, for all grids (`w_gather` in `edits.glsl`), and applied in rounds of four
+- hints for loops ("do not unroll") changed nothing
+
+Whoever changes these files: measure the time of the compiler before and after (`malioc -c Mali-G715`), and run `halves` and `halves_edits`.
 
 ## 4. Rays: `shaders/world/trace.glsl`
 
@@ -151,6 +166,7 @@ All on lavapipe with the validation layer on.
 | `world/pages`, `world/pages_edits` | **done**, 12 views. Places in ready pages have the distance of the exact world (to what 9³ samples can show) and its recipe; no page or block that is called free has matter in it, for all kinds of layers and random edits, on all levels |
 | `world/rays`, `world/rays_edits` | **done.** Every pixel of 14 small pictures (landscape from 5 cm to 5 km, thin poles, random edits of 1 cm to 1.9 km) is also asked with `world::ray_from`: no ray goes through matter, ends too early or finds nothing where something is; the sun is seen where it should be; no picture costs more than a limit |
 | `world/live`, `world/building` | **done.** An eye that runs, turns, flies at 320 m/s, rises to 200 km in 25 frames and jumps up to 1,000,000 km: some rays of every frame are compared with the exact world: never sky where matter is. Balls 0.4 to 900 m away are there in the next frame after they are added, and gone in the next one after they are removed. Hardly anything is made when nothing moves |
+| `world/lost` | **done.** The driver gives up (pretended) while a land is on the screen: no hole in the very next frame, when the same world goes on and when it is opened again |
 | `world/clear` | **done.** Rays that go on through water, glass and ice: a glass tank with a stone, a bubble and ice in it, from outside and from in the water, and four heaps of 36 balls and blocks of 2 cm to 2 km. The ray of one pixel in nine is compared with what the shapes themselves say, all along its way. Then with a pool 21 times smaller than on a phone, on a flight: no brick may belong to two pages |
 | `world/sharp` | **done.** At the size and with the limits of the phone: the last picture on the way is compared with the same one after standing still. Turning 120° a second: up to 0.7 of 255 apart, up to 7 % of the pixels had to do with cells two or more levels coarser (at the side where new land comes in). 320 m/s at 90 m: 1.2 to 1.4, and 0.2 %. At 2 km: 0.04, and 0.1 %. Running among 6,000 balls: 0.3 to 0.6, and 1.3 %. Cells stay about two pixels wide (at most 2.25) |
 | `world/empty` | **done.** A world that nobody opened (its file is damaged): every function answers, the picture shows flat ground, and opening it afterwards works |

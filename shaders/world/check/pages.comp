@@ -3,6 +3,7 @@
 // picture only
 // shaders/world/check/pages.comp (WS3): does what pages say agree with the exact world? Every group takes one page or block that is ready,
 // at random, and looks at 64 places in it, or in the ball that it calls free. tests/world/setting/through.goose reads the counts.
+#define WORLD_GROUP 64
 #include "../make.glsl"
 #include "../trace.glsl"
 layout(local_size_x = 64) in;

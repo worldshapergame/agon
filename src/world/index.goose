@@ -31,7 +31,7 @@ struct Kept {                                  // an edit; of a removed one the 
     order: u32 = 0,                            // 0: nothing is kept here
     first: i64 = 0, last: i64 = 0,             // its entries: a list from E_NEXT to E_NEXT
     points: i64 = 0, end: i64[3] = [0; 3],     // of a stroke; where the last one lies, 1/1024 cell from the place of the edit
-    widest: i64 = 0,                           // largest radius of the stroke, 1/64 cell
+    widest: i64 = 0,                           // largest radius of the stroke as it was drawn, 1/64 cell
     here: bool = false,
     region: i32 = -1, before: i32 = -1, after: i32 = -1,       // region.goose: where it belongs, and its neighbours in the list of that region
     sum: u64 = 0, dots: u64 = 0,               // the number of all its values; dots: the part of the points
@@ -174,7 +174,7 @@ fn reach_of(w: const World&, e: i64) -> Reach {
     var widest: i64 = 1;
     for k in 0..3 {
         s.cell[k] = cell_of_entry(w, e, k);
-        s.sub[k] = word_i(w, e + E_SUB + k);
+        s.sub[k] = word_i(w, e + E_SUB + k) & 32767;
         let half = word_i(w, e + E_HALF + k) as i64;
         by[k] = if level >= 0 { half << level } else { (half >> -level) + 1 };         // 1/32768 cell
         if by[k] * 2 > widest { widest = by[k] * 2; }
@@ -411,7 +411,7 @@ fn rewrite_chunk(w: World&, slot: i64, e: i64, from: i64[3], number: i64) -> i64
     let edit = w.kept[slot].edit;
     let next = w.mem[e + E_NEXT];
     let axes = axes_of(edit.turn);
-    write_chunk(w, e, edit, axes, from, points, number, w.kept[slot].widest, w.kept[slot].order, slot);
+    write_chunk(w, e, edit, axes, from, points, number, w.kept[slot].order, slot);
     put(w, e + E_NEXT, next);
     var end = from;
     for i in 1..points.len { for k in 0..3 { end[k] += points[i].step[k]; } }
@@ -442,12 +442,12 @@ fn longer(w: World&, slot: i64, drawn: const StrokePoint&) {   // a stroke gets 
     let count = w.kept[slot].points;
     let last = w.kept[slot].last;
     let on_ground = w.kept[slot].seen;
-    if p.r > w.kept[slot].widest {
-        w.kept[slot].widest = p.r;
+    if drawn.r > w.kept[slot].widest {
+        w.kept[slot].widest = drawn.r;
         // Flatten works up to a distance that is the same for the whole stroke.
-        let to = edit.level + bits_of((p.r as i64 * 3 / 2) as i32) - 6;
+        let to = works_in(w, slot);
         var e = w.kept[slot].first;
-        while e != 0 && word_i(w, e + E_TURN + 7) != to { put(w, e + E_TURN + 7, to); e = w.mem[e + E_NEXT]; }
+        while e != 0 && w.mem[e + E_SUB + 2] >> 16 != to[2] { put(w, e + E_SUB + 2, (w.mem[e + E_SUB + 2] & 65535) | to[2] << 16);  e = w.mem[e + E_NEXT]; }       // the other number depends only on the piece
     }
     if count > 0 && points_in(w, last) < CHUNK {
         // One more point in the last piece: its box grows, so it may move to other cells.
@@ -458,7 +458,7 @@ fn longer(w: World&, slot: i64, drawn: const StrokePoint&) {   // a stroke gets 
         for i in 1..points.len { for k in 0..3 { from[k] -= points[i].step[k]; } }
         points.push(p);
         let number = (w.mem[last + E_SIZE + 3] >> 8) as i64;
-        write_chunk(w, last, edit, l.axes, from, points, number, w.kept[slot].widest, w.kept[slot].order, slot);
+        write_chunk(w, last, edit, l.axes, from, points, number, w.kept[slot].order, slot);
         if on_ground { bring_in(w, last); }
     } else {
         // A new piece. It begins with the last point of the one before.
@@ -474,7 +474,7 @@ fn longer(w: World&, slot: i64, drawn: const StrokePoint&) {   // a stroke gets 
             from = before;
         }
         points.push(p);
-        write_chunk(w, at, edit, l.axes, from, points, number, w.kept[slot].widest, w.kept[slot].order, slot);
+        write_chunk(w, at, edit, l.axes, from, points, number, w.kept[slot].order, slot);
         put(w, at + E_NEXT, 0 as u32);
         if last != 0 { put(w, last + E_NEXT, at as u32); } else { w.kept[slot].first = at; }
         w.kept[slot].last = at;
@@ -490,12 +490,11 @@ fn fresh_stroke(w: World&, slot: i64, all: const StrokePoint[:]) {
     again(w, slot, all);
 }
 fn again(w: World&, slot: i64, all: const StrokePoint[:]) {    // all: as they were drawn
-    if w.kept[slot].edit.on.id != 0 { for &p in all { keep_own(w, slot, p); }  stroke_again(w, slot); } else { drop_entries(w, slot);  chunks(w, slot, all); }
+    if w.kept[slot].edit.on.id != 0 { for &p in all { keep_own(w, slot, p); }  stroke_again(w, slot); } else { drop_entries(w, slot);  w.kept[slot].widest = widest_of(all);  chunks(w, slot, all); }
 }
+fn widest_of(all: const StrokePoint[:]) -> i64 { var r: i64 = 0;  for &p in all { if p.r > r { r = p.r; } }  return r; }
 fn chunks(w: World&, slot: i64, all: const StrokePoint[:]) {   // all: as they lie in the world
     let l = laid(w, slot);
-    w.kept[slot].widest = 0;
-    for i in 0..all.len { if all[i].r > w.kept[slot].widest { w.kept[slot].widest = all[i].r; } }
     var next = 0;
     var number = 0;
     var end: i64[3] = [0; 3];                  // where the last point lies
@@ -510,7 +509,7 @@ fn chunks(w: World&, slot: i64, all: const StrokePoint[:]) {   // all: as they l
             next += 1;
         }
         let at = room(w, 64);
-        write_chunk(w, at, l.edit, l.axes, from, points, number, w.kept[slot].widest, w.kept[slot].order, slot);
+        write_chunk(w, at, l.edit, l.axes, from, points, number, w.kept[slot].order, slot);
         put(w, at + E_NEXT, 0 as u32);
         let last = w.kept[slot].last;
         if last != 0 { put(w, last + E_NEXT, at as u32); } else { w.kept[slot].first = at; }

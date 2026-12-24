@@ -11,14 +11,20 @@ import .region;
 import .shape;
 namespace world;
 
-struct Lying { id: u32 = 0, there: bool = false, p: Piece = Piece { .. } }       // there: false: it was taken away, but it keeps its number for when it comes back
+struct Lying {
+    id: u32 = 0, there: bool = false, p: Piece = Piece { .. },                   // there: false: it was taken away, but it keeps its number for when it comes back
+    go: i32[3] = [0; 3], spin: i32[3] = [0; 3],                                  // of a loose one: on its way, for every tick: 1/65536 cell; how it turns: 1/2^24 of a radian around the axes of the world
+    calm: i32 = 0,                                                               // so many ticks it hardly moved
+    body: i64 = 0,                                                               // what it is like (fall.goose): place in `bodies` + 1; 0: nobody asked yet; -1: there is nothing in it
+}
 struct Own { p: StrokePoint = StrokePoint { .. }, next: i64 = 0 }               // a point of a stroke in the frame of its piece; next: place in this list + 1, 0: the last one
 
 fn lying(w: const World&, id: core::PieceId) -> i64 { for i in 0..w.pieces.len { if w.pieces[i].id == id.id { return i; } } return -1; }
 fn lay_piece(w: World&, id: core::PieceId, p: const Piece&) -> bool {
     if id.id == 0 { return false; }
     let i = lying(w, id);
-    let new = Lying { id: id.id, there: true, p: p };
+    let new = Lying { id: id.id, there: true, p: p, body: if i < 0 { 0 } else { w.pieces[i].body }, .. };
+    count_piece(w, if i < 0 { 0 } else { number_of(w.pieces[i]) }, number_of(new));
     if i < 0 { w.pieces.push(new);  put(w, AT_PIECES, w.pieces.len as! u32); }
     else {
         let old = w.pieces[i];
@@ -28,12 +34,19 @@ fn lay_piece(w: World&, id: core::PieceId, p: const Piece&) -> bool {
     lay_edits(w, id);
     return true;
 }
+fn restless(w: World&, i: i64, l: const Lying&) {      // how it moves, without moving it
+    let old = number_of(w.pieces[i]);
+    w.pieces[i].go = l.go;  w.pieces[i].spin = l.spin;  w.pieces[i].calm = l.calm;
+    count_piece(w, old, number_of(w.pieces[i]));
+}
 fn take_piece(w: World&, id: core::PieceId) {
     let i = lying(w, id);
     if i < 0 || !w.pieces[i].there { return; }
+    count_piece(w, number_of(w.pieces[i]), 0);
     w.pieces[i].there = false;
     lay_edits(w, id);
 }
+fn count_piece(w: World&, old: u64, new: u64) { if old != new { count_sum(w, region_of(w, core::RegionKey { level: REST, .. }), new - old); } }        // the number of the world follows
 fn belong(w: World&, slot: i64, on: core::PieceId) {
     let i = if on.id == 0 { -1 } else { lying(w, on) };
     w.kept[slot].group = (i + 1) as! u32;
@@ -146,6 +159,7 @@ fn laid_point(l: const Laid&, own_end: i64[3]&, end: const i64[3]&, p: const Str
 fn stroke_again(w: World&, slot: i64) {        // the entries of a stroke on a piece, from its own points
     var own: StrokePoint[>..] = [];
     own_points(w, slot, own);
+    w.kept[slot].widest = widest_of(own);
     let l = laid(w, slot);
     var own_end: i64[3] = [0; 3];
     var end: i64[3] = [0; 3];

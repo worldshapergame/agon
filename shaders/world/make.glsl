@@ -2,7 +2,6 @@
 // taking bricks and lists that are free.
 #ifndef AGON_WORLD_MAKE
 #define AGON_WORLD_MAKE
-#define WORLD_GROUP
 #define WORLD_PICTURE
 #include "edits.glsl"
 #include "pages.glsl"

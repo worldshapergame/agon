@@ -1,0 +1,610 @@
+diff --git a/native/abi.h b/native/abi.h
+index 42471a4..a2103fd 100644
+--- a/native/abi.h
++++ b/native/abi.h
+@@ -140,6 +140,8 @@ uint32_t gfx_read_later(const Handle *buffer, uint64_t offset, uint64_t bytes);
+ bool gfx_read(uint32_t ticket, Out out, bool wait);
+ void gfx_frame_begin(void);
+ uint32_t gfx_renewals(void);
++void gfx_last_words(Out out);
++void gfx_alone(bool on);
+ void gfx_pass(Bytes name);
+ void gfx_run(const Handle *pipeline, Bytes push, uint32_t x, uint32_t y, uint32_t z);
+ void gfx_run_indirect(const Handle *pipeline, Bytes push, const Handle *args, uint64_t offset);
+diff --git a/native/vk/vk_device.c b/native/vk/vk_device.c
+index 4b8fc78..1e8309b 100644
+--- a/native/vk/vk_device.c
++++ b/native/vk/vk_device.c
+@@ -34,7 +34,7 @@ const char *vk_result_name(VkResult r) {
+ }
+ bool vk_ok(VkResult r, const char *what) {
+     if (r >= 0) return true;
+-    if (r == VK_ERROR_DEVICE_LOST) vk.lost = true;
++    if (r == VK_ERROR_DEVICE_LOST && !vk.lost) { vk.lost = true; loss_seen(); }
+     host_logf(3, "vulkan: %s: %s (%d)", what, vk_result_name(r), (int)r);
+     return false;
+ }
+@@ -203,11 +203,22 @@ static bool open_device(void) {
+     float priority = 1;
+     VkDeviceQueueCreateInfo queue = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = vk.family, .queueCount = 1, .pQueuePriorities = &priority };
+     VkPhysicalDeviceFeatures features = { .robustBufferAccess = VK_TRUE, .shaderStorageImageExtendedFormats = VK_TRUE };
+-    const char *extensions[2];
++    const char *extensions[3];
+     uint32_t n = 0;
+     if (!vk.headless) extensions[n++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+     if (vk.exact) extensions[n++] = VK_KHR_SHADER_FLOAT_CONTROLS_EXTENSION_NAME;
++    VkPhysicalDeviceFaultFeaturesEXT tells = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT };       // some drivers say why they gave up
++    PFN_vkGetPhysicalDeviceFeatures2 ask = (PFN_vkGetPhysicalDeviceFeatures2)get(vk.instance, "vkGetPhysicalDeviceFeatures2");
++    if (ask && has_extension(vk.physical, VK_EXT_DEVICE_FAULT_EXTENSION_NAME)) {
++        VkPhysicalDeviceFeatures2 can = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &tells };
++        ask(vk.physical, &can);
++    }
++    tells.pNext = NULL;
++    tells.deviceFaultVendorBinary = VK_FALSE;
++    vk.can_tell = tells.deviceFault;
++    if (vk.can_tell) extensions[n++] = VK_EXT_DEVICE_FAULT_EXTENSION_NAME;
+     VkDeviceCreateInfo create = {
++        .pNext = vk.can_tell ? &tells : NULL,
+         .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .queueCreateInfoCount = 1, .pQueueCreateInfos = &queue,
+         .enabledExtensionCount = n, .ppEnabledExtensionNames = extensions, .pEnabledFeatures = &features,
+     };
+@@ -243,6 +254,7 @@ bool gfx_init(bool headless, uint32_t width, uint32_t height, uint32_t turn) {
+ static uint32_t renewals;
+ uint32_t gfx_renewals(void) { return renewals; }
+ 
++bool pretend_loss;                                      // search build, tried on a PC: AGON_LOSE_IN="light,3000" gives up in pieces of work with that pass, or that take so many ms
+ bool device_gone(void) {
+     static int pretend = -1, frames;                    // tests: AGON_LOSE=40 loses it with every 40th frame, AGON_LOSE=name each time that this file appears
+     static const char *file;
+@@ -251,8 +263,11 @@ bool device_gone(void) {
+         pretend = text ? SDL_atoi(text) : 0;
+         if (text && *text && !pretend) file = text;
+     }
++    bool was = vk.lost;
+     if (pretend > 0 && ++frames % pretend == 0) vk.lost = true;
+     if (file && SDL_GetPathInfo(file, NULL) && SDL_RemovePath(file)) vk.lost = true;
++    if (pretend_loss) { pretend_loss = false; vk.lost = true; }
++    if (vk.lost && !was) loss_seen();
+     return vk.lost;
+ }
+ 
+@@ -279,7 +294,7 @@ void device_again(void) {
+     static Uint64 lately[6];                            // when it happened
+     Uint64 now = SDL_GetTicks(), sixth = lately[renewals % 6];
+     lately[renewals % 6] = now;
+-    bool often = renewals >= 6 && now - sixth < 60000 && !SDL_getenv("AGON_LOSE");
++    bool often = false; (void)sixth;                    // search build: as often as it wants
+     host_logf(3, "the graphics driver gave up; opening the chip again (%u)", renewals + 1);
+     renewals++;
+     if (!often && open_again()) { host_logf(1, "the graphics chip works again after %d ms", (int)(SDL_GetTicks() - now)); return; }
+diff --git a/native/vk/vk_frame.c b/native/vk/vk_frame.c
+index ca977be..fab11c5 100644
+--- a/native/vk/vk_frame.c
++++ b/native/vk/vk_frame.c
+@@ -23,6 +23,8 @@ typedef struct {                                        // one submission
+     Stamps stamps;
+     uint64_t serial, ring;                              // ring: how far the staging ring was filled
+     bool open, under_way, reads;
++    uint32_t marks[2];                                  // the first and the last of its marks
++    Uint64 handed;                                      // when the chip got it
+     int frame;                                          // the frame that ended with it, or -1
+ } Slot;
+ typedef struct {                                        // one frame: the draws of its screen
+@@ -43,6 +45,9 @@ uint32_t headless_width = 1280, headless_height = 720, headless_turn;
+ 
+ static struct { VkBuffer buffer; Piece piece; uint64_t head, tail; } ring;      // data on its way to the chip
+ static struct { VkBuffer buffer; Piece piece; Ranges ranges; } back;            // data on its way back
++// The chip writes a number when it begins a pass, into memory that the processor sees. When a driver gives up, the last number says where.
++static struct { VkBuffer buffer; Piece piece; uint32_t count; char names[256][NAME + 1]; } marks;
++static char last_words[700];
+ typedef struct {
+     uint32_t id;
+     uint64_t serial, at, bytes;
+@@ -189,6 +194,49 @@ void frame_wait(uint64_t until) {
+     }
+ }
+ 
++static void mark(VkCommandBuffer cmd, const char *name) {
++    if (!marks.buffer || (marks.count && strcmp(marks.names[marks.count & 255], name) == 0 && slots[serial % SLOTS].marks[1] == marks.count)) return;
++    SDL_strlcpy(marks.names[++marks.count & 255], name, NAME + 1);
++    Slot *s = &slots[serial % SLOTS];
++    if (!s->marks[0]) s->marks[0] = marks.count;
++    s->marks[1] = marks.count;
++    VkMemoryBarrier before = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT };
++    VkMemoryBarrier after = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER, .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_HOST_READ_BIT };
++    vkCmdPipelineBarrier(cmd, WORK | COPY, COPY, 0, 1, &before, 0, NULL, 0, NULL);          // everything before it is done
++    vkCmdFillBuffer(cmd, marks.buffer, 0, 4, marks.count);
++    vkCmdPipelineBarrier(cmd, COPY, VK_PIPELINE_STAGE_HOST_BIT | WORK, 0, 1, &after, 0, NULL, 0, NULL);       // and nothing after it begins before
++}
++// What was going on: the pass, for how long the chip had been at that piece of work, and what the driver itself says
++static bool said;                                       // the pretended loss of a rehearsal: this PC's driver is healthy and goes on, so what it did last was noted before
++void loss_seen(void) {
++    if (said) { said = false; return; }
++    uint32_t at = marks.piece.mapped ? *(volatile uint32_t *)marks.piece.mapped : 0;
++    Uint64 now = SDL_GetTicks(), handed = 0;
++    for (int i = 0; i < SLOTS; i++) if (slots[i].marks[0] && at + 1 >= slots[i].marks[0] && at <= slots[i].marks[1] && slots[i].handed) handed = slots[i].handed;
++    SDL_snprintf(last_words, sizeof last_words, "%s|%d|", at ? marks.names[at & 255] : "nothing yet", handed ? (int)(now - handed) : -1);
++    PFN_vkGetDeviceFaultInfoEXT why = vk.can_tell ? (PFN_vkGetDeviceFaultInfoEXT)vkGetDeviceProcAddr(vk.device, "vkGetDeviceFaultInfoEXT") : NULL;
++    if (why) {
++        VkDeviceFaultAddressInfoEXT places[4] = { 0 };
++        VkDeviceFaultVendorInfoEXT more[4] = { 0 };
++        VkDeviceFaultCountsEXT many = { .sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_COUNTS_EXT, .addressInfoCount = 4, .vendorInfoCount = 4 };
++        VkDeviceFaultInfoEXT info = { .sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_INFO_EXT, .pAddressInfos = places, .pVendorInfos = more };
++        if (why(vk.device, &many, &info) >= 0) {
++            size_t n = SDL_strlen(last_words);
++            SDL_snprintf(last_words + n, sizeof last_words - n, "%.120s", info.description);
++            for (uint32_t i = 0; i < SDL_min(many.addressInfoCount, 2); i++) {
++                n = SDL_strlen(last_words);
++                SDL_snprintf(last_words + n, sizeof last_words - n, " place %d:%llx", (int)places[i].addressType, (unsigned long long)places[i].reportedAddress);
++            }
++            for (uint32_t i = 0; i < SDL_min(many.vendorInfoCount, 2); i++) {
++                n = SDL_strlen(last_words);
++                SDL_snprintf(last_words + n, sizeof last_words - n, " %.80s %llx", more[i].description, (unsigned long long)more[i].vendorFaultCode);
++            }
++        }
++    }
++    host_logf(2, "the last words of the graphics chip: %s", last_words);
++}
++void gfx_last_words(Out out) { out_text(out, last_words); }
++
+ static bool cmd_begin(VkCommandBuffer cmd) {
+     VkCommandBufferBeginInfo once = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
+     return vk_ok(vkBeginCommandBuffer(cmd, &once), "starting to record");
+@@ -200,8 +248,10 @@ VkCommandBuffer frame_cmd(void) {
+     cmd_begin(s->cmd);
+     s->open = true;
+     s->reads = false;
++    s->marks[0] = s->marks[1] = 0;
++    s->handed = 0;
+     stamps_reset(&s->stamps, s->cmd);
+-    if (pass_name[0]) stamp(&s->stamps, s->cmd, pass_name);
++    if (pass_name[0]) { stamp(&s->stamps, s->cmd, pass_name); mark(s->cmd, pass_name); }
+     return s->cmd;
+ }
+ 
+@@ -228,11 +278,24 @@ static void submit(Frame *f) {                          // f: this submission en
+     }
+     s->open = false;
+     s->under_way = true;
++    s->handed = SDL_GetTicks();
+     s->serial = serial;
+     s->ring = ring.head;
+     s->frame = f ? (int)(f - frames) : -1;
+     if (f) order.before |= DRAW;                        // what the draws read may only be overwritten after the next barrier
+     serial++;
++    static const char *lose = (const char *)-1;
++    if (lose == (const char *)-1) lose = SDL_getenv("AGON_LOSE_IN");
++    if (lose && s->marks[0] && !vk.lost) {               // tried on a PC: this driver "gives up" in a pass, or after so many ms of one piece of work
++        char which[32]; SDL_strlcpy(which, lose, sizeof which);
++        char *comma = SDL_strchr(which, ','); int most = 0;
++        if (comma) { *comma = 0; most = SDL_atoi(comma + 1); }
++        frame_wait(serial - 1);
++        bool hit = most && (int)(SDL_GetTicks() - s->handed) > most;
++        for (uint32_t i = s->marks[0]; which[0] && i <= s->marks[1]; i++) if (strcmp(marks.names[i & 255], which) == 0) { hit = true; *(volatile uint32_t *)marks.piece.mapped = i; }
++        extern bool pretend_loss;
++        if (hit && !said) { loss_seen(); said = true; pretend_loss = true; }
++    }
+ }
+ void gfx_flush(void) { if (slots[serial % SLOTS].open) submit(NULL); }
+ 
+@@ -400,10 +463,13 @@ bool gfx_read(uint32_t id, Out out, bool wait) {
+ 
+ // ── Work ────────────────────────────────────────────────────────────────────────────────
+ 
++static bool alone;                                      // search build: every pass is a piece of work of its own, and the next one waits for it
++void gfx_alone(bool on) { alone = on; }
+ void gfx_pass(Bytes name) {
++    if (alone && slots[serial % SLOTS].open) { submit(NULL); frame_wait(serial - 1); }
+     SDL_snprintf(pass_name, sizeof pass_name, "%.*s", (int)name.len, (const char *)name.data);
+     VkCommandBuffer cmd = frame_cmd();
+-    if (pass_name[0]) stamp(&slots[serial % SLOTS].stamps, cmd, pass_name);
++    if (pass_name[0]) { stamp(&slots[serial % SLOTS].stamps, cmd, pass_name); mark(cmd, pass_name); }
+ }
+ void gfx_run(const Handle *p, Bytes push, uint32_t x, uint32_t y, uint32_t z) {
+     if (!x || !y || !z) return;
+@@ -749,7 +815,9 @@ bool frames_open(void) {
+         if (!vk_ok(vkAllocateCommandBuffers(vk.device, &one, &frames[i].cmd), "making the recorder") ||
+             !vk_ok(vkCreateSemaphore(vk.device, &semaphore, NULL, &frames[i].acquired), "making a signal") || !stamps_open(&frames[i].stamps)) return false;
+     if (!buffer_make(RING_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, FOR_WRITING, &ring.buffer, &ring.piece) ||
+-        !buffer_make(RING_BYTES, VK_BUFFER_USAGE_TRANSFER_DST_BIT, FOR_READING, &back.buffer, &back.piece)) return false;
++        !buffer_make(RING_BYTES, VK_BUFFER_USAGE_TRANSFER_DST_BIT, FOR_READING, &back.buffer, &back.piece) ||
++        !buffer_make(256, VK_BUFFER_USAGE_TRANSFER_DST_BIT, FOR_READING, &marks.buffer, &marks.piece)) return false;
++    *(volatile uint32_t *)marks.piece.mapped = 0;
+     ranges_begin(&back.ranges, RING_BYTES);
+     if (!thing_at(&about)) gfx_buffer(sizeof screen.told, &about);
+     numbers[NUMBER_SCREEN] = about;
+@@ -784,6 +852,8 @@ void frames_close(void) {                               // the chip is idle
+     if (screen_pass) vkDestroyRenderPass(vk.device, screen_pass, NULL);
+     if (ring.buffer) vkDestroyBuffer(vk.device, ring.buffer, NULL);
+     if (back.buffer) vkDestroyBuffer(vk.device, back.buffer, NULL);
++    if (marks.buffer) vkDestroyBuffer(vk.device, marks.buffer, NULL);
++    memset(&marks, 0, sizeof marks);
+     if (pool) vkDestroyCommandPool(vk.device, pool, NULL);
+     free(back.ranges.free);
+     free(tickets.list);
+diff --git a/native/vk/vk_local.h b/native/vk/vk_local.h
+index 5bed9f4..ccad121 100644
+--- a/native/vk/vk_local.h
++++ b/native/vk/vk_local.h
+@@ -41,12 +41,14 @@ typedef struct {
+     VkPhysicalDeviceMemoryProperties memory;
+     bool headless, exact, lost;        // exact: "round to even" is promised, so this device calculates like every other
+     char driver[640];                  // in words, for reports
++    bool can_tell;                     // the driver can say why it gave up (VK_EXT_device_fault)
+ } Vk;
+ extern Vk vk;
+ 
+ bool vk_ok(VkResult result, const char *what);          // logs what failed; notices a lost device
+ const char *vk_result_name(VkResult result);
+ bool device_gone(void);                                 // the driver gave up, or a test pretends it
++void loss_seen(void);                                   // the first moment in which a call says that the chip is gone
+ void device_again(void);                                // opens the chip again; every handle keeps its meaning
+ 
+ // ── vk_memory.c: a few big blocks, cut into pieces ──────────────────────────────────────
+diff --git a/src/gfx/gfx.goose b/src/gfx/gfx.goose
+index e0dbda9..188517e 100644
+--- a/src/gfx/gfx.goose
++++ b/src/gfx/gfx.goose
+@@ -37,6 +37,8 @@ extern fn c_read_later(buf: const Handle&, offset: u64, bytes: u64) -> u32 = "gf
+ extern fn c_read(ticket: u32, out: u8[>..]&, wait: bool) -> bool = "gfx_read";
+ extern fn c_frame_begin() = "gfx_frame_begin";
+ extern fn c_renewals() -> u32 = "gfx_renewals";
++extern fn c_alone(on: bool) = "gfx_alone";
++extern fn c_last_words(out: u8[>..]&) = "gfx_last_words";
+ extern fn c_pass(name: const u8[:]) = "gfx_pass";
+ extern fn c_run(p: const Handle&, push: const u8[:], x: u32, y: u32, z: u32) = "gfx_run";
+ extern fn c_run_indirect(p: const Handle&, push: const u8[:], args: const Handle&, offset: u64) = "gfx_run_indirect";
+@@ -103,6 +105,8 @@ fn frame_begin() { c_frame_begin(); }          // waits for a free frame slot, s
+ // How often the graphics driver gave up and frame_begin opened the chip again (§5.1). Every handle still works then, and what
+ // only the processor wrote is there. What shaders calculated is empty, and old tickets of read_later never come.
+ fn renewals() -> u32 { return c_renewals(); }
++fn alone(on: bool) { c_alone(on); }
++fn last_words(out: u8[>..]&) { c_last_words(out); }                         // then: the pass it was at | for how many ms it had been at that piece of work | what the driver says itself
+ fn pass(name: const u8[:]) { c_pass(name); }   // names and times what follows
+ fn run(p: Handle, push: const u8[:], x: u32, y: u32 = 1, z: u32 = 1) { c_run(p, push, x, y, z); }       // groups
+ fn run_indirect(p: Handle, push: const u8[:], args: Handle, offset: u64) { c_run_indirect(p, push, args, offset); }   // the GPU decides how many
+diff --git a/src/main/game.goose b/src/main/game.goose
+index d963cfb..2be31ad 100644
+--- a/src/main/game.goose
++++ b/src/main/game.goose
+@@ -8,6 +8,7 @@ import player from "../player";   import net from "../net";         import build
+ import render from "../render";   import audio from "../audio";     import mods from "../mods";
+ import app from "../app";
+ import check;
++import search;
+ 
+ var d = data::Store { .. };       var w = world::World { .. };      var m = matter::Matter { .. };
+ var c = logic::Circuit { .. };    var s = session::Session { .. };  var p = player::Player { .. };
+@@ -70,7 +71,9 @@ export fn agon_screen_begin() {
+     let asked = app::frame(g, u, d, picture, link);  if asked != app::Wish.Stay { wish = asked; }
+     // The world is opened behind the start page already; a player waits for it from the moment the page is gone
+     if app::shown(g) != app::Page.None { entered = drawn > 0; } else if !entered { entered = true; opened_at = host::now_ms(); }
+-    if early() { say_wait(); }
++    if app::in_world(g) && app::shown(g) == app::Page.None { search_card(); }
++    if stopped && app::in_world(g) && app::shown(g) == app::Page.None { stop_card(); }
++    else if early() && !calm() { say_wait(); }
+     if app::shown(g) == app::Page.Mods { mods::frame(); if mods::closes() { app::back(g); } }                  // its cross
+     mods::room(if app::shown(g) == app::Page.Together { core::Rect { .. } } else { app::room(g) });             // no panel of a mod covers a page
+     if app::shown(g) == app::Page.Together { net::frame(n, s, u); }
+@@ -100,14 +103,18 @@ export fn agon_frame_end() {
+     if LAND && asked && render::make_more(r) { var line: u8[>..] = []; format(line, "land: the last shaders are made, ", round((host::now_ms() - began_at) / 100.0) / 10.0, " s after the program began"); host::log(1, line); }
+     if early() {
+         let had = r.early.whole;
+-        if render::early_work(r, r.early, w, view, m.now, if had { 8.0 } else { 60.0 }) && !had { var line: u8[>..] = []; format(line, "land: first drawn by the processor, ", round(host::now_ms() - opened_at), " ms after Start, ", r.early.rays, " rays"); host::log(1, line); }
++        if render::early_work(r, r.early, w, view, m.now, if had { 8.0 } else { 60.0 }) && !had { search::rough = (host::now_ms() - opened_at) / 1000.0;  var line: u8[>..] = []; format(line, "land: first drawn by the processor, ", round(host::now_ms() - opened_at), " ms after Start, ", r.early.rays, " rays"); host::log(1, line); }
+         render::early_show(r.early, (line_at() + 70.0) / max(host::screen().h, 1.0));
+     }
+-    else if ready && !covered {
+-        how_long(); session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people(); picture = render::frame(r, w, m, c, view, dt);
++    else if ready && !covered && !stopped && !calm() {
++        if drawn == 0 && !kept_once && app::in_world(g) { kept_once = true;  session::save(s, w, m, c); }       // the first real picture is the moment in which a driver may give up: nothing is lost then
++        let light = search::before(r, (host::now_ms() - opened_at) / 1000.0); how_long(); session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people();
++        if light { picture = render::frame(r, w, m, c, view, dt); } else { r.frame += 1;  render::early_show(r.early, 0.0); }
++        searched = true;
+     }
+-    else if !ready || !render::again(r) { check::behind(dt, app::room(g)); }
++    else if !ready || stopped || !render::again(r) { check::behind(dt, app::room(g)); }
+     ui::draw(u); gfx::frame_end();
++    if searched { searched = false;  search::after(); }
+     hear(false); lists.signals.clear();
+     net::flush(n, s, host::now_ms());
+     keep();
+@@ -121,7 +128,7 @@ fn reload_all() {
+ }
+ // A world is open, no page lies over it, and the shaders of its picture are still being made: the first time that takes seconds on a fast phone and may
+ // take minutes on a slow one. So the processor draws the land until then (src/render/early.goose), and a line says what is going on. Never a black screen.
+-fn early() -> bool { return LAND && app::in_world(g) && app::shown(g) == app::Page.None && !(made() && (r.frame > 0 || render::early_seen(r.early))); }
++fn early() -> bool { return LAND && app::in_world(g) && app::shown(g) == app::Page.None && !(!stopped && !calm() && made() && (r.frame > 0 || render::early_seen(r.early))); }
+ // The shaders of the first real picture are made. Nobody asks for the big ones of the world before something stands on the screen: with a chip that is the start page. A driver without a chip
+ // may do nothing else while it makes one (that of the virtual phone: 3 s for each of the two), so there it is the land that the processor has drawn.
+ fn made() -> bool {
+@@ -206,12 +213,61 @@ fn keep() {
+ }
+ // The graphics driver gave up, and gfx opened the chip again (§5.1). Handles still work, but what shaders had calculated is
+ // gone: every package makes it again in `reload`, and the world goes on from its last saved state.
+-var renewals: u32 = 0;
++// If a world was open, nothing real is drawn until the player says so: the same picture would most likely end the same way, again and again.
++var renewals: u32 = 0;            var stopped = false;              var kept_once = false;            var stopped_in: u8[..48] = "";    var saved_before: i64 = -1;       // seconds between the last save and the loss; below 0: not known
++let REPORT = "graphics-report.txt";
+ fn again() {
+     check::renewed();
++    saved_before = if s.saved_ms > 0.0 { ((host::now_ms() - s.saved_ms) / 1000.0) as! i64 } else { -1 };
++    report();
+     reload_all();
+-    if app::in_world(g) { open_world(false); wait_begins(); }
+-    app::tell(g, "The graphics driver gave up\nAgon goes on from where the world was saved last.");
++    search::lost();
++    if app::in_world(g) { open_world(false); wait_begins();  g.note.clear(); }
++    else { app::tell(g, "The graphics driver gave up\nAgon goes on from where the world was saved last."); }
++}
++// What helps to find the cause: the chip, what it did last, for how long, and how far the picture had come. No names, nothing of the world.
++fn report() {
++    var words: u8[>..] = [];  gfx::last_words(words);
++    let pass_, rest, two = split_once(words, '|');
++    stopped_in.clear();  for c in pass_ { if stopped_in.len < 48 { stopped_in.push(c); } }
++    let wide, high = gfx::surface_size();
++    var text: u8[>..] = "Agon ";  core::version(text);
++    format(text, "\n", gfx::device_info().name, "\n");  gfx::driver(text);
++    format(text, "\nscreen ", wide, " x ", high, ", light followed for ", r.inner[0], " x ", r.inner[1], "\nthe graphics driver gave up, time ", renewals, " since the start\nlast pass | ms at that piece of work | what the driver says:\n", words,
++           "\nreal pictures begun since Start: ", drawn, "\n");
++    host::storage_write(REPORT, text);
++    host::log(2, text);
++}
++var searched = false;
++fn calm() -> bool { return search::over && !search::closed; }              // the end card is there: no heavy picture behind it, or a short tap is lost between two pictures
++fn search_card() {
++    search::open();
++    let all = host::screen(); let edges = host::safe_insets(); let wide = all.w - 16.0;
++    if search::closed { return; }
++    if !search::over {
++        var head: u8[>..] = "Search ";  format(head, search::at, " of 10");
++        var text: u8[>..] = "Agon looks for what your graphics chip cannot do. Please do not touch anything. It may freeze, flicker or go black. If it closes, open it again.\nNow: ";  format(text, search::now_step().name);
++        if ui::card(u, core::Rect { x: 8.0, y: all.h - edges.w - 168.0, w: wide, h: 160.0 }, head) { ui::label(u, text); ui::card_end(u); }
++        return;
++    }
++    if !ui::card(u, core::Rect { x: 8.0, y: edges.y + 8.0, w: wide, h: all.h - edges.y - edges.w - 16.0 }, "Done: please send this") { search::closed = true;  return; }
++    if ui::button(u, "Send the result") { host::share_file("search.txt", "text/plain"); }
++    var text: u8[>..] = [];  search::table(text);
++    ui::label(u, text);
++    ui::card_end(u);
++}
++fn stop_card() {
++    let all = host::screen(); let wide = min(440.0, all.w - 24.0); let high = 372.0;
++    if !ui::card(u, core::Rect { x: (all.w - wide) * 0.5, y: max((all.h - high) * 0.5, host::safe_insets().y + 12.0), w: wide, h: high }, "The picture stopped") { stopped = false;  app::show(g, app::Page.Start);  return; }
++    var text: u8[>..] = "Your world is safe\nThe graphics chip of this device gave up while Agon drew the light";
++    if stopped_in.len > 0 { format(text, " (step \"", stopped_in, "\")"); }
++    format(text, ". The world is open again as it was saved");
++    if saved_before >= 0 { format(text, ", ", saved_before, " seconds before."); } else { format(text, " last."); }
++    ui::label(u, text);
++    if ui::button(u, "Try again") { stopped = false;  wait_begins(); }
++    if ui::button(u, "Back to the start page") { app::show(g, app::Page.Start); }
++    if ui::button(u, "Send a report\nOnly about the graphics chip, nothing about you or your world") { host::share_file(REPORT, "text/plain"); }
++    ui::card_end(u);
+ }
+ // F11: the whole screen, F12: a picture of it. On a phone the system does both.
+ var filled = false;               var shot: u32 = 0;                var shot_w: u32 = 0;               var shot_h: u32 = 0;
+diff --git a/src/main/search.goose b/src/main/search.goose
+new file mode 100644
+index 0000000..1927c2b
+--- /dev/null
++++ b/src/main/search.goose
+@@ -0,0 +1,155 @@
++// src/main/search.goose: ONLY IN THE SEARCH BUILD (WS3), never in the base. Which part of the first real picture makes a graphics driver give up?
++// It tries one version after the other by itself, over losses and also over ends of the whole app, and writes a table.
++import core;
++import host;
++import gfx;
++import world;
++import render;
++import vec;
++import std;
++namespace search;
++
++struct Step { name: u8[..64] = "", pieces: i64 = 2, alone: bool = false, scale: f32 = 0.5, side: i32 = 1080, history: bool = true, light: bool = true }
++let AS_IT_IS: i64 = 0;   let ROUNDS: i64 = 1;   let SMALL: i64 = 2;   let ALONE: i64 = 3;   let WITHOUT: i64 = 4;   let HALF: i64 = 5;   let QUARTER: i64 = 6;   let NO_HISTORY: i64 = 7;   let NO_LIGHT: i64 = 8;
++let ONCE_MORE: i64 = 9;   let LAST: i64 = 10;
++let STAYS = 10000.0;                                   // so many milliseconds count as "it stays"
++let FILE = "search.txt";
++
++var at: i64 = 0;                 var lines: u8[..200][..24] = [];       var off: u8[..24][..10] = [];         var winner: i64 = -1;
++var began = 0.0;                 var count: i64 = 0;                    var last = 0.0;                      var longest = 0.0;       var over = false;     var closed = false;
++var rough = -1.0;                var real = -1.0;                     // seconds from the start of a try to the rough view and to the first real picture
++var ended_in: u8[..48] = "";     var opened = false;
++
++fn step_of(k: i64) -> Step {
++    return match k {
++        0 => Step { name: "as it is", pieces: 0, .. },
++        1 => Step { name: "first look in 12 pieces", pieces: 1, .. },
++        2 => Step { name: "first look in 48 small pieces", .. },
++        3 => Step { name: "and every pass by itself", alone: true, .. },
++        4 => Step { name: "the same without", alone: true, .. },
++        5 => Step { name: "half the size of the light", alone: true, scale: 0.25, .. },
++        6 => Step { name: "a quarter of the size", alone: true, scale: 0.125, .. },
++        7 => Step { name: "small picture, no history", alone: true, history: false, side: 540, .. },
++        8 => Step { name: "only the land's pages, no light", alone: true, light: false, .. },
++        9 => Step { name: "as it is, once more", pieces: 0, .. },
++        _ => Step { name: "the one that stayed, to go on", .. },
++    };
++}
++fn now_step() -> Step { var one = step_of(if at == LAST { winner } else { at });  if at == LAST { one.name = "the one that stayed, to go on"; }  return one; }
++
++fn table(out: u8[>..]&) {
++    format(out, "Agon search, ", gfx::device_info().name, "\n");
++    gfx::driver(out);
++    let wide, high = gfx::surface_size();
++    format(out, "\nscreen ", wide, " x ", high, "\n");
++    for l in lines { format(out, l, "\n"); }
++}
++fn keep_all() {
++    var text: u8[>..] = [];
++    format(text, at, " ", winner, " ", if over { 1 } else { 0 }, " ", lines.len, "\n");
++    for l in lines { format(text, l, "\n"); }
++    host::storage_write("search-state.txt", text);
++    var all: u8[>..] = [];  table(all);
++    if !over { format(all, "(running now: ", at, " ", now_step().name, ")\n"); }
++    host::storage_write(FILE, all);
++}
++fn number_in(t: const u8[:]) -> i64 { var n = 0;  var minus = false;  for c in t { if c == '-' { minus = true; } else if c >= '0' && c <= '9' { n = n * 10 + (c - '0') as i64; } }  return if minus { -n } else { n }; }
++// Where it stood when the app was ended in the middle
++fn open() {
++    if opened { return; }
++    opened = true;
++    var text: u8[>..] = [];
++    if !host::storage_read("search-state.txt", text) { return; }
++    var row = 0;
++    for l in split(text, '\n') {
++        if row == 0 { var k = 0;  for part in split(l, ' ') { let v = number_in(part);  if k == 0 { at = v; } else if k == 1 { winner = v; } else if k == 2 { over = v == 1; }  k += 1; } }
++        else if l.len > 0 && lines.len < 24 { var one: u8[..200] = "";  for c in l { if one.len < 200 { one.push(c); } }  lines.push(one); }
++        row += 1;
++    }
++    if over { return; }
++    var line: u8[..200] = "";  format(line, at, " ", now_step().name, ": THE APP ITSELF ENDED");
++    lines.push(line);
++    next(false);
++}
++
++fn next(stayed: bool) {
++    let was = at;
++    if stayed && winner < 0 && at != AS_IT_IS && at < ONCE_MORE { winner = at; }
++    if at == AS_IT_IS && stayed { winner = AS_IT_IS; }
++    if at == LAST { over = true; }
++    else if at == ONCE_MORE { at = LAST; }
++    else if at < SMALL { at += 1; }
++    else if winner >= 0 { at = if winner == AS_IT_IS { LAST } else { ONCE_MORE }; }
++    else if at == ALONE || at == WITHOUT {
++        var known = false;
++        for x in render::LIGHT_PASSES { if x == ended_in { known = true; } }
++        if known && off.len < 10 { var one: u8[..24] = "";  for c in ended_in { if one.len < 24 { one.push(c); } }  off.push(one);  at = WITHOUT; }
++        else { at = HALF; }
++    }
++    else if at < NO_LIGHT { at += 1; }
++    else { over = true; }                               // nothing stayed
++    began = 0.0;  count = 0;  longest = 0.0;
++    keep_all();
++}
++fn title(out: u8[..200]&) { format(out, at, " ", now_step().name);  if at == WITHOUT || at == LAST && winner == WITHOUT { for x, i in off { format(out, if i == 0 { " " } else { ", " }, x); } }  format(out, ": "); }
++
++// Before a real picture: everything as this step wants it. false: no light in it
++fn times_of(out: u8[..200]&) { if rough >= 0.0 { format(out, " [rough view ", round(rough * 100.0) / 100.0, " s, real picture ", round(real * 10.0) / 10.0, " s after the start]"); }  rough = -1.0; }
++fn before(r: render::Renderer&, since: f64) -> bool {
++    open();
++    let s = now_step();
++    if began <= 0.0 {
++        began = host::now_ms();  last = began;  real = since;
++        world::search_look(s.pieces);
++        gfx::alone(s.alone);
++        if r.quality.scale != s.scale || r.quality.short_side != s.side { r.quality.scale = s.scale;  r.quality.short_side = s.side;  r.window = [0, 0]; }
++        r.began = r.frame;
++        var line: u8[>..] = "search: begins ";  format(line, at, " ", s.name);  host::log(1, line);
++        keep_all();
++    }
++    for &p in r.passes {
++        if p.name == "final" { continue; }
++        var out = false;
++        if at == WITHOUT || at == LAST && winner == WITHOUT { for x in off { if x == p.name { out = true; } } }
++        if out { p.off = true; }
++        else if p.off && p.pipeline.generation != 0 && !r.lean { p.off = false; }
++    }
++    if !s.history { r.began = r.frame; }
++    return s.light;
++}
++fn after() {
++    count += 1;
++    let now = host::now_ms();
++    if count > 1 { longest = max(longest, now - last); }
++    last = now;
++    if over || now - began < (if at == LAST { 20000.0 } else { STAYS }) || count < 3 { return; }
++    var line: u8[..200] = "";  title(line);
++    format(line, "STAYED ", round((now - began) / 100.0) / 10.0, " s, ", count, " pictures, ", round((now - began) / count), " ms each, longest ", round(longest), " ms");
++    var times: gfx::PassTime[>..] = [];  gfx::times(times);
++    for k in 0..3 {                                      // the three that take longest
++        var best = -1;
++        for t, i in times { if t.ms > 0.0 && (best < 0 || t.ms > times[best].ms) { best = i; } }
++        if best < 0 { break; }
++        format(line, if k == 0 { "; " } else { ", " }, times[best].name, " ", round(times[best].ms * 10.0) / 10.0);
++        times[best].ms = 0.0;
++    }
++    times_of(line);
++    lines.push(line);
++    host::log(1, line);
++    next(true);
++}
++// The driver gave up
++fn lost() {
++    if over { return; }
++    var words: u8[>..] = [];  gfx::last_words(words);
++    let pass_, rest, two = split_once(words, '|');
++    let ms, why, three = split_once(rest, '|');
++    ended_in.clear();  for c in pass_ { if ended_in.len < 48 { ended_in.push(c); } }
++    var line: u8[..200] = "";  title(line);
++    format(line, "GAVE UP in \"", pass_, "\" after ", ms, " ms of that piece, picture ", count + 1, ", ", round((host::now_ms() - began) / 100.0) / 10.0, " s after it began");
++    times_of(line);
++    if why.len > 0 { format(line, "; ");  for c in why { if line.len < 200 { line.push(c); } } }
++    if lines.len < 24 { lines.push(line); }
++    host::log(1, line);
++    next(false);
++}
+diff --git a/src/render/render.goose b/src/render/render.goose
+index cac0319..79e6a9f 100644
+--- a/src/render/render.goose
++++ b/src/render/render.goose
+@@ -39,6 +39,7 @@ struct Pass { name: u8[..24] = "", shader: u8[..48] = "", after: u8[..24] = "",
+ // What a picture can do without for a while: what glass and water mirror, light that goes on from wall to wall more than once, light that water bundles. More than half of the renderer's shaders by
+ // the time they take. If `lean` is set before `create`, they are made one after the other when all the others are there (make_more); a test has all from its first picture on
+ let LATER = ["mirror", "learn 0", "learn 1", "caustics 0", "caustics 1", "caustics 2"];
++let LIGHT_PASSES = ["start", "closer", "primary", "bounce", "mirror", "learn 0", "learn 1", "filter", "caustics 0", "caustics 1", "caustics 2", "sun 0", "sun 1", "sun 2", "light", "gather", "meter", "tone"];
+ fn comes_later(name: const u8[:]) -> bool { for x in LATER { if x == name { return true; } }  return false; }
+ 
+ root struct Renderer {
+diff --git a/src/world/pages.goose b/src/world/pages.goose
+index 4fb313f..b3e519e 100644
+--- a/src/world/pages.goose
++++ b/src/world/pages.goose
+@@ -241,8 +241,10 @@ fn sweep() {
+     gfx::barrier();
+ }
+ fn work() {
++    part_of_look("blocks");
+     for q in [Q_BLOCKS_NOW, Q_BLOCKS] { let one = [q]; gfx::run_indirect(pages.blocks, bytes_of(one), pages.memory, ((P_QUEUES + q * 8) * 4) as u64); }
+     gfx::barrier();
++    part_of_look("bake");
+     for q in [Q_PAGES_NOW, Q_PAGES] { let one = [q]; gfx::run_indirect(pages.bake, bytes_of(one), pages.memory, ((P_QUEUES + q * 8) * 4) as u64); }
+     gfx::barrier();
+ }
+@@ -257,18 +259,33 @@ fn look_around(view: const core::View&) {
+     let tall = half as! f32;
+     let wide = tall * 2.2;                     // as wide as any screen
+     var g = Glance { right: [r[0] * wide, r[1] * wide, r[2] * wide, 0.0], up: [u.x * tall, u.y * tall, u.z * tall, 0.0], ahead: [f.x, f.y, f.z, tall / 270.0] };
+-    allow(4);                                  // nobody sees a frame that takes longer now
+-    for i in 0..ROUNDS {
+-        g.up[3] = i;
++    // SEARCH BUILD: 0 all in one piece of work, as it was; 1 each round is one; 2 rounds of a quarter of the work, each is one
++    let small = look_pieces == 2;
++    allow(if small { 1 } else { 4 });
++    if look_pieces > 0 { gfx::flush(); }
++    for i in 0..(if small { ROUNDS * 4 } else { ROUNDS }) {
++        g.up[3] = if small { i / 4 } else { i };
++        look_round = i + 1;
++        part_of_look("ask");
+         gfx::run(pages.ask, gfx::flat(g), 30, 20);
+         gfx::barrier();
+         gfx::run(pages.plan, [], 1);
+         gfx::barrier();
+         sweep();
+         work();
++        if look_pieces > 0 { gfx::flush(); }
+     }
++    look_round = 0;
++    gfx::pass("pages");
+     allow(1);
+ }
++var look_pieces: i64 = 0;   var look_round: i64 = 0;
++fn search_look(pieces: i64) { look_pieces = pieces;  limits(pages.limits); }
++fn part_of_look(what: const u8[:]) {
++    var name: u8[..24] = "";
++    if look_round > 0 { format(name, "look ", look_round, " ", what); } else { format(name, "pages ", what); }
++    gfx::pass(name);
++}
+ fn allow(times: i32) {                         // so many times the usual work in one go
+     for i in 0..4 {
+         let most = [((if i & 1 == 0 { pages.limits.blocks } else { pages.limits.pages }) * times) as! u32];
