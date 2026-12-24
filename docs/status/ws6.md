@@ -12,7 +12,8 @@
   The repair is four lines of thought and lies in **`docs/status/ws6-for-ws1.patch`** (WS1's file, so not in this branch): the thread writes the store when it has made the last shader, and every 5 s before that; the lowest
   priority is gone; and the log says for each shader how long it took
 - **Now there is a picture at once** (`src/render/early.goose`, `shaders/render/early.frag`): after *Start* the processor draws the land itself, with WS3's `world::ray`: sky first, then 20 x 44 squares, then 80 x 176 while nobody
-  moves. It needs one tiny shader. One can walk in it. A line counts: "The light is loading. 12 of 32 parts are ready after 47 s". **A screenshot of that line from the real phone tells which step takes so long.** When all is ready
+  moves. It needs one tiny shader. It follows the view (test `render/early`), but on a phone nobody can turn the view yet: a new world begins in Build mode, and `build` is still a stand-in.
+  A line counts: "The light is loading. 12 of 32 parts ready, 47 s". **A screenshot of that line from the real phone tells which step takes so long.** When all is ready
   and it took more than 10 s, the game says how long
 - Test: `render/early`
 
