@@ -171,7 +171,7 @@ player (`ARCHITECTURE.md` §4.7). Regions nobody is near lie in the world file o
   to the owner's save. Copies on other devices are removed at the end unless the owner allowed them.
 
 The owner chooses once per world: *Others may continue without me* and *Others may keep a copy*. Both start
-at no. The first one is the rule `goes_on` (0 or 1). While it is 0, no guest learns the address of another, and
+at no. They are the rules `goes_on` and `copies` (0 or 1). While `goes_on` is 0, no guest learns the address of another, and
 the world ends for everybody when the host goes.
 
 ## 10. Staying exactly equal

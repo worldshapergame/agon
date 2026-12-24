@@ -47,6 +47,19 @@ Three things came out differently than planned, see §2a.
 Found by the same test: **a host whose disk is full** let guests wait at "Loading the world, 0 %" for ever, because the world for guests goes through the save file. Now the host tries
 ten times, then the guest reads "The host cannot save its world right now, so nobody can come in."
 
+## 2b. The smaller tools, added later
+
+1. **Others may keep a copy** (switch of the owner, rule `copies`, starts at no). Then every guest has the button *Keep a copy* on its page. It writes the world as it is now into
+   `worlds/` (`session::keep_copy`, the next frames of `autosave`), under the name of the world, or "Dunes 2" when there is one already. The name comes from somebody else, so letters that
+   no file may have become "-". Opened later, it belongs to whoever kept it.
+2. **Undo everything by Ana** (owner only, two taps): the command `Undo` with entry 0, which the session has had from the start. It reaches as far back as the list of actions does: 512.
+3. **Block for this world** (owner only): the key of that device goes into the section `net:blocked` of the world. So it stays blocked after a restart, and at the next host, too (§6e of
+   the plan for packets). Whoever is blocked reads "The owner of this world does not let you in any more.", and nobody is asked. *Blocked devices: 1* on the page of the host takes it back, for all
+   at once. Somebody who deletes the files of Agon has a new key; then the host is asked as for anybody new.
+4. **Played before**: up to 8 worlds, four of them on the page, below those nearby; with the address of that time (`net/before.txt`). At home an address may have changed the next day: then the
+   world stands under *Nearby*, if it is open.
+5. The page of a person is a list now, because it can have six buttons and has to fit into a small window.
+
 ## 3. How it is checked
 
 1. `tests/net/sheets_test.goose`: the real page on the small `ui`, taps at the places that `ui` writes down; two devices in one program (`tests/net/pair`): open, be asked,
@@ -56,4 +69,4 @@ ten times, then the guest reads "The host cannot save its world right now, so no
 
 ## 4. Not in this piece
 
-*Played before*, *Block for this world*, *Undo everything by this player*, *Jump to them*, the badge on the status pill (WS7), codes and links (open decision).
+*Jump to them*, the badge on the status pill (WS7), codes and links (open decision).

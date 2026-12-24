@@ -318,6 +318,7 @@ fn autosave(s: Session&, w: const world::World&, m: matter::Matter&, c: const lo
         s.saved_ms = now_ms;
         return;
     }
+    if s.copy_to.len > 0 { write_copy(s, w, m, c);  return; }
     if s.file.len == 0 { return; }                                                      // a world without a file
     if s.saved_ms < 0.0 || s.saved_ms > now_ms { s.saved_ms = now_ms; }
     if m.awake > 0 { s.touched = true; }
@@ -329,6 +330,27 @@ fn autosave(s: Session&, w: const world::World&, m: matter::Matter&, c: const lo
     var name: u8[..48] = [];
     if s.role != Role.Guest && !first && now - last_point(s) >= POINT_SECONDS { format(name, "@", now); }
     capture(s, w, m, c, name);
+}
+// A guest keeps the world as it is now, in a file of its own. `autosave` writes it, in the next frames. Then `copied` is 1, or -1.
+fn keep_copy(s: Session&, file: const u8[:]) -> bool {
+    if s.role != Role.Guest || rule(s, "copies") <= 0.0 || !s.ready || s.worlds == 0 || s.again || s.copy_to.len > 0 || file.len == 0 { return false; }
+    s.copy_to.append(file);
+    s.copying = false;
+    s.copied = 0;
+    return true;
+}
+fn write_copy(s: Session&, w: const world::World&, m: matter::Matter&, c: const logic::Circuit&) {
+    if !s.copying {                                                                     // first a save as always, but the world of a host has no file here: it lies in the memory
+        capture(s, w, m, c, "");
+        s.copying = true;
+        return;
+    }
+    var bytes: u8[>..] = [];
+    var pieces: u64[>..] = [];
+    let good = s.newest >= 0 && one_state(s, s.newest, bytes, pieces) && host::storage_write(s.copy_to, bytes);
+    s.copied = if good { 1 } else { -1 };
+    s.copy_to.clear();
+    s.copying = false;
 }
 fn may_save(s: Session&) -> bool {
     if is_own_file(s) { return true; }

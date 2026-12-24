@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-23, 23:55 UTC)
+## Handover (read this first; refreshed 2026-12-24, 00:03 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
@@ -37,7 +37,7 @@
   5. Two mistakes in the tests themselves: `--spoil` changed its value back in every second frame, so sometimes there was nothing to notice; the host of
      `nettest.py` counted its time from before it was open
   6. **The whole suite passed on this state:** 40 tests in 277 s on 4 cores (graphics and the rest at the same time, two tests each)
-  7. Not done: the `State` of world code every 10 seconds (needs world code from WS2); sending and repairing one region alone; *Others may keep a copy*
+  7. Not done: the `State` of world code every 10 seconds (needs world code from WS2); sending and repairing one region alone
 - **The player's body: done** (plan `docs/plans/ws8-player.md`, `src/player/`, `tests/player/`): walks, runs, sneaks, jumps, climbs, flies, goes up steps, slides down what is too
   steep; keys, mouse and fingers; camera; poses in the short forms (4.7 bytes each in a minute of walking). **In the game nobody can walk yet:** the main program has to say
   when Play mode is on (two lines, see the request to WS1). Tested on the toy world, because the real world of WS3 is not in the base
@@ -57,7 +57,11 @@
      once per frame. And the base game has no item `player` in `profile/`, so `me/profile/chosen.json` changed something that is not there, and name and colour were lost with every
      start, also for the pages of WS1. Cure: `mods/agon.base/profile/player.json`. Both are in `ws8-for-ws1.patch`. In two real windows Ben now reads "dunes / ana, 1 of 8 players", and
      Ana "ben wants to join"
-  3. Devices with 0.0.16 and with this branch do not understand each other: `net` is version 3
+  3. **The same with two whole games and WS2's real world code** (joined copy of all branches): Ana's mod counts, her game closes at 1371, after 0.3 s Ben's game leads and counts on from
+     1375; no tick was another one; both end with exit code 0
+  4. **The smaller tools** (plan `ws8-sheets.md` §2b, `tests/net/sheets_test.goose`): *Others may keep a copy*, *Undo everything by Ana* (two taps), *Block for this world*, *Played before*. Tested
+     with taps on the real page and two devices in one program; not yet looked at in real windows
+  5. Devices with 0.0.16 and with this branch do not understand each other: `net` is version 3
 - **Landed:** the page Play together and my half of the mods are in `freebuff-base` as 0.0.16 (`8715c3b`), with `scripts/land.py`: 57 tests in one run, all passed, 899 s.
   `tools/nettest.py --short --spoil --away --pieces` before that: every world equal; the host killed, Ana led after 5.2 s. The title of that commit says "landed as 0.0.15": that is
   wrong. 0.0.15 is WS1's, it came into the base while my first run was going on, so I joined it and tested everything again
@@ -82,8 +86,9 @@
   picture, on a graphics card that is only calculated. How long it takes on a real one, nobody has measured
 - **Next, in this order** (each at most an hour, then test, note, push)
   1. When WS4 is in the base: `session` hands gravity, `heat_speed` and the sea to the matter (`matter::set_rules`, marked "[session]" there) and calls it again after `Command.Rule`
-  2. Sending and repairing one region alone; *Others may keep a copy*
-  3. *Played before*, *Block for this world*, *Undo everything by this player*
+  2. Sending and repairing one region alone. **Waits for WS4:** `matter::write` gives only the whole matter, and a region without its matter would be wrong again at once. What I need:
+     `matter::write(m, only: RegionKey[:], out)`, like `world` has it. Until then the whole world comes once more, as today (right again after about half a second)
+  3. *Jump to them*
 - **To go on:**
   ```bash
   git fetch origin freebuff/fef96017860ac1528c913175 && git merge --ff-only FETCH_HEAD    # in a new chat: the work so far
@@ -181,8 +186,16 @@ Your questions:
 - **After leaving:** `net::home(n)` is true once, then the main program opens the own world again, and `kept` knows nothing of the host any more. Comes with my patch for WS1
 - **`heat_speed`** is a rule of `session` now, with the same lines in `rules/world.json` as WS4 wrote
 
+- **`State` for the next host is there** (since 24 December, plan `ws8-packets-and-joining.md` §6e). Every 10 s all sections that you write with `session::keep` go to every guest, if they have
+  changed; whoever is handed the world gets the newest at once. You have nothing to do: `mods:at` has another tick then, so your `is_another_world` takes `State` from the world. Please
+  keep a `State` small: a large one that changes all the time goes to every guest again every 10 s
+- **Names that begin with `net:`** are mine now among the sections (`net:blocked`: devices that the owner has blocked). `mod:` and `mods:` stay yours
+
 What you have to know about the page:
 
+- **It closes by itself as soon as the world is there**, also after your question about the mods. Your `whole_together_test.py` expected it to be open still; my patch for it opens it again
+- On a slow computer your two games need more time than the tests give them: `AGON_SLOW=4` makes all waits of `whole_test.py` four times as long (in the same patch)
+- A name typed in the settings was lost with the next start, because the base game has no item `player` in `profile/`: your log said it ("there is no "player" to change"). My patch for WS1 adds it
 - While the lists are compared (`AskMods`) my page shows nothing, because yours stands at the same place
 - *Close it* is called **Stop sharing**. And the host is asked first: **Let in**. `docs/status/ws8-for-ws2.patch` changes your `whole_together_test.py` for that
 

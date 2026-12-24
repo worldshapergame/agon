@@ -158,6 +158,7 @@ root struct Session {
     save_tick: i64 = 0, save_name: u8[..48] = "", saved_ms: f64 = -1.0, touched: bool = false,
     keeps: Kept[>..<] = [], kept_bytes: u8[>..] = [], stamp: i64 = 0, missing: core::RegionKey[>..] = [],      // stamp: counts the changes of kept sections
     memory: u8[>..] = [], memory_tick: i64 = 0, memory_stamp: i64 = 0, memory_size: i64 = 0, memory_here: bool = false, image_stamp: i64 = 0,       // a round of them: memory.goose
+    copy_to: u8[>..] = [], copying: bool = false, copied: i32 = 0,             // a guest keeps a copy: the file it goes to; 1 it is there, -1 it could not be written
     wish_point: u8[..48] = "", back_to: i64 = -1, has_wish: bool = false, wish_seed: u64 = 0, wish_style: u32 = 0,
     trouble: u8[..160] = "",
 
@@ -577,6 +578,7 @@ fn forget(s: Session&) {                                                        
     s.wish_point.clear();  s.back_to = -1;  s.pieces.clear();  s.contents.clear();
     s.fetched.clear();  s.errands.clear();  s.hinted.clear();  for &f in s.fetches { f = Fetch { .. }; }
     for &g in s.guests { g = Guest { .. }; }  s.wish_image = false;  s.image_comes = false;  s.image.clear();
+    s.copy_to.clear();  s.copying = false;  s.copied = 0;
     s.arrived = false;  s.says = 0;  s.again = false;  s.host_checks.clear();  s.compared = 0;  s.differed.clear();  s.worlds = 0;
 }
 fn forget_state(s: Session&) {                                                  // the exact state, and what waits for the next tick

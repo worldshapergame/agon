@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744804-20261223-2355-together-names.png`](4744804-20261223-2355-together-names.png): Two real games side by side, joined copy of all branches of 23:33 UTC with ws8-for-ws1.patch: ben finds the world dunes of ana, ana is asked, both see each other's names. The water behind the pages is only decoration, each device has its own
 - [`4744891-20261223-2228-together-door.png`](4744891-20261223-2228-together-door.png): The host is asked at the top of its screen whether somebody may come in; both screens show the same number; in a trial copy of the game (docs/status/ws8-for-ws1.patch), two windows on one computer, drawn with WS1's stand-in for ui
 - [`4744891-20261223-2228-together-guest-wide.png`](4744891-20261223-2228-together-guest-wide.png): The same world as the guest sees it, in a wide window: who is here, and Leave; in a trial copy of the game (docs/status/ws8-for-ws1.patch), two windows on one computer, drawn with WS1's stand-in for ui
 - [`4744891-20261223-2228-together-host.png`](4744891-20261223-2228-together-host.png): Playing together, as the host sees it: address, switches, everybody with role and delay; in a trial copy of the game (docs/status/ws8-for-ws1.patch), two windows on one computer, drawn with WS1's stand-in for ui

@@ -14,10 +14,14 @@ let TITLE: f32 = 56.0;
 let FIELD: f32 = 70.0;
 let END: f32 = 8.0;                     // below the last button
 let LINE: f32 = 24.0;                   // of a text to read
+struct Before { where: u8[..64] = "", world: u8[..48] = "", host: u8[..24] = "" }      // a world of somebody else that this device was in
 struct Sheet {
+    before: Before[..8] = [], read: bool = false, went: u8[..64] = "", noted: bool = false,       // newest first, in net/before.txt; went: the address of the world on its way
+    sure: bool = false,                                                         // one more tap undoes everything of this person
     typed: u8[..120] = "", person: i64 = -1, drawn: i64 = -9, closes: bool = false, waits: bool = false,       // person: whose page is open; drawn: at which `poll` it was drawn last, counted, because on a slow device a picture may take half a second; waits: this device is on its way into a world
     address: u8[..64] = "", looked: f64 = -1.0e9, copied: bool = false,         // the own address, for others to type
     here: u32 = 0, names: u8[..24][16] = [""; 16], counts: bool = false, led: bool = false,      // who was here in the frame before; counts: this has been filled once; led: this device was the host
+    copy: u8[..80] = "",                                                        // the name of the copy that is being written
     news: u8[..120] = "", abroad: bool = false, home: bool = false,             // abroad: the open world came from somebody else; home: it is over, the own world can be opened again
 }
 
@@ -54,13 +58,46 @@ fn name_world(n: Net&, s: const session::Session&) {                        // w
     for c in name { if n.world.len < 48 { n.world.push(c); } }
     while n.world.len == 48 && n.world[47] >= 0x80 { n.world.pop(); }       // never half a letter
 }
+// A file in worlds/ for a copy of the host's world. Its name comes from somebody else, so only harmless letters stay, and no world of one's own is replaced.
+fn copy_here(n: Net&, s: session::Session&) {
+    var name: u8[..80] = [];
+    for c in trim(n.world) { name.push(if c < 32 || c == 127 || contains("<>:\"/\\|?*", c) { '-' } else { c }); }
+    while name.len > 0 && (name[name.len - 1] == '.' || name[name.len - 1] == ' ') { name.pop(); }
+    if name.len == 0 { name = "World"; }
+    if name[0] == '.' { name[0] = '-'; }
+    for word in ["con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "lpt1", "lpt2", "lpt3"] { var low = name;  to_lower(low);  if low == word { name.push('-'); } }
+    var there: u8[>..] = [];
+    let many = host::storage_list("worlds", there);
+    to_lower(there);                                                        // some systems see no difference between "dunes" and "Dunes"
+    var file: u8[>..] = [];
+    for k in 1..1000 {
+        n.sheet.copy = name;
+        if k > 1 { format(n.sheet.copy, " ", k); }
+        file.clear();
+        format(file, n.sheet.copy, ".agon");
+        var low: u8[>..] = [];
+        low.append(file);
+        to_lower(low);
+        var taken = false;
+        for line in split(there, '\n') { if line == low[..] { taken = true; } }
+        if !taken { break; }
+    }
+    if !session::keep_copy(s, str("worlds/", file)) { n.sheet.copy = ""; }
+}
+fn mind_the_copy(n: Net&, s: session::Session&) {
+    if n.sheet.copy.len == 0 || s.copied == 0 && s.copy_to.len > 0 { return; }
+    if s.copied > 0 { tell(n, str("Kept as ", n.sheet.copy, ". You find it under Worlds.")); } else { tell(n, "The copy could not be written. Is the disk full?"); }
+    n.sheet.copy = "";
+    s.copied = 0;
+}
 // Once per frame, also while no page is open.
 fn mind_the_sheet(n: Net&, s: session::Session&) {
     name_me(n, s);
+    mind_the_copy(n, s);
     let p .= n.sheet;
     if n.call >= 0 && !n.hosting && n.now - n.looks > 3000.0 { c_close(n.call);  n.call = -1;  n.found.clear(); }
     let shown = n.polls - p.drawn <= 1;                                     // the page was there in the picture before
-    if n.state == State.In && s.worlds > 0 { p.abroad = true; }
+    if n.state == State.In && s.worlds > 0 { p.abroad = true;  note_before(n, s); }
     if n.state == State.In && !shown { p.waits = false; }                   // the player had closed it before the world was there
     if n.state == State.Lost && p.waits && !shown { p.waits = false;  tell(n, n.problem); }      // the page would have said it
     if p.abroad && s.worlds == 0 && session::role(s) != session::Role.Guest && !n.hosting { p.abroad = false; }      // another world was opened meanwhile
@@ -179,12 +216,26 @@ fn outside(n: Net&, s: session::Session&, u: ui::Ui&) {
     look_around(n);
     let wrong = n.state == State.Lost && n.problem.len > 0;
     let can = s.ready && session::role(s) != session::Role.Guest;
-    let tall = TITLE + (if wrong { lines_of(n.problem) + 4.0 } else { 0.0 }) + max(n.found.len, 1) * ROW + FIELD + (if p.typed.len > 0 { ROW } else { 0.0 }) + (if can { ROW } else { 0.0 }) + END;
+    read_before(n);
+    var old: i64[..8] = [];                                                 // played before, and not open nearby now
+    for &x, i in p.before { if !is_found(n, x) && old.len < 4 { old.push(i); } }
+    let near = max(n.found.len, 1);
+    let tall = TITLE + (if wrong { lines_of(n.problem) + 4.0 } else { 0.0 }) + (near + old.len) * ROW + FIELD + (if p.typed.len > 0 { ROW } else { 0.0 }) + (if can { ROW } else { 0.0 }) + END;
     if !ui::card(u, stand(tall), ui::tr(u, "Play together")) { p.closes = true;  return; }
     if wrong { ui::label(u, ui::tr(u, n.problem)); }
-    var go = -1;
-    let first, last = ui::list(u, "nearby", max(n.found.len, 1) as! i32, ROW);
+    var go = -1;  var again = -1;
+    let first, last = ui::list(u, "nearby", (near + old.len) as! i32, ROW);
     for i in first..last + 1 {
+        if i >= near {
+            if i - near >= old.len { continue; }
+            let x .= p.before[old[i - near]];
+            var t: u8[>..] = [];
+            format(t, if x.world.len > 0 { x.world[..] } else { x.where[..] }, "\n");
+            if x.host.len > 0 { format(t, x.host, ", "); }
+            format(t, ui::tr(u, "played before"));
+            if ui::button(u, t) { again = old[i - near]; }
+            continue;
+        }
         if i >= n.found.len { ui::label(u, ui::tr(u, "No world nearby is open yet."));  continue; }
         let x .= n.found[i];
         var t: u8[>..] = [];
@@ -195,18 +246,56 @@ fn outside(n: Net&, s: session::Session&, u: ui::Ui&) {
     }
     ui::field(u, ui::tr(u, "Address"), p.typed);
     var where: u8[>..] = [];
+    if again >= 0 { where.append(p.before[again].where); }
     if p.typed.len > 0 && ui::button(u, ui::tr(u, "Join this address")) { where.append(trim(p.typed)); }
     let opens = can && ui::button(u, ui::tr(u, "Open this world"));
     ui::card_end(u);
     var called: u8[..48] = "";
     if go >= 0 && go < n.found.len { put_address(where, n.found[go].address);  called = n.found[go].name; }
+    if again >= 0 { called = p.before[again].world; }
     if where.len > 0 {
         if is_code(where) { say(n, "Codes over the internet are not available yet. Use the same Wi-Fi, a hotspot or an address.");  n.state = State.Lost;  return; }
         n.world = called;                                                   // the title while it is on its way; the host says it again
+        p.went = where[..min(where.len, 64)];
+        p.noted = false;
         p.waits = join(n, where);
         return;
     }
     if opens { share(n, s); }
+}
+// Worlds of others that this device was in. The newest first, one line each: address, world, host.
+fn read_before(n: Net&) {
+    let p .= n.sheet;
+    if p.read { return; }
+    p.read = true;
+    var bytes: u8[>..] = [];
+    if !host::storage_read("net/before.txt", bytes) { return; }
+    for line in split(bytes, '\n') {
+        let where, rest, a = split_once(line, '\t');
+        let world, host, b = split_once(rest, '\t');
+        if a && b && where.len > 0 && where.len <= 64 && p.before.len < 8 { p.before.push(Before { where: where, world: world[..min(world.len, 48)], host: session::fitted_name(host) }); }
+    }
+}
+fn note_before(n: Net&, s: const session::Session&) {                      // the world is there: it goes to the front
+    let p .= n.sheet;
+    if p.noted || p.went.len == 0 { return; }
+    p.noted = true;
+    read_before(n);
+    var x = Before { where: p.went, world: n.world, .. };
+    let leads = session::person(s, s.host);
+    if leads != null { x.host = leads.name; }
+    for &c in x.world { if c < 32 { c = '-'; } }                            // no line and no tab may come from outside
+    for &c in x.host { if c < 32 { c = '-'; } }
+    var all: Before[..8] = [x];
+    for &y in p.before { if all.len < 8 && y.where[..] != x.where[..] && !(y.world[..] == x.world[..] && y.host[..] == x.host[..]) { all.push(y); } }
+    p.before = all;
+    var out: u8[>..] = [];
+    for &y in all { format(out, y.where, "\t", y.world, "\t", y.host, "\n"); }
+    host::storage_write_later("net/before.txt", out);
+}
+fn is_found(n: const Net&, x: const Before&) -> bool {
+    for &f in n.found { var t: u8[>..] = [];  put_address(t, f.address);  if t[..] == x.where[..] || f.name[..] == x.world[..] && f.host[..] == x.host[..] { return true; } }
+    return false;
 }
 fn share(n: Net&, s: session::Session&) -> bool {                           // the button Open this world, with what the settings say
     n.ask = s.profile.ask;
@@ -244,8 +333,9 @@ fn as_host(n: Net&, s: session::Session&, u: ui::Ui&) {
     let me = session::person(s, session::me(s));
     var owner = false;
     if me != null { owner = me.right == session::Right.Owner; }
-    let fixed = if owner { 5 } else { 4 };                                  // only the owner decides whether the world goes on without it
-    let rows = before + fixed + people.len;
+    let fixed = if owner { 6 } else { 4 };                                  // only the owner decides whether the world goes on without it, and who may keep it
+    let out = blocked(s);
+    let rows = before + fixed + people.len + (if out > 0 { 1 } else { 0 });
     if !ui::card(u, stand(TITLE + rows * ROW + ROW + END), ui::tr(u, "Playing together")) { p.closes = true; }
     var yes: i32 = -1;  var no: i32 = -1;
     let first, last = ui::list(u, "together", rows as! i32, ROW);
@@ -273,10 +363,17 @@ fn as_host(n: Net&, s: session::Session&, u: ui::Ui&) {
             let goes, there = session::rule_number(s, "goes_on");
             var on = session::rule(s, "goes_on") > 0.0;
             if ui::toggle(u, ui::tr(u, "Others may continue without me"), on) && there { session::submit(s, session::Command.Rule { rule: goes, value: if on { 1.0 } else { 0.0 } }); }
+        } else if k == 5 && owner {
+            let copies, there = session::rule_number(s, "copies");
+            var on = session::rule(s, "copies") > 0.0;
+            if ui::toggle(u, ui::tr(u, "Others may keep a copy"), on) && there { session::submit(s, session::Command.Rule { rule: copies, value: if on { 1.0 } else { 0.0 } }); }
         } else if k - fixed < people.len {
             let x .= people[k - fixed];
             describe(n, s, u, x, t);
-            if ui::button(u, t) && x.who.slot != session::me(s).slot { p.person = x.who.slot; }
+            if ui::button(u, t) && x.who.slot != session::me(s).slot { p.person = x.who.slot;  p.sure = false; }
+        } else if out > 0 {
+            format(t, ui::tr(u, "Blocked devices:"), " ", out, "\n", ui::tr(u, "Tap to let them ask again"));
+            if ui::button(u, t) { session::keep(s, "net:blocked", ""); }
         }
     }
     let stop = ui::button(u, ui::tr(u, "Stop sharing"));
@@ -299,30 +396,51 @@ fn one_person(n: Net&, s: session::Session&, u: ui::Ui&) {                  // t
     if !x { p.person = -1;  return; }                                       // left meanwhile
     let owner = x.right == session::Right.Owner;
     let gives = session::rule(s, "goes_on") > 0.0 && n.family[who.slot & 15].can;
-    var t: u8[>..] = [];
-    if !ui::card(u, stand(TITLE + (if owner { 40.0 } else { 2.0 * ROW }) + (if gives { ROW } else { 0.0 }) + ROW + END + 8.0), shown_name(x)) { p.person = -1; }
-    var step = 0;
+    let i_am = session::person(s, session::me(s));
+    var mine = false;                                                       // only the owner of the world does the two hard things
+    if i_am != null { mine = i_am.right == session::Right.Owner && !owner; }
+    var deeds = 0;
+    for &e in session::history(s, who) { if !e.undone { deeds += 1; } }
+    let undoes = mine && deeds > 0;
+    var rows: i32[..8] = [];                                                // 1 the right, 2 let lead, 4 undo everything, 3 send away, 5 block
+    if !owner { rows.push(1); }
+    if gives { rows.push(2); }
+    if undoes { rows.push(4); }
+    if !owner { rows.push(3); }
+    if mine { rows.push(5); }
+    if !ui::card(u, stand(TITLE + (if owner { 40.0 } else { 0.0 }) + rows.len * ROW + ROW + END + 8.0), shown_name(x)) { p.person = -1; }
     if owner { ui::label(u, ui::tr(u, "This is the owner of the world.")); }
-    else {
-        format(t, ui::tr(u, match x.right { Player => "May play", Watcher => "May watch", _ => "May build" }), "\n", ui::tr(u, "Tap to change"));
-        if ui::button(u, t) { step = 1; }
+    var step = 0;
+    let first, last = ui::list(u, "person", rows.len as! i32, ROW);
+    for i in first..last + 1 {
+        if i >= rows.len { continue; }
+        var t: u8[>..] = [];
+        match rows[i] {
+            1 => { format(t, ui::tr(u, match x.right { Player => "May play", Watcher => "May watch", _ => "May build" }), "\n", ui::tr(u, "Tap to change")); },
+            2 => { format(t, ui::tr(u, "Let lead"), " ", shown_name(x), "\n", ui::tr(u, "The world goes on there. You stay in it.")); },
+            3 => { format(t, ui::tr(u, "Send away")); },
+            4 => {
+                if p.sure { format(t, ui::tr(u, "Really undo everything?"), "\n", ui::tr(u, "Tap again to do it")); }
+                else { format(t, ui::tr(u, "Undo everything by"), " ", shown_name(x), "\n", ui::tr(u, "Actions:"), " ", deeds); }
+            },
+            _ => { format(t, ui::tr(u, "Block for this world"), "\n", ui::tr(u, "Sent away, and may not come back")); },
+        }
+        if ui::button(u, t) { step = rows[i]; }
     }
-    if gives {
-        t.clear();
-        format(t, ui::tr(u, "Let lead"), " ", shown_name(x), "\n", ui::tr(u, "The world goes on there. You stay in it."));
-        if ui::button(u, t) { step = 2; }
-    }
-    if !owner && ui::button(u, ui::tr(u, "Send away")) { step = 3; }
     if ui::button(u, ui::tr(u, "Back")) { p.person = -1; }
     ui::card_end(u);
     if step == 1 { session::submit(s, session::Command.SetRight { who: who, right: next_right(x.right) }); }
     if step == 2 { p.person = -1;  give(n, s, who); }
     if step == 3 { p.person = -1;  remove(n, who, false); }
+    if step == 4 && !p.sure { p.sure = true; }
+    else if step == 4 { p.sure = false;  session::submit(s, session::Command.Undo { whose: who, entry: 0 }); }
+    if step == 5 { p.person = -1;  shut_out(n, s, who); }
 }
 fn as_guest(n: Net&, s: session::Session&, u: ui::Ui&) {
     let p .= n.sheet;
     let people = session::people(s);
-    if !ui::card(u, stand(TITLE + people.len * ROW + ROW + END), if n.world.len > 0 { n.world[..] } else { ui::tr(u, "Playing together") }) { p.closes = true; }
+    let keeps = session::rule(s, "copies") > 0.0;
+    if !ui::card(u, stand(TITLE + people.len * ROW + ROW + (if keeps { ROW } else { 0.0 }) + END), if n.world.len > 0 { n.world[..] } else { ui::tr(u, "Playing together") }) { p.closes = true; }
     let first, last = ui::list(u, "with", people.len as! i32, ROW);
     for i in first..last + 1 {
         if i >= people.len { continue; }
@@ -330,8 +448,10 @@ fn as_guest(n: Net&, s: session::Session&, u: ui::Ui&) {
         describe(n, s, u, people[i], t);
         ui::button(u, t);
     }
+    let keep = keeps && ui::button(u, str(ui::tr(u, "Keep a copy"), "\n", ui::tr(u, "As it is now. It is a world of your own then.")));
     let stop = ui::button(u, ui::tr(u, "Leave"));
     ui::card_end(u);
+    if keep { copy_here(n, s); }
     if stop { leave(n, s); }
 }
 
