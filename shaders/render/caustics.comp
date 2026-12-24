@@ -238,13 +238,16 @@ void main() {
     Bands took = bands(1.0);
     int inside_of = NOTHING, face = 0, faces = looks_ ? 1 : 8;
     bool landed = false, moving = false;
-    // It looks at the world no finer than the eye does there, and behind a face goes on as if it had begun as far away: so it stays as wide
-    float begin = 0.0, gone = 0.0, thin = max(frame.eye.w * distance(on_plane(q), frame.eye.xyz), 2.0e-3) / HIGH;
+    // It looks at the world no finer than the eye does there, and behind a face goes on as if it had begun a little before it: so it stays as wide
+    float begin = 0.0, gone = 0.0, thin = 0.0;
+    Met first;
+    bool any_ = find_down(on_plane(q), along, HIGH, wanted ? 2.0 * HIGH : 0.0, max(frame.eye.w * distance(on_plane(q), frame.eye.xyz), 2.0e-3), first);
     vec3 p = from, n = vec3(0.0, 1.0, 0.0);
     if (wanted) COUNT(looks_ ? LOOKED : STARTED);
     for (; face < faces; ++face) {
         Met met;
-        if (!find(from, along, begin, wanted ? gone + 2.0 * HIGH : 0.0, thin, inside_of, met)) break;
+        if (face == 0) { met = first; if (!any_) break; }
+        else if (!find(from, along, begin, wanted ? gone + 2.0 * HIGH : 0.0, thin, inside_of, met)) break;
         float way = met.far - gone;
         p = from + along * met.far;
         vec3 out_ = normal_of(met, p);
@@ -292,7 +295,8 @@ void main() {
             inside_of = leaves ? NOTHING : met.what;
         }
         along = normalize(along);
-        gone = HIGH;
+        gone = 2.0;
+        thin = max(frame.eye.w * distance(p, frame.eye.xyz), 2.0e-3) / gone;
         from = p - along * gone;
         begin = gone + off_face(along, n, way, thin * gone);
     }

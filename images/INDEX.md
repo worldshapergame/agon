@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744645-20261224-0234-light-one-scene-two-worlds-repaired.png`](4744645-20261224-0234-light-one-scene-two-worlds-repaired.png): The same bodies: above the renderer's own test world, below WS3's world, after the repairs: light through water, glass and from gold lies right
 - [`4744654-20261224-0225-light-landscape-beside-exact-new-door.png`](4744654-20261224-0225-light-landscape-beside-exact-new-door.png): WS3's landscape from 60 m through the renderer's new door: the exact picture above, ours below
 - [`4744654-20261224-0225-light-one-scene-two-worlds.png`](4744654-20261224-0225-light-one-scene-two-worlds.png): The same bodies: above as the renderer's own test world has them, below as WS3's world has them
 - [`4744747-20261224-0052-light-landscape-evening-sun.png`](4744747-20261224-0052-light-landscape-evening-sun.png): WS3's landscape, sun 8 degrees high: exact; Agon's with the far world too coarse, the sunlit strip is nearly gone; Agon's with rays to the sun twice as fine

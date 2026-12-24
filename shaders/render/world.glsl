@@ -32,6 +32,20 @@ bool find(vec3 from, vec3 along, float begin, float end, float wide, int inside,
     w_dull = m.recipe != 0u && m.clear == 0u;
     return true;
 }
+// The same for sunlight that comes from `high` metres before `at`, a place near the eye: met.far counts from up there. In pieces, each of which begins four times
+// nearer to the eye: how fine the world is for a ray goes by how far from the eye it may get, counted from where it begins. In one piece it saw blocks of half a
+// metre at the eye's feet. `wide`: how wide it is there
+bool find_down(vec3 at, vec3 along, float high, float end, float wide, out Met met) {
+    met = Met(end, NOTHING, 0.0);
+    bool there = false;
+    float s = high;
+    for (int i = 0; i < 4; ++i, s *= 0.25) {
+        Met m;
+        float last = i == 3 ? end - high + s : 0.75 * s;
+        if (find(at - along * s, along, 0.0, there || end <= 0.0 ? 0.0 : last, max(wide / 3.0, frame.eye.w), NOTHING, m)) { there = true; met = Met(high - s + m.far, m.what, m.left); }
+    }
+    return there;
+}
 float clear_way(vec3 from, vec3 along, float begin, float end, float wide) { return trace_clear_way(from, along, begin, end, wide); }
 float open_from(vec3 from, float round_, vec3 along, float begin, float end, float disc) { return end > begin ? trace_open_from(from, round_, along, begin, end, disc) : 0.0; }
 vec3 normal_of(Met met, vec3 p) {
@@ -138,6 +152,8 @@ bool find(vec3 from, vec3 along, float begin, float end, float wide, int inside,
     }
     return met.what != NOTHING;
 }
+
+bool find_down(vec3 at, vec3 along, float high, float end, float wide, out Met met) { return find(at - along * high, along, 0.0, end, wide / high, NOTHING, met); }
 
 // How far a whole beam goes before anything can be in it: `begin` or more
 float clear_way(vec3 from, vec3 along, float begin, float end, float wide) {

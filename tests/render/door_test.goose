@@ -132,5 +132,5 @@ fn main() {
     print("the world beside the stand-in: light ", sum[1] / sum[0], ", squares of 8: half are under ", half, " % off, 95 of 100 under ", nearly, " %");
     var looking: u8[>..] = [];
     if env("AGON_DOOR", looking) { return; }
-    assert(sum[1] / sum[0] > 0.98 && sum[1] / sum[0] < 1.02 && half < 1.5 && nearly < 20.0);
+    assert(sum[1] / sum[0] > 0.98 && sum[1] / sum[0] < 1.02 && half < 1.0 && nearly < 13.0);
 }
