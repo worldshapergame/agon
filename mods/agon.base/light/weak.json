@@ -28,7 +28,7 @@
       "lists": 1024,
       "pages": 250,                 // and so many are made in one picture
       "blocks": 64,
-      "report": 25,                 // so many seconds after the first real picture a card offers to send the log. 0: only if the chip gave up (THIS TEST BUILD: 25)
+      "report": 0,                  // so many seconds after the first real picture a card offers to send the log. 0: only if the chip gave up
     },
   },
 }
