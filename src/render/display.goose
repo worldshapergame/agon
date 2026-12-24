@@ -22,6 +22,7 @@ struct Sight {                                         // light/: `eye`
     exposure: f32 = 0.0,                               // brighter than the eye wants it, as powers of two
     nerves: f32[2] = [1.5, 3.0],                       // seconds until most of it is used to more light, and to less: really it is minutes to all of the dark
     pupil: f32[2] = [1.0, 3.0],
+    colors: f32 = 0.5,                                 // how much of the light's color it gets used to. All of it would make the sky teal and sunlit stones yellow where the ground lies in shade
 }
 
 let FAINTEST: f32 = 1.0e-4;                            // darker than this, an eye gets no more used to it (cd/m2)
@@ -104,7 +105,7 @@ fn see(e: Eye&, counts: const u32[:], seconds: f32, speeds: const Sight&) {
         var light = float3 { 0.0, 0.0, 0.0 };
         if back[0] > 0.0 && back[1] > 0.0 && back[2] > 0.0 { light = float3 { (came[0] / back[0]) as f32, (came[1] / back[1]) as f32, (came[2] / back[2]) as f32 }; }
         let b = 0.2126 * light.x + 0.7152 * light.y + 0.0722 * light.z;
-        if b > 0.0 { color = float2 { log2(clamp(light.x / b, 0.0625, 16.0)), log2(clamp(light.z / b, 0.0625, 16.0)) }; }
+        if b > 0.0 { color = float2 { log2(clamp(light.x / b, 0.0625, 16.0)), log2(clamp(light.z / b, 0.0625, 16.0)) } * clamp(speeds.colors, 0.0, 1.0); }
     }
     let nerves = -white - pupil_opens(exp2(white) * USUAL);
     let pupil = pupil_opens(max((mean / all) as f32, FAINTEST));

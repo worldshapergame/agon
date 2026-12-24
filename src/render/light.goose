@@ -51,6 +51,7 @@ fn describe(s: const Sight&, name: const u8[:]) -> data::Field {
     if name == "exposure" { return field(data::Unit.None, -20.0, 20.0, "Eye", "Brighter or darker than the eye wants it: +1 is twice as bright, -1 half"); }
     if name == "nerves" { return field(data::Unit.Second, 0.001, 3600.0, "Eye", "Until the eye is used to more light, and to less"); }
     if name == "pupil" { return field(data::Unit.Second, 0.001, 3600.0, "Eye", "Until its pupil has closed, and has opened"); }
+    if name == "colors" { return field(data::Unit.Share, 0.0, 1.0, "Eye", "How much it gets used to the colour of light: at 1 every light looks white after a while"); }
     return data::Field { .. };
 }
 fn describe(s: const ScreenLook&, name: const u8[:]) -> data::Field {
