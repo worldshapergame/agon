@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744505-20261224-0454-render-game-second-world-pc.png`](4744505-20261224-0454-render-game-second-world-pc.png): WS6: another new world in the real game on the PC program, 800 x 450: the land was there 9 s after Start, with stored shaders. Drawn by the processor, without a graphics chip.
 - [`4744552-20261224-0407-render-players-bodies-with-shadows.png`](4744552-20261224-0407-render-players-bodies-with-shadows.png): WS6: tests/render/people_test: two players stand in the hills (above), and the same picture without them (below). Simple figures until bodies are pieces of the world; their shadows are the renderer's own.
 - [`4744556-20261224-0403-render-game-first-world-pc.png`](4744556-20261224-0403-render-game-first-world-pc.png): WS6: the first picture of the real game with the world drawn: a new world on the PC program, 640 x 360, land from terrain/hills.json, sky and sun from the renderer. Drawn by the processor, without a graphics chip.
 - [`4744628-20261224-0251-light-landscape-low-sun-strip-missing.png`](4744628-20261224-0251-light-landscape-low-sun-strip-missing.png): Sun 8 degrees high: the exact picture above, ours in the middle, below where ours is too dark (blue): the strip of sunlight is lost when the world gets coarse
