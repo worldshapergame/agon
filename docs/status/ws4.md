@@ -91,7 +91,7 @@ The small scene (3,974 particles here, 6 steps), reads counted in the running so
 - **The goal is 1.5 ms. So it is still three times over.** The largest parts left: the 27 nodes that every particle reads (0.63), and that three threads each read all values of a cell's particles (0.66). For the second one it helps to know how fast plain reads in shared memory are; the page does not measure that yet.
 - **The 54.4 ms for 25,536 particles are WS1's older solver** (`shaders/common/check`), not this one. Counted with the same rates: 15 to 20 ms, four fifths of it reads here and there. Sums in shared memory are only 2.3 ms of it, 4 in 100, so they are not the main cause. The rest is not looked for: the run came from an older build, and it is WS1's solver (owner, 24 December).
 
-**The page names the operation in plain words.** For WS1: `git apply docs/status/ws4-for-ws1-page.patch` (only `src/main/check.goose`; fits this branch and the base at 0.0.29). **Tried in the whole game** (base 0.0.29 with the patch below): `app/check` passed, *Same matter: ok*. With two mistakes put into the self-test on purpose the page said `WRONG: adding and rounding`, and the report named both. Picture: `artifacts/check-page-names-the-operation.png`.
+**The page names the operation in plain words.** It is on this branch now (`b09a4a0e`, only `src/main/check.goose`, WS1's file). The same lines stand in `docs/status/ws4-for-ws1-page.patch`. **Tried in the whole game** (base 0.0.29 with the patch below): `app/check` passed, *Same matter: ok*. With two mistakes put into the self-test on purpose the page said `WRONG: adding and rounding`, and the report named both. Picture: `artifacts/check-page-names-the-operation.png`.
 
 - In the row *Same matter*: `WRONG: adding and rounding`, the first one that differs (27 letters at most, else the row makes them too small to read)
 - In the report: `WRONG: adding two decimals and rounding (4096 of 4096 results)`, one line for each. What may differ is named as such. If nothing differs: `The 11 single operations of matter, this chip against a computer: all equal`
@@ -137,13 +137,13 @@ git fetch -q origin freebuff/c1ef8826e8a8e14ed3423a11 && git show FETCH_HEAD:doc
 - Material number 0 is empty, real ones begin at 1. There are 25: ask by name, `matter::find(m, "granite")`.
 - So that a player sees a piece move (exact lines below, "What the others have to do"):
   - **WS7:** Play mode, and *Let loose*. `src/build` always says `Mode.Build`.
-  - **WS8:** the player's hand, `git apply docs/status/ws4-for-ws8-carry.patch`; and `world::fall(w, fell, hands, mine)` in `run_tick`, once WS3 has landed. `ws8-when-ws4-lands.patch` can go in now.
-  - **WS6 and WS1:** `LAND = true` in `src/main/game.goose`, so that the game draws the world.
+  - **WS8:** the player's hand, `git apply docs/status/ws4-for-ws8-carry.patch`; and `world::fall(w, fell, hands, mine)` in `run_tick`, once WS3 has taken `others` (0.0.30 has `world::fall` without it). `ws8-when-ws4-lands.patch` needs a new look: it does not fit 0.0.30 at `tests/session/toy/matter/matter.goose:36`.
+  - **WS6 and WS1:** done. The game draws the world (`LAND = true` is in the base since 0.0.29).
   - **WS3:** two things, with the exact lines: the part "For WS3" right below. What kept `world/again` from compiling (two `Matter` in one test) is mended.
 
 ### For WS3: two things, exact lines
 
-Both are in one patch, for your branch `freebuff/9ccea6b51ed630d667724fb5` as it was at `b5460f44` (24 December, 09:58): **`git apply docs/status/ws4-for-ws3-loose.patch`**. By hand it is this:
+**0.0.30 does not have them yet. The patch still fits it, without a change** (looked at on 24 December, 14:24; not built again): **`git apply docs/status/ws4-for-ws3-loose.patch`**. It was made for your branch `freebuff/9ccea6b51ed630d667724fb5` at `b5460f44`. By hand it is this:
 
 **1. The rule for loose pieces (owner, 2026-12-24): WS3's code moves what only falls, rolls or rests. The solver takes over the moment a hand has taken the piece, and from then on only the solver moves it.**
 Today `world::fall` does not know which pieces the solver has. If both move a piece, it gets two places in every tick. So `world::fall` gets one more argument, `others`: pieces that it leaves alone.
