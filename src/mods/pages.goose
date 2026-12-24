@@ -462,7 +462,7 @@ fn rows_mods(all: Reach&) {
         let wrong = count_wrong(all);
         if wrong > 0 { put_way(View.Conflicts, with(t(all, "wrong", "Conflicts and mistakes: {1}"), str(wrong))); }
         let why = no_code_because(all);
-        if !world_is_drawn() { say_text(t(all, "not_drawn", "Agon does not show the world yet. What mods change in it cannot be seen.")); }
+        say_text(seen_today(all));
         if why.len > 0 && unit_runs { say_text(with(t(all, "some_code", "Not all code of mods runs now: {1}"), why)); }
         if why.len > 0 && !unit_runs { say_text(with(t(all, "no_code", "No code of mods runs now: {1}"), why)); }
     }

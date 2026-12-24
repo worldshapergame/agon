@@ -63,6 +63,34 @@ saved and shared, because it goes through the same one matter model as everythin
 
 The folder name is the mod's id: `author.name`, small letters, digits and `-`.
 
+**Two mods that you can see at once.** Turn one on, close the page, and the world looks different. The first one is data: the grass is red.
+
+```json
+// mods/philipi.red-ground/light/ground.json
+// Grass gives back almost nothing but red light. The eight numbers go from violet to red.
+{ "change": { "grass": { "gives": [0.02, 0.02, 0.02, 0.02, 0.03, 0.1, 0.45, 0.6] } } }
+```
+
+The second one is code: a block of stone stands in front of you, with its shadow.
+
+```goose
+// mods/philipi.stone-block/world.goose
+// A block of stone in front of every player, 2 metres wide. It is built once and stays in this world.
+struct State { stands: bool = false }
+
+fn on_tick(s: State&, t: agon::Tick) {
+    if s.stands { return; }
+    s.stands = true;
+    agon::each_player() { p =>
+        let front = agon::moved(p.at, agon::dir(p.looking.x * 6.0, 0.9, p.looking.z * 6.0));
+        agon::build(agon::Shape.Block { size: agon::dir(2.0, 2.0, 2.0), round: 0.1 }, front, "granite");
+    }
+}
+```
+
+Turned off again, the first one gives the grass its green back. The block of the second one stays: what a mod has built belongs to the world.
+What a mod pours (water, honey, lava) is calculated, but Agon does not draw loose matter yet, so you cannot see it.
+
 ## 2. The folder
 
 Everything is optional. Use only the folders you need.

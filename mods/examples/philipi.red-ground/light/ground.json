@@ -1,0 +1,3 @@
+// mods/philipi.red-ground/light/ground.json
+// Grass gives back almost nothing but red light. The eight numbers go from violet to red.
+{ "change": { "grass": { "gives": [0.02, 0.02, 0.02, 0.02, 0.03, 0.1, 0.45, 0.6] } } }

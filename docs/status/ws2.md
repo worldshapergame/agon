@@ -47,8 +47,8 @@ calls a hook yet**. What the page says about that: see the table below.
 
 This is about the game with this branch in it. In the base (0.0.23 to 0.0.27) the same lines hold on a PC, but on a phone the compiler of mods is still a second program there.
 
-**One thing stands above all others: the app does not draw the world yet** (`LAND = false` in `src/main/game.goose`). It shows a test scene. The world is there and is calculated, but nobody sees it.
-So what a mod changes in the world can be true and still not be visible.
+**New with the base 0.0.29: the app draws the world** (`LAND = true` in `src/main/game.goose`), so what a mod does can be seen: see "Mods that can be seen" below.
+What it still does not draw is loose matter: water, honey or lava that a mod pours is calculated and stays unseen.
 
 **How we know it.** **SEEN**: it happened in the running game, and the log or a picture showed it. **READ**: only read in the code, nobody has watched it. Do not promise a line with READ.
 
@@ -58,15 +58,15 @@ So what a mod changes in the world can be true and still not be visible.
 | The rules of the world: `rules/`, `set_rule` | **works** | **SEEN**: gravity 9.81 became 3.7 |
 | Its own panels: text, buttons, switches, sliders (`screen.goose`) | **works** | **SEEN** (05:50 UTC): a panel with a line of text, a button, a switch and a slider; each answered a click |
 | Tell its world code something from a button | **works** | **SEEN**: the message arrived |
-| Dig a hole, take it away again, ask what is at a place | **works, but not visible** | **SEEN** in the log: after digging a ball of 3 m the free space there was 3.0 m; after taking it away 0.0017 m as before. A ray down from 600 m met the land after 597.9 m |
+| Dig a hole, take it away again, ask what is at a place | **works** | **SEEN** in the log: after digging a ball of 3 m the free space there was 3.0 m; after taking it away 0.0017 m as before. A ray down from 600 m met the land after 597.9 m |
 | Move a player, tell a player something, choose by chance, its own settings | **works** | **SEEN**: moved up by 25.0 m, "Hello from the probe" on the screen, `random` gave 0.69, the setting gave 4.0. The moving is not visible |
 | Sounds: `sounds/` | should work | **READ**: the package `audio` reads the folder. Nobody has listened |
-| New kinds of land: `terrain/` | should work, not visible | **READ**: `world` reads the folder and "New world" offers them. The land itself is not drawn |
+| The land: `terrain/` | **works, and is visible** | **SEEN** (0.0.29, PC): one file covered all hills with snow, in the world that was open, and gave the grass back when it was turned off. A new kind of land in "New world": **READ** |
 | Your name and colour: `profile/` | should work | **READ**: `session` and `app` read it |
-| The colours of the sky and the light: `light/` | **only the quality setting** | **READ**: the renderer is not in the app yet (WS6) |
+| The colours of the ground, the sky and the light: `light/` | **works, and is visible** | **SEEN** (0.0.29): red grass; ten times the haze and a sun of 3 degrees |
 | Where buttons stand: `ui/` | **only `layout`** | **READ**: the real `ui` is not there yet |
-| New materials, and changing water or iron: `matter/` | **works** (since the base 0.0.28), not visible | **SEEN** (09:59 UTC, on a PC): a mod added "syrup", it got the number 26 and 1,330 kg/m³; a mod made water boil at 353.15 K and not at 373.15; `set_value` made iron 5,000 kg/m³ |
-| Build with a material (`build`), pour (`pour`) | **works** (since the base 0.0.28), not visible | **SEEN** (09:56 and 09:59 UTC, on a PC): a ball of iron of 2 m stood there, the surface was 2.0 m away from its middle, and it was gone after `remove`. Poured water was there a moment later: `look` said water, 293 K, full. **The first `pour` on a device stops the world until the shaders of matter are ready: see "What the base 0.0.28 changes"** |
+| New materials, and changing water or iron: `matter/` | **works** (since the base 0.0.28) | **SEEN** (09:59 UTC, on a PC): a mod added "syrup", it got the number 26 and 1,330 kg/m³; a mod made water boil at 353.15 K and not at 373.15; `set_value` made iron 5,000 kg/m³ |
+| Build with a material (`build`), pour (`pour`) | **works** (since the base 0.0.28). What is built is visible since 0.0.29, what is poured is not | **SEEN** (09:56 and 09:59 UTC, on a PC): a ball of iron of 2 m stood there, the surface was 2.0 m away from its middle, and it was gone after `remove`. Poured water was there a moment later: `look` said water, 293 K, full. **The first `pour` on a device stops the world until the shaders of matter are ready: see "What the base 0.0.28 changes"** |
 | Heat, turn, take, push, charge matter (`heat`, `turn`, `take`, `push`, `charge`) | should work | **READ**: the solver of WS4 has them. Nobody has tried them from a mod |
 | Machines: `parts/`, `place`, `wire`, `on_part` | **does nothing** | **SEEN**: "there is no part called lamp". `logic` is a stand-in |
 | Tools and brushes: `tools/`. Things to place: `builds/` | **does nothing** | **READ**: `build` is a stand-in |
@@ -90,8 +90,11 @@ can burn yet (WS4). So a player sees nothing of it but its row.
 
 It is slow because the translator is slow: the compiler alone took 6.5 s of 7.8 s there at 06:21 UTC, and about 0.1 s on a PC.
 
-**The page Mods says all this now** (`src/mods/today.goose`, on the branch, **not in the base**): "Does nothing yet: …" for a whole mod, "A part does nothing yet: …" for a part of it, and at the top "Agon does
-not show the world yet. What mods change in it cannot be seen." `scripts/check_moddable.py` compares the two lists behind it with the code. When WS4 or WS6 land, the sentences go away by themselves or the check fails.
+**The page Mods says all this** (`src/mods/today.goose`, on the branch, **not in the base**): "Does nothing yet: …" for a whole mod, "A part does nothing yet: …" for a part of it. At the top of the list stands since 0.0.29:
+"Mods can change what you see: the land and its colours, things they build, the light and the sky. What they pour cannot be seen yet." `scripts/check_moddable.py` compares it with the code: when the renderer gets a shader that looks at
+loose matter, the check fails until the second sentence is gone (`--write` does it).
+**One fault of ours is repaired with it:** switching a mod on or off reads all data anew, and until the packages had asked for theirs again the page believed that nobody reads anything. A page drawn in that moment said "Agon does not show the world yet"
+over a drawn world, for up to a second. Now `data::read_items` remembers who has asked since the game began. The test `mods/pages` has this case.
 
 **Long lines: the rule, for every page.** In 0.0.23 to 0.0.25 a phone shows "Its code does not run: the compiler of mods stopped" and not the rest; the log had the whole sentence, so no test saw it. Now, in this order:
 

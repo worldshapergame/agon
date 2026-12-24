@@ -85,7 +85,7 @@ fn conflicts(d: const Store&) -> const Conflict[:] { return d.conflicts; }
 // Which items of this folder does the game read? "*": all. "layout": only those. "": no part of the game asks for the folder, so what lies in it does nothing.
 fn read_items(kind: const u8[:]) -> u8[..96] {
     var some: u8[..96] = [];
-    for &r in readers {
+    for &r in ever {
         let folder, _, _ = split_once(r.kind, '/');
         if folder != kind { continue; }
         if r.only.len == 0 || r.only[0] == '-' { some.clear(); say(some, "*"); return some; }

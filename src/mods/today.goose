@@ -12,6 +12,8 @@ namespace mods;
 let HOOKS_CALLED = "sky";                                            // the hooks that a shader of the engine includes, from shaders/
 let CALLS_EMPTY = "light line ring";                              // functions of the contract whose other side has no code yet, from ui and render
 
+let POURED_IS_DRAWN = false;                                      // the renderer has a shader that looks at loose matter
+
 struct Need { call: u8[..16], tag: u8[..16] }
 let NEEDS: Need[] = [                                             // calls that need materials or parts, whatever else the code does
     Need { call: "pour", tag: "materials" }, Need { call: "take", tag: "materials" }, Need { call: "turn", tag: "materials" }, Need { call: "heat", tag: "materials" },
@@ -22,6 +24,13 @@ let NEEDS: Need[] = [                                             // calls that 
 ];
 
 fn world_is_drawn() -> bool { return data::read_items("light") == "*"; }         // the renderer asks for all of light/ as soon as there is one
+// What a player can see of the work of mods, for the top of the list. Each part of it was looked at in the game (docs/status/ws2.md, "Mods that can be seen").
+fn seen_today(all: Reach&) -> u8[>..] {
+    if !world_is_drawn() { return str(t(all, "not_drawn", "Agon does not show the world yet. What mods change in it cannot be seen.")); }
+    let seen = t(all, "drawn", "Mods can change what you see: the land and its colours, things they build, the light and the sky.");
+    if POURED_IS_DRAWN { return str(seen); }
+    return str(seen, " ", t(all, "poured_unseen", "What they pour cannot be seen yet."));
+}
 
 // "materials, shaders/finish.glsl": all of it that does nothing yet, for a sentence. whole: nothing else is in the mod.
 fn idle_today(all: Reach&, at: i64) -> u8[>..], bool {

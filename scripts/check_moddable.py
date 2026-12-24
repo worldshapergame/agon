@@ -267,7 +267,7 @@ def language(words):
 
 
 def nothing_yet(write):
-    """src/mods/today.goose tells players which hooks and functions do nothing yet. Both lists come from the code, so the page never says it of something that works."""
+    """src/mods/today.goose tells players which hooks and functions do nothing yet. The lists come from the code, so the page never says it of something that works."""
     hooks = {m for file in sorted((ROOT / 'shaders').rglob('*')) if file.is_file() for m in re.findall(r'^\s*#include "(?:\.\./)?mod/(\w+)\.glsl"', text_of(file), re.M)}
     sides = {'ui': ('line', 'ring', 'text_at'), 'render': ('lamp',)}
     empty = [('light' if name == 'lamp' else name) for package, names in sides.items() for name in names
@@ -276,6 +276,8 @@ def nothing_yet(write):
     old = text_of(path)
     new = re.sub(r'(let HOOKS_CALLED = )"[^"]*"', rf'\g<1>"{" ".join(sorted(hooks))}"', old)
     new = re.sub(r'(let CALLS_EMPTY = )"[^"]*"', rf'\g<1>"{" ".join(sorted(empty))}"', new)
+    drawn = any(re.search(r'^\s*#include "\.\./matter/', text_of(file), re.M) for file in (ROOT / 'shaders/render').rglob('*') if file.is_file())
+    new = re.sub(r'(let POURED_IS_DRAWN = )\w+', rf'\g<1>{str(drawn).lower()}', new)
     the_made_files({path: new}, write)
     return f'nothing yet: hooks that are called: {", ".join(sorted(hooks)) or "none"}; functions without a body: {", ".join(sorted(empty)) or "none"}'
 

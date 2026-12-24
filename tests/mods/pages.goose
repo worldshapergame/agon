@@ -394,6 +394,7 @@ fn honest_about_code() {
 }
 
 // What the game has no part for yet is told before a mod is turned on. Nobody reads matter/, parts/ and tools/ in this program.
+struct Lamp { lumens: f32 = 0.0 }
 fn honest_about_today() {
     shows("Agon does not show the world yet.");
     put("mods/ana.ice/mod.json", "{ 'name': 'Ice', 'version': '1.0.0', 'author': 'Ana' }");
@@ -413,8 +414,12 @@ fn honest_about_today() {
     press("Delete");
     press("More about Smoke");
     shows("A part does nothing yet: materials, parts");
+    var rows: data::Row<Lamp>[>..] = [];
+    data::table(d, "light", rows);                                // as the renderer does it, once the world is drawn
     press("Delete Smoke");
-    press("Delete");
+    press("Delete");                                              // all data is read anew, and nobody has asked for light/ again yet: the page may not say the old sentence for a moment
+    until_shown("Mods can change what you see");
+    hides("Agon does not show the world yet.");
     print("ok      what this version has no part for is told, also for a mod that is off");
 }
 
