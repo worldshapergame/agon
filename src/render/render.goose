@@ -36,7 +36,7 @@ struct FrameFacts {
     keeps: f32[4], work: u32[4],
 }
 
-struct Pass { name: u8[..24] = "", shader: u8[..48] = "", after: u8[..24] = "", pipeline: gfx::Handle = gfx::Handle { .. }, groups: bool = false, off: bool = false }     // groups: a mod's own, over the whole picture; off: not made yet, the picture goes without it
+struct Pass { name: u8[..24] = "", shader: u8[..48] = "", after: u8[..24] = "", pipeline: gfx::Handle = gfx::Handle { .. }, groups: bool = false, off: bool = false, ms: f32 = 0.0 }     // groups: a mod's own, over the whole picture; off: not made yet, the picture goes without it
 // What a picture can do without for a while: what glass and water mirror, light that goes on from wall to wall more than once, light that water bundles. More than half of the renderer's shaders by
 // the time they take. If `lean` is set before `create`, they are made one after the other when all the others are there (make_more); a test has all from its first picture on
 let LATER = ["mirror", "learn 0", "learn 1", "caustics 0", "caustics 1", "caustics 2"];
@@ -158,6 +158,7 @@ fn make_again(r: Renderer&) {
     if r.care.level == 2 { drop_things(r);  return; }          // the processor draws: the chip needs none of it
     make_things(r);
     r.metered.clear();                                         // those readings never come
+    r.care.shown = 0;                                          // careful again
     r.looks_changed = true;  r.stand_in_changed = true;  r.air_made = false;  r.sky_made = false;  r.cube_for = [0.0; 4];
     resize(r, r.window[0], r.window[1]);
 }
@@ -319,13 +320,13 @@ fn four(v: float3, w: f32) -> f32[4] { return [v.x, v.y, v.z, w]; }
 
 fn begin_pass(r: const Renderer&, name: const u8[:]) -> gfx::Handle { gfx::pass(name); return r.passes[find_pass(r, name)].pipeline; }
 // One pass, then those that mods have put after it or after one another: each over the whole picture, with what this one had under the numbers 32 to 47
-fn run_pass(r: const Renderer&, name: const u8[:], x: u32, y: u32 = 1, z: u32 = 1) {
+fn run_pass(r: Renderer&, name: const u8[:], x: u32, y: u32 = 1, z: u32 = 1) {
     let nothing: u8[] = [];
     if r.passes[find_pass(r, name)].off { return; }
     gfx::run(begin_pass(r, name), nothing, x, y, z);
     gfx::barrier();
     run_added(r, name);
-    if in_pieces(r) { gfx::flush(); }                                          // many short pieces of work: a phone's driver gives up on one that takes too long
+    hand_over(r, find_pass(r, name));                                          // many short pieces of work: a phone's driver gives up on one that takes too long
 }
 fn run_added(r: const Renderer&, name: const u8[:]) {
     let nothing: u8[] = [];
@@ -342,11 +343,11 @@ fn run_added(r: const Renderer&, name: const u8[:]) {
     }
 }
 // What the picture took of the graphics chip's time, in the last frame it has finished
-fn own_time(r: const Renderer&) -> f32 {
+fn own_time(r: Renderer&) -> f32 {
     var times: gfx::PassTime[>..] = [];
     gfx::times(times);
     var sum: f32 = 0.0;
-    for &t in times { if find_pass(r, t.name) >= 0 { sum += t.ms; } }
+    for &t in times { let i = find_pass(r, t.name);  if i >= 0 { r.passes[i].ms = t.ms;  sum += t.ms; } }
     return sum;
 }
 fn put_images(images: const gfx::Handle[:]) { for t, i in images { if t.generation != 0 { gfx::put(40 + i as u32, t); } } }
@@ -416,7 +417,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
         sun_across: four(across, 0.0), sun_along: four(cross(sun_to, across), 0.0),
         keeps: [q.still_frames, q.moving_frames, q.bounce_frames, q.caustic_frames], work: [learns, searches, paths, max(q.caustic_moving_frames, 1.0) as! u32],
     }];
-    if in_pieces(r) { gfx::flush(); }                                          // what the world and the matter have asked for
+    hand_over(r);                                                              // what the world and the matter have asked for
     gfx::write_buffer(r.facts, 0, bytes_of(facts));
     if !r.shows_stand_in { let all = [r.people]; gfx::write_buffer(r.bodies, 0, bytes_of(all)); }
     else if r.stand_in_changed { let all = [r.stand_in]; gfx::write_buffer(r.bodies, 0, bytes_of(all)); r.stand_in_changed = false; }

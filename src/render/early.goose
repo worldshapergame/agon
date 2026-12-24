@@ -151,5 +151,6 @@ fn made(r: const Renderer&) -> i64, i64 {
     let g = &world::pages;
     let others = [g.plan, g.come, g.touch, g.near, g.sweep[0], g.sweep[1], g.sweep[2], g.blocks, g.bake, g.ask];
     for p in others { if p.generation != 0 { let done, worked = gfx::is_ready(p);  if done { ready += 1; } } }
-    return ready, all + others.len;
+    let looks, rounds = world::looked_share();                 // and the first look at the land near the eye
+    return ready + looks, all + others.len + rounds;
 }

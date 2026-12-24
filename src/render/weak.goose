@@ -12,23 +12,27 @@ namespace render;
 struct Weak {                                          // light/: `weak`
     memory: i32 = 1024,                                // MB: a chip that has less begins with the light of `low`
     free: i32 = 384,                                   // MB: the same, if the driver says that it would give less than this now
-    first_pictures: i32 = 90,                          // so many pictures are handed to the chip pass by pass, so that no piece of work is long. With `low` it is always so
+    first_pictures: i32 = 90,                          // so many pictures are handed to the chip pass by pass, so that no piece of work is long
+    piece_ms: f32 = 8.0,                               // and later as many passes together as took this long in the pictures before
     good_pictures: i32 = 60,                           // after so many pictures it is noted that this chip can do it
     slow_ms: f32 = 150.0,                              // a chip that needs longer than this for a picture
     slow_pictures: i32 = 30,                           // so many times one after the other goes over to `low`; 0: never
     bricks: i32 = 16384, lists: i32 = 1024,            // the land near the eye, with `low`: ready pieces, and lists of them
     pages: i32 = 250, blocks: i32 = 64,                // and so much of it is made in a picture
+    report: f32 = 0.0,                                 // so many seconds after the first real picture a card offers to send the log; 0: only if the chip gave up
 }
 fn describe(s: const Weak&, name: const u8[:]) -> data::Field {
     if name == "memory" { return many(64.0, 1048576.0, "Weak chips", "A chip with less memory than this, in MB, begins with the light of `low`"); }
     if name == "free" { return many(16.0, 1048576.0, "Weak chips", "The same if the driver has less than this left, in MB"); }
     if name == "first_pictures" { return field(data::Unit.None, 0.0, 100000.0, "Weak chips", "So many pictures at the beginning are handed to the chip in small pieces"); }
+    if name == "piece_ms" { return field(data::Unit.None, 0.0, 1000.0, "Weak chips", "Later the passes of a picture go to the chip together until they take so many milliseconds"); }
     if name == "good_pictures" { return many(1.0, 100000.0, "Weak chips", "After so many pictures the game remembers that the chip can do it"); }
     if name == "slow_ms" { return many(1.0, 100000.0, "Weak chips", "A chip that needs more milliseconds than this for a picture is slow"); }
     if name == "slow_pictures" { return field(data::Unit.None, 0.0, 100000.0, "Weak chips", "So many slow pictures one after the other go over to the light of `low`; 0: never"); }
     if name == "bricks" { return many(2048.0, 262144.0, "Weak chips", "So many pieces of the land near the eye are kept ready with `low`"); }
     if name == "lists" { return many(256.0, 16384.0, "Weak chips", "So many lists of them"); }
     if name == "pages" { return many(16.0, 16000.0, "Weak chips", "So many pieces are made in a picture with `low`"); }
+    if name == "report" { return field(data::Unit.Second, 0.0, 100000.0, "Weak chips", "So long after the first real picture a card offers to send the log; 0: only if the chip gave up"); }
     if name == "blocks" { return many(8.0, 4000.0, "Weak chips", "So many lists are made in a picture with `low`"); }
     return data::Field { .. };
 }
@@ -36,13 +40,21 @@ fn describe(s: const Weak&, name: const u8[:]) -> data::Field {
 struct Care {
     level: i64 = 0,
     why: u8[..160] = "",                               // in plain words, for the player and the log
+    shown: i64 = 0, waiting: f32 = 0.0,                // real pictures since the chip was opened; milliseconds of work that were recorded and not handed over yet
     pictures: i64 = 0, slow: i64 = 0,                  // real pictures at this step, and how many of the last ones were slow
     held: bool = false,                                // this chip has drawn enough of them
     driver: u8[..200] = "",                            // whose notes these are: another driver begins anew
 }
 
 fn quality_of(r: const Renderer&) -> Quality { return if r.care.level > 0 { r.low } else { r.quality }; }
-fn in_pieces(r: const Renderer&) -> bool { return r.care.level > 0 || r.care.pictures < r.weak.first_pictures; }
+// The work of a picture never goes to the chip as one piece: the driver of a phone gives up on a piece that takes about two seconds, and after a loss it is too late.
+// The first pictures go pass by pass. Then it is known what each pass takes, and short ones go together
+fn hand_over(r: Renderer&, pass: i64 = -1) {
+    if pass >= 0 { r.care.waiting += r.passes[pass].ms; }
+    if r.care.shown >= r.weak.first_pictures && pass >= 0 && r.care.waiting < r.weak.piece_ms { return; }
+    gfx::flush();
+    r.care.waiting = 0.0;
+}
 
 fn step_down(r: Renderer&, to: i64, why: const u8[:]) {
     if to <= r.care.level { return; }
@@ -106,6 +118,7 @@ fn care_broken(r: Renderer&) -> bool {
 // After each real picture; `ms`: what the chip needed for one. 1: from now on it is known that this chip can do it, 2: it was too slow too often and went one step down
 fn care_picture(r: Renderer&, ms: f32) -> i64 {
     r.care.pictures += 1;
+    r.care.shown += 1;
     r.care.slow = if ms > r.weak.slow_ms { r.care.slow + 1 } else { 0 };
     if r.care.level == 0 && r.weak.slow_pictures > 0 && r.care.slow >= r.weak.slow_pictures && !by_processor() { step_down(r, 1, "The full light is too slow on this graphics chip."); return 2; }
     if r.care.held || r.care.pictures < r.weak.good_pictures { return 0; }

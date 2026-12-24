@@ -26,7 +26,7 @@ export fn agon_boot() -> bool {
     if LAND { let file = "cache/light.txt"; var notes: u8[>..] = []; host::storage_read(file, notes); render::care_begin(r, d, notes); world::limits(render::care_limits(r)); }        // how much this chip can do
     if LAND { render::early_open(r.early, wide, high); }                  // the smallest one first: with it there is always something to see
     check::prepare(false);                                    // shaders are made one after the other: those behind the pages first, or the page Check this phone waits for all of the land's
-    began_at = host::now_ms();  r.lean = true;                                        // the first picture waits only for what it needs
+    began_at = host::now_ms();  r.lean = true;  world::pages.at_leisure = true;                                        // the first picture waits only for what it needs
     if LAND && r.care.level < 2 && !render::create(r, wide, high) { return false; }
     if LAND { said = r.care.level; say_step(); }
     audio::create(a); build::create(b); reload_all();
@@ -73,6 +73,7 @@ export fn agon_screen_begin() {
     // The world is opened behind the start page already; a player waits for it from the moment the page is gone
     if app::shown(g) != app::Page.None { entered = drawn > 0; } else if !entered { entered = true; opened_at = host::now_ms(); }
     if early() { say_wait(); }
+    say_report();
     if app::shown(g) == app::Page.Mods { mods::frame(); if mods::closes() { app::back(g); } }                  // its cross
     mods::room(if app::shown(g) == app::Page.Together { core::Rect { .. } } else { app::room(g) });             // no panel of a mod covers a page
     if app::shown(g) == app::Page.Together { net::frame(n, s, u); }
@@ -104,13 +105,15 @@ export fn agon_frame_end() {
     if early() {
         let had = r.early.whole;
         if render::early_work(r, r.early, w, view, m.now, if had { 8.0 } else { 60.0 }) && !had { var line: u8[>..] = []; format(line, "land: first drawn by the processor, ", round(host::now_ms() - opened_at), " ms after Start, ", r.early.rays, " rays"); host::log(1, line); }
+        if ready && shows_enough() { begun(); world::prepare_frame(w, view, player::hidden(p, s)); }           // the land near the eye is made, in small pieces, while the coarse one is seen
         render::early_show(r.early, if r.care.level == 2 { 0.0 } else { (line_at() + 70.0) / max(host::screen().h, 1.0) });
     }
     else if ready && !covered && !rests() {
         drew_at = host::now_ms();
-        if r.care.pictures == 0 && !r.care.held { note_step(true); }           // if this picture takes the whole game with it, the next start knows
+        begun();
         how_long(); session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people();
         picture = render::frame(r, w, m, c, view, dt);
+        if asks_at == 0.0 && r.weak.report > 0.0 { asks_at = host::now_ms() + 1000.0 * r.weak.report; }
         match render::care_picture(r, picture.gpu_ms) { 1 => note_step(false), 2 => other_step(false), _ => {} }
     }
     else if !ready || !render::again(r) { check::behind(dt, app::room(g)); }
@@ -128,7 +131,8 @@ fn reload_all() {
 }
 // A world is open, no page lies over it, and the shaders of its picture are still being made: the first time that takes seconds on a fast phone and may
 // take minutes on a slow one. So the processor draws the land until then (src/render/early.goose), and a line says what is going on. Never a black screen.
-fn early() -> bool { return LAND && app::in_world(g) && app::shown(g) == app::Page.None && !(r.care.level < 2 && made() && (r.frame > 0 || render::early_seen(r.early))); }
+fn early() -> bool { return LAND && app::in_world(g) && app::shown(g) == app::Page.None && !(r.care.level < 2 && made() && shows_enough() && world::known(w)); }
+fn shows_enough() -> bool { return r.frame > 0 || render::early_seen(r.early); }
 // The shaders of the first real picture are made. Nobody asks for the big ones of the world before something stands on the screen: with a chip that is the start page. A driver without a chip
 // may do nothing else while it makes one (that of the virtual phone: 3 s for each of the two), so there it is the land that the processor has drawn.
 fn made() -> bool {
@@ -220,6 +224,7 @@ fn keep() {
 var renewals: u32 = 0;
 fn again() {
     check::renewed();
+    if asks_at >= 0.0 { asks_at = host::now_ms() + 9000.0; }  // the note of this comes first
     let drawing = LAND && app::in_world(g) && !check::is_open() && (r.frame > 0 || r.care.pictures > 0);         // the land's picture was at work: less of it from now on
     if drawing { render::care_lost(r); }
     if LAND { other_step(true); }
@@ -227,8 +232,25 @@ fn again() {
     if app::in_world(g) { open_world(false); wait_begins(); }
     if !drawing { app::tell(g, "The graphics driver gave up\nAgon goes on from where the world was saved last."); }
 }
+// The log of this start and of the one before, for whoever repairs the game. Offered when the chip gave up, or as `report` in light/weak.json says; the cross ends it for this start.
+var asks_at = 0.0;                                            // when; 0: nothing to send, below 0: answered
+fn say_report() {
+    if asks_at <= 0.0 || host::now_ms() < asks_at || app::shown(g) != app::Page.None || early() && r.care.level < 2 { return; }
+    let all = host::screen();  let wide = min(400.0, all.w - 24.0);
+    if !ui::card(u, core::Rect { x: (all.w - wide) * 0.5, y: line_at(), w: wide, h: 190.0 }, "Send the log?") { asks_at = -1.0; return; }
+    ui::label(u, "It says what your graphics chip can do\nand what it was busy with when something failed.");
+    if ui::button(u, "Send it") {
+        var both: u8[>..] = [];  var now: u8[>..] = [];
+        if host::storage_read("log-before.txt", both) { format(both, "\n── this start ──\n"); }
+        host::storage_read("log.txt", now);  both.append(now);
+        host::storage_write("agon-report.txt", both);  host::share_file("agon-report.txt", "text/plain");
+    }
+    ui::card_end(u);
+}
 // The light goes one step down (src/render/weak.goose): said in plain words, noted for the next start, and all that lies on the chip is made anew in the sizes of this step.
 fn say_step() { var line: u8[>..] = []; render::care_say(r, line); host::log(1, line); }
+var noted: i64 = -1;                                          // if a first picture takes the whole game with it, the next start knows
+fn begun() { if noted != r.care.level && !r.care.held { noted = r.care.level;  note_step(true); } }
 fn note_step(begun: bool) { host::storage_write("cache/light.txt", render::care_notes(r, begun)); }
 fn other_step(lost: bool) {
     let before = said;  said = r.care.level;
