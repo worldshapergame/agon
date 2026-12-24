@@ -1,15 +1,26 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 10:37 UTC)
+## Handover (read this first; refreshed 2026-12-24, 11:00 UTC)
 
-**Small steps for everybody, and an app for the real phone (2026-12-24, 09:26 to 10:37 UTC).** Still on the base **v0.0.27** (`d254057`), as ordered; nothing of mine is landed.
-**WS4 has landed meanwhile:** the base is now v0.0.28 (`c58c7d9`, 09:29 UTC). A trial merge (`git merge-tree`) shows no conflict; only `docs/ARCHITECTURE.md` was changed on both sides. **Next: merge it, run the whole suite again, `git rm artifacts/*-ws6.apk`, and land when the owner says so**
+**Landing on v0.0.28 (2026-12-24, 10:38 UTC on).** The base `c58c7d9` (WS4) is merged, without a conflict. Two commits of others came with it, both without a conflict, as the owner decided:
+`07182ec` (WS8: worlds saved by 0.0.27 open again) and `2967726` (WS1: the source of TinyCC inside and beside every APK). The TEST app is out of `artifacts/`; it stays in the history at `75bddc6`.
+
+- **Leaving Agon while the land loads is no result.** A phone tells the game that another app is in front, and Android may end it then without a word. Now the note in `cache/light.txt` goes back to what it was before this start (`care_left`), and nothing of the land is drawn while Agon is away (`leaves`, `away` in `src/main/game.goose`).
+- **Why it failed before, and more than the light with it:** SDL 3 puts "the app goes to the background" into no queue, only watchers get it (`SDL_SendAppEvent`), and Agon waited in the queue. So on Android the game never knew that it was left: it drew on in the background, and **it did not save the world at that moment**, as `src/app/app.goose` means it to.
+  Now `native/platform/window.c` (WS1's) uses "minimised" and "restored", which do come through the queue at the same moments
+- **A start that was cut off in its first picture** offers the card *Send the log?* 9 s after the world opens, also when it was two in a row and only the simplest picture is left
+- **Seen on the virtual phone** (10:45 to 10:47 UTC, the merged state): home button while the land loads, the app ended: the note is empty, the world's file was written at that moment, and the next start draws the whole light. Home button and back: the land comes, no picture was begun in between.
+  Two crashes by hand (`kill -9`): low, then the simplest picture, and there the card came after 8.6 s. Picture: `images/*-render-weak-virtual-phone-left-while-loading.png`. Test of the rule: `render/weak`
+- **The notes belong to one version of Agon** and one driver. So a wrong note of an older version is not read any more, and each new version tries the whole light again
+- **Still open:** hand over at most 8 pieces of the land together (see below); the button *Send it* on a real phone; whether the time limit is what ended the game on the Adreno 810
+
+**Small steps for everybody (2026-12-24, 09:26 to 10:37 UTC).**
 
 - **The first look at the land goes to the chip in 192 small pieces** (12 rounds of 16, `look_around` in `src/world/pages.goose`), each at most a quarter of what a usual picture makes, each handed over by itself.
   They are spread over frames while the coarse land and the loading line are seen: one piece in the first frame, then as many as the chip can do in about 0.2 s, and short ones are handed over together, at most 0.06 s. No chip gets a big piece before it is known what it can do
 - **Every pass of the light goes by itself** in the first 90 pictures. Later short passes go together until they take 8 ms (`hand_over` in `src/render/weak.goose`, `piece_ms` in `weak.json`)
 - **The log is a file on Android too**: `log.txt`, and `log-before.txt` from the start before. The phone's own Files app shows them under *Agon*. A card *Send the log?* joins both and opens Android's share page. It comes when a chip gave up, and in the TEST app also 25 s after the first real picture (`report` in `weak.json`, 0 in the trunk)
-- **A healthy slow chip is no longer taken for a bad one.** Before, "this chip can do it" was noted after 60 pictures. Whoever closed Agon earlier got the low light next time. Now 6 pictures and 1.5 s of the chip's work are enough (`good_ms`). `left_in_peace` in `src/main/game.goose` should do the same for whoever leaves Agon earlier, but **it does not work on Android yet**
+- **A healthy slow chip is no longer taken for a bad one.** Before, "this chip can do it" was noted after 60 pictures. Whoever closed Agon earlier got the low light next time. Now 6 pictures and 1.5 s of the chip's work are enough (`good_ms`). Whoever leaves earlier leaves no result
 
 **What the small pieces cost** (seconds from *Start* until a real picture begins; when picture 2 begins, the first one is on the screen)
 
@@ -32,22 +43,13 @@
 - **To do: hand over at most 8 pieces together** (`fitting(HAND_MS / one, pages.together, 48)` in `keep_pace`). On the PC one hand-over took 0.71 s, where 0.06 s was meant: the pieces before it had less to make, so the guess was too low. It is below the 2 s of the drivers, but nearer than it should be. The TEST app has this too
 - About 5 of these seconds are two shaders of the land (`world/blocks.comp`, `world/bake.comp`), made one after the other on 2 cores. That is the next place to cut
 
-**The app for the real phone:** `artifacts/Agon-v0.0.27-TEST-ab4d694-ws6.apk` on this branch, from commit `ab4d694`, 8,329,054 bytes, sha256 `a5b6bd575067e601510773a21017812b0a0b8a1739ccaffd94cd21f37ab1a0d1`. Only arm64. It goes away before a landing (`git rm`).
-Downloaded without any login from outside the project: the same size, the same sha256. It has the signature of `Agon-v0.0.27.apk`, so it installs over it and the worlds stay. Card for the log 25 s after the first real picture
-
 **The whole suite, once, nothing killed** (10:03:48 to 10:32:52, code of `ab4d694` with `report` at 0, base v0.0.27 inside): **`119 tests, 1 failed, 1744 s`**
 
 - **Failed: `render/light`**, and the fault was in the test: it did not compile, because I had handed over a value without a name. Repaired in `5a2cc71`; alone it passes (`1 tests, all passed, 34 s`). So the demand "both in the same run" is **not met yet**
 - `render/store` (4.3 s) and `render/weak` (29.9 s) passed in the whole run
-- The next whole run has to be on v0.0.28 anyway
+- The next whole run is the one of the landing on v0.0.28
 
-**Seen on the virtual phone with the app of `ab4d694`:** the card *Send the log?* came 41 s after *Start*; its button opened Android's share page with `agon-report.txt`. After a first start of 41 s the note said `0 held`, and the start after it had the whole light. **Not right yet:** the home button 5.8 s after *Start*, while the land still loaded, left `0 begun`, and the next start took the low light (see the open fault below)
-
-**Open fault: LEAVING WHILE LOADING COUNTS AS A CRASH** (seen at 10:36 on the virtual phone, `ab4d694`)
-
-- The home button while the land loads, then the app is ended: the next start says "The last start ended in the middle of the first picture" and takes the low light. That stays so in all later starts, until the app's data are cleared
-- The game does not get to `left_in_peace` before Android stops it. Look first whether `Event.Focus` arrives at all while the app goes away; the same event saves the world (`Wish.Save` in `src/app/app.goose`)
-- Also to do: try the whole light again after some good starts with the low one
+**Seen on the virtual phone with the app of `ab4d694`:** the card *Send the log?* came 41 s after *Start*; its button opened Android's share page with `agon-report.txt`. After a first start of 41 s the note said `0 held`, and the start after it had the whole light.
 
 **Open fault: SLOW STARTS** (for the next turn)
 
@@ -57,8 +59,6 @@ Downloaded without any login from outside the project: the same size, the same s
   The next start, with the app's own files cleared but the cache filled, had no step longer than 0.27 s and picture 2 after 13.3 s (I stopped the app in the middle for a look, so this number is too high)
 - **Not proven for the two starts at 09:22:** the cache of that phone is gone. They look the same (long single steps)
 - **Next:** start the virtual phone always with a cache that stays (`MESA_SHADER_CACHE_DIR`; best inside `tools/phone.py`, which is WS1's). And ask the log of the real phone whether its driver also works at first use: then the first pictures have single long steps there too
-
-**Known gap:** when a start begins with the simplest picture (two starts before ended in the first picture), the card *Send the log?* does not come, because it waits for a real picture. The log is there all the same, in the phone's Files app under *Agon*
 
 **A weak or crashing graphics chip no longer ends the game (2026-12-24, 08:28 to 09:20 UTC).** Branch `freebuff/d4565e630e4e1c82f33b4191`, still on the base **v0.0.27** (`d254057`): the new base of WS4 was not there yet at 09:25
 
