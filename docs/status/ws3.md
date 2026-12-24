@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 10:14 UTC. The owner said: **do not land** until they give the word. WS4 has landed (v0.0.28, `c58c7d9`, with `cc8ef49` in it), so the order is now WS6, then WS3.
+Updated: 2026-12-24 10:26 UTC. The owner said: **do not land** until they give the word. WS4 has landed (v0.0.28, `c58c7d9`, with `cc8ef49` in it), so the order is now WS6, then WS3.
 
 **State: ready to land on the word, after WS6.** The base **v0.0.28 (`c58c7d9`) is merged in** (`f6c2ced`, no conflict). **38 of 38 world tests passed** on it (10:04 to 10:13, 559 s). The tests of the other packages did not run; a landing runs them all.
 `src/world/pages.goose` now has the first look exactly as WS6 has it (`e6cb773`: 192 small pieces, spread over frames) and the repair after a crash (`renewed`). So the only file that both changed is the same on both sides.
@@ -197,22 +197,54 @@ Why 1.7 and not 2: the old way takes 2.0 s in one piece here, exactly at the lim
 
 | Try | What is different | rough view | first real picture on the screen | driver gave up, or stayed | longest piece of work | longest standstill |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | as it was when the phone crashed: the land and the light of the first picture in one piece | 17.3 s | never | **gave up 1.8 s after the real picture began** (30.5 s) | below 50 ms | 2.9 s |
+| 1 | as it was when the phone crashed: the land and the light of the first picture in one piece | 17.3 s | never (without a limit: 27.2 s) | **gave up 1.8 s after the real picture began** (30.5 s) | 2060 ms | 2.8 s |
 | 2 | land in 48 pieces, all in one frame (my version of this morning); light in one piece | 14.0 s | 27.6 s | stayed | 1430 ms | 3.0 s |
 | 3 | land in 192 pieces, spread over frames; light in one piece | 15.6 s | 33.6 s | stayed | 1251 ms | 1.4 s |
 | 4 | land in one piece; every pass of the light by itself | 15.0 s | 27.3 s | stayed | 1223 ms | 1.7 s |
 | 0 | **land in 192 pieces, spread over frames; every pass of the light by itself** (WS6 `e6cb773`) | 14.3 s | 28.9 s | stayed | 367 ms | 1.1 s |
-| 11 | history not used | 17.7 s | never | **gave up 2.1 s after the real picture began** (36.1 s) | 156 ms | 3.9 s |
+| 11 | history not used | 17.7 s | never (without a limit: 28.1 s) | **gave up 2.1 s after the real picture began** (36.1 s) | 2115 ms | 2.5 s |
 | 12 | light followed for half the width and height (270 x 585) | 28.5 s | never | **gave up 1.8 s after the real picture began** (44.0 s) | 147 ms | 3.1 s |
 | 13 | a quarter of it (136 x 293) | 15.0 s | never | **gave up 1.8 s after the real picture began** (25.7 s) | below 50 ms | 2.5 s |
+| 14 | no bounces: passes `bounce`, `mirror`, `learn`, `caustics` off | 19.3 s | never | **gave up 1.8 s after the real picture began** (37.3 s) | 146 ms | 3.5 s |
+| 15 | a quarter of the looks and paths (`learns`, `searches`, `paths`) | 15.8 s | never | **gave up 1.9 s after the real picture began** (26.5 s) | below 50 ms | 2.9 s |
+| 16 | screen-sized pictures at half the side (540 x 1169 instead of 1080 x 2339), light 270 x 585 | 16.4 s | never | **gave up 2.0 s after the real picture began** (31.7 s) | below 50 ms | 2.7 s |
+| 17 | no light, only the land | 21.4 s | 33.2 s | stayed | 1343 ms | 0.6 s |
+| 18 | no first look: the land comes bit by bit as in usual frames | 14.2 s | 23.7 s | **gave up 7.1 s after the real picture began** (29.2 s) | 1385 ms | 2.1 s |
 
 Seconds count from the tap on *Start*. Longest piece and standstill come from a second round without a limit.
 
-**Not finished:** more tries are running.
+**What this says**
+
+- **The suspect of this morning holds on the virtual phone.** The land and the light of the first real picture went to the chip as one piece. With the limit, that piece loses the chip, 1.8 s after the picture began, behind the coarse land: the same moment as on the Xiaomi.
+- **Either half in small pieces keeps the chip (tries 2, 3, 4), both together are the real cure (try 0).** The land alone takes 1.2 to 1.3 s, the light alone 1.25 to 1.43 s. Only together they pass the limit. With both cut, the longest piece is 0.37 s.
+- **Making things smaller does not keep the chip** (tries 11 to 16): history, size of the light, bounces, number of paths, size of the screen images. The land stays in one piece in all of them.
+- **Without the first look (try 18) the chip is lost too,** only later, in the fourth picture.
+- **How long the old piece takes depends much on the world** (no limit, old way against the land in small pieces): world 4711: 2.0 and 2.1 s against 1.25 s. World 6: **4.4 s** against 1.35 s. World 5: **8.0 s** against 1.6 s, but that was the first start after installing, so a part may be the translation of the shaders; it is being repeated.
+
+**What the small pieces cost** (world 4711, one core, no limit): the coarse land comes at the same time (14.1 s). The first real picture comes 2.9 s later (28.9 instead of 26.0 s). The longest standstill falls from 2.7 s to 1.0 to 1.2 s. The tick of the world runs at about 26 a second before the real picture in both; after it 3 to 7 with one piece, 3 to 23 with small ones (30 is the aim; one core does the work of the game and of the chip here).
+
+**What a virtual phone can tell:** which pieces are long compared to each other; that cutting them makes them short; that Agon goes on when the driver gives up, and what the player sees.
+**What it cannot tell:** how many milliseconds the Adreno 810 takes; whether its driver really counts them; a fault in its driver or its shader translator; its memory; heat. So this is a strong reason to try small pieces on the real phone, not a proof.
+
+One app did all tries, with a switch and a fresh start for each, instead of one APK per try: building 14 APKs would have taken longer than the tries.
+All pictures of the tries were looked at: the ones that stayed show the land with light and shadows (17: only the coarse land, as it should be), the ones that gave up show the coarse land and the line "The light is loading", and Agon goes on.
 
 ### For WS6: exact lines (`e6cb773`)
 
-**Being measured now;** the lines follow with the numbers.
+**No change of `src/render/` is asked for.** What `e6cb773` already does is what keeps the virtual phone alive. Please keep these three things when it lands; the numbers say what each is worth (world 4711, one processor core, longest piece of work in the first real picture):
+
+| Where (`e6cb773`) | What it does | Without it | With it |
+| --- | --- | --- | --- |
+| `src/world/pages.goose` 264 `look_around`, called at 231; `at_leisure = true` in `src/main/game.goose` 29 | the first look at the land in 192 pieces, spread over frames | land alone 1.2 to 1.3 s in one piece (tries 4 and 17) | part of the 0.37 s below |
+| `src/render/render.goose` 329 `hand_over(r, find_pass(r, name))` in `run_pass`, and 420; `first_pictures: 90` in `mods/agon.base/light/weak.json` 21 | every pass of the light by itself for the first 90 pictures | light alone 1.25 to 1.43 s in one piece (tries 2 and 3) | part of the 0.37 s below |
+| both together (try 0) | | 2.0 s: **the driver gives up at 1.7 s** (try 1) | **0.37 s** (0.43 s in the round without a limit) |
+
+- **Neither half may go.** With only one of them the picture stays at a limit of 1.7 s, but one piece of 1.2 to 1.4 s is left. A chip half as fast loses that too.
+- **What is the longest piece now:** pass `pages` of the usual pictures, 367 to 434 ms. That is 4 to 5 times below 2 s. It does not need to be cut.
+- **Do not lower the light, the history, the bounces or the screen-sized images because of this crash.** Alone, none of them kept the chip (tries 11 to 16). They are good for the frame rate only.
+- **One line in `src/world/pages.goose` is new and stays when both branches meet:** `if pages.renewed != gfx::renewals() { … limits(pages.limits); }` in `make_pages`. Without it the land never comes back after a loss. The rest of the file is exactly the one of `e6cb773`.
+- **The card:** `e6cb773` already has its own ("Send the log?"). Of `ws3-for-ws1-lost.patch` two things are worth taking: `kept_once` (saves the world just before the first real picture, so nothing is lost), and `to_start` (*Back to the start page* says "Continue", not "A new world"). The patch as a whole fits `bf2d5fb` only.
+- **Still open for both of us:** the pretended driver shows what happens *if* the Adreno counts the length. It does not prove that it does. Only a run on the real phone does.
 
 ### For WS1 and WS6: the crash tells the player what happened (`ws3-for-ws1-lost.patch`)
 
