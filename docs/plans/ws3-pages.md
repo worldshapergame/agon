@@ -94,6 +94,16 @@ the game and says when they are done, and the root program shows the land only t
 (before 8.0), the first tap is answered after 0.2 to 0.7 s (before 19.7). As long as `LAND` in `src/main/game.goose` is false, nothing of the land is calculated at all: nobody would see it.
 Whoever draws the land (`render`) has shaders of its own that can wait in the same way.
 
+**Few places that call a costly function.** A compiler copies every function into every place that calls it, and its time grows faster than the code. Until 2026-12-24 the noise of the ground stood in `blocks.comp` and `bake.comp`
+dozens of times, and Arm's compiler needed 19.1 and 21.0 s for them: on a real phone most of the wait before the first picture. Now each noise is called in one place, inside a loop, and it takes 7.6 and 5.8 s. How:
+
+- the corners that the ground is smoothed from are shared by the invocations of a group (`w_column` in `terrain.glsl`): each one calculates some, all wait, all read. So `WORLD_GROUP` must say how many invocations a group has
+- the fraying noise is one more layer of the ground, not a call of its own (`w_walk`)
+- the edits are walked through once, for all grids (`w_gather` in `edits.glsl`), and applied in rounds of four
+- hints for loops ("do not unroll") changed nothing
+
+Whoever changes these files: measure the time of the compiler before and after (`malioc -c Mali-G715`), and run `halves` and `halves_edits`.
+
 ## 4. Rays: `shaders/world/trace.glsl`
 
 Places are metres from the anchor of `core::View`, as everywhere in the picture. What the renderer calls (its wishes:

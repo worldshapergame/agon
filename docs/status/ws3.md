@@ -2,7 +2,9 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 05:38 UTC. Everything is committed; nothing runs in the background. The owner said: **do not land** until they give the word.
+Updated: 2026-12-24 06:41 UTC. Everything is committed; nothing runs in the background. The owner said: **do not land** until they give the word.
+
+**State: ready to land on the word.** Code: `0d47afc` (later commits only change documents). The base v0.0.26 (`6981ac3`) is merged in. All 37 world tests are running on it right now (since 06:39); not finished yet. **New: why the phone had no picture, and quicker shaders: see "The phone" below.**
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -31,7 +33,7 @@ Updated: 2026-12-24 05:38 UTC. Everything is committed; nothing runs in the back
 - **The 27 tests that the stopped landing skipped: all run on 2026-12-24, 04:28 to 04:43, all right now.** 26 were right at once: `halves index liquid live look memory moved pages pages_edits pieces preview rays rays_edits regions room saved sharp sharp_balls sharp_fly sharp_high smooth strokes sure thin truth view`.
   **`halves_edits` was wrong:** 16 of 21,440 places had another material on the processor (0, air) than on the chip (4094), 32 km deep in the ground, the shape was the same. The cause is old and also in the base: from cells of 262 km on, a place in the noise that frays the borders of materials
   does not fit into 32 bits (`column` in `terrain.goose`, `w_column` in `terrain.glsl`), and every device makes something else of such a number. It is left out now from cells of 128 km on. Now 0 of 105,088 places differ. After the cure run again: `again falls flush halves halves_edits look moved pages pages_edits preview regions saved strokes truth view`.
-- **The newest state of this branch, with the base v0.0.23 in it: 37 of 37 world tests passed** (05:10 to 05:38, `python3 scripts/test.py world`; slow, because other things ran beside it). The tests of the other packages did not run on it; a landing runs them all.
+- **The tests of the other packages did not run on this branch with the base v0.0.26 in it**; a landing runs them all.
 - **How long a landing takes:** 430 s for the tests when it is quiet, 15 minutes and more when the host takes half of the computing time (`vmstat 2 3`, last column). Do nothing heavy beside it. Close to the limit of 120 s then: `net/mods`, `net/land`, `net/pieces`, `world/again`, `world/pages_edits` (115 s on a busy computer), `world/rays_edits` (125 s), `world/live`, `world/rays`. Since v0.0.23 tests may take 300 s.
 - **Pieces: put down, saved, falling** (`src/world/piece.goose`, `region.goose`, `fall.goose`; plan and numbers: `ws3-pieces.md` §5 and §7). `add_piece`, `set_piece`, `remove_piece`, `piece` work, edits with `on` are solid and seen.
   - **Saved** (`world/again`: real session, real world, real file): build a door with a cat flap, a knob and a painted line, close, open again: it is there, ajar as it stood, same number of the world, same matter at 20,000 places,
@@ -83,7 +85,7 @@ Updated: 2026-12-24 05:38 UTC. Everything is committed; nothing runs in the back
   overhangs are cut off. Cells are about as wide as a pixel there.
 - Very wide soft shadows (a ball 10 m up) have faint steps where a page ends: how near a ray to the sun passes something is known only in pages it enters.
 - 2 km: in the first frames after a jump about 1,300 to 1,900 pages find no brick, so they are one level coarser until the sharpness has adapted (10 frames).
-- **Not run in this chat:** any real phone. On the virtual one only the start page and the first tap were tried; the world cannot be seen in the game yet, so doors were not.
+- **Not run in this chat:** any real phone. On the virtual one the land was seen (see "The phone"), but nobody walked through a door or built anything there.
 
 **Found out: the "straight creases" were not in the ground.** They came from my test pictures: `view.comp` measured how much sky is open in cells, so
 one saw where pages of another level begin. It counts in widths of a pixel now, and the steps are gone. Smooth steps (3t² - 2t³) between the
@@ -115,6 +117,67 @@ of pages came from slopes that asked a free page next door; all four places of a
   (862 MB, free), unpack only its folder `mali_offline_compiler` below `/tmp/agon-tools/arm/`.
 - **Known limits** and the plan against them: `docs/plans/ws3-exact-edits-terrain-regions.md` §10.
 
+## The phone: why there was no picture, and what is done
+
+Asked by the owner on 2026-12-24. Real runs of the real APK (arm64) on the virtual phone (Android 11, 1080 x 2400), pictures opened. **No real phone was run by WS3.**
+
+**1. The base does not even try.** `src/main/game.goose`, line 22 in v0.0.26: `let LAND = false;`. So `agon_boot` never makes the renderer (`render::create`), and `agon_frame_end` always goes to `check::behind`, line 93: the test blocks
+of the solver. The base v0.0.25 ran three times for 60 s: test blocks each time, never land. It does not wait for anything, and it does not draw into a surface that nobody shows. **The cure is WS6's branch** (`LAND = true`, `render::dress`,
+`render::warm`). It has to land. That file belongs to WS1 and WS6, so WS3 changed nothing in it.
+
+**2. With WS6's renderer it is slow, not stuck.** `agon_frame_end` waits for `world::warm() && render::warm(r)`: all 32 shaders must be made. Then the first picture comes. Time from the tap on *Start* to the first finished real picture:
+
+| File | try 1 | try 2 | try 3 |
+| --- | --- | --- | --- |
+| Test build 1 (this branch `7b29ed5` with everybody's newest), nothing stored | 84.1 s | 91.5 s | 101.8 s |
+| the same file, the driver has the shaders stored | 19.1 s | 16.9 s | 16.2 s |
+| Test build 2 (quicker shaders, step 1 and 2; three threads), nothing stored | 81.0 s | 85.3 s | 57.8 s |
+| **Test build 3 (this branch `0d47afc` with everybody's newest), nothing stored** | **87.5 s** | **67.5 s** | **98.1 s** |
+| Test build 3: a rough view of the land, drawn by the processor (WS6's `early.goose`) | 32.0 s | 22.3 s | 36.3 s |
+
+Pictures of test build 3, opened: at first a blue sky with the line "The light is loading. 32 of 32 parts are ready after 22 s", then the land in large squares, then the real picture: green hills, stones, snow on the mountains.
+The game never crashed or closed in these 12 tries.
+
+**These times say little about a real phone.** This virtual phone has no graphics chip. Its driver takes all shaders in 6 to 15 s, and makes the real work when a shader is first used: the screen stands still for 55 to 80 s between
+"picture 1 begins" and "picture 2 begins". A real driver does that work before the first picture, in the background.
+
+**3. On a real phone the shaders of WS3 were the longest wait.** The owner's Xiaomi (Adreno 810) showed nothing for four minutes (found by WS6). All shaders are made one after the other, on one thread with the lowest priority
+(`native/vk/vk_pipeline.c`, `work`). Of the 41.7 s that Arm's compiler needs for all of them, 31.9 s were `world/blocks.comp` and `world/bake.comp`.
+
+**4. Repaired on this branch, only in `shaders/world`:** a compiler copies a function into every place that calls it. The noise of the ground was copied in dozens of times. Now each noise is in there once. The same world comes out:
+`halves` and `halves_edits`: 0 of 112,064 places differ.
+
+| Arm's compiler, Mali-G715, seconds of one core of this computer | before | now |
+| --- | --- | --- |
+| `world/blocks.comp` | 19.1 | 7.6 |
+| `world/bake.comp` | 21.0 | 5.8 |
+| all 31 shaders of the land and its light, one thread | being counted | being counted |
+| all 31 shaders of the land and its light, three threads (counted from the times above, not run on a phone) | being counted | being counted |
+
+They also run in half the time: 311 → 163 cycles for `bake`, 308 → 159 for `blocks` (counted by the same compiler). **Adreno has another compiler. How much quicker the Xiaomi starts nobody knows before it is tried.**
+
+**5. For WS1: two patches, one after the other** (`native/vk/vk_pipeline.c` is WS1's file, so they are not applied here)
+
+1. `docs/status/ws6-for-ws1.patch` (on WS6's branch): the store of finished shaders is written at once. Today only `pipelines_close` writes it, at an orderly end, and Android never ends an app in an orderly way. Checked on the
+   virtual phone: after the app was stopped there is no `cache` folder; with the patch there is one. So today **every** start on a real phone makes all shaders anew.
+2. `docs/status/ws3-for-ws1-threads.patch` (new, goes on top of the first): up to three threads make shaders instead of one. All runs of test builds 2 and 3 had both. Not shown: what they gain on a real phone. The virtual
+   driver stores nothing itself (its file has 20 bytes), so the gain on the second start could not be measured.
+
+**6. For WS6: one wait that is not needed** (your file, not changed here). `src/render/early.goose`, line 141, `early_seen`: the real picture may only begin when the rough one was on the screen three times (used in `early()`, `src/main/game.goose` line 114
+of your branch). In the three tries all 32 shaders were ready 14.1, 11.5 and 9.7 s after the tap, but the rough picture only after 32.0, 22.3 and 36.3 s (about 888 rays, at most 8 ms of them in a picture): the real picture was held back by 11 to 27 s, while the text says "32 of 32 parts are ready".
+A real phone calculates these rays much faster than this virtual one, so it may be a short wait there; nobody has measured it. Proposal: when all shaders are ready, wait 2 s for it at the most.
+Also: the text "You can already look around." sticks out of the bottom of its dark box at 1080 x 2400 (seen in every picture of the wait).
+
+**7. Try it on the real phone:** `build/phone/Agon-v0.0.26-TEST-not-the-base-ws3-0d47afc.apk` in the folder of this chat (9.8 MB). It is a test build, **not the base**: v0.0.26, this branch, the newest of WS4 (`e8a2c75`), WS6 (`4b4d7ca`) and WS8 (`19b947e`), and both patches.
+Files below `build/` are not in the repository. To measure again:
+
+```
+python3 tools/phone.py on android-11
+python3 tests/world/tools/phone_land.py FILE.apk FOLDER --tries 3 --wait 400 --empty      # --empty: the driver forgets its shaders before each try
+```
+
+It taps *Start*, takes pictures all the time and prints the lines of the log. Known gap: with `--keep` it looks for *Start*, but the button is called *Continue* then.
+
 ## The numbers of the materials, step by step (for WS1, WS4, WS6)
 
 The land calls its materials by name (`terrain/hills.json`: granite, soil, grass, snow, gravel, water). Light, matter and edits use numbers.
@@ -131,7 +194,7 @@ Tried on 2026-12-24 at 05:24 in a copy, not only thought out: the base v0.0.23 w
 
 **Done already, change nothing:** WS6 `src/render/land.goose`, `dress`: asks `world::materials(w, names)`, then `matter::find(m, name)`, then calls `world::material(w, name, number)` and `world::clear_recipes(w, clear)`.
 
-**1. WS4, `src/matter/materials.goose`, `materials_take`: keep number 0 empty.** Today granite gets 0, because it is the first row of `ground.json`. Of 2,000 places looked at from above, 264 are granite, and 3 m below the surface 1,998: all of
+**1. (WS4 has done this on its branch, `165802e`.) `src/matter/materials.goose`, `materials_take`: keep number 0 empty.** Before, granite got 0, because it is the first row of `ground.json`. Of 2,000 places looked at from above, 264 are granite, and 3 m below the surface 1,998: all of
 that would be air. Put this line right after `var changed = false;`:
 
 ```
@@ -175,8 +238,7 @@ the call of `render::dress` in `reload_all`, after `world::reload(w, d)`, are in
 The real game (PC build) with WS6's newest renderer (`3861a28`) and this branch, 640 x 360, software graphics, started, "Start" tapped, pictures after 5, 15, 30, 60 and 90 s, all opened: **the hills are there**: green land, stones, snow on far mountains, blue sky.
 With everybody's newest state (see above) the same: hills, stones, blue sky.
 Before that the window is **black**. When the graphics driver has the shaders stored: 5 s after the tap. When it has nothing stored, on this busy computer without a graphics chip: picture 1 after 10 s, picture 2 after 26 to 60 s, and the whole game stands still in between, because this software driver translates only when a shader is
-first used. In a quiet moment that was 11.0 s for the pages (WS3) and 11.2 s for the light (WS6). **How long it takes on a phone is not known.**
-**One clear thing for WS1:** show a line of text instead of black until the first picture is there, such as "The world is being made".
+first used. In a quiet moment that was 11.0 s for the pages (WS3) and 11.2 s for the light (WS6). For the phone see "The phone" above. (WS6 shows a line of text and a rough view meanwhile, on its branch.)
 The same with WS4's branch in it as well (with the steps 1, 3 and 4 from above): the hills are there too, granite is 1.
 
 **One thing for WS6, two lines, no cost: soft borders far away.** On mountains 1 to 3 km away the borders between grass, soil and rock are made of small squares, 1 to 3 pixels wide: every cell has one material. Your picture takes the mean of many frames, so let every pixel
