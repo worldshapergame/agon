@@ -80,10 +80,22 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   - Not in it: light that comes back from surfaces, and lamps (they belong to WS5). Nearer than its `reach` a sensor sees nothing. A direction is 22 degrees wide: a thin rod can hide too much or too little
   - **For WS6:** `matter::sun_way(m, tick)` says where the sun stands (from `day_length` and `day_start` in `world.json`; highest at 60 degrees). The picture should ask there, or shadow and sensor disagree.
     New tag `clear` for glass, water and ice in our material files: light goes through
-- **Iron and copper no longer crack** (test `metal`): from 6 cm, 1 m and 5 m 0 of 512 particles; before, 16 to 36 of 512 from 6 cm. Rubber: 0, before 16. Three causes, all mended:
+- **Iron and copper no longer crack, but they hop: see the next point** (test `metal`): from 6 cm, 1 m and 5 m 0 of 512 particles; before, 16 to 36 of 512 from 6 cm. Rubber: 0, before 16. Three causes, all mended:
   (1) a block that rings after a blow added up small errors, until bits inside it believed that they were 2.6 times as large. Now a solid forgets volume that the grid cannot see (`law_keep`; costs 0.3 %);
   (2) metal bends about 900 times too easily here, because stiffer is not stable, and every bit of that bending counted as damage in full. Now it counts 900 times less (`resolve`: `easier`);
   (3) the same for being pulled apart. So iron cracks at the energy at which it cracks in nature. The other side: from a fall it now practically never cracks, and under a heavy load it still bends too easily
+- **Metal does not come to rest: a fault that is still open** (found 2026-12-24 at the end). A block of iron of 25 cm that falls 6 cm hops, and for three seconds each hop is higher. Its middle, in cm above the
+  ground (it starts at 18.8; lying still would be about 12.5):
+
+  | after | 0.5 s | 1 s | 1.5 s | 3 s | 5 s | 10 s | damage after 10 s |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | before 2026-12-24 | 15.9 | 16.8 | 18.2 | 18.9 | 19.2 | 20.2 | 26 %: it went on cracking |
+  | now | 15.9 | 19.3 | 23.4 | 25.2 | 18.5 | 19.3 | 3 % |
+
+  So the fault is old. Before, the cracks took up a part of the motion; now nothing does. In both it is pulled long, up to 42 cm, and never sleeps. Rubber and ember do the same in a weaker form (1.2 s after a
+  fall of 6 cm their middle stands at 21.8 and 22.3 cm, before 20.8 and 18.5; they start at 18). No test checks it yet. Tried, one run each: loss in shear of 2, 6 and 20 %: no change. `DAMP` at a half and a quarter: no change; at twice and four times the block flies up 1 m. 30 % softer: slower, but the same. The rule for
+  what the wall stops (`wall_stop`) never takes effect here. What takes a tenth of its speed away as it leaves the ground: smaller hops, but it still rises. **Next try:** the mirror images behind the ground: they must not
+  give back more than they took
 - **A fault that the test `probe` found:** when eight fine particles of a solid joined, the damage of one of them counted, whichever stood first in the list. Two devices could have drifted apart. Now it is the mean of all
 - **Materials, cloth, brushes, saving, sensors, events** (piece 4 of 4). Each part and the test that proves it:
 
@@ -119,7 +131,7 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   - A place on a piece counts as a place in the world until WS5's pieces are there
   - Cloth weighs 15 kg/m2, as a carpet does. There are 16,384 numbers for threads and they are not used again. What a brush pours has no threads. What threads and events cost on a phone is not in the
     calculated figure; events by hand about 0.03 to 0.05 ms for 10,000 particles, and `m.listens = false` turns them off
-  - Second graphics driver (SwiftShader), 2026-12-24: `cloth` gives the same 34 lines as lavapipe, to the last digit. `brush` too, 10 lines. `feel`, `state` and `materials` ran on lavapipe only
+  - Second graphics driver (SwiftShader), 2026-12-24: `brush` gives the same 10 lines as lavapipe, to the last digit. `cloth` did too, but with the older threads; the new ones have not run to the end there yet. `feel`, `state` and `materials` ran on lavapipe only
   - **A fault that is mended now:** what a tick found out took effect as soon as somebody asked for it (`hash`, `write`). Two devices could have drifted apart that way. Now it takes effect four ticks later on every device
 - **What was cut before that; no result changed** (every number of every test is the same as before, to the last digit):
   - every 16th tick the particles are sorted by cell. So neighbours stand together, and a graphics chip fetches what they share only once
@@ -197,7 +209,8 @@ python3 scripts/build_android.py --try       # build/Agon-try.apk
 2. **The bay at rest after a storm.** The cause is found and measured (`docs/plans/ws4-sea-and-rest.md` §3). With `git apply docs/status/ws4-bay.patch` the water stands still after a storm and keeps its level, but
    waves then run up the whole beach (40.0 m instead of 29.8) and only half of the drops rest. Next: friction for fast, thin water on the ground, measured by the run-up alone
 3. What threads and events cost, into the `cost` test
-4. Granite, glass, ice and wood still crack a little when they fall 6 cm (100, 36, 63 and 44 of 512). Look whether they gain motion with each landing, as iron did
+4. **Metal that gains motion with each landing** (above), then a test for it. After that granite, glass, ice and wood, which still crack a little from 6 cm (100, 36, 63 and 44 of 512): perhaps the same cause
+5. The run of `cloth` on SwiftShader with the new threads
 
 **Commands**
 
@@ -253,7 +266,7 @@ Software graphics chip (lavapipe); the milliseconds are real, but of this machin
 | `budget` | 48,384 particles poured in, limit 4,000 | settles at 4,695 larger ones, 59 % of the allowed work, 0 units of mass lost | 28 |
 | `cost` | everything at once, 15,578 particles / 3,812 particles | see below | 52 to 71 / 16 to 33; eight ticks sent together 14 to 26 |
 
-**The same numbers everywhere.** All nine hashes of 2026-12-23 were equal on two graphics drivers that share no code for this: lavapipe (LLVM)
+**The same numbers everywhere.** All nine hashes, those of 2026-12-24 too, are equal on two graphics drivers that share no code for this: lavapipe (LLVM)
 and SwiftShader (Subzero), both on x86-64. The numbers before the sea were also equal when lavapipe had to do without wide registers and without fused
 multiply-add (`LP_NATIVE_VECTOR_WIDTH=128`, processor features down to SSE2): four numbers at a time, as on a phone's processor.
 Not proven yet: an ARM processor, a real phone chip.
