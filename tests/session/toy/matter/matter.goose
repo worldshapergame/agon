@@ -40,6 +40,7 @@ root struct Matter {
     awake: i32 = 0, recipes: MaterialRecipe[>..] = [], grains: Grain[>..<] = [], results: Result[>..<] = [], sums: Sum[16] = [Sum { .. }; 16],
     budget: i32 = 0, calls: i64 = 0, asked: i64 = 0, shot: u8[>..] = [], steps: i64 = 0,
 }
+var mute = false;                                                   // writes nothing, like the game up to 0.0.27
 var slow = 0;                                                       // every so many calls the answer is still on its way
 
 fn create(m: Matter&, most_awake: i32) {
@@ -141,6 +142,7 @@ fn hash(m: Matter&, tick: i64) -> u64, bool {
 
 // The state at the first call; the answer comes some calls later, as from a graphics chip.
 fn write(m: Matter&, out: u8[>..]&) -> bool {
+    if mute { return true; }
     if m.asked == 0 {
         m.shot.clear();
         binary::write_u32le(m.shot, m.recipes.len as! u32);
