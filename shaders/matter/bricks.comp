@@ -147,7 +147,7 @@ void need(int region, ivec3 pos, bool finer) {
 // counted, so that the sea can fill what is missing there, and knows how much too much there is (sea.comp). Near the edge matter has the size of the window's cells.
 // Answers true when the sea took it. size: the wanted size, in cells of level 0. rests: it does not move, so nothing takes it
 bool sea_took(ivec3 pos, ivec4 g, int region, int level, float cell, bool rests, inout float size) {
-    vec3 at_ = region_origin(region) + cell * (vec3(pos) * P20);
+    vec3 at_ = region_origin(region) + cell * (real_of(pos) * P20);
     int n = windows(), recipe = recipe_of(g.y), taker = -1;
     bool inside = false;
     for (int k = 0; k < n; k++) {
@@ -189,7 +189,7 @@ float larger(vec3 v) { v = abs(v); return v.x > v.y ? (v.x > v.z ? v.x : v.z) : 
 vec3 speed_tied(int s, ivec4 g, Level here) {
     int region = region_of(g.y);
     ivec3 was = link[TIES + tie_of(g.w) * TIE + TIE_WAS].xyz, now = state[s].xyz + (ivec3(region_key(region, 0).x, region_key(region, 1).x, region_key(region, 2).x) << 28);
-    return (60.0 * STEP_TIME * float(here.every)) * (vec3(now - was) * P20);
+    return (60.0 * STEP_TIME * float(here.every)) * (real_of(now - was) * P20);
 }
 bool moves(int s, ivec4 g, int level, Level here) {
     float most = MOVES_ALONE * STEP_TIME * float(here.every);                       // cells per step
@@ -231,7 +231,7 @@ void main() {
     if (!rests && age < AGE_MOST) g.z += 65536;         // who rests does not get older: nobody would count it while it sleeps
     state[s + 96] = g;
     Level here = level_of(level);
-    float size = here.cell * 16.0, wish = wanted(region_origin(region) + size * (vec3(pos) * P20));
+    float size = here.cell * 16.0, wish = wanted(region_origin(region) + size * (real_of(pos) * P20));
     if ((flag_ & HAS_SEA) != 0 && sea_took(pos, g, region, level, size, rests, wish)) { state[s + 96].x = 0; return; }
     float ratio = wish * exact_rcp(size);
     float reach = fastest_of(state[s + 16].xyz) * float(STEPS / here.every) + 2.5, a = (ratio - 1.875) * 8.0;
@@ -303,7 +303,7 @@ void main() {
     }
     int q = W_STIR + int(head.z) * 4, count = int(work[q + 3]);
     if (count > 0) {
-        vec3 all_ = vec3(float(int(work[q])), float(int(work[q + 1])), float(int(work[q + 2]))) * P22;
+        vec3 all_ = real_of(ivec3(work[q], work[q + 1], work[q + 2])) * P22;
         float most = MOVES_TOGETHER * STEP_TIME * float(level_of(region_level(region)).every) * float(count) * ((m & TIED_HERE) != 0u ? MOVES_TIED : 1.0);
         if (exact_dot(all_, all_) > most * most) atomicOr(work[table_at(side(), int(head.z)) + 2], MOVES_HERE);
         for (int a = 0; a < 4; a++) work[q + a] = 0u;
@@ -595,9 +595,12 @@ void main() {
     if (i >= BRICKS) return;
     if (t == 0) thin_ = 0u;
     int old = int(work[W_LIVES + (1 - side()) * BRICKS + i]);
-    if (t == 0 && i < int(work[W_LIVE + 1 - side()]) && brick[old * BRICK].y != uint(tick_) + 1u) {
-        int n = int(atomicAdd(work[W_FREE], 1u));
-        work[W_FREES + n] = uint(old);
+    if (t == 0) {
+        if (i < int(work[W_LIVE + 1 - side()]) && brick[old * BRICK].y != uint(tick_) + 1u) {
+            int n = int(atomicAdd(work[W_FREE], 1u));
+            work[W_FREES + n] = uint(old);
+        }
+        work[W_LIVES + (1 - side()) * BRICKS + i] = 0u;     // the list is not needed any more. What stayed in it would come up again in two ticks: a brick that is in the list twice
     }
     if (i >= int(work[W_LIVE + side()])) return;
     int slot = int(work[W_LIVES + side() * BRICKS + i]);

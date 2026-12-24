@@ -71,7 +71,7 @@ float sea_runs(int w, int side_) {
     int at_ = W_FLOW + (w - R_SEA) + side_ * 2, belongs = int(work[at_ + 1]);
     if (belongs <= 0) return 0.0;
     vec4 a = real(rule[w + 4]);
-    float deep = 0.25 * real(rule[w + 7]).w * a.w, share = float(int(work[at_])) * exact_rcp(float(belongs));        // weight x depth: the square of its speed
+    float deep = 0.25 * real(rule[w + 7]).w * a.w, share = real_of(int(work[at_])) * exact_rcp(real_of(belongs));        // weight x depth: the square of its speed
     share = share < -0.5 ? -0.5 : share > 0.5 ? 0.5 : share;
     return share * (deep * exact_rsq(deep));
 }

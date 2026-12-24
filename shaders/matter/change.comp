@@ -105,7 +105,7 @@ void join(int i, uvec4 place) {
         if (int(j) < i) { at[i].w = IS_GONE; return; }
         total += g.x; charge += state[value_of(int(j), 5)].w;
     }
-    float per = exact_rcp(float(total));
+    float per = exact_rcp(real_of(total));
     ivec3 f = ivec3(0), v = ivec3(0), ga = ivec3(0), gb = ivec3(0), gc = ivec3(0), d = ivec3(0), o = ivec3(0), t = ivec3(0);
     ivec2 r = ivec2(0);
     int cracks = 0;
@@ -129,15 +129,15 @@ void join(int i, uvec4 place) {
     b.mass = total >> 3;
     if (rest != 0 && place.z != 0u) { b.mass += 1; rest -= 8; }
     if (rest != 0) atomicAdd(work[account], uint(rest));
-    b.pos = (((b.pos >> 20) << 20) + near(vec3(f) * (P28 * 1048576.0)) + region_half(region) * 268435456 + 1) >> 1;
+    b.pos = (((b.pos >> 20) << 20) + near(real_of(f) * (P28 * 1048576.0)) + region_half(region) * 268435456 + 1) >> 1;
     b.kind = moved_kind(b.kind, to);
-    b.v = here.to_up * (P28 * vec3(v));
-    b.G.a = here.to_up_grad * (P26 * vec3(ga)); b.G.b = here.to_up_grad * (P26 * vec3(gb)); b.G.c = here.to_up_grad * (P26 * vec3(gc));
-    b.b.d = P26 * vec3(d); b.b.o = P26 * vec3(o);
-    b.J = P26 * float(r.x); b.heat = 0.000244140625 * float(r.y); b.charge = charge;
+    b.v = here.to_up * (P28 * real_of(v));
+    b.G.a = here.to_up_grad * (P26 * real_of(ga)); b.G.b = here.to_up_grad * (P26 * real_of(gb)); b.G.c = here.to_up_grad * (P26 * real_of(gc));
+    b.b.d = P26 * real_of(d); b.b.o = P26 * real_of(o);
+    b.J = P26 * real_of(r.x); b.heat = 0.000244140625 * real_of(r.y); b.charge = charge;
     b.wear = min(cracks >> 8, 65535);
     if ((b.extra & 0x40000000) != 0) b.extra = 0;         // what it remembers of its motion is in cells of its old level (law.glsl, blow)
-    if (t != ivec3(0)) b.extra = fibre_bits(exact_rsq(exact_dot(P26 * vec3(t), P26 * vec3(t)) + 1.0e-6) * (P26 * vec3(t)));
+    if (t != ivec3(0)) b.extra = fibre_bits(exact_rsq(exact_dot(P26 * real_of(t), P26 * real_of(t)) + 1.0e-6) * (P26 * real_of(t)));
     bit_store(i, b);
     at[i] = b.mass > 0 ? uvec4(place.y, 0u, 0u, uint(level + 1) | IS_ALIVE) : uvec4(0u, 0u, 0u, IS_GONE);
 }

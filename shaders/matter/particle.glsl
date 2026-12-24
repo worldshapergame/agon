@@ -208,15 +208,6 @@ void put(int j, Seen s, Corner c, int target, uint mark) {
     entry[j + 48] = uvec4(floatBitsToUint(s.D.b), s.warm);
     entry[j + 64] = floatBitsToUint(vec4(s.D.c, s.conduct));
 }
-Seen entry_load(int j, vec3 cell) {
-    j = entry_of(j, 0);
-    vec4 p = real(entry[j]), v = real(entry[j + 16]), a = real(entry[j + 32]), c = real(entry[j + 64]);
-    uvec4 b = entry[j + 48];
-    Seen s;
-    s.p = cell + p.xyz; s.mass = p.w; s.v = v.xyz; s.room = v.w;
-    s.D.a = a.xyz; s.D.b = uintBitsToFloat(b.xyz); s.D.c = c.xyz; s.warm = b.w; s.conduct = c.w;
-    return s;
-}
 int extra_entry(int target) {
     int n = int(atomicAdd(work[W_POOL + target], 1u));
     if (n >= POOL - 1) { atomicOr(work[W_FAULT], FAULT_POOL); return -1; }
@@ -273,7 +264,7 @@ void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, f
             if ((m & 5) == 5 && (xz > 0.1 || xz < -0.1)) continue;
             if ((m & 6) == 6 && (yz > 0.1 || yz < -0.1)) continue;
         }
-        Seen q = entry_load(j, first);
+        Seen q = s;                                     // not read back from entry[]: whether a chip sees there already what it has just written is not something to rest on
         for (int k = 0; k < w.have; k++) if ((m >> k & 1) != 0) { Wall a = wall_in(w, k, f); q = mirrored(q, a, wall_far(a, f), weight); }
         int e = extra_entry(target);
         if (e >= 0) put(e, q, c, target, mark | IS_IMAGE);

@@ -27,7 +27,7 @@ void main() {
     if (poured) { sum[cell_of(i)].x = 0; first = o.charge; o.charge = 0; }              // whatever comes in the list after its own brush
     Level here = level_of(level);
     float size = here.cell * 16.0;
-    vec3 p = region_origin(region) + size * (vec3(o.pos) * P20);
+    vec3 p = region_origin(region) + size * (real_of(o.pos) * P20);
     bool other = poured;
     for (int k = first; k < head.x; k++) {
         ivec4 a = link[L_ACTS + 1 + k * 4], b = link[L_ACTS + 2 + k * 4], c = link[L_ACTS + 3 + k * 4], d = link[L_ACTS + 4 + k * 4];
@@ -66,7 +66,7 @@ void main() {
             o.heat = fairly(l, w, warmed(l, w, o.heat, float(b.w) * P8), float(dice & 0xffffu) * P16);
             if (o.heat < 1.0) o.heat = 1.0;
         }
-        if (b.x == CHARGES) { float q = float(o.charge) + float(c.w); o.charge = q > 2.0e9 ? 2000000000 : q < -2.0e9 ? -2000000000 : o.charge + c.w; }
+        if (b.x == CHARGES) { float q = real_of(o.charge) + real_of(c.w); o.charge = q > 2.0e9 ? 2000000000 : q < -2.0e9 ? -2000000000 : o.charge + c.w; }
         if (b.x >= PUSH && !held(o.wear)) {             // strongest in the middle, nothing at the rim
             float back = intBitsToFloat(d.z), much = (1.0 - d2 * back * back) * exact_rcp(here.speed);
             vec3 by = b.x == PUSH ? intBitsToFloat(c.xyz) : (intBitsToFloat(c.x) * back) * to;
@@ -87,7 +87,7 @@ void main() {
     int region = region_of(state[value_of(i, 6)].y);
     float size = level_of(region_level(region)).cell * 16.0;
     uvec4 shapes = rule[R_HEAD + 4];
-    bool room = (sum[cell_of(i)].x >> eighth_of(pos) & 1) == 0 && ground_at(region_origin(region) + size * (vec3(pos) * P20), int(shapes.y), int(shapes.x)).d > 0.1 * size;
+    bool room = (sum[cell_of(i)].x >> eighth_of(pos) & 1) == 0 && ground_at(region_origin(region) + size * (real_of(pos) * P20), int(shapes.y), int(shapes.x)).d > 0.1 * size;
     if (room && (flag_ & HAS_LAND) != 0) {              // the world is not in that list, but its walls are known already
         Planes w = walls_of(cell_of(i));
         vec3 f = vec3(pos & 1048575) * P20;
