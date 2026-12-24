@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 00:40 UTC. Everything is committed; nothing runs in the background.
+Updated: 2026-12-24 01:16 UTC. Everything is committed; nothing runs in the background.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -25,9 +25,12 @@ Updated: 2026-12-24 00:40 UTC. Everything is committed; nothing runs in the back
   new test found on the way are gone: a ray that nearly touched ice saw thin sheets of it, and a brick could belong to two pages when bricks ran short.
 - **Sharp while moving:** at the phone's size and limits a picture on the way is nearly the one after standing still (0.04 to 1.4 of 255 apart; the
   most at 320 m/s; turning fast, up to 7 % of the pixels are two or more levels coarser for a moment). Cells stay about two pixels wide. Lists: 2,048 instead of 4,096 (8 MB less); if they ever run short, cells get wider as with bricks.
-- **Together with the others:** the common base on GitHub (`freebuff-base`, Agon v0.0.17, 141e64b) is merged into this branch, without conflicts. All 80 tests of all packages
-  were run on it (commit 3bf244a) and passed. After that came solid or liquid: 11 tests that it touches were run again and passed. The APK builds (3.48 MB; not
-  committed: landing makes it; not started on a phone). Close to the limit of 120 s on a busy computer: `world/live` (100 s), `world/pages_edits` (96 s), `world/rays` (90 s).
+- **Together with the others:** the world is in the common base on GitHub: `freebuff-base` = Agon v0.0.18 (7b5dc58), landed on 2026-12-24 with `scripts/land.py`: 82 of 82 tests passed, the
+  APK was built (3.48 MB, not started on a phone). The first two tries were stopped by one test each (`world/pages_edits`, see below, and `app/shell`, which tapped too early on a busy computer).
+  Close to the limit of 120 s on a busy computer: `world/pages_edits` (110 s), `world/live` (100 s), `world/rays` (90 s). So do nothing heavy beside a landing.
+- **Doors** (plan and how: `ws3-exact-edits-terrain-regions.md` §11): a cut exactly as thick as the wall leaves no skin: 0 of 400 rays stop (before 235), no pixel shows stone (before 2,841 of 3,200),
+  the sun falls through. `distance` tells the full room up to 1 m (50 cm in a door of 1 m, before 0 to 12.5). The body of the player walks through 9 kinds of openings, 27 of 27 times.
+  Tests: `world/flush`, `world/room`, `world/doors`.
 - **What was built is saved** (`src/world/region.goose`, plan and layout of the bytes: `ws3-storage.md`). Edits lie in regions; a region is
   written, read and compared on its own; every region and the whole world have a number that is always up to date. Removed edits keep their
   place in the order, also through a file. 100,000 edits: 56 bytes each, written in 20 to 30 ms, read in 300 to 460 ms. `world/regions`: in one go, region by region,
@@ -43,10 +46,9 @@ Updated: 2026-12-24 00:40 UTC. Everything is committed; nothing runs in the back
 
 **Not good yet**
 
-- **Openings (found on 2026-12-24, plan: `ws3-exact-edits-terrain-regions.md` §11).** A door cut out of a wall with a block exactly as thick as the wall keeps a skin
-  of stone: seen in the picture, and 235 of 400 rays stop there. And in every doorway `distance` says much less than it really is, so a body does not fit through.
-  `world/flush` measures both and only prints them.
-
+- **`world/pages_edits` fails now and then** (1 of 4 runs on 2026-12-24, "3 places wrong"): one free page said that nothing is within 18 of its cells, but at 16 cells there
+  was matter, 1.5 cells deep. The test looks at other pages in every run, so it is an old, rare flaw in what `shaders/world/blocks.comp` calls sure, not found yet. A ray could go through there.
+- In a tangle of 40 round cuts one question for the room costs up to 1.3 ms on a busy computer (usually 0.1 ms), a frame of the walking body up to 15 ms. In plain doors: below 2 ms.
 - **Far away:** white gravel is missing, borders of materials are jagged by 1 or 2 pixels, rims of ditches 200 m away have teeth of 1 to 3 pixels, thin
   overhangs are cut off. Cells are about as wide as a pixel there.
 - Very wide soft shadows (a ball 10 m up) have faint steps where a page ends: how near a ray to the sun passes something is known only in pages it enters.
