@@ -62,7 +62,7 @@ fn main() {
     }
     for i in 0..5 { print("  ", ABOVE[i], " on ", BELOW[i], ": ", gaps[i], " cm; middle of the upper one at ", high[i], " cm (37.5 is right); the upper one still from tick ", still[i], "; cracked ", cracked[i], " of 1024"); }
     print("asleep ", asleep, " of ", bits.len);
-    for i in 0..5 { assert(still[i] > 0 && still[i] <= (if i == 0 { 260 } else { 120 }) && cracked[i] == 0); }         // heavy iron on lighter granite trembles for four seconds; two would be right
+    for i in 0..5 { assert(still[i] > 0 && still[i] <= (if i == 0 { 140 } else { 120 }) && cracked[i] == 0); }         // two seconds are right; heavy iron on lighter granite needs 2.2. Until 2026-12-24 it was 3.4, and the limit 4.3
     for i in 0..5 { assert(abs(gaps[i] - 3.125) < 0.1 && abs(high[i] - gaps[i] + 3.125 - 37.5) < 0.9); }     // half a cell from middle to middle: they touch
     matter::solver_close(m);
     c_close();

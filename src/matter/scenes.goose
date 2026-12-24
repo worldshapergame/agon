@@ -15,6 +15,7 @@ struct Bit {                                   // one particle as decimals in SI
 let HELD: i32 = 0x80000000 as! i32;
 fn place_box(m: Matter&, level: i32, at: i64[3], count: i32[3], recipe: u32, kelvin: f64, speed: f64[3] = [0.0; 3], still: bool = false, piece: i32 = 0) -> i32 {       // piece: solids with different ones are two bodies (layout.glsl)
     let r = m.recipes[recipe];
+    if piece > m.pieces { m.pieces = piece; }                          // the next one that is poured gets another number
     let mass = half_up(r.rest_density as f64 / 1000.0 * 65536.0);
     let u = 16777216.0 / speed_of(level);
     let move: i32[3] = [half_up(speed[0] * u), half_up(speed[1] * u), half_up(speed[2] * u)];
@@ -225,7 +226,7 @@ fn check_in(m: Matter&, scene: i32, ticks: i32, mixed: bool) -> Work {
 // ── For the page "Check this phone" ─────────────────────────────────────────────────────────────
 
 // The hash that every device must get from check(scene, 40). Proven on two graphics drivers: docs/status/ws4.md.
-fn check_known(scene: i32) -> u64 { return if scene == 0 { 0xffa9bc0156378306 } else if scene == 1 { 0x271723c486c5e407 } else { 0x876f94700bc02f38 }; }
+fn check_known(scene: i32) -> u64 { return if scene == 0 { 0xbb18e48fe5c5c8b9 } else if scene == 1 { 0xc6b7f6cc0e91ae77 } else { 0x876f94700bc02f38 }; }
 // What matter really costs on this device: water, fire and solids at once, about 3,800 particles. Call cost_start once, then
 // cost_run(m, 8, 8), cost_run(m, 16, 8) and so on, and measure the time around each: divided by 8 it is the time of one tick.
 fn cost_start(m: Matter&) {

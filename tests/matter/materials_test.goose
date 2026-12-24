@@ -54,7 +54,9 @@ fn numbers_right(m: const matter::Matter&) {
     for &r in m.recipes { for level: i32 in 0..matter::LEVELS {
         let n = matter::resolve(m.recipes, r, level + matter::LOWEST, m.rules.heat_speed);
         for x, i in n { if i != 26 && i != 27 { assert(x == x && abs(x) < 1.0e20); } }                                      // 26, 27: numbers of recipes, as bits
-        assert(n[1] >= 0.0 && n[1] <= 1.5 && n[2] > 0.0 && n[2] <= 3.0 && n[3] >= 0.0 && n[3] <= 1.0);                       // shape, press, flow
+        assert(n[1] >= 0.0 && n[1] <= 1.5 && n[2] > 0.0 && n[2] <= 3.0);                       // shape, press
+        // flow: a liquid's is a share. For a solid it says how it springs (law.glsl): above 0 its springing dies out, below 0 it jumps back like rubber
+        assert(if r.shear_modulus > 0.0 { n[3] >= -2.6 && n[3] <= 4.0 } else { n[3] >= 0.0 && n[3] <= 1.0 });
         assert((n[1] > 0.0) == (r.shear_modulus > 0.0) && n[20] >= 0.0 && n[24] <= 1.0);
     } }
 }

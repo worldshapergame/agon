@@ -497,8 +497,10 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
         gfx::barrier();
         gfx::run_indirect(g.step[4 + heat], gfx::flat(push), g.work, (W_ARGS_NODES + s as u64 * 3) * 4);
         gfx::barrier();
-        gfx::run_indirect(g.step[15], gfx::flat(push), g.work, (W_ARGS_PAIR + s as u64 * 3) * 4);      // where two solids touch
-        gfx::barrier();
+        if m.pieces > 0 {                      // where two solids touch. While no solid has a number of its own, that and the wait are left out
+            gfx::run_indirect(g.step[15], gfx::flat(push), g.work, (W_ARGS_PAIR + s as u64 * 3) * 4);
+            gfx::barrier();
+        }
         gfx::run_indirect(g.step[last + heat], gfx::flat(push), g.work, W_ARGS * 4);
         gfx::run_indirect(g.step[last + heat + 5], gfx::flat(push), g.work, W_ARGS_BOTH * 4);
         if s < STEPS - 1 { sea_beside(m, push, s + 1); }

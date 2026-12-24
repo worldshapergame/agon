@@ -21,17 +21,17 @@ extern fn c_close() = "gfx_close";
 let BUDGET: f64 = 1.5;                         // ms per frame for matter and solids (docs/ARCHITECTURE.md §12)
 // Cycles of a core, lower and upper figure. In brackets: arithmetic; memory; bytes in slow memory
 let ENTER: f64 = 15.1;                         // step PASS=0, once per tick and particle (9.5; 15.0; 0)
-let STEP: f64[2] = [26.9, 46.4];               // step PASS=3 per particle and step (24.2; 18.1; 204, reckoned as 208)
-let HEAT: f64[2] = [36.1, 61.9];               // the first step of a tick, which also carries heat (31.5; 25.3; 272)
-let CELL: f64 = 22.9;                          // step PASS=1, arithmetic: per cell in use, three threads
+let STEP: f64[2] = [28.1, 47.6];               // step PASS=3 per particle and step (25.4; 18.1; 204, reckoned as 208)
+let HEAT: f64[2] = [36.8, 62.9];               // the first step of a tick, which also carries heat (32.2; 25.3; 280)
+let CELL: f64 = 23.4;                          // step PASS=1, arithmetic: per cell in use, three threads
 let ENTRY: f64 = 15.4;                         // and for each particle or image in it, with the waiting for the longest list
-let CELL_LINES: f64[2] = [39.3, 103.0];        // the same pass, memory: per cell, with 228 bytes per thread in slow memory
+let CELL_LINES: f64[2] = [40.6, 104.3];       // the same pass, memory: per cell, with 228 bytes per thread in slow memory
 let ENTRY_LINES: f64 = 5.5;                    // and for each particle or image
 let WARM: f64[2] = [1.4, 8.1];                 // step PASS=4, once per tick: per cell and per particle or image in it
-let NODE: f64 = 26.6;                          // step PASS=2 per node that somebody reads (21.9; 26.6 in the mean of the six steps; 0)
+let NODE: f64 = 28.3;                          // step PASS=2 per node that somebody reads (23.3; 28.3 in the mean of the six steps; 0), counted as if solids with numbers were near
 let AROUND: f64 = 8.4;                         // everything around the steps, per particle: marking, sorting, joining, counting (memory)
 let TELL: f64 = 1.5;                           // feel PASS=5 per particle, for probe: about 6 in every fourth tick (memory)
-let WAITS: f64 = 0.3;                          // ms for about 27 waits between passes: an assumption, 0.01 ms each
+let WAITS: f64 = 0.3;                          // ms for about 27 waits between passes: an assumption, 0.01 ms each. Six more, 0.06 ms, once solids have numbers (PASS=5): not here
 let CLOCK: f64 = 890000.0 * 7.0;               // cycles of all cores in a ms
 
 fn measure(m: matter::Matter&, name: const u8[:], water: bool, fire: bool, solids: bool, ticks: i32, small: bool = false) -> f64 {

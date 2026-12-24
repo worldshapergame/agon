@@ -34,6 +34,7 @@ struct Law {
 
 const float THIRD = 0.33333334;
 const float FOLLOW = 0.05;    // how fast the remembered volume of loose matter follows the measured one
+const float IN_PIECES = 0.99;    // damage from which on a bit is a loose piece. Not 1: it is kept as a whole number, and the largest is 0.99999
 const float STRETCHED = 0.1; // share of volume by which a whole solid may be larger than the grid sees it
 const float DAMP = 0.33333334;// takes ringing out of the volume
 const float AIR = 0.0096;     // 8 x density of air, relative to water: what everything is lighter by
@@ -126,7 +127,7 @@ Mat law_ask(Mat G, Sym b, float J, float damage, Law l, float slow) {
         R.b = Y.o.x * F.a + Y.d.y * F.b + Y.o.z * F.c;
         R.c = Y.o.y * F.a + Y.o.z * F.b + Y.d.z * F.c;
         R = plus(R, -mean(R));
-        if (l.flow != 0.0) {                            // springs back more, or less, than it was pressed
+        if (l.flow != 0.0 && damage < IN_PIECES) {          // springs back more, or less, than it was pressed; not rubble, that slides
             float more = springs(held_ * wide + l.shape * (exact_dot(R.a, G.a) + exact_dot(R.b, G.b) + exact_dot(R.c, G.c)),
                 3.0 * held_ * held_ + l.shape * l.shape * (exact_dot(R.a, R.a) + exact_dot(R.b, R.b) + exact_dot(R.c, R.c)), held_, l.flow);
             push = push + more * held_; R = scaled(R, 1.0 + more);
@@ -155,7 +156,7 @@ struct Kept { Sym b; float J, damage; };
 // fill: how full its surroundings are, measured on the grid; below 0: not measured in this step. fibre: direction of the fibre, length 1.
 Kept law_keep(Mat G, Kept k, float fill, vec3 fibre, Law l, float follow) {
     float grown = 1.0 + (G.a.x + G.b.y + G.c.z);
-    bool grains = is_grains(l), loose = grains || l.pull <= 1.0 || k.damage >= 1.0;
+    bool grains = is_grains(l), loose = grains || l.pull <= 1.0 || k.damage >= IN_PIECES;
     float back = k.J;
     k.J = k.J * grown;
     if (grains && k.J < back) {                          // first the grains close up again, then they push
