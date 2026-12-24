@@ -1,6 +1,6 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 00:54 UTC)
+## Handover (read this first; refreshed 2026-12-24, 01:49 UTC)
 
 | Number (all run on 2026-12-23 and 24) | Before this chat's work of the evening | Now |
 | --- | --- | --- |
@@ -53,7 +53,8 @@
   - **Lines of light under water are sharp** (earlier today): 0.980 of them in the right places in still water, 0.912 in moving water (1 is perfect)
 - **Not in these milliseconds:** waiting for memory outside the chip; a view full of water. That one costs 0.5 to 0.9 ms more, so it may go over 8.2
   (reckoned from single counts, not run). **No phone was measured**
-- **Not there yet from others** (looked at 00:36 on 2026-12-24, v0.0.17): WS2's data layer and WS3's `trace.glsl` are not in `freebuff-base`
+- **From others** (looked at 01:48): `freebuff-base` is at v0.0.18 now and has WS3's world with `trace.glsl`. It is not merged here yet: that comes next.
+  WS2's data layer (`src/data`) is not in it, nor is `matter::sun_way` (WS4)
 - **Next, in this order**
   0. The low sun: 9.1 … 10.0 ms have to get under 8.2. Of that 2.4 ms are rays to the sun (`sun.comp PASS=2`, `light.comp PASS=1`, 60 m). First idea: beams of
      8 × 8 pixels tell only from where on nothing is in the way; let them also tell where *everything* is in the shade of a far ridge
