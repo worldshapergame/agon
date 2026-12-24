@@ -1,0 +1,79 @@
+--- a/src/session/act.goose
++++ b/src/session/act.goose
+@@ -37,6 +37,7 @@
+ let SAY = rule_index("say");           let PEOPLE = rule_index("people");      let AWAKE = rule_index("awake_matter");
+ let PLAYERS = rule_index("players");   let HOTTEST = rule_index("hottest");    let AREA = rule_index("area");
+ let STRENGTH = rule_index("strength"); let RUN_SPEED = rule_index("run_speed");
++let GRAVITY = rule_index("gravity");   let AIR = rule_index("air_temperature");  let HEAT_SPEED = rule_index("heat_speed");  let SEA = rule_index("sea_level");      // for matter: hand_rules
+ 
+ fn right_number(r: Right) -> f64 { return match r { Owner => 0.0, Builder => 1.0, Player => 2.0, Watcher => 3.0 }; }
+ fn person(s: const Session&, who: core::PlayerId) -> const Person? {
+--- a/src/session/session.goose
++++ b/src/session/session.goose
+@@ -369,6 +369,14 @@
+ var late = matter::Late { .. };                                                 // only filled and emptied inside open_tick
+ var acts = matter::Acts { .. };                                                 // only inside run_tick
+ 
++// What the rules say about matter, before every step: a value from a saved world or from the command Rule counts, not the one of the data that was read last.
++// So matter calculates with the exact state, and that is the same on every device.
++fn hand_rules(s: const Session&, m: matter::Matter&) {
++    let old = m.rules;
++    var r = old;
++    r.gravity = s.rules[GRAVITY];  r.air_temperature = s.rules[AIR];  r.heat_speed = s.rules[HEAT_SPEED];  r.sea_level = s.rules[SEA];
++    if r.gravity != old.gravity || r.air_temperature != old.air_temperature || r.heat_speed != old.heat_speed || r.sea_level != old.sea_level { matter::set_rules(m, r); }
++}
+ // Guest: the host's mods have changed, and this device has not read the new data yet. No tick runs with other data than at the host. The host itself
+ // never waits, else everybody would stand still: it orders UseMods only when it has the data.
+ fn waits_for_data(s: const Session&) -> bool { return s.no_data && s.role == Role.Guest; }
+@@ -493,6 +501,7 @@
+             if !there || !held.loose { seat.holds = false;  continue; }
+             acts.joints.push(solid::Joint { b: seat.piece, kind: solid::JointKind.Hand, at: seat.to, to: seat.grip, force: s.rules[STRENGTH] as! i32, .. });
+         }
++        hand_rules(s, m);
+         matter::step(m, w, t, acts, logic::senses(c), s.rules[AWAKE] as! i32);
+         if s.run == Running.OneStep { s.run = Running.Off; }
+     }
+--- a/tests/session/toy/matter/matter.goose
++++ b/tests/session/toy/matter/matter.goose
+@@ -36,18 +36,21 @@
+ struct Result { tick: i64 = 0, kind: u8 = 0, id: u32 = 0, at: core::FinePos = core::FinePos { .. }, value: i64 = 0 }     // 0 reading, 1 brick, 2 event, 3 moved, 4 broken, 5 bent
+ struct Sum { tick: i64 = -1, value: u64 = 0 }
+ 
++struct Rules { gravity: f64 = 9.81, air_temperature: f64 = 293.15, heat_speed: f64 = 1.0, sea_level: f64 = 0.0 }
+ root struct Matter {
++    rules: Rules = Rules { .. }, told: i64 = 0,                         // told: how often it got other rules
+     awake: i32 = 0, recipes: MaterialRecipe[>..] = [], grains: Grain[>..<] = [], results: Result[>..<] = [], sums: Sum[16] = [Sum { .. }; 16],
+     budget: i32 = 0, calls: i64 = 0, asked: i64 = 0, shot: u8[>..] = [], steps: i64 = 0,
+ }
+ var slow = 0;                                                       // every so many calls the answer is still on its way
+ 
+ fn create(m: Matter&, most_awake: i32) {
+-    m.recipes.clear();  m.grains.clear();  m.results.clear();  m.budget = most_awake;  m.asked = 0;  m.shot.clear();  m.awake = 0;  m.steps = 0;
++    m.recipes.clear();  m.grains.clear();  m.results.clear();  m.budget = most_awake;  m.asked = 0;  m.shot.clear();  m.awake = 0;  m.steps = 0;  m.rules = Rules { .. };  m.told = 0;
+     for &s in m.sums { s = Sum { .. }; }
+     for name in ["water", "sand", "granite", "honey"] { m.recipes.push(MaterialRecipe { name: name, .. }); }
+ }
+ fn reload(m: Matter&, d: const data::Store&) {}
++fn set_rules(m: Matter&, r: Rules) { m.rules = r;  m.told += 1; }
+ let none = MaterialRecipe { .. };
+ fn recipe(m: const Matter&, id: u32) -> const MaterialRecipe& { if id >= m.recipes.len { return none; }  return m.recipes[id]; }
+ fn find(m: const Matter&, name: const u8[:]) -> u32, bool { for &r, i in m.recipes { if r.name == name { return i as! u32, true; } }  return 0, false; }
+--- a/tests/session/commands_test.goose
++++ b/tests/session/commands_test.goose
+@@ -241,8 +241,15 @@
+     let gravity, known = session::rule_number(s, "gravity");
+     assert(known && done(act(session::Command.Rule { rule: gravity, value: 1.62 })));
+     assert(session::rule(s, "gravity") == 1.62 && last().was == 9.81);
++    act(session::Command.Run { how: session::Running.On });                  // matter gets the rules with the next tick in which it moves
++    run(3);
++    let told = m.told;
++    assert(m.rules.gravity == 1.62 && m.rules.air_temperature == session::rule(s, "air_temperature") && m.rules.heat_speed == session::rule(s, "heat_speed") && m.rules.sea_level == session::rule(s, "sea_level"));
++    run(100);
++    assert(m.told == told);                                                 // and only when one has changed
+     undo(last().id);
+-    assert(session::rule(s, "gravity") == 9.81);
++    run(3);
++    assert(session::rule(s, "gravity") == 9.81 && m.rules.gravity == 9.81);
+     act(session::Command.Rule { rule: gravity, value: 1.0e9 });
+     assert(session::rule(s, "gravity") == 1000.0);                   // brought into range
+     assert(is(act(session::Command.Rule { rule: 9999, value: 1.0 }), session::Why.Limit));

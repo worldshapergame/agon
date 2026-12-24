@@ -90,7 +90,7 @@ fn nonsense(n: net::Net&) {
         if what == 1 { n.text.push(3);  for j in 0..4 { n.text.push(rand_int(pair::r, 256) as! u8); }  continue; }
         let orders = what < 5;
         var one: u8[>..] = [];
-        if !orders { one.push(rand_int(pair::r, 8) as! u8);  if one[0] == 4 { one.push(rand_int(pair::r, 6) as! u8); } }
+        if !orders { one.push(rand_int(pair::r, 15) as! u8);  if rand_int(pair::r, 3) == 0 { one[0] = 4; }  if one[0] == 4 { one.push(rand_int(pair::r, 11) as! u8); } }
         for j in 0..rand_int(pair::r, 80) { one.push(if rand_int(pair::r, 3) == 0 { rand_int(pair::r, 256) as! u8 } else { rand_int(pair::r, 4) as! u8 }); }
         n.text.push(if orders { 1 } else { 2 });
         let place = if orders { n.lists_start + n.lists.len - p.orders.base } else { net::out_end(p.parcels) };      // where the other side waits for more
@@ -167,4 +167,48 @@ fn ::main() {
     pair::come("and after all that");
     pair::acts = true;                                                      // only now: an Undo of the host may take back its own last deed, and that is the rule `players` above
     pair::play_on("and after all that", 300);
+    damaged_memory();
+    pair::play_on("and after that, too", 200);
+}
+// The host orders one rule, and nobody else does anything until it counts.
+fn order_rule(name: string, value: f32) {
+    let rule, there = session::rule_number(pair::s, name);
+    assert(there);
+    session::submit_world(pair::s, session::Command.Rule { rule: rule, value: value }, 0);
+    let acted = pair::acts;
+    pair::acts = false;
+    for i in 0..30 { pair::frame(); }
+    pair::acts = acted;
+    assert(session::rule(pair::s, name) == value);
+}
+// What mods remember, changed or cut by somebody who has the right key: it is taken whole or not at all, and never into what belongs to the session itself.
+fn damaged_memory() {
+    session::keep(pair::s, "mod:rain", "since noon");
+    session::keep(pair::s, "mod:score", "Ana 12, Ben 7");
+    var round: u8[>..] = [];
+    // the players of this test change rules at random: both rules are ordered to "no" first
+    order_rule("goes_on", 0.0);
+    order_rule("copies", 0.0);
+    session::begin_round(pair::s, -1);
+    assert(!session::memory_parcel(pair::s, pair::s2.me, round));           // nobody may go on without the owner, nobody may keep a copy: nobody needs it
+    order_rule("goes_on", 1.0);                                             // now the game itself sends what there is
+    session::keep(pair::s, "mod:rain", "since two");                         // so something new, for the round of this test
+    session::keep(pair::s, "mod:score", "Ana 12, Ben 9");
+    session::begin_round(pair::s, -1);
+    assert(session::memory_parcel(pair::s, pair::s2.me, round));
+    var taken = 0;
+    for i in 0..3000 {
+        var bad: u8[>..] = [];
+        bad.append(round);
+        for k in 0..1 + rand_int(pair::r, 3) { bad[1 + rand_int(pair::r, bad.len - 1)] = rand_int(pair::r, 256) as! u8; }
+        if i % 3 == 0 { bad.resize(1 + rand_int(pair::r, bad.len)); }
+        if session::take_parcel(pair::s2, pair::s2.me, bad) { taken += 1; }
+        session::use_memory(pair::s2);
+        for &k in pair::s2.keeps { assert(k.name.len > 0 && !session::is_own_section(k.name)); }
+    }
+    assert(session::take_parcel(pair::s2, pair::s2.me, round));
+    session::use_memory(pair::s2);
+    var rain: u8[>..] = [];
+    assert(session::kept(pair::s2, "mod:rain", rain) && rain[..] == "since two" && pair::s2.keeps.len == pair::s.keeps.len);
+    print("3000 damaged rounds of what mods remember: ", 3000 - taken, " refused, the others changed only what mods remember; nothing crashed");
 }
