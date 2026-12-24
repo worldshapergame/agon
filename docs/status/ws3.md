@@ -2,13 +2,19 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 11:52 UTC. **Landed in the base right after v0.0.29** (on the owner's word). The next landing again only on their word.
+Updated: 2026-12-24 12:26 UTC. **Not in the base yet.** The landing of 11:49 (on the owner's word) stopped at the test `mods/whole`: 151 tests, 1 failed, 77 not run. Nothing was landed; the base is still v0.0.29 (`dc95afe`).
+The failure is chance and not in this branch: see "For WS2" right below. The next landing starts on the owner's word: `setsid nohup python3 scripts/land.py > /tmp/land.txt 2>&1 &`.
+
+**For WS2: `tests/mods/whole_test.py` fails by chance in about 1 of 13 runs.** Every run plays in a random world. Line 38 measures at a fixed place, 500 m high, and in some worlds a mountain is higher there. Then "before" is negative and the check in line 230 fails.
+Measured with v0.0.29 and with this branch, the same lines from both: world 927596 (the one of the failed landing) gives -1.0736027 m, the exact number in the log. Of 5,000 random worlds 391 have rock at 500 m, 48 at 700 m, none at 1,000, 2,000 or 3,000 m.
+The cure, line 38: `fn place() -> agon::Pos {{ return agon::pos(100.0, 2000.0, 100.0); }}`. Tried in a copy of v0.0.29: "distance to the surface 1537.9231 -2.0 1537.9231", all 21 checks passed.
+A second, smaller thing: in a new folder, where the software driver has not stored any shaders yet, the same test stopped 2 of 2 times later on, "waited in vain" (lines 271 and 262), because one picture took up to 16.6 s while a shader was made. The third run passed. That was v0.0.29 without this branch.
 
 **For the owner, still untested:** a phone held sideways, and a quick turn in the first moment after the start (the first look is narrower now, so the land at the sides can be coarse for a moment). Neither has been run on the phone, virtual or real.
-**For WS6, still open after this landing:** `primary` is the longest piece of work now (0.4 to 0.7 s on the slow virtual phone). Not urgent; how to cut it is in "For WS6: exact lines".
+**For WS6, still open after the landing:** `primary` is the longest piece of work now (0.4 to 0.7 s on the slow virtual phone). Not urgent; how to cut it is in "For WS6: exact lines".
 
-**What came with it:** the first look at the land counts its work on the chip and makes only what the picture needs (v0.0.29 could still lose the chip there: "The newest version of WS6 in four worlds"); the land comes back after a crash of the driver; pieces are saved; falling, carrying and copying of pieces, which wait for WS8.
-**Tests before the landing:** 39 of 39 world tests on v0.0.29 (640 s). The landing runs the whole suite.
+**What comes with it:** the first look at the land counts its work on the chip and makes only what the picture needs (v0.0.29 could still lose the chip there: "The newest version of WS6 in four worlds"); the land comes back after a crash of the driver; pieces are saved; falling, carrying and copying of pieces, which wait for WS8.
+**Tests before the landing:** 39 of 39 world tests on v0.0.29 (640 s).
 **The search app for the real phone** has left the branch; it can still be had at the link in "One APK that searches by itself".
 
 **What kills the Adreno 810** is still not proven. The first real picture went to the chip as one piece of work; on the slow virtual phone that takes 2.0 to 8.3 s, by world, and the Adreno's driver ends a piece after 2 s. Only a run on the real phone decides.
@@ -38,7 +44,7 @@ Still open on WS6's branch (step 4 of the material list): water stays as hard as
 - **Sharp while moving:** at the phone's size and limits a picture on the way is nearly the one after standing still (0.04 to 1.4 of 255 apart; the
   most at 320 m/s; turning fast, up to 7 % of the pixels are two or more levels coarser for a moment). Cells stay about two pixels wide. Lists: 2,048 instead of 4,096 (8 MB less); if they ever run short, cells get wider as with bricks.
 - **Together with the others:** the world is in the common base on GitHub. `freebuff-base` = Agon v0.0.22 (325ba99), landed on 2026-12-24 at 04:08: 91 of 91 tests passed in 817 s, the APK was built (not started on a phone). In it: loose pieces (put down, turned, moved, solid, seen) and
-  the cure for slits in thin doors. **In the base since the landing after v0.0.29:** saving, falling, Flatten on pieces, land without a number (grey, not air), the same material on both halves from very far. **Do not land before the owner says so.** Then: `python3 scripts/land.py -m "World: pieces are saved and fall"`, started with
+  the cure for slits in thin doors. **On this branch, not yet in the base:** saving, falling, Flatten on pieces, land without a number (grey, not air), the same material on both halves from very far. **Do not land before the owner says so.** Then: `python3 scripts/land.py -m "World: pieces are saved and fall"`, started with
   `setsid nohup`, because a background command of the chat is ended after 30 minutes. This branch changes nothing outside the folders of WS3 any more.
 - **The 27 tests that the stopped landing skipped: all run on 2026-12-24, 04:28 to 04:43, all right now.** 26 were right at once: `halves index liquid live look memory moved pages pages_edits pieces preview rays rays_edits regions room saved sharp sharp_balls sharp_fly sharp_high smooth strokes sure thin truth view`.
   **`halves_edits` was wrong:** 16 of 21,440 places had another material on the processor (0, air) than on the chip (4094), 32 km deep in the ground, the shape was the same. The cause is old and also in the base: from cells of 262 km on, a place in the noise that frays the borders of materials
