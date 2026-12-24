@@ -36,18 +36,24 @@ fn compare(what: const u8[:]) {
 }
 // Where do people begin? The first one on the ground, a guest two metres beside, neither inside a hill nor high in the air.
 fn starts() {
-    var worst = 0.0;  var deepest = 0.0;  var highest = 0.0;  var low = 1.0e9;  var high = -1.0e9;
+    var buried = 0;  var lifted = 0.0;  var worst = 0.0;  var deepest = 0.0;  var highest = 0.0;  var low = 1.0e9;  var high = -1.0e9;
     for seed in 1..41 {
         session::begin_world(pair::s, pair::w, pair::m, pair::c, pair::d, seed as! u64, 0);
         let off = world::distance(pair::w, pair::s.start) / 65536.0 * 0.0625;
         worst = max(worst, abs(off));
         low = min(low, pair::s.start.cell.y * 0.0625);  high = max(high, pair::s.start.cell.y * 0.0625);
         for slot: u8 in 1..9 {
-            let free = world::distance(pair::w, session::beside(pair::s, slot)) / 65536.0 * 0.0625;
+            let at = session::beside(pair::s, slot);
+            let free = world::distance(pair::w, at) / 65536.0 * 0.0625;
             deepest = min(deepest, free);  highest = max(highest, free);
+            let there = session::room_near(pair::s, pair::w, at);
+            if !session::has_room(pair::w, there) { buried += 1; }
+            lifted = max(lifted, (there.cell.y - at.cell.y) * 0.0625);
         }
     }
-    print("40 worlds: they start at heights from ", low, " to ", high, " m, at most ", worst, " m from the ground; guests from ", deepest, " m (inside) to ", highest, " m (above it)");
+    print("40 worlds: they start at heights from ", low, " to ", high, " m, at most ", worst, " m from the ground");
+    print("two metres beside the host a guest would be from ", -deepest, " m inside to ", highest, " m above the ground; lifted by up to ", lifted, " m. Without room: ", buried, " of 320");
+    assert(buried == 0);
 }
 fn ::main() {
     assert(gfx::init(true));                                                  // matter lives on the chip

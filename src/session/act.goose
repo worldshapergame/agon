@@ -346,12 +346,27 @@ fn put_body(w: world::World&, p: const Person&) {
     let b = world::Piece { at: p.at, turn: heading(p.look[0]), loose: false, by: p.who, .. };
     world::set_piece(w, body(p.who), b);
 }
+// Is there room for somebody who stands here? A quarter of a metre around knees, belly and head. Every device asks the same and gets the same answer.
+fn has_room(w: const world::World&, at: core::FinePos) -> bool {
+    for up in [5, 14, 23] { if world::distance(w, core::FinePos { cell: plus(at.cell, core::CellPos { y: up, .. }), sub: at.sub }) < 262144 { return false; } }
+    return true;
+}
+// Nobody begins inside of a hill or a wall: beside the host the ground may be higher. Up to three metres higher, else where the host stands.
+fn room_near(s: const Session&, w: const world::World&, at: core::FinePos) -> core::FinePos {
+    for k in 0..13 {
+        let there = core::FinePos { cell: plus(at.cell, core::CellPos { y: k * 4, .. }), sub: at.sub };
+        if has_room(w, there) { return there; }
+    }
+    for &x in s.crowd { if x.hosting && has_room(w, x.at) { return x.at; } }
+    return at;
+}
 fn join(s: Session&, w: world::World&, o: const Order&, p: const Person&) {
     // Whoever leads was here all the time and only gets another name: place, body and the list of own actions stay.
     if p.hosting { for &x in s.crowd { if x.who.slot == p.who.slot && x.hosting { x.name = p.name;  return; } } }
     if person(s, p.who) != null { leave_world(s, w, p.who); }
     var n = copy(p);
     n.placed = o.tick;                                                      // their device starts here
+    n.at = room_near(s, w, p.at);
     var at = 0;
     while at < s.crowd.len && s.crowd[at].who.slot < p.who.slot { at += 1; }
     s.crowd.insert_at(at, n);
@@ -363,7 +378,7 @@ fn join(s: Session&, w: world::World&, o: const Order&, p: const Person&) {
     seat.next_entry = 1;
     let known = s.pieces.find_index() { it.hash == p.body };
     let content = if known >= 0 { s.contents[s.pieces[known].at..s.pieces[known].at + s.pieces[known].size] } else { s.contents[0..0] };
-    let b = world::Piece { at: p.at, turn: heading(p.look[0]), loose: false, by: p.who, .. };
+    let b = world::Piece { at: n.at, turn: heading(p.look[0]), loose: false, by: p.who, .. };
     world::add_piece(w, body(p.who), b, content);
 }
 fn leave_world(s: Session&, w: world::World&, who: core::PlayerId) {
