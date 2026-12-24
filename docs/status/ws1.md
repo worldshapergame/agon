@@ -2,15 +2,15 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 10:50 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 10:55 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where it stands, 2026-12-24, 10:37 to 11:37 UTC (no landing in this turn)
 
 | Job | State |
 | --- | --- |
-| All tests on the merged state | begins when the phone is off |
+| All tests on the merged state | running since 10:56 UTC |
 | The slow first start of 52.7 s | **the machine, not the game.** Evidence below |
-| The store when the driver hands back nothing | written, being measured |
+| The store when the driver hands back nothing | **done, tested:** nothing is written any more when the driver hands back up to 64 bytes. Before 163 ms in one start (middle; up to 2,720), now 1 to 2.5 ms. Table below |
 | Ready to land | `2967726` (source of TinyCC) is in. WS8's `07182ec` (old worlds open again) is in as `cc8672c` |
 
 **Why one first start took 52.7 s and others 37 s** (virtual Android 16, draws in software; the driver's own store emptied before each start, so all have the same work). A start has two parts: until the first real picture begins, the game works.
@@ -24,7 +24,7 @@ After that it only waits: the software driver makes machine code for the picture
 | 10:11 | old | | 7.5 | 40.7 | 48.2 |
 | 10:13 | new | | 6.2 | 31.4 | 37.6 |
 | 10:15 | new | | 6.5 | 30.0 | 36.5 |
-| 10:44 | new | phone just switched on; a test was compiling for its first seconds | 12.5 | 33.5 | 46.0 |
+| 10:44 | new | phone just switched on | 12.5 | 33.5 | 46.0 |
 | 10:45 | new | | 7.8 | 31.7 | 39.5 |
 | 10:46 | new | | 8.1 | 33.6 | 41.7 |
 | 10:48 | old | | 5.9 | 27.8 | **33.7** |
@@ -34,9 +34,25 @@ After that it only waits: the software driver makes machine code for the picture
 - **Load makes it long, tried on purpose:** with two busy programs on this computer the same start takes 55.0 s. The computer was then busy with 3.8 of its 4 processors, else with 2.9 to 3.1
 - **About 5 s more come from Android itself:** three starts were the first after the phone was switched on, and in all three the first picture began after 12 s instead of 6 to 9. At 10:44 the game used 0.24 of the phone's two processors, Android's own programs 1.79 (its
   screen, start page, installing, writing to the disk)
-- **The game's own log says the same:** the two large shaders took 2.3 and 2.3 s at 10:04, 1.8 and 2.1 s at 10:13. After the first picture it has no line about work until the second one
+- **The game's own log says the same:** the two large shaders took 2.3 and 2.3 s at 10:04, 1.8 and 2.1 s at 10:13. Between the first picture and the second one its log has one shader of 22 ms, nothing else
 - **What I cannot show:** who loaded the computer at 10:04. Nobody wrote the load down then, and I do not see the programs of others. From now on `phonestart.py --watch` writes it beside each start
 - **So: no fault of the game, closed.** What stays true: 30 to 40 s of waiting for the software driver are in every one of these starts, and say nothing about a real phone
+
+**What storing nothing costs, and what it costs now** (virtual Android 16; `native/vk/vk_pipeline.c`)
+
+| | Before | Now |
+| --- | --- | --- |
+| Reading the file at the start | 0.06 ms, 76 bytes | no file |
+| Writing it | 3 to 24 ms, only at the very first start (later its content is the same) | never |
+| Questions to the driver in one start | 4 to 11 rounds, two questions each | **1 question** |
+| All of it in one start | **58 to 2,720 ms, middle 163 ms** (15 starts); in 6 of the 15 more than a second | **1 to 2.5 ms** (3 starts: 2.5, 1.8, 1.1) |
+
+- **Saved: about 0.16 s in the middle, up to 2.7 s in the worst start.** A player hardly feels it: it is time of the thread that makes shaders, not of the picture, and the long waits come after the first picture
+- **Not the file was dear but the question.** The driver of the virtual phone answers only when it has finished the picture it is drawing, and in software that is about a second
+- **The rule:** up to 64 bytes hold no shader (the driver's own head has 32, the virtual phone gives 20, Mesa's driver for Adreno 36 before its first shader; with one small shader of ours it hands back 3,790 bytes or more, five tried). Then nothing is written, and the driver is asked again only
+  when four times as many shaders are made, and when the game ends. My first try asked again at twice as many: that fell into the first pictures and cost 866 and 881 ms, so I threw it away
+- **The Xiaomi keeps its store:** a driver that hands shaders back is asked and written exactly as before, from the first answer on. An old file with nothing in it is deleted at the next start
+- **Test:** `render/store`. A driver that hands back none: 6 shaders, no file, the old small file is gone. Then the same driver begins to hand them back while the game runs: the file is there with all six. And when it begins only at the end: there, too
 
 ### Where it stands, 2026-12-24, 09:49 to 10:49 UTC (no landing in this turn)
 
