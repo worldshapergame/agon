@@ -23,10 +23,12 @@ export fn agon_boot() -> bool {
     if !host::init() || !gfx::init(false) { return false; }
     let wide, high = host::pixel_size();
     if !mods::boot(all) || !ui::create(u) { return false; }
+    if LAND { let file = "cache/light.txt"; var notes: u8[>..] = []; host::storage_read(file, notes); render::care_begin(r, d, notes); world::limits(render::care_limits(r)); }        // how much this chip can do
     if LAND { render::early_open(r.early); }                  // the smallest one first: with it there is always something to see
     check::prepare(false);                                    // shaders are made one after the other: those behind the pages first, or the page Check this phone waits for all of the land's
     began_at = host::now_ms();  r.lean = true;                                        // the first picture waits only for what it needs
-    if LAND && !render::create(r, wide, high) { return false; }
+    if LAND && r.care.level < 2 && !render::create(r, wide, high) { return false; }
+    if LAND { said = r.care.level; say_step(); }
     audio::create(a); build::create(b); reload_all();
     var chip: u8[>..] = []; format(chip, gfx::device_info().name, "; "); gfx::driver(chip); app::chip(g, chip);
     wish = app::open(g);
@@ -92,7 +94,8 @@ export fn agon_frame_end() {
     ui::camera(u, view); player::draw(p, s, view, u);
     // Nothing of the land is calculated while nobody sees it, or while its shaders are still being made: it would be work in every picture, 69 MB, and taps lost while the first picture waits.
     frames += 1;
-    let ready = LAND && made() && app::in_world(g);           // (asked on the start page too: it begins to make them)
+    if LAND && render::care_broken(r) { other_step(false); }                  // a shader or an image that this driver cannot make
+    let ready = LAND && r.care.level < 2 && made() && app::in_world(g);           // (asked on the start page too: it begins to make them)
     // Without a graphics chip the first picture of the land holds everything up for seconds. So there a page keeps what was behind it before.
     let covered = app::shown(g) != app::Page.None && render::by_processor();
     if !w.ready { world::create(w, w.style, w.seed); }        // as prepare_frame does it: whoever asks for places in the world gets an answer, also before the first picture
@@ -101,11 +104,14 @@ export fn agon_frame_end() {
     if early() {
         let had = r.early.whole;
         if render::early_work(r, r.early, w, view, m.now, if had { 8.0 } else { 60.0 }) && !had { var line: u8[>..] = []; format(line, "land: first drawn by the processor, ", round(host::now_ms() - opened_at), " ms after Start, ", r.early.rays, " rays"); host::log(1, line); }
-        render::early_show(r.early, (line_at() + 70.0) / max(host::screen().h, 1.0));
+        render::early_show(r.early, if r.care.level == 2 { 0.0 } else { (line_at() + 70.0) / max(host::screen().h, 1.0) });
     }
     else if ready && !covered && !rests() {
         drew_at = host::now_ms();
-        how_long(); session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people(); picture = render::frame(r, w, m, c, view, dt);
+        how_long(); session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people();
+        if r.care.pictures == 0 && !r.care.held { note_step(true); }           // if this picture takes the whole game with it, the next start knows
+        picture = render::frame(r, w, m, c, view, dt);
+        match render::care_picture(r, picture.gpu_ms) { 1 => note_step(false), 2 => other_step(false), _ => {} }
     }
     else if !ready || !render::again(r) { check::behind(dt, app::room(g)); }
     ui::draw(u); gfx::frame_end();
@@ -114,7 +120,7 @@ export fn agon_frame_end() {
     keep();
     if mods::poll() { reload_all(); }                         // files saved, switches used, builds finished
 }
-export fn agon_close() { net::leave(n, s); if app::in_world(g) { session::save(s, w, m, c); } app::close(g, filled); host::close_app(); }
+export fn agon_close() { if LAND && r.care.pictures > 0 && !r.care.held { note_step(false); } net::leave(n, s); if app::in_world(g) { session::save(s, w, m, c); } app::close(g, filled); host::close_app(); }
 
 fn reload_all() {
     matter::reload(m, d); logic::reload(c, d); world::reload(w, d); session::reload(s, d); player::reload(p, d);
@@ -122,7 +128,7 @@ fn reload_all() {
 }
 // A world is open, no page lies over it, and the shaders of its picture are still being made: the first time that takes seconds on a fast phone and may
 // take minutes on a slow one. So the processor draws the land until then (src/render/early.goose), and a line says what is going on. Never a black screen.
-fn early() -> bool { return LAND && app::in_world(g) && app::shown(g) == app::Page.None && !(made() && (r.frame > 0 || render::early_seen(r.early))); }
+fn early() -> bool { return LAND && app::in_world(g) && app::shown(g) == app::Page.None && !(r.care.level < 2 && made() && (r.frame > 0 || render::early_seen(r.early))); }
 // The shaders of the first real picture are made. Nobody asks for the big ones of the world before something stands on the screen: with a chip that is the start page. A driver without a chip
 // may do nothing else while it makes one (that of the virtual phone: 3 s for each of the two), so there it is the land that the processor has drawn.
 fn made() -> bool {
@@ -136,6 +142,7 @@ var drew_at = 0.0;                var asked = false;                var frames: 
 fn wait_begins() { opened_at = host::now_ms();  entered = false;  drawn = 0;  counted = -1;  waited = false;  if LAND { render::early_again(r.early); } }
 fn line_at() -> f32 { return host::safe_insets().y + (if g.note.len > 0 { 108.0 } else { 12.0 }); }      // a note of `app` stands above: the line goes below it
 fn say_wait() {
+    if r.care.level == 2 { return; }                          // this picture stays
     let all = host::screen(); let made, many = render::made(r); let seconds = floor((host::now_ms() - opened_at) / 1000.0) as! i64;
     if made != counted { counted = made; var line: u8[>..] = []; format(line, "land: ", made, " of ", many, " shaders after ", seconds, " s"); host::log(1, line); }
     if seconds < 1 && made == many { return; }                // a phone that has them all needs no text. Else it stands in the first picture already: some drivers show no second one before all is made
@@ -213,10 +220,28 @@ fn keep() {
 var renewals: u32 = 0;
 fn again() {
     check::renewed();
+    let drawing = LAND && app::in_world(g) && !check::is_open() && (r.frame > 0 || r.care.pictures > 0);         // the land's picture was at work: less of it from now on
+    if drawing { render::care_lost(r); }
+    if LAND { other_step(true); }
     reload_all();
     if app::in_world(g) { open_world(false); wait_begins(); }
-    app::tell(g, "The graphics driver gave up\nAgon goes on from where the world was saved last.");
+    if !drawing { app::tell(g, "The graphics driver gave up\nAgon goes on from where the world was saved last."); }
 }
+// The light goes one step down (src/render/weak.goose): said in plain words, noted for the next start, and all that lies on the chip is made anew in the sizes of this step.
+fn say_step() { var line: u8[>..] = []; render::care_say(r, line); host::log(1, line); }
+fn note_step(begun: bool) { host::storage_write("cache/light.txt", render::care_notes(r, begun)); }
+fn other_step(lost: bool) {
+    let before = said;  said = r.care.level;
+    world::limits(render::care_limits(r));
+    if r.care.level < 2 { render::make_again(r); }
+    say_step();
+    if said == before { return; }
+    note_step(false);
+    app::tell(g, if said == 2 { "Simplest picture now\nThe graphics chip cannot do more: rough land, flat light, no shadows. Your world is safe." }
+        else if lost { "The picture is simpler now\nThe graphics driver gave up. Less detail, no mirrors. Your world is as last saved." }
+        else { "The picture is simpler now\nThis graphics chip is weak. Less detail, no mirrors, no light lines under water." });
+}
+var said: i64 = 0;
 // F11: the whole screen, F12: a picture of it. On a phone the system does both.
 var filled = false;               var shot: u32 = 0;                var shot_w: u32 = 0;               var shot_h: u32 = 0;
 fn keys() {

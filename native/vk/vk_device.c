@@ -168,6 +168,64 @@ static void describe_driver(void) {
                  vk.about.driverVersion, driver.driverName[0] ? ", " : "", driver.driverName, driver.driverInfo[0] ? ", " : "", driver.driverInfo);
 }
 
+// Tests: AGON_WEAK=250,512 makes any driver a weak one. A piece of work that takes longer than 250 ms loses the chip, as the watchdog of a phone's
+// driver does it, and there are 512 MB of memory and no more; buffers, workgroups and pictures are as small as Android allows. 0: that one stays as it is.
+static void weak_read(void) {
+    const char *text = SDL_getenv("AGON_WEAK"), *comma = text ? strchr(text, ',') : NULL;
+    if (!text) return;
+    vk.weak.longest_ms = SDL_atoi(text);
+    vk.weak.memory = comma ? (uint64_t)SDL_atoi(comma + 1) << 20 : 0;
+    if (!vk.weak.memory) return;
+    VkPhysicalDeviceLimits *l = &vk.about.limits;
+    for (uint32_t i = 0; i < vk.memory.memoryHeapCount; i++) vk.memory.memoryHeaps[i].size = SDL_min(vk.memory.memoryHeaps[i].size, vk.weak.memory);
+    vk.largest_piece = SDL_min(vk.largest_piece, vk.weak.memory);
+    l->maxStorageBufferRange = SDL_min(l->maxStorageBufferRange, 128u << 20);
+    l->maxComputeWorkGroupInvocations = SDL_min(l->maxComputeWorkGroupInvocations, 128);
+    l->maxComputeSharedMemorySize = SDL_min(l->maxComputeSharedMemorySize, 16384);
+    l->maxImageDimension2D = SDL_min(l->maxImageDimension2D, 4096);
+    l->maxImageDimension3D = SDL_min(l->maxImageDimension3D, 512);
+}
+
+// What the driver would still give of a heap; 0: it does not say
+static uint64_t heap_free(uint32_t i) {
+    VkPhysicalDeviceMemoryBudgetPropertiesEXT budget = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT };
+    VkPhysicalDeviceMemoryProperties2 all = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, .pNext = &budget };
+    if (!has_extension(vk.physical, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME)) return 0;
+    vkGetPhysicalDeviceMemoryProperties2(vk.physical, &all);
+    uint64_t left = budget.heapBudget[i] > budget.heapUsage[i] ? budget.heapBudget[i] - budget.heapUsage[i] : 0;
+    return vk.weak.memory ? SDL_min(left, vk.weak.memory) : left;
+}
+
+// What this chip can do, for whoever reads the log of a phone that is not here. The same numbers are in gfx::device_info.
+static void ask_limits(void) {
+    VkPhysicalDeviceMaintenance3Properties third = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_3_PROPERTIES };
+    VkPhysicalDeviceSubgroupProperties together = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES, .pNext = &third };
+    VkPhysicalDeviceProperties2 about = { .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &together };
+    vkGetPhysicalDeviceProperties2(vk.physical, &about);
+    vk.largest_piece = third.maxMemoryAllocationSize;
+    weak_read();
+    const VkPhysicalDeviceLimits *l = &vk.about.limits;
+    for (uint32_t i = 0; i < vk.memory.memoryHeapCount; i++) {
+        char kinds[200] = "";
+        for (uint32_t k = 0; k < vk.memory.memoryTypeCount; k++) {
+            VkMemoryPropertyFlags f = vk.memory.memoryTypes[k].propertyFlags;
+            if (vk.memory.memoryTypes[k].heapIndex != i) continue;
+            SDL_snprintf(kinds + strlen(kinds), sizeof kinds - strlen(kinds), "%s%u:%s%s%s%s", kinds[0] ? " " : "", k, f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT ? "chip" : "",
+                         f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT ? "+seen" : "", f & VK_MEMORY_PROPERTY_HOST_CACHED_BIT ? "+cached" : "",
+                         f & ~(VkMemoryPropertyFlags)15 ? "+special" : "");
+        }
+        host_logf(1, "chip can: memory %u of %u: %u MB, %u MB free, kinds %s", i + 1, vk.memory.memoryHeapCount, (unsigned)(vk.memory.memoryHeaps[i].size >> 20), (unsigned)(heap_free(i) >> 20), kinds);
+    }
+    host_logf(1, "chip can: a buffer of %u MB, one piece of memory of %u MB, %u pieces; a workgroup of %u calls (%u x %u x %u) with %u bytes together, %u x %u x %u groups at once, subgroups of %u",
+              l->maxStorageBufferRange >> 20, (unsigned)SDL_min(vk.largest_piece >> 20, 0xffffffffu), l->maxMemoryAllocationCount, l->maxComputeWorkGroupInvocations, l->maxComputeWorkGroupSize[0],
+              l->maxComputeWorkGroupSize[1], l->maxComputeWorkGroupSize[2], l->maxComputeSharedMemorySize, l->maxComputeWorkGroupCount[0], l->maxComputeWorkGroupCount[1], l->maxComputeWorkGroupCount[2],
+              together.subgroupSize);
+    host_logf(1, "chip can: in one shader %u buffers, %u pictures to write, %u to read; pictures of %u, cubes of %u, %u bytes pushed; a tick of its clock is %.2f ns (%u bits)",
+              l->maxPerStageDescriptorStorageBuffers, l->maxPerStageDescriptorStorageImages, l->maxPerStageDescriptorSampledImages, l->maxImageDimension2D, l->maxImageDimension3D, l->maxPushConstantsSize,
+              (double)l->timestampPeriod, vk.stamp_bits);
+    if (vk.weak.longest_ms || vk.weak.memory) host_logf(2, "test: a weak driver. Work of more than %d ms loses the chip (0: never), memory ends at %u MB (0: as it is)", vk.weak.longest_ms, (unsigned)(vk.weak.memory >> 20));
+}
+
 static bool open_device(void) {
     VkPhysicalDevice all[16];
     uint32_t count = 16;
@@ -200,6 +258,7 @@ static bool open_device(void) {
     describe_driver();
     vk.family = (uint32_t)find_family(vk.physical, &vk.stamp_bits);
     vkGetPhysicalDeviceMemoryProperties(vk.physical, &vk.memory);
+    ask_limits();
     float priority = 1;
     VkDeviceQueueCreateInfo queue = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = vk.family, .queueCount = 1, .pQueuePriorities = &priority };
     VkPhysicalDeviceFeatures features = { .robustBufferAccess = VK_TRUE, .shaderStorageImageExtendedFormats = VK_TRUE };
@@ -279,6 +338,7 @@ void device_again(void) {
     static Uint64 lately[6];                            // when it happened
     Uint64 now = SDL_GetTicks(), sixth = lately[renewals % 6];
     lately[renewals % 6] = now;
+    frames_say_lost();
     bool often = renewals >= 6 && now - sixth < 60000 && !SDL_getenv("AGON_LOSE");
     host_logf(3, "the graphics driver gave up; opening the chip again (%u)", renewals + 1);
     renewals++;
@@ -298,7 +358,14 @@ void gfx_device_info(DeviceInfo *out) {
     out->driver = vk.about.driverVersion;
     out->discrete = vk.about.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
     for (uint32_t i = 0; i < vk.memory.memoryHeapCount; i++)
-        if (vk.memory.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) out->memory += vk.memory.memoryHeaps[i].size;
+        if (vk.memory.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) { out->memory += vk.memory.memoryHeaps[i].size; out->free += heap_free(i); }
+    const VkPhysicalDeviceLimits *l = &vk.about.limits;
+    out->largest_buffer = l->maxStorageBufferRange;
+    out->largest_piece = vk.largest_piece;
+    out->group = l->maxComputeWorkGroupInvocations;
+    out->shared = l->maxComputeSharedMemorySize;
+    out->side_2d = l->maxImageDimension2D;
+    out->side_3d = l->maxImageDimension3D;
 }
 
 void gfx_close(void) {

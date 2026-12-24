@@ -13,6 +13,7 @@
       "paths": 8192,                // so many paths of sunlight go by way of them, in each frame
       "caustic_frames": 96,         // so many frames count in the light they bring
       "caustic_moving_frames": 1,   // and where it changes
+      "extras": 1,                  // mirrors in water and glass, light that goes on from wall to wall, lines of light under water; 0: none of them
     },
   },
 }

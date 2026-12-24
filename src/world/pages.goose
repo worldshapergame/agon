@@ -265,6 +265,7 @@ fn look_around(view: const core::View&) {
         gfx::barrier();
         sweep();
         work();
+        gfx::flush();                          // (WS6) each round by itself: all twelve in one piece of work are too long for a phone's driver, and it gives up
     }
     allow(1);
 }

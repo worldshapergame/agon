@@ -20,6 +20,7 @@ import .people;
 import .display;
 import .early;
 import .light;
+import .weak;
 import .stand_in;
 namespace render;
 
@@ -79,6 +80,8 @@ root struct Renderer {
     people: People = People { .. },                            // the bodies of the other players (people.goose)
     given: data::Row<Ground>[>..] = [],                        // light/ground.json: what light does with a ground, by its name
     grounds: Dressed[>..] = [],                                // the materials of the land, with numbers and looks of their own (land.goose)
+    care: Care = Care { .. }, low: Quality = Quality { short_side: 540, extras: 0, .. }, weak: Weak = Weak { .. },          // what a weak chip gets (weak.goose)
+    short: bool = false, bytes: u64 = 0,                       // there was no memory for something; what all buffers and images take
     lean: bool = false,                                        // begin with the shaders that a first picture needs, make the others later
     early: Early = Early { .. },                               // the picture that the processor draws until all shaders are made (early.goose)
 }
@@ -99,7 +102,7 @@ fn add_ray(r: Renderer&, name: const u8[:], shader: const u8[:]) {
 }
 // Once in every frame: the next of the shaders that came later. True once, when the last one is made
 fn make_more(r: Renderer&) -> bool {
-    if !r.lean || !warm(r) { return false; }
+    if !r.lean || quality_of(r).extras == 0 || !warm(r) { return false; }
     for &p in r.passes {
         if !p.off { continue; }
         if p.pipeline.generation == 0 {
@@ -109,6 +112,7 @@ fn make_more(r: Renderer&) -> bool {
         }
         let done, worked = gfx::is_ready(p.pipeline);
         if !done { return false; }                             // one at a time
+        if !worked { r.lean = false; return false; }           // a driver that cannot make it: the picture stays without, as it was so far
         let word, number, two = split_once(p.name, ' ');
         if !two || p.name == "learn 1" || p.name == "caustics 2" {            // the parts of one thing begin together
             for &x in r.passes { let its, other, more = split_once(x.name, ' '); if its == word { x.off = false; } }
@@ -140,24 +144,44 @@ fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
     add_own(r, "meter", "render/tone.comp PASS=1");
     add_own(r, "tone", "render/tone.comp PASS=0");
     add_own(r, "final", gfx::graphics("render/final.vert", "render/final.frag"));
-    r.facts = gfx::buffer(16 * 15 + 32 * 5 + 64);
-    r.looks = gfx::buffer(64 * (MOST_LOOKS + 1) as u64);
-    r.bodies = gfx::buffer(16 + 32 * 32 + 32 * 256);
-    r.orders = gfx::buffer(32 * (16 * 32 * 4 + 32 * 2));
-    r.memory = gfx::buffer(16 + 32 + 131072 * 36);
-    r.listed = gfx::buffer(16 + MOST_LEARNS as u64 * 4);
-    r.cells = gfx::buffer(16 + CELLS as u64 * 40);
-    r.tiles = gfx::buffer(16 + 384 * 32 + 24576 * 4);
+    if quality_of(r).extras == 0 { leave_out(r); }
+    make_things(r);
+    resize(r, pixel_w, pixel_h);
+    return true;
+}
+// Another step of the light (weak.goose), or the driver gave up and everything on the chip is gone: all buffers and images once more, as this step needs them
+fn make_again(r: Renderer&) {
+    if r.passes.len == 0 { return; }
+    if quality_of(r).extras == 0 { leave_out(r); }
+    make_things(r);
+    if r.outer[0] > 0 { destroy_images(r); }
+    r.outer = [0; 2];
+    r.metered.clear();                                         // those readings never come
+    r.looks_changed = true;  r.stand_in_changed = true;  r.air_made = false;  r.sky_made = false;  r.cube_for = [0.0; 4];
+    resize(r, r.window[0], r.window[1]);
+}
+// What does not depend on the window. The sizes are what the light of this step needs; none comes near what a chip has to allow for one buffer (128 MB)
+fn thing(r: Renderer&, bytes: u64) -> gfx::Handle { let t = gfx::buffer(bytes);  if t.generation == 0 { r.short = true; }  r.bytes += bytes;  return t; }
+fn make_things(r: Renderer&) {
+    for t in [r.facts, r.looks, r.bodies, r.orders, r.memory, r.listed, r.cells, r.tiles, r.cube, r.showing, r.meter, r.sky_table, r.gloss] { if t.generation != 0 { gfx::destroy(t); } }
+    r.short = false;
+    r.bytes = 0;
+    r.facts = thing(r, 16 * 15 + 32 * 5 + 64);
+    r.looks = thing(r, 64 * (MOST_LOOKS + 1) as u64);
+    r.bodies = thing(r, 16 + 32 * 32 + 32 * 256);
+    r.orders = thing(r, 32 * (16 * 32 * 4 + 32 * 2));
+    r.memory = thing(r, 16 + 32 + 131072 * 36);
+    r.listed = thing(r, 16 + MOST_LEARNS as u64 * 4);
+    r.cells = thing(r, 16 + CELLS as u64 * 40);
+    r.tiles = thing(r, 16 + 384 * 32 + 24576 * 4);
     r.cube = gfx::texture(gfx::TextureInfo { width: 32, height: 32, depth: 32 });
-    r.showing = gfx::buffer(size_of_showing());
-    r.meter = gfx::buffer(METERED as u64 * 4);
+    r.showing = thing(r, size_of_showing());
+    r.meter = thing(r, METERED as u64 * 4);
     r.sky_table = gfx::texture(gfx::TextureInfo { width: 24, height: 48 * 4 });
     r.gloss = gfx::texture(gfx::TextureInfo { width: GLOSS_STEPS as u32, height: GLOSS_STEPS as u32 });
     var table: u16[4 * 32 * 32] = [0; 4 * 32 * 32];
     for row in 0..GLOSS_STEPS { for column in 0..GLOSS_STEPS { for v, k in gloss_entry(row, column) { table[(row * GLOSS_STEPS + column) * 4 + k] = half_of(v); } } }
     gfx::write_texture(r.gloss, bytes_of(table));
-    resize(r, pixel_w, pixel_h);
-    return true;
 }
 
 // The nearest number of 16 bits, for one from 0 to 60,000
@@ -168,19 +192,35 @@ fn half_of(v: f32) -> u16 {
     return ((power as i64 + 14) * 1024 + steps) as u16;
 }
 
+// The parts that a picture can do without are left out from now on; make_more brings them back
+fn leave_out(r: Renderer&) { for &p in r.passes { if comes_later(p.name) { p.off = true; } }  r.lean = true; }
+
+fn images_of(r: const Renderer&) -> gfx::Handle[20] {
+    return [r.quads, r.far, r.surface, r.tint, r.motion, r.bounce, r.settled[0], r.settled[1], r.settled_facts[0], r.settled_facts[1], r.joined, r.start, r.closer, r.sun_ends[0], r.sun_ends[1], r.picture[0], r.picture[1], r.known[0], r.known[1], r.turned];
+}
+fn destroy_images(r: Renderer&) { for t in images_of(r) { if t.generation != 0 { gfx::destroy(t); } } }
+
 fn resize(r: Renderer&, pixel_w: i32, pixel_h: i32) {
     if pixel_w <= 0 || pixel_h <= 0 { return; }
+    let q = quality_of(r);
+    let chip = gfx::device_info();
     r.window = [pixel_w, pixel_h];
     // More pixels than these are not seen on a phone (docs/ARCHITECTURE.md §7.1)
-    let part = min(1.0, (max(r.quality.short_side, 16) as f64) / min(pixel_w, pixel_h));
+    let most = if chip.side_2d > 0 { (chip.side_2d as f64) / max(pixel_w, pixel_h) } else { 1.0 };
+    let part = min(1.0, min((max(q.short_side, 16) as f64) / min(pixel_w, pixel_h), most));
     let w = max(16, round(pixel_w * part) as i32);
     let h = max(16, round(pixel_h * part) as i32);
-    let iw = clamp(ceil(w * r.quality.scale / 2.0) as i32 * 2, 16, max(w, 16));              // even: four pixels share a ray for bounced light
-    let ih = clamp(ceil(h * r.quality.scale / 2.0) as i32 * 2, 16, max(h, 16));
-    if r.outer == [w, h] && r.inner == [iw, ih] { return; }
-    if r.outer[0] > 0 {
-        for t in [r.quads, r.far, r.surface, r.tint, r.motion, r.bounce, r.settled[0], r.settled[1], r.settled_facts[0], r.settled_facts[1], r.joined, r.start, r.closer, r.sun_ends[0], r.sun_ends[1], r.picture[0], r.picture[1], r.known[0], r.known[1], r.turned] { gfx::destroy(t); }
+    var scale = q.scale;
+    var iw: i32 = 0;
+    var ih: i32 = 0;
+    loop {
+        iw = clamp(ceil(w * scale / 2.0) as i32 * 2, 16, max(w, 16));          // even: four pixels share a ray for bounced light
+        ih = clamp(ceil(h * scale / 2.0) as i32 * 2, 16, max(h, 16));
+        if chip.largest_buffer == 0 || scale < 0.11 || iw as u64 * ih as u64 * 28 <= min(chip.largest_buffer, chip.largest_piece) { break; }     // `turned`, the largest of them all
+        scale *= 0.9;
     }
+    if r.outer == [w, h] && r.inner == [iw, ih] { return; }
+    if r.outer[0] > 0 { destroy_images(r); }
     r.outer = [w, h];
     r.inner = [iw, ih];
     fn image(size: i32[2], format: gfx::Format) -> gfx::Handle { return gfx::texture(gfx::TextureInfo { width: size[0] as u32, height: size[1] as u32, format: format }); }
@@ -202,6 +242,7 @@ fn resize(r: Renderer&, pixel_w: i32, pixel_h: i32) {
         r.known[i] = image(r.inner, gfx::Format.R16f);
     }
     r.turned = gfx::buffer(iw as u64 * ih as u64 * 28);
+    for t in images_of(r) { if t.generation == 0 { r.short = true; } }
     r.began = r.frame;
 }
 
@@ -234,6 +275,9 @@ fn reload(r: Renderer&, d: const data::Store&) {
     read_light(d, "eye", r.sight);
     read_light(d, "look", r.look);
     read_light(d, "quality", r.quality);
+    read_light(d, "low", r.low);
+    read_light(d, "weak", r.weak);
+    if quality_of(r).extras == 0 && r.passes.len > 0 { leave_out(r); }
     data::table(d, "light/ground", r.given);                   // (here and not in `dress`: scripts/check_moddable.py looks at what `reload` reads)
     r.air_made = false;
     r.sky_made = false;
@@ -277,6 +321,7 @@ fn run_pass(r: const Renderer&, name: const u8[:], x: u32, y: u32 = 1, z: u32 = 
     gfx::run(begin_pass(r, name), nothing, x, y, z);
     gfx::barrier();
     run_added(r, name);
+    if in_pieces(r) { gfx::flush(); }                                          // many short pieces of work: a phone's driver gives up on one that takes too long
 }
 fn run_added(r: const Renderer&, name: const u8[:]) {
     let nothing: u8[] = [];
@@ -348,7 +393,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     let moved = core::metres(r.last_view.anchor, view.anchor);
     let air = air_of(r.sky);
     let wide_air = color_of(air.air + air.haze);
-    let q = r.quality;
+    let q = quality_of(r);
     let learns = clamp(q.learns, 1, MOST_LEARNS) as u32;
     let searches = clamp(q.searches, 1, 24576) as u32;
     let paths = max(q.paths, 0) as u32;
@@ -367,6 +412,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
         sun_across: four(across, 0.0), sun_along: four(cross(sun_to, across), 0.0),
         keeps: [q.still_frames, q.moving_frames, q.bounce_frames, q.caustic_frames], work: [learns, searches, paths, max(q.caustic_moving_frames, 1.0) as! u32],
     }];
+    if in_pieces(r) { gfx::flush(); }                                          // what the world and the matter have asked for
     gfx::write_buffer(r.facts, 0, bytes_of(facts));
     if !r.shows_stand_in { let all = [r.people]; gfx::write_buffer(r.bodies, 0, bytes_of(all)); }
     else if r.stand_in_changed { let all = [r.stand_in]; gfx::write_buffer(r.bodies, 0, bytes_of(all)); r.stand_in_changed = false; }

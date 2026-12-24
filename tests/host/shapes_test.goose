@@ -23,7 +23,7 @@ fn main() {
     events.push(host::RawEvent { kind: 99 });            // C adds behind what is already there
     c_fill(events, window, pair, hash, handle, device, times);
     assert(size(events[0]) == 61 && size(window) == 41 && size(pair) == 8 && size(hash) == 32);
-    assert(size(handle) == 8 && size(device) == 82 && size(times[0]) == 29);
+    assert(size(handle) == 8 && size(device) == 122 && size(times[0]) == 29);
 
     assert(events.len == 4 && events[0].kind == 99);
     let e = events[1];
@@ -38,7 +38,8 @@ fn main() {
     for i in 0..32 { assert(hash.bytes[i] == 200 + i); }
     assert(handle.index == 11 && handle.generation == 0xFFFFFFF0);
     assert(device.name == "Adreno (TM) 750" && device.vendor == 0x5143 && device.driver == 0xF0000001 && device.discrete);
-    assert(device.memory == 0x123456789ABC);
+    assert(device.memory == 0x123456789ABC && device.free == 0x23456789ABCD && device.largest_buffer == 0x3456789ABCDE && device.largest_piece == 0x456789ABCDEF);
+    assert(device.group == 1024 && device.shared == 32768 && device.side_2d == 16384 && device.side_3d == 2048);
     assert(times.len == 2 && times[0].name == "a name with 24 letters.." && times[0].ms == 0.25 && times[1].name == "matter" && times[1].ms == 1.25);
 
     let wrong = c_same(events[2], window, handle, device, times[0], "Grüße"[..5]);

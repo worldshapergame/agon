@@ -17,6 +17,7 @@ struct Quality {                                       // light/: `quality`
     paths: i32 = 8192,                                 // so many paths of sunlight go by way of them in each frame
     caustic_frames: f32 = 96.0,                        // so many frames count in the light they bring
     caustic_moving_frames: f32 = 1.0,                  // and where that changes
+    extras: i32 = 1,                                   // 0: no mirrors in water and glass, no light that is learned, no light by way of water
 }
 let MOST_LEARNS: i32 = 16384;                          // what the lists on the graphics chip hold
 let CELLS: u32 = 131072;                               // of sunlight by way of water, glass and mirrors: as in shaders/render/caustics.glsl
@@ -74,6 +75,7 @@ fn describe(s: const Quality&, name: const u8[:]) -> data::Field {
     if name == "paths" { return field(data::Unit.None, 0.0, 262144.0, "Caustics", "So many paths of sunlight go by way of them in each frame; 0: none"); }
     if name == "caustic_frames" { return many(1.0, 1000.0, "Caustics", "So many frames count in the light they bring"); }
     if name == "caustic_moving_frames" { return many(1.0, 100.0, "Caustics", "So many frames count where that light changes"); }
+    if name == "extras" { return field(data::Unit.None, 0.0, 1.0, "Light", "1: mirrors in water and glass, light that goes on from wall to wall, lines of light under water. 0: none of them, for weak chips"); }
     return data::Field { .. };
 }
 

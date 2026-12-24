@@ -52,6 +52,7 @@ typedef struct {
     bool swapped;                                       // blue comes first
 } Ticket;
 static struct { Ticket *list; int count, room; } tickets;
+static struct { double ms; char names[60]; } longest;
 static uint32_t last_ticket;                            // no number is used twice, not even after a lost device
 typedef struct { uint64_t serial; VkBuffer buffer; VkImage image; VkImageView view; Piece piece; Pipeline *pipeline; } Dying;
 static struct { Dying *list; int count, room; } dying;
@@ -137,6 +138,13 @@ static void gather(Stamps *t) {
         if (k == MOST_PASSES) break;
         if (k == gathering.count) gathering.list[gathering.count++] = one;
         gathering.list[k].ms += (float)((double)((at[i + 1] - at[i]) & mask) * (double)vk.about.limits.timestampPeriod / 1e6);
+    }
+    // The longest piece of work so far. A phone's driver gives up when one takes too long (often 2 s), so it is worth knowing how near we come.
+    double all = r == VK_SUCCESS ? (double)((at[t->count] - at[0]) & mask) * (double)vk.about.limits.timestampPeriod / 1e6 : 0;
+    if (all > longest.ms * 1.25 + 50) {
+        longest.ms = all;
+        SDL_snprintf(longest.names, sizeof longest.names, "%s to %s", t->names[0], t->names[t->count - 1]);
+        host_logf(1, "the longest piece of work for the chip: %.0f ms, %s", all, longest.names);
     }
     t->count = 0;
 }
@@ -225,6 +233,13 @@ static void submit(Frame *f) {                          // f: this submission en
     if (!vk.lost) {
         vkResetFences(vk.device, 1, &s->fence);
         if (!fine || !vk_ok(vkQueueSubmit(vk.queue, 1, &info, s->fence), "handing work to the chip")) vk.lost = true;
+        else if (vk.weak.longest_ms) {                  // tests: a watchdog, as phones have one
+            frame_wait(serial - 1);                     // only this piece counts, not what waits before it
+            if (vkWaitForFences(vk.device, 1, &s->fence, VK_TRUE, (uint64_t)vk.weak.longest_ms * 1000000) == VK_TIMEOUT) {
+                host_logf(3, "test: a piece of work took more than %d ms, so the chip is lost", vk.weak.longest_ms);
+                vk.lost = true;
+            }
+        }
     }
     s->open = false;
     s->under_way = true;
@@ -233,6 +248,19 @@ static void submit(Frame *f) {                          // f: this submission en
     s->frame = f ? (int)(f - frames) : -1;
     if (f) order.before |= DRAW;                        // what the draws read may only be overwritten after the next barrier
     serial++;
+}
+
+// The driver gave up: what the chip was busy with, for the log. Every piece of work that was handed over and did not come back, the oldest first.
+void frames_say_lost(void) {
+    int more = 0;
+    for (uint64_t i = finished + 1; i < serial; i++) {
+        const Stamps *t = &slots[i % SLOTS].stamps;
+        char names[400] = "";
+        for (int k = 0; k < t->count; k++) { if (k) SDL_strlcat(names, ", ", sizeof names); SDL_strlcat(names, t->names[k], sizeof names); }
+        if (more < 4) host_logf(3, "the chip was at work on: %s", names[0] ? names : "nothing that has a name");
+        more++;
+    }
+    host_logf(3, "%d pieces of work had not come back; %u MB of memory were in use; the longest piece before took %.0f ms (%s)", more, (unsigned)(memory_used() >> 20), longest.ms, longest.names);
 }
 void gfx_flush(void) { if (slots[serial % SLOTS].open) submit(NULL); }
 

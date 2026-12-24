@@ -118,6 +118,8 @@ typedef struct {                       // gfx::DeviceInfo
     uint32_t vendor, driver;
     bool discrete;
     uint64_t memory;
+    uint64_t free, largest_buffer, largest_piece;       // bytes: what the driver would still give (0: it does not say), what one shader may see of a buffer, what one request may ask for
+    uint32_t group, shared, side_2d, side_3d;           // calls in a workgroup, bytes they share, pixels along the side of a picture and of a cube
 } DeviceInfo;
 typedef struct { Text24 name; float ms; } PassTime;
 
@@ -172,7 +174,7 @@ void audio_close(void);
 // The same sizes stand in tests/host/shapes_test.goose for the structs of Goose.
 #ifndef __cplusplus
 _Static_assert(sizeof(Hash) == 32 && sizeof(RawEvent) == 61 && sizeof(WindowInfo) == 41 && sizeof(Int2) == 8, "shapes of core and host");
-_Static_assert(sizeof(Handle) == 8 && sizeof(DeviceInfo) == 82 && sizeof(PassTime) == 29, "shapes of gfx");
+_Static_assert(sizeof(Handle) == 8 && sizeof(DeviceInfo) == 122 && sizeof(PassTime) == 29, "shapes of gfx");
 #endif
 #ifdef __cplusplus
 }

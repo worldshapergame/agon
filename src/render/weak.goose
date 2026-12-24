@@ -1,0 +1,142 @@
+// src/render/weak.goose (WS6): a picture on every chip. Three steps: 0 the whole light, 1 the same light with less of everything, 2 no light from the graphics
+// chip at all, only the land that the processor draws (early.goose). A chip that gives up, has little memory, or cannot make a shader goes one step down and
+// the game goes on. The numbers are in mods/agon.base/light/weak.json.
+import std;
+import data;
+import gfx;
+import world;
+import .light;
+import .early;
+namespace render;
+
+struct Weak {                                          // light/: `weak`
+    memory: i32 = 1024,                                // MB: a chip that has less begins with the light of `low`
+    free: i32 = 384,                                   // MB: the same, if the driver says that it would give less than this now
+    first_pictures: i32 = 90,                          // so many pictures are handed to the chip pass by pass, so that no piece of work is long. With `low` it is always so
+    good_pictures: i32 = 60,                           // after so many pictures it is noted that this chip can do it
+    slow_ms: f32 = 150.0,                              // a chip that needs longer than this for a picture
+    slow_pictures: i32 = 30,                           // so many times one after the other goes over to `low`; 0: never
+    bricks: i32 = 16384, lists: i32 = 1024,            // the land near the eye, with `low`: ready pieces, and lists of them
+    pages: i32 = 250, blocks: i32 = 64,                // and so much of it is made in a picture
+}
+fn describe(s: const Weak&, name: const u8[:]) -> data::Field {
+    if name == "memory" { return many(64.0, 1048576.0, "Weak chips", "A chip with less memory than this, in MB, begins with the light of `low`"); }
+    if name == "free" { return many(16.0, 1048576.0, "Weak chips", "The same if the driver has less than this left, in MB"); }
+    if name == "first_pictures" { return field(data::Unit.None, 0.0, 100000.0, "Weak chips", "So many pictures at the beginning are handed to the chip in small pieces"); }
+    if name == "good_pictures" { return many(1.0, 100000.0, "Weak chips", "After so many pictures the game remembers that the chip can do it"); }
+    if name == "slow_ms" { return many(1.0, 100000.0, "Weak chips", "A chip that needs more milliseconds than this for a picture is slow"); }
+    if name == "slow_pictures" { return field(data::Unit.None, 0.0, 100000.0, "Weak chips", "So many slow pictures one after the other go over to the light of `low`; 0: never"); }
+    if name == "bricks" { return many(2048.0, 262144.0, "Weak chips", "So many pieces of the land near the eye are kept ready with `low`"); }
+    if name == "lists" { return many(256.0, 16384.0, "Weak chips", "So many lists of them"); }
+    if name == "pages" { return many(16.0, 16000.0, "Weak chips", "So many pieces are made in a picture with `low`"); }
+    if name == "blocks" { return many(8.0, 4000.0, "Weak chips", "So many lists are made in a picture with `low`"); }
+    return data::Field { .. };
+}
+
+struct Care {
+    level: i64 = 0,
+    why: u8[..160] = "",                               // in plain words, for the player and the log
+    pictures: i64 = 0, slow: i64 = 0,                  // real pictures at this step, and how many of the last ones were slow
+    held: bool = false,                                // this chip has drawn enough of them
+    driver: u8[..200] = "",                            // whose notes these are: another driver begins anew
+}
+
+fn quality_of(r: const Renderer&) -> Quality { return if r.care.level > 0 { r.low } else { r.quality }; }
+fn in_pieces(r: const Renderer&) -> bool { return r.care.level > 0 || r.care.pictures < r.weak.first_pictures; }
+
+fn step_down(r: Renderer&, to: i64, why: const u8[:]) {
+    if to <= r.care.level { return; }
+    r.care.level = min(to, 2);
+    r.care.why.clear();
+    for c in why { if r.care.why.len < 160 { r.care.why.push(c); } }
+    r.care.pictures = 0;  r.care.slow = 0;  r.care.held = false;
+}
+
+// Before `create`: what this chip has, and what was noted when Agon ran here before. `notes`: see care_notes
+fn care_begin(r: Renderer&, d: const data::Store&, notes: const u8[:]) {
+    read_light(d, "weak", r.weak);
+    read_light(d, "low", r.low);
+    let chip = gfx::device_info();
+    var driver: u8[>..] = [];
+    format(driver, chip.name, "; ");
+    gfx::driver(driver);
+    r.care.driver.clear();
+    for c in driver { if r.care.driver.len < 200 { r.care.driver.push(c); } }
+    let mb = (chip.memory / 1048576) as i64;
+    let free = (chip.free / 1048576) as i64;
+    if mb > 0 && mb < r.weak.memory { step_down(r, 1, "This graphics chip has little memory."); }
+    if free > 0 && free < r.weak.free { step_down(r, 1, "Little graphics memory is free."); }
+    let head, whose, more = split_once(notes, '\n');
+    if !more || whose != r.care.driver || head.len < 3 { return; }
+    let level = (head[0] - '0') as i64;
+    if level < 0 || level > 2 { return; }
+    // A first real picture was begun and nothing after it was noted: it took the whole program with it
+    if head[2..] == "begun" { step_down(r, min(level + 1, 2), "The last start ended in the middle of the first picture."); }
+    else if level > 0 { step_down(r, level, "This graphics chip gave up on more light before.");  r.care.held = true; }
+}
+fn care_notes(r: const Renderer&, begun: bool) -> u8[>..] {
+    var out: u8[>..] = [];
+    format(out, r.care.level, if begun { " begun\n" } else { " held\n" }, r.care.driver);
+    return out;
+}
+
+// The driver gave up while the land was drawn
+fn care_lost(r: Renderer&) {
+    if r.care.level == 0 { step_down(r, 1, "The graphics chip gave up on the full light."); }
+    else { step_down(r, 2, "The graphics chip gave up on the simple light too."); }
+}
+// A shader that a picture cannot do without was refused, or there was no memory for one of its images. True: one step down
+fn care_broken(r: Renderer&) -> bool {
+    if r.care.level == 2 || r.passes.len == 0 { return false; }
+    for &p in r.passes {
+        if p.off { continue; }
+        let done, worked = gfx::is_ready(p.pipeline);
+        if done && !worked { step_down(r, 2, "The driver cannot make a shader that every picture needs."); return true; }
+    }
+    let g = &world::pages;
+    for p in [g.plan, g.come, g.touch, g.near, g.sweep[0], g.sweep[1], g.sweep[2], g.blocks, g.bake, g.ask] {
+        if p.generation == 0 { continue; }
+        let done, worked = gfx::is_ready(p);
+        if done && !worked { step_down(r, 2, "The driver cannot make a shader of the land."); return true; }
+    }
+    if !r.short && !(g.ready && (g.memory.generation == 0 || g.pool.generation == 0)) { return false; }
+    step_down(r, r.care.level + 1, "There is not enough graphics memory for this light.");
+    return true;
+}
+// After each real picture; `ms`: what the chip needed for one. 1: from now on it is known that this chip can do it, 2: it was too slow too often and went one step down
+fn care_picture(r: Renderer&, ms: f32) -> i64 {
+    r.care.pictures += 1;
+    r.care.slow = if ms > r.weak.slow_ms { r.care.slow + 1 } else { 0 };
+    if r.care.level == 0 && r.weak.slow_pictures > 0 && r.care.slow >= r.weak.slow_pictures && !by_processor() { step_down(r, 1, "The full light is too slow on this graphics chip."); return 2; }
+    if r.care.held || r.care.pictures < r.weak.good_pictures { return 0; }
+    r.care.held = true;
+    return 1;
+}
+
+// For the log: which step, how large the picture is, and what it takes
+fn care_say(r: const Renderer&, out: u8[>..]&) {
+    let outer = r.outer[0] as i64 * r.outer[1];
+    let inner = r.inner[0] as i64 * r.inner[1];
+    let l = &world::pages.limits;
+    format(out, "land: step ", r.care.level, [" (the whole light)", " (less of everything)", " (drawn by the processor)"][r.care.level]);
+    if r.care.why.len > 0 { format(out, ": ", r.care.why); }
+    format(out, " Picture ", r.outer[0], " x ", r.outer[1], ", light followed for ", r.inner[0], " x ", r.inner[1], ", ", (r.bytes as i64 + outer * 8 + inner * 58) / 1048576, " MB; land: ", l.bricks, " pieces, ", l.pages, " in a picture");
+}
+
+// How much of the land near the eye is kept, for this chip: a brick takes 9 x 9 x 9 cells of 2 bytes in one cube, and 64 words in one buffer beside it
+fn care_limits(r: const Renderer&) -> world::Limits {
+    var l = world::Limits { .. };
+    if r.care.level > 0 { l = world::Limits { bricks: r.weak.bricks, lists: r.weak.lists, pages: r.weak.pages, blocks: r.weak.blocks }; }
+    let chip = gfx::device_info();
+    let one = min(chip.largest_buffer, chip.largest_piece) as i64;
+    if one <= 0 { return l; }                                                  // no chip
+    while l.bricks > 2048 {
+        var wide: i64 = 1;
+        while (1 as i64 << (3 * wide)) < l.bricks { wide += 1; }
+        let cube = (9 as i64 << wide) * (9 as i64 << wide) * (l.bricks as i64 / (1 as i64 << (2 * wide)) + 1) * 18;
+        let list = (l.bricks as i64 * 64 + l.lists as i64 * 1026 + 600000) * 4;
+        if (9 as i64 << wide) <= chip.side_3d && cube <= one && list <= one && (chip.free == 0 || cube + list <= chip.free as i64 / 2) { break; }
+        l.bricks /= 2;  l.lists = max(l.lists / 2, 256);
+    }
+    return l;
+}
