@@ -2,16 +2,22 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 11:26 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 11:38 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where it stands, 2026-12-24, 10:37 to 11:37 UTC (no landing in this turn)
 
 | Job | State |
 | --- | --- |
-| All tests on the merged state | **139 tests, all passed, 1,114 s, on `c334c44`** (base v0.0.28, begun 11:08, ended 11:26 UTC, one run, nothing cut short). Two of the 139, `mods/whole_phone` and `mods/whole_phone_together`, only say "not tested" when no virtual phone is on, and count as passed: they are tried afterwards with a phone.<br>A run before it, on `69ba5aa`, was stopped by me at its first failure: `app/check` still expected the store file that is no longer written. The test knows the new rule now |
+| All tests on the merged state | **139 tests, all passed, 1,114 s, on `c334c44`** (base v0.0.28, begun 11:08, ended 11:26 UTC, one run, nothing cut short). Two of the 139, `mods/whole_phone` and `mods/whole_phone_together`, only say "not tested" when no virtual phone is on, and count as passed: only the other 137 tested something in that run. **With the phone on, afterwards:** `whole_phone` alone: **passed, 20 checks, 80 s** (11:35). `whole_phone_together`: **FAILED two times of two** (11:33 and 11:37, the second time alone on the phone). The named fault is below this table.<br>A run before it, on `69ba5aa`, was stopped by me at its first failure: `app/check` still expected the store file that is no longer written. The test knows the new rule now |
 | The slow first start of 52.7 s | **the machine, not the game.** Evidence below |
 | The store when the driver hands back nothing | **done, tested:** nothing is written any more when the driver hands back up to 64 bytes. Before 163 ms in one start (middle; up to 2,720), now 1 to 2.5 ms. Table below |
 | Ready to land | **both commits are in, on 0.0.28.** `2967726` (source of TinyCC inside every APK): in, `git merge-base --is-ancestor 2967726 HEAD`. WS8's `07182ec` (worlds of 0.0.27 open again): in as `cc8672c`, the same three files, taken with `cherry-pick -x`; `tests/session/save` has the case.<br>**After WS6 has landed** I merge the base: in `native/vk/vk_pipeline.c`, `tests/render/store_test.c` and `.goose` take mine (theirs is byte for byte the form I began from), in `THIRD_PARTY.md` mine, too, `platform/sources/` goes (it is in `artifacts/` now), `images/INDEX.md` is made by the tool. Then all tests again, then land. WS6 (`6b2cfc9d`) has both commits, WS3 (`eb9beeb4`) neither, looked at 10:56 UTC |
+
+**Open fault: "the menu does not come back on the phone of the guest"** (`mods/whole_phone_together`, a phone joins a world of the computer). The phone joins, gets the mods, sees the counter and opens *Play together* the first time. Then the test closes the page and opens it again, five times in a row. In one of these the menu does not come for 40 s, though the test presses Back again and again (`"Leave" does not come; there are ['Say hello', 'x']`). The world goes on meanwhile: the counter still arrives, and pictures are drawn.
+
+- **Not known:** the cause, and whether it also happens on v0.0.28 without my changes. Those are `native/vk/vk_pipeline.c` and WS8's one line in `src/session/save.goose`; neither has to do with the menu, but that is no proof
+- **Next, before any landing:** the same test on plain `c58c7d9`. If it fails there too, it goes to WS2, whose test it is (`24c770f7`)
+- **A gap in my `scripts/test.py`:** with a phone on, it starts both phone tests at the same time. Both build the same APK, and one of them then reads a half-written file ("Malformed APK", 11:31). They have to run one after the other, and "not tested" must not count as passed
 
 **Why one first start took 52.7 s and others 37 s** (virtual Android 16, draws in software; the driver's own store emptied before each start, so all have the same work). A start has two parts: until the first real picture begins, the game works.
 After that it only waits: the software driver makes machine code for the picture, on this computer, outside the phone
