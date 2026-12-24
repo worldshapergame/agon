@@ -351,14 +351,17 @@ fn has_room(w: const world::World&, at: core::FinePos) -> bool {
     for up in [5, 14, 23] { if world::distance(w, core::FinePos { cell: plus(at.cell, core::CellPos { y: up, .. }), sub: at.sub }) < 262144 { return false; } }
     return true;
 }
-// Nobody begins inside of a hill or a wall: beside the host the ground may be higher. Up to three metres higher, else where the host stands.
+// Nobody begins inside of a hill or a wall: beside the host the ground may be higher. Up to three metres higher, else where the host stands, or a little above that.
 fn room_near(s: const Session&, w: const world::World&, at: core::FinePos) -> core::FinePos {
-    for k in 0..13 {
-        let there = core::FinePos { cell: plus(at.cell, core::CellPos { y: k * 4, .. }), sub: at.sub };
-        if has_room(w, there) { return there; }
+    var host = s.start;
+    for &x in s.crowd { if x.hosting { host = x.at; } }
+    for from in [at, host] {
+        for k in 0..13 {
+            let there = core::FinePos { cell: plus(from.cell, core::CellPos { y: k * 4, .. }), sub: from.sub };
+            if has_room(w, there) { return there; }
+        }
     }
-    for &x in s.crowd { if x.hosting && has_room(w, x.at) { return x.at; } }
-    return at;
+    return host;
 }
 fn join(s: Session&, w: world::World&, o: const Order&, p: const Person&) {
     // Whoever leads was here all the time and only gets another name: place, body and the list of own actions stay.

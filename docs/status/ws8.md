@@ -1,32 +1,41 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 01:37 UTC)
+## Handover (read this first; refreshed 2026-12-24, 02:15 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
 - **Rules of the owner since 23:30:** commit and push every 20 minutes; after 80 minutes stop and write the report; **do not merge into `freebuff-base`** (0.0.16 was landed before that)
-- **Numbers now** (each from a run between 00:09 and 00:49 on 24 December, on 4 cores, debug build; *joined copy* is a trial copy of the game made of everybody's branches)
+- **Numbers now** (each from a run between 01:35 and 02:30 on 24 December, on 4 cores, debug build, with base 0.0.18 merged into this branch; *joined copy* is a trial copy of the
+  game made of everybody's newest branches: 14 real packages)
 
   | Check | Result |
   | --- | --- |
-  | Whole suite, `scripts/test.py` | 56 of 57 passed in 848 s. `net/wire` failed: a mistake in the test, cured, passes |
-  | `net/heir`, `net/mods`, `net/pieces`, `net/wire`, `net/sheets` after the last change | all passed, 67 to 76 s each |
-  | `nettest.py --short`, `--spoil`, `--away` | all worlds equal; 45 wrong ticks after a change by hand, then right again; the next host leads 5.2 s after a `kill -9` |
-  | `nettest.py --pieces` | 4 of 9 runs wrong before the cure (no. 8 in the next list), 4 of 4 right after it |
-  | Two real windows, joined copy | every page upright and wide, exit code 0 |
-  | The memory of a mod, two real windows | host closed at 1800: goes on from 1803 after 0.3 s. Host killed at 1500: goes on from 1119 after 58 s |
+  | `net/land` (new): two devices build in the **real world of WS3** | 2,400 ticks and 20,000 places equal, 630 edits; on flat ground here, on real hills in the joined copy |
+  | `nettest.py --alone` (new): the host is killed, one guest is left | it leads after 5.0 s (before 58 s). Control: a host that only stands still for 12 s keeps its world, 1,082 of 1,082 ticks equal |
+  | `net/heir`: what mods remember, when the host vanishes | 19 ticks (0.3 s) old, before 257; 20,187 worlds compared, all equal |
+  | `net/sheets`, `player/play`, `player/walk`, `session/commands`, `session/save` | passed after the changes of this turn |
+  | Two real windows, joined copy, upright | every page, exit code 0 |
 - **Faults and gaps now** (first the ones that a player meets)
 
   | No. | What is wrong | Who can cure it |
   | --- | --- | --- |
   | 1 | The game of the base does not show *Play together* at all (`HAS_NET = false`, also in 0.0.18) | WS1: take `ws8-for-ws1.patch` |
   | 2 | Name, volume and layout of the controls are lost with every start | name: the same patch; the others: WS1 and WS2 |
-  | 3 | The host's game is killed and only **one** guest is left: it stands still for 58 s before it goes on (with two or more guests 5.2 s) | WS8; on purpose so far: one alone cannot know whether its own line is broken |
-  | 4 | Then up to 10 s of what mods remember are lost | WS8; more often costs more bytes |
+  | 3 | Names over heads are not drawn: `ui::text_at` is empty in the stand-in | WS1 or WS7: `ws8-names-over-heads.patch`, tried in two real windows |
+  | 4 | The host's whole **device** is gone (switched off, out of the Wi-Fi) and only one guest is left: it waits for a minute. When only the game died: 5 s | on purpose: one alone cannot know whether its own line is broken |
   | 5 | A world that differs comes again as a whole, not only the wrong part | WS8, waits for `matter::write` for single regions (WS4) |
   | 6 | Gravity, air, heat and sea of a saved world do not reach the matter | patch `ws8-when-ws4-lands.patch` is ready, waits for WS4 in the base |
-  | 7 | Whoever joins while a piece is being placed waits for its file, 2.7 s for 100 KB on a bad line. The page says so now | WS8 |
-  | 8 | Nobody has tried it on real phones, on Windows or in a real network | the owner, WS1 |
+  | 7 | Whoever joins while a piece is being placed waits for its file, 2.7 s for 100 KB on a bad line. The page says so | WS8 |
+  | 8 | A tap on a world gets lost when the list changes under the finger (a world comes nearby in that moment). Seen once in a real window | WS8, small |
+  | 9 | Nobody has tried it on real phones, on Windows or in a real network | the owner, WS1 |
+- **New in this turn (24 December, 01:33 to 02:50)**
+  1. **Go to Ana** (plan `ws8-sheets.md` §2b no. 6): from the page of a person, for the host and for guests; two metres beside her, never behind a wall
+  2. **Clearer words on the page.** Seen in the pictures: nothing said that a tap on *dunes* joins it, and the big button *Open this world* right below looked like the way in. Now: *Join dunes*,
+     *Open this world to others*, *Address of another world*
+  3. **A lone guest goes on after 5 s** when the host's game has died: the host's device itself says that nobody listens there (`net_hear_refusals`, plan `ws8-packets-and-joining.md` §6c)
+  4. **What mods remember goes out every second** when it is little (10 s only for more than 10 KB)
+  5. **Three faults that only the real land showed.** In Build mode everybody began at the place 0/1.7/0, hundreds of metres inside of the hills, and a guest not beside the host: the camera did not go
+     along. And whoever joined began up to 2.1 m inside of a slope. Both are cured (`player::frame`, `session::room_near`). The third is no. 3 in the list above
 - **New since 0.0.16 (on my branch only; the owner has said: do not merge into the base)**
   1. **What mods remember goes to the next host** (plan §6e, `src/session/memory.goose`, `tests/net/heir_test.goose`). Every 10 s what has changed goes to every guest; whoever is
      handed the world gets the newest at once. In the test, on a line that loses one packet in 20: 200 KB arrived everywhere; the host vanished: the next one remembered everything up to
