@@ -2,7 +2,41 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 10:36 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 10:50 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+
+### Where it stands, 2026-12-24, 10:37 to 11:37 UTC (no landing in this turn)
+
+| Job | State |
+| --- | --- |
+| All tests on the merged state | begins when the phone is off |
+| The slow first start of 52.7 s | **the machine, not the game.** Evidence below |
+| The store when the driver hands back nothing | written, being measured |
+| Ready to land | `2967726` (source of TinyCC) is in. WS8's `07182ec` (old worlds open again) is in as `cc8672c` |
+
+**Why one first start took 52.7 s and others 37 s** (virtual Android 16, draws in software; the driver's own store emptied before each start, so all have the same work). A start has two parts: until the first real picture begins, the game works.
+After that it only waits: the software driver makes machine code for the picture, on this computer, outside the phone
+
+| UTC | Code | What was special | First picture begins | Then waits | Stands |
+| --- | --- | --- | --- | --- | --- |
+| 08:00 | new | phone just switched on | 12.4 | 35.9 | 48.3 |
+| **10:04** | **new** | **phone just switched on** | **11.7** | **41.0** | **52.7** |
+| 10:08 | old | | 7.5 | 40.2 | 47.7 |
+| 10:11 | old | | 7.5 | 40.7 | 48.2 |
+| 10:13 | new | | 6.2 | 31.4 | 37.6 |
+| 10:15 | new | | 6.5 | 30.0 | 36.5 |
+| 10:44 | new | phone just switched on; a test was compiling for its first seconds | 12.5 | 33.5 | 46.0 |
+| 10:45 | new | | 7.8 | 31.7 | 39.5 |
+| 10:46 | new | | 8.1 | 33.6 | 41.7 |
+| 10:48 | old | | 5.9 | 27.8 | **33.7** |
+| 10:49 | new | **two busy programs beside it, on purpose** | 8.9 | **46.1** | **55.0** |
+
+- **The wait follows the clock, not the code.** From 10:04 to 10:12 it was 40 to 41 s, for the new and for the old code. The same old file, byte for byte, needed 47.7 s at 10:08 and 33.7 s at 10:48: 14 s of difference that no code can have made
+- **Load makes it long, tried on purpose:** with two busy programs on this computer the same start takes 55.0 s. The computer was then busy with 3.8 of its 4 processors, else with 2.9 to 3.1
+- **About 5 s more come from Android itself:** three starts were the first after the phone was switched on, and in all three the first picture began after 12 s instead of 6 to 9. At 10:44 the game used 0.24 of the phone's two processors, Android's own programs 1.79 (its
+  screen, start page, installing, writing to the disk)
+- **The game's own log says the same:** the two large shaders took 2.3 and 2.3 s at 10:04, 1.8 and 2.1 s at 10:13. After the first picture it has no line about work until the second one
+- **What I cannot show:** who loaded the computer at 10:04. Nobody wrote the load down then, and I do not see the programs of others. From now on `phonestart.py --watch` writes it beside each start
+- **So: no fault of the game, closed.** What stays true: 30 to 40 s of waiting for the software driver are in every one of these starts, and say nothing about a real phone
 
 ### Where it stands, 2026-12-24, 09:49 to 10:49 UTC (no landing in this turn)
 
