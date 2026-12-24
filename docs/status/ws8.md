@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 08:15 UTC)
+## Handover (read this first; refreshed 2026-12-24, 10:05 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.27** (`d254057`, 24 December, 07:03, with the owner's yes, nobody else in the lane): everything of WS8 up to 06:46, on top of 0.0.26 (`6981ac3`, WS1). Its parent `e222a34` is the commit that was
@@ -9,6 +9,37 @@
   - the game built from it, in two real windows (07:04 to 07:05): the start page says 0.0.27 and has *Join*, the menu has *Play together*. Ben finds *dunes*, Ana lets Ben in, both names on both pages; all 12 pages of
     `python3 tests/net/windows.py` in 60 s, both games ended with exit code 0. I looked at the pictures: `images/4744373-20261224-0706-landed-0027-two-windows-play-together.png`
   - the whole suite, `python3 scripts/test.py`, 07:05:32 to 07:29:54: **112 tests, all passed, 1,462 s** (537 of them compiling), no file changed afterwards. `mods/whole_together` really ran, 78 s
+- **The measurements of 0.0.27 in one table** (24 December, 07:36 to 08:10 and 09:32 to 10:01). The build is always exactly the landed tree `d254057`: the Linux and the Windows program built from it, and its own APK
+  (`sha256 ecaa804f…`, the same on the phone). The test is the commit of this branch that holds the script. (The runs with the phone and the first two on Windows were made with the same steps from a scratch folder; `tests/net/devices.py` holds them since `124aa8e`.) "In" is from the tap on *Let in* until the guest stands in the world
+
+  | What | Test | Seconds | Result |
+  | --- | --- | --- | --- |
+  | Virtual phone, fresh: icon to start page, tap to world, tap to *Play together* | `649bd89` | 1.9 / 0.8 / 0.54 | pass |
+  | The same, second start | `649bd89` | 3.0 / 0.8 / 0.78 | pass |
+  | Line `home`, Ben joins Ana, a whole game | `207cb23` | asked after 0.21, in 0.41 | pass |
+  | … 30 edits, one after the other, in the world of the other one | | middle 0.12, longest 0.18 | pass |
+  | … 20 fast taps by both at the same time, until both worlds are the same and stay so | | 0.16 after the last tap | pass: 25 and 25 holes in both |
+  | Line `home`, Ana joins Ben, a whole game | `207cb23` | asked after 0.25, in 0.37; edits 0.13, longest 0.21; settled after 0.16 | pass: 25 and 25 in both |
+  | Line `busy`, Ben joins Ana, a whole game | `207cb23` | asked after 0.40, in 0.59; edits 0.18, longest 0.39; settled after 0.25 | pass: 25 and 25 in both |
+  | Line `busy`, Ana joins Ben, a whole game | `207cb23` | asked after 0.41, in 0.81; edits 0.16, longest 0.26; settled after 0.24 | pass: 25 and 25 in both |
+  | Ana's saved world, opened again, both lines | `207cb23` | | pass: all 50 holes |
+  | The phone joins the computer, three times | `124aa8e` | in 0.17, 0.17, 0.26 | pass |
+  | … once more, in the first minute in which this Android had a network | | **in 7.29** | **slow.** The game drew nothing for 12 s: between `1798105380.292 agon: Cancel` and `1798105392.220 agon: buttons:` no line. In these seconds the log is full of Google's own programs that update themselves. Not in three further runs. That Google's programs were the cause is likely, not proven |
+  | The computer joins the phone, by address, three times | `124aa8e` | in 1.33 and 0.94 at most, the tap of the phone included; the first run had no usable time | pass, but only over a bridge, see the next line |
+  | The computer joins the phone by the button *Join World 1*, which appears by itself | `124aa8e` | gave up within 15 | **fail:** "Nobody answers there. Is the world open to others, and are both in the same network?" The router inside of the virtual phone lets nothing in from outside (50 packets sent, none arrived). So this way is **not tested**, it needs a real phone |
+  | Two windows of the Windows program, in Wine, three times | `124aa8e` | in 0.10, 0.06, 0.06 | pass |
+  | The address field on a phone | `649bd89` | | **fail:** the keyboard covers the field and the button, repair 1 below |
+  | *Let in* while a mod shows a card | `649bd89` | | **fail:** `ana … ben does not get in; there are ['Cancel', 'x']`, repair 2 below |
+
+  - No game dropped anybody: no "No answer", no "connection is back", no "was another one here" in any log; every game ended with exit code 0. While both tapped as fast as they could, one world was at most 3 (`home`) or 4 (`busy`) holes behind
+  - What the players saw of each other: the same holes, the same names, the same rights. **Not the same water:** see *What two players do not share* below
+  - The lines, measured there and back with 200 packets: `home` 11 / 21 / 31 ms (least, middle, most), 1 % lost; `busy` 40 / 83 / 125 ms, 8.5 % lost. The rules of the lines are assumptions, see the older table below
+  - Pictures: `images/4744219-20261224-0940-landed-0027-home-wi-fi-25-holes-each-in-both-worlds.png`, `…-busy-wi-fi-…`, `images/4744202-20261224-0957-landed-0027-a-computer-joins-a-phone.png`,
+    `images/4744202-20261224-0957-landed-0027-a-phone-joins-a-computer-after-30-s.png`, `images/4744201-20261224-0958-landed-0027-what-the-game-says-when-joining-fails.png`
+- **The base 0.0.28 (`c58c7d9`, WS4) is merged in here:** `f30763a`, no conflict. Only this note, pictures and `tests/net/{lan,windows}.py` differ from the base. WS4 touched no file of WS8. What it changes for playing together:
+  - the materials have names now, so a mod can build with "iron"; a hand can take a loose block (patch `ws4-for-ws8-carry.patch`)
+  - matter in a saved world has number 6; matter with another number is refused as a whole (`src/matter/saves.goose`, `src/session/save.goose` line 500)
+  - `ws8-when-ws4-lands.patch` and `ws4-for-ws8-carry.patch` both still fit (`git apply --check`); neither is applied. They are the next piece
 - **0.0.27 on a phone, over lines like Wi-Fi, on Windows** (07:31 to 08:10, no landing, everything built from exactly `d254057`). All four worked; the faults that showed are the list *Repairs for the next landing* below
   1. **The landed APK on the virtual phone** (Android 11, `sha256 ecaa804f…` in the repository and on the phone, installed fresh; it draws in software on this computer, so its speed says nothing about a real phone). By the phone's own
      clock, from the tap, a little too long and never too short. `images/4744336-20261224-0743-landed-0027-apk-on-the-virtual-phone.png`
