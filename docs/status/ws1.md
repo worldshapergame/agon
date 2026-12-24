@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-23 22:15 UTC. Sound step 2 is done and lands as the next version after 0.0.14; then that APK has to be looked at (commands below).
+Last update: 2026-12-23 23:15 UTC. Sound step 2 is done: 0.0.15, and 0.0.16 with a repair. Then that APK has to be looked at (commands below).
 
 - **Where:** branch `freebuff/90148461568de874739c2f9f` (folder `/workspace/chats/90148461568de874739c2f9f`). It goes on from
   `freebuff/a5ef43ab8d5a74a400a2e6cd`. `freebuff git push <branch>` works now, so everything is on GitHub: sources, APK, pictures. The shared base is the
@@ -10,6 +10,8 @@ Last update: 2026-12-23 22:15 UTC. Sound step 2 is done and lands as the next ve
 - **New: Agon can be heard.** Every button of the shell ticks softly, the end of *Check this phone* chimes, and the sliders *Everything* and *Effects* work (they are not
   kept yet: `data` is missing). `audio::play` gives sounds a place in the world. The loudspeaker opens with the first touch and is closed after a quiet minute, or when another app is in
   front. Checked over the samples that would reach the loudspeaker (`tests/audio/game_test.py`), never by an ear: how it sounds only the owner can say
+- **0.0.15 ends at the first tap on the virtual Android 11, 0.0.16 does not.** The mixer had one instruction (`fcvtzs s18, s7`) that the translator of that virtual phone does not know. It
+  belongs to every arm64 phone, so a real one should not mind; none had 0.0.15. No test on a PC can see this: look at every APK on that phone, and tap something
 - **0.0.13 is landed** (`0dcd6ed`, all 50 tests). **Exactly this APK** (sha256 `0eeafa9e…`) ran on the virtual Android 11: first start, the whole check with all nine sums right, and three times left
   in the first seconds of a first start, which Android notes as normal ends. On Android 16 the whole test passed (same sources, built for a PC chip). Both PC packages were unpacked and
   played to the end of their check, Windows in Wine. Pictures: `images/`. On no real phone yet. In it:
