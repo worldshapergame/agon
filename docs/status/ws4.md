@@ -2,26 +2,45 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 02:29 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
-**Not in `freebuff-base` yet: the owner asked to wait until the sea is finished.** Since this turn the bay rests after a storm and keeps its level; what is left of it stands under "What will show".
+Updated: 2026-12-24 03:45 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
+**Not in `freebuff-base` yet: the owner asked to wait until the sea is finished.**
 
-**The exact numbers.** All from real runs.
+**The number of saved matter is now 4** (`SAVE_VERSION` in `src/matter/saves.goose`; 3 in the turn before, 2 before that). Older saves of matter do not load: `read` refuses them. The other workstreams have to know this.
+
+**The exact numbers.** All from real runs, unless it says "calculated".
 
 | What | before | now | right would be |
 | --- | --- | --- | --- |
-| waves run up the beach to | x = 29.8 m | **x = 29.7 m** while the wind blows. 5 s after it the bay sloshes once up to 31.5 m, 602 l beyond 30 m (before 31.9 m, 1,231 l) | the owner's limit is 29.8 m; by the engineers' rule for a smooth beach about 33 m |
-| water left after the storm | 19,929 of 19,958 particles, surface -1.6 cm; 9 s later 19,838, -4.9 cm | **19,951 of 19,958, +1.3 cm**; 9 s later the same | 19,958, 0 cm |
-| the bay 12 s after the storm | 13 of 19,624 asleep, for ever 20 to 24 ms per tick | **all 19,644 asleep, 0.09 to 0.13 ms** | all |
-| drops in the lowest 50 cm of deep water that lie squashed in the lowest 12 cm | 445 of 455 | **178 of 479** | a quarter to a half |
-| a ditch of 25 m³ is full after | 3.0 s | 4.0 s: **slower than before** | less than 2 s |
-| full run of all matter tests | 23 of 23 green | **26 of 26 green in one run, 259 s** | |
-| `cost`, worst tick, limit 1.5 ms (calculated for a phone) | 1.503 ms, 0.003 too much; so the scene was cut on purpose to 3,812 particles: 1.476 ms | **1.012 ms**, same 3,812 particles, passes in every full run. **Now 0.891 ms** | |
-| about 15,550 particles at once, limit 1.5 ms (calculated for a phone, never measured) | 1.57 to 1.91 ms, worst tick 1.76 to 2.17 | **1.55 to 1.87 ms, worst tick 1.72 to 2.10: does not fit yet** | 1.5 |
+| a block of 25 cm at rest: lowest bit above the ground | up to 4.6 cm | **1.57 to 1.61 cm**, all eight solids, four heights of the ground | 1.56: half the distance of two bits |
+| a block on a block: distance between the two layers of bits | about 9 cm | **9.1 cm: not solved**, a slit of 6 cm | 3.1 |
+| waves run up the beach to | x = 29.7 m; one last wave to 31.5 m, seen too late. Held back by a friction that nature does not have | **x = 34.4 m**, with the real friction of sand | about 33 m (Hunt's formula: swell 1.2 m high, 20 m long, slope 1 in 5) |
+| water left lying on the dry beach | 243 l, up to 1.1 m above the shore line | **37 l, two or three drops right at the water's edge** | 0 |
+| water left after the storm | 19,951 of 19,958 particles, +1.3 cm | **20,006 of 19,958, +0.84 cm** | 19,958, 0 cm |
+| the bay after the storm | all asleep 12 s after the wind stops | **all 19,698 asleep 15 s after the wind stops, 9 s after the last wave; 0.14 to 0.20 ms** | all |
+| a ditch of 25 m³ | full after 4.0 s, 1,585 particles, the bay ends 1.0 cm too low | after 4.0 s, **1,603** particles, bay +3 mm | less than 2 s; 1,600; 0 |
+| glass that falls from 2 m; wood from 3 m and from 15 m: cracked bits of 512 | glass from 1 m mostly whole; wood 176 to 260 already from 1 m | **glass 219 (208 on an edge); wood 0 and 422** | glass breaks, wood breaks only from a great height |
+| one light sensor, 32 sensors, ms per tick here | 4.1; 57 | **0.20; 2.1** | |
+| about 15,550 particles at once, limit 1.5 ms (**calculated** for a phone, never measured) | 1.55 to 1.87 ms, worst tick 1.72 to 2.10 | **1.56 to 1.98 ms, worst tick 1.72 to 2.23: not cheaper, the upper figure is higher.** So 9,673 particles like these surely fit | 1.5 |
+| `cost`, worst tick of the scene with 3,812 particles, limit 1.5 ms (calculated) | 0.891 ms | 0.936 ms | |
+| full run of all matter tests | 26 of 26 green | **28 of 28 green in one run, 540 s** (the machine was busy; 259 s last turn). `state` took 157 s and `wake` 111 s with the wait for shaders; a single test is stopped after 120 s of running, so on a slower machine these two could fail for time alone | |
 
-"Before" is the turn before this one (commit `f92b242`), measured with the same test.
+"Before" is the turn before this one (commit `9108230`), measured with the same tests; light and the calm bay on the same machine.
 
-- **Done:** the whole solver, the sea (piece a), rest (piece b), 21 base materials, 26 tests, all green in one full run (table below). The nine known numbers are new
-  and equal on lavapipe and SwiftShader. Heat 60 times faster is `heat_speed` in WS8's `mods/agon.base/rules/world.json`; there is only one
+**Limits of tests that changed in this turn, and why**
+
+| Test | Old limit | New limit | Why, and the real figure |
+| --- | --- | --- | --- |
+| `sea`, run-up | at most 29.8 m, looked at until 3 s after the storm | 31.5 to 34.7 m, looked at until the last wave is over | 29.8 only held because of the false friction, and the last wave came after the test had stopped looking. Real: about 33 m |
+| `falls`, crushed stone from 5 m spreads | at least 0.25 m | at least 0.15 m (now 0.16) | **This one is looser.** 0.25 was only reached through motion out of nothing and too little friction. Real: 0.20 to 0.23 m, so the stone still slumps too little |
+| `materials`, top of a block | above 25 cm | 23.44 cm, 1 cm more or less | a block that lies on the ground cannot be higher than that; only a floating one met the old limit |
+| `solids`, three made-up materials | strength 0.05, 0.3, 0.12 | 0.145, 0.9, 0.356 | the law now lowers the strength at flaws by itself, so the files give the strength without flaws. The limits of the test are the same |
+| `hop`, `slide` | a block may stop anywhere; a slide within wide bounds | lowest bit 1.56 cm to 0.05; slide within 5 % of the textbook | stricter |
+| `hole`, `water`, `sea` | 2 % of the water, 70 drops, 0.9 m³ | 1 %, 80 drops, 1.0 m³ | stricter again, as they once were |
+| `stack` (new) | | distance below 9.3 cm, still within 120 ticks, iron on granite within 260 | **these are no right figures.** They only keep it from getting worse. Right: 3.1 cm |
+| `sea` (new line) | | less than 50 l on dry land | now 37 |
+
+- **Done:** the whole solver, the sea (piece a), rest (piece b), 21 base materials, 28 tests, all in one full run (table below). The nine known numbers are new
+  (table below). Heat 60 times faster is `heat_speed` in WS8's `mods/agon.base/rules/world.json`; there is only one
   `world` item now. `matter::reload` reads it, and the materials, as soon as WS2's data layer is in the base; until then the same values stand in `matter::Rules`
 - **Rest: matter that does not move costs nothing** (`shaders/matter/rest.glsl`, `rest.comp`; how it works: `docs/plans/ws4-sea-and-rest.md` §2).
   Real ms on this machine, not a phone's. Measured again in the last full run, after the image cut and with the new sand:
@@ -29,14 +48,19 @@ Updated: 2026-12-24 02:29 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
   | Scene | Before: ms per tick | After: ms per tick | Particles skipped |
   | --- | --- | --- | --- |
   | still life: water, sand, stone, rubber; cells of 6 cm | 41 | 0.15 | 11,456 of 11,456, from 1.4 s on |
-  | the calm bay, cells of 50 cm | 18 | 0.15 | 19,648 of 19,648, from 2.2 s on |
+  | the calm bay, cells of 50 cm | 18 | 0.15 | all, from 2.2 s on |
   | the bay in a storm | 19 to 23 | the same | none: all of it really moves |
-  | the bay 12 s after the storm | 20 to 24 | **0.09 to 0.13** | **19,644 of 19,644** (until 2026-12-24 only 13 of 19,624) |
+  | the bay 15 s after the storm | 20 to 24 | **0.14 to 0.20** | **19,698 of 19,698** (until 2026-12-24 only 13 of 19,624) |
 
 - **The sea in real runs** (bay of 40 m, cells of 50 cm, about 20,000 particles):
-  - waves run up the beach to x = 29.7 m, 951 l on the beach, and the water runs back
-  - after nine seconds of storm and twelve of calm 19,951 particles are left of 19,958; the surface stands at +1.3 cm and everything sleeps. **How:** seven small mends, `docs/plans/ws4-sea-and-rest.md` section 3
-  - a ditch of 5 x 2 x 2.5 m dug into the cliff is full after 4.0 s and holds 1,585 particles (right: 1,600); the bay ends 1.0 cm below the sea's line
+  - **the friction of the beach is real now** (2026-12-24, third turn): `bed_of` in `src/matter/recipes.goose`. The ground of the bay is sand of 1 mm. Manning's and Strickler's rule says how much of its speed water
+    loses, from the size of the grains and the depth of the water; it works in every direction. The old rule (0.08, only uphill) is gone. The rule is written down from memory, without a book at hand
+  - three corrections for faults of the grid stay, and are not nature: `CLINGS` and `STILLS` (slow water calms down), `CLOSES` (a slow drop closes the gap to the ground)
+  - waves now run up to x = 34.4 m. **The "slosh" after the storm was no slosh:** it is the last wave of the storm. It enters at tick 470 and needs six seconds across the bay. With a storm that never ends it reaches
+    the same place. The old test stopped looking before it arrived
+  - after nine seconds of storm the surface stands at +0.84 cm, 20,006 particles for 19,958, and everything sleeps. 37 l stay on dry land, right at the water's edge. Thin water no longer piles up a false height: `follow` in
+    `step.comp` PASS 3. **How** all of it works: `docs/plans/ws4-sea-and-rest.md` section 3
+  - a ditch of 5 x 2 x 2.5 m dug into the cliff is full after 4.0 s and holds 1,603 particles (right: 1,600); the bay ends 0.3 cm above the sea's line
   - a breaking dam is as fast as in nature at every size: 1.2 to 1.3 and 2.3 to 2.5 fall times to the middle and to the end
   - the account of the sea is exact to the unit in every look
 - **The mirror images: what they cost, before and after** (piece 1 of 4). A particle beside a wall leaves a copy behind the wall, so that the wall pushes back. In the scene
@@ -96,8 +120,11 @@ Updated: 2026-12-24 02:29 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
     | a closed room next to a bright one | 0 | 0 | 0 |
 
     Open ground stays at 115,395 lux, night at 0. **Not right yet:** light comes back only once, not twice; near the edge of a wall that part can be a quarter too small (3 % of the whole); at most six lamps count for a sensor, the
-    strongest; only the first 128 light sensors see what comes back; light has no color; a lamp gives no heat; nearer than its `reach` a sensor sees nothing; a direction is 22 degrees wide. **It is not cheap:** one light sensor costs
-    7.3 ms per tick here in software, 8 cost 31, 32 cost 88 (8,192 particles at rest, six lamps, a busy machine). What it costs on a phone is not known. Without light sensors it costs nothing. World code should ask only now and then
+    strongest; light has no color; a lamp gives no heat; nearer than its `reach` a sensor sees nothing; a direction is 22 degrees wide.
+  - **Light sensors take turns** (2026-12-24, third turn). One is calculated per tick (two from 33 sensors on, never more than four), each every 16 ticks (0.27 s), 32 sensors every 32 ticks. One sensor costs 0.20 ms per tick in the mean
+    instead of 4.1, eight cost 1.10 instead of 15.6, 32 cost 2.1 instead of 57 (8,192 sleeping particles, six lamps, this machine, one thread). The tick that calculates one costs 2 to 4.5 ms. If everything rests and sun and
+    lamps stay the same, sensors cost about 0.1 ms. Phone, calculated, not measured, within a factor of 2: about 0.5 ms for one calculation at 15,550 particles. **A new light sensor has no reading until its first turn.** Changes in
+    matter or ground are noticed at a sensor's next turn. Every sensor now sees light that comes back from surfaces, before only the first 128
   - **For WS6:** `matter::sun_way(m, tick)` says where the sun stands (from `day_length` and `day_start` in `world.json`; highest at 60 degrees). The picture should ask there, or shadow and sensor disagree.
     New tag `clear` for glass, water and ice in our material files: light goes through
 - **Solids no longer hop higher with each landing, and none of them cracks from 6 cm** (2026-12-24, second turn; new test `hop`, written before the mend; it failed on the old solver). A block of 25 cm falls
@@ -106,20 +133,39 @@ Updated: 2026-12-24 02:29 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
   | | hops of iron | higher than the one before | lies still from | cracked of 512: iron, copper / rubber / ember / glass / wood / granite / ice |
   | --- | --- | --- | --- | --- |
   | before | 17.2, 17.2, 17.8, 18.6, 20.0, 21.9, 24.0, 25.9, 27.0 | 7 of 9 | never | 0 / 41 / 48 / 36 / 106 / 103 / 194 |
-  | now | **16.3, 15.4, 15.0, 14.8, 14.6, 14.6, 14.5** … | **none** | **tick 86, 1.4 s** (limit: 120 ticks) | **0 for all eight** |
+  | second turn | 16.3, 15.4, 15.0, 14.8, 14.6, 14.6, 14.5 … | none | tick 86, 1.4 s (limit: 120 ticks) | 0 for all eight |
+  | **now** | every hop lower than the last, middle at rest 12.2 to 12.5 | **none** | **tick 29 to 32, 0.5 s** | **0 for all eight** |
 
   - **The cause:** the mirror images of a solid behind the ground pushed and pulled in turn while the block rang, and gave a little more than they took. It was not the metal: even a soft, purely elastic block gained height
   - **The mend** (`step.comp` PASS 2, `particle.glsl`): solids in one piece have no images any more. The nodes of the grid that lie in the ground stop them: such a node never moves deeper. That can only take motion away.
-    Up to 1.5 cells above the ground a landing costs 5 % of the motion down and up in each step (`LANDING`). And the ground counts as full there, or buried wood would get air from below (`fire` found that)
+    The ground counts as full there, or buried wood would get air from below (`fire` found that)
   - **Cracks:** a little growth of up to 5 % no longer weakens a solid (`law_keep`): when a corner lands, the grid lets the layer above it seem 4 % larger, though it is pressed. Granite cracks from 0.0003 on (before
     0.0002), ice from 0.0004 (0.0003). From higher up they still break: stone from 1 m 150 of 512 (before 318), from 5 m 432 (488). Iron, copper: 0 from 6 cm, 1 m, 5 m
-  - The same block on ground that lies a quarter, a half and three quarters of a cell higher: still from tick 53, 21 and 21, no hop higher than the last. Before, one of them flew 50 cm up
-  - **Friction on the ground is now each material's own** (new test `slide`); before, it was 0.5 for all. Pushed at 2 m/s, a block of iron stops after 0.34 m, granite 0.29, wood 0.42, rubber 0.27, glass 0.34, **ice only after 2.57 m**
-    (textbook for ice: 2.33). Before, each of them slid 0.74 m, ice too. It is the tangent of `friction_angle` in the material files, at most 1; a material without one keeps 0.5
-  - **Still wrong:** (1) the block comes to rest 0.3 to 2.9 cm too high, depending on where the ground lies in its cell: the grid stops it, not its own surface. (2) After such a push granite and rubber tip and rock
-    for some seconds, at up to 6 cm/s. (3) Glass from 1 m mostly stays whole; wood from 1 m still cracks. (4) **A block on a block floats:** iron or
-    wood that lands on a block of granite or iron does not gain motion either and nothing cracks, but it comes to rest 5.4 to 5.8 cm above it, almost one cell of 6 cm. On the grid two solids touch before their surfaces do.
-    With the finer cells near a player the gap is smaller, always about one cell
+  - **Blocks lie on the ground, not above it** (third turn; test `hop`). Before, a node of the grid in the ground stopped a block as soon as it touched the block's first cell, up to 3 cm too early. Now each such node knows how near the nearest
+    bit of the block is (`nearness` in `particle.glsl`), and lets the block sink just so far that its surface touches. The surface lies half the distance of two bits, 1.56 cm, in front of the outermost ones (`REST`). So the gap comes from
+    the spacing of the bits, and nothing is added by hand. Lowest bit: 1.57 to 1.61 cm, on ground at four heights in its cell
+  - **Friction on the ground is each material's own, and now it is the textbook's** (test `slide`): it acts in those nodes, at most as strong as what the ground really carries there. Pushed at 2 m/s:
+
+    | | iron | glass | wood | rubber | ice | granite |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | slides, cm | 35.2 | 35.2 | 43.8 | 23.3 | 234 | 13.6: it tips over |
+    | textbook | 35.3 | 35.3 | 43.7 | 24.3 | 233 | 20.4 |
+
+  - **Strength from real numbers** (third turn; new test `strength`). A solid breaks where it has flaws: the stress at a flaw is up to three times the stress around it, less the tougher the material is (`peak` in `recipes.goose`; Kirsch,
+    Hillerborg). Glass has the strength of real window glass (45 MPa at 70 GPa), wood the one along its fibre and 0.82 less across. Cracked bits of 512:
+
+    | falls from | 0.25 m | 0.75 m | 1 m | 2 m | 3 m | 5 m | 15 m |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | glass, flat / on the edge of a stone | 0 / 16 | 0 / 96 | | 219 / 208 | | | |
+    | wood, flat / on an edge | | | 0 / 0 | | 0 / 0 | | 422 / 366 |
+    | granite, flat / on an edge | – / 0 | | 100 / 108 | | | 412 / – | |
+    | ice, flat | 0 | | 128 | | | | |
+    | iron, on an edge | | | | | | 0 | |
+
+  - **Still wrong:** (1) **a block on a block floats.** Between iron, wood or granite and the block below stays a slit of about 6 cm (the layers of bits are 9.1 cm apart, right is 3.1). Two blocks share the motion of the grid's nodes between them, so
+    the upper one stops before it touches. Letting the upper one sink through a softer rule gave 5.7 cm, but then beams sagged by 11 to 14 cm instead of 8.6: not taken. The right way is a grid of its own for each of two blocks that touch.
+    With finer cells the slit is smaller, always about one cell. (2) Iron that lies on granite trembles for 4 s before it is still; all other pairs 0.6 to 1.5 s. (3) Glass that falls perfectly flat from a table stays whole; on an edge it breaks.
+    (4) Rubble from a stone that fell 5 m slumps too little: 0.16 m, right are 0.20 to 0.23. (5) Granite tips over when pushed, instead of sliding. (6) Rubber jumps back to 22.5 cm from 1 m; real rubber 50 to 60
 - **Why iron and copper do not crack** (test `metal`), three causes, all mended before: (1) a block that rings after a blow added up small errors, until bits inside it believed that they were 2.6 times as large. Now a solid
   forgets volume that the grid cannot see (`law_keep`); (2) metal bends about 900 times too easily here, because stiffer is not stable, and every bit of that bending counted as damage in full. Now it counts 900 times less
   (`resolve`: `easier`); (3) the same for being pulled apart. The other side: from a fall it now practically never cracks, and under a heavy load it still bends too easily
@@ -172,8 +218,8 @@ Updated: 2026-12-24 02:29 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
   "held"; a sum of heat that ran over where a wave hits a wall, so that cold water boiled there (`docs/plans/ws4-sea-and-rest.md`, "Learned")
 - **Changed in tests:** `wet` measures how much the wood cools after the water came (253 K in 5 s), no longer the temperature at the end: without false walls
   the fire burns hotter before (849 instead of 761 K). The scene "as much as surely fits on a phone" has 3,800 particles instead of 4,000
-- **All 26 tests pass in one full run** (`python3 scripts/test.py --show matter`), no special cases. `cost` passes in it too: the scene was cut
-  on purpose from 4,000 to 3,812 particles; its worst tick is 0.891 ms, limit 1.5. This number is counted work, not a stopwatch: a busy machine cannot change it
+- **All 28 tests run in one go** (`python3 scripts/test.py --show matter`), no special cases. `cost` is in it too: its small scene was cut
+  on purpose from 4,000 to 3,812 particles; its worst tick is 0.936 ms, limit 1.5. This number is counted work, not a stopwatch: a busy machine cannot change it
 - **`water` measured wrongly:** it took the mean of the highest drop of every column, so a few drops that lay on the rim, 40 cm higher, lifted "the surface". Now the
   column in the middle counts, and the right height follows from the water that is really left in the basin (31.6 cm; it stands at 33.7). The limit is 2.5 cm now, it was 2:
   drops lie 3.1 cm apart, so a surface cannot be measured finer than that
@@ -184,12 +230,13 @@ Updated: 2026-12-24 02:29 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
 
 | Flaw | Will it show? |
 | --- | --- |
-| **Waves on the beach are held back by a friction that nature does not have** (0.08, only for what runs uphill). Without it they run far up the beach | **A little:** the edge of a wave stops earlier than one expects. After a storm one slosh still reaches 31.5 m, as before |
-| **Some water stays lying on the beach:** about 16 drops, 243 l, up to 1.1 m above the shore line | **Yes, as flat puddles** on dry sand that do not run off. Drops are 25 cm large there; near the player they are finer |
-| **A narrow channel behind a step fills too slowly.** The ditch takes 4 s where nature needs less than 2 (last turn 3 s) | **A little:** it looks lazy, not wrong. Near the player cells are finer, and there it is better |
+| **Waves run far up the beach:** to x = 34.4 m, 1.4 m farther than Hunt's formula says for this swell | **Yes, but it looks right:** waves of 1.2 m on a smooth, flat beach do that. If they should stop earlier, the swell in `rules/world.json` has to be smaller |
+| **Two or three drops stay at the water's edge,** 37 l (before 243 l, up to 1.1 m above it) | **Hardly** |
+| **A narrow channel behind a step fills too slowly.** The ditch takes 4 s where nature needs less than 2 | **A little:** it looks lazy, not wrong. Near the player cells are finer, and there it is better |
 | **Water spills over a low edge too slowly:** 77 drops in 4 s, 202 with the older solver; it stands at 35.8 cm behind an edge of 31 (35.1 before) | **A little:** a full basin stands a finger above its rim |
 | The bay sinks up to 29 cm for some seconds while a large ditch fills | **Yes, for some seconds,** as a dip near the ditch. In nature there is one too, but smaller |
-| **Solids stop before they touch:** up to 3 cm over the ground, almost a cell (6 cm) over another solid | **Yes, clearly,** as a gap below every block that is made of particles. Whoever draws them must know this |
+| **A block on a block floats:** a slit of about 6 cm. On the ground there is none any more | **Yes, clearly,** in every pile of blocks that are made of particles. Whoever draws them must know this |
+| Rubble slumps too little; glass that lands perfectly flat from a table stays whole | **A little** |
 
 - **Not done:** a picture of the sea in the game (WS6 does not draw particles yet); a real phone; an ARM processor
 
@@ -234,17 +281,20 @@ python3 scripts/build_android.py --try       # build/Agon-try.apk
 
 **Next, in this order**
 
-1. **The gap between solids** (above): two solids push each other off almost one cell too early. It is the clearest thing that is wrong to the eye
-2. **Next cut for speed: slow memory.** A step of a particle keeps 208 bytes there. Calculated gain up to 0.24 ms; then about 1.5 to 1.7 ms in the mean are left
-3. Water over an edge and through a narrow channel: the rule for nodes in the ground holds it back at upright walls (`docs/plans/ws4-sea-and-rest.md` section 3)
-4. What threads, events and light sensors cost, into the `cost` test
+1. **The slit between two blocks:** a grid of its own for each of two solids that touch, and contact between the two by the same rule as at the ground. It is the clearest thing that is wrong to the eye
+2. **Speed on the phone.** Tried in this turn, by Arm's compiler, and not worth it: writing only what changed (12 bytes less), a shader of its own for liquids (at most 0.07 ms), leaving out rows that nobody reads (0.02 ms), other ways to write
+   out or repeat the reading of 27 nodes (0 or worse). What costs: the steps 0.57 ms, putting particles into the grid 0.51 (almost half of that are mirror images), waits 0.30 (an assumption), the nodes 0.20. So next: fewer mirror images, or five
+   steps per tick instead of six. The friction of the beach put 40 bytes more into slow memory for each step (236): getting them back is worth up to 0.1 ms
+3. Rubble, and rubber that jumps too low
+4. Water over an edge and through a narrow channel (`docs/plans/ws4-sea-and-rest.md` section 3)
+5. What threads, events and light sensors cost, into the `cost` test
 
 **Commands**
 
 ```
 git fetch https://github.com/worldshapergame/agon freebuff/c1ef8826e8a8e14ed3423a11 && git merge FETCH_HEAD
 python3 scripts/test.py --show matter/rest matter/sea matter/water                      # 40 to 60 s each
-python3 scripts/test.py --show matter                                                   # all of matter: 26 tests, about 5 minutes
+python3 scripts/test.py --show matter                                                   # all of matter: 28 tests, 5 to 9 minutes
 python3 scripts/land.py                                                                 # only when the owner wants it in freebuff-base
 ```
 
@@ -272,26 +322,28 @@ Software graphics chip (lavapipe); the milliseconds are real, but of this machin
 | `reference` | hash of all particles after 1, 10, 40 ticks in 3 scenes; again with the particles in another order | the 9 known numbers, both times | 14 to 63 |
 | `water` | basin of 25 cm; + half; low edge; block built in | surface 24.6 cm; 37.3 (right: 37.5), drops up to 101 cm; spills, 35.1 cm stay behind an edge of 31; 33.7 (right: 31.6) | 67 |
 | `rest` | still life and calm bay, before and after; water behind a wall that is taken away, a stone that falls beside sand, three times | everything skipped, table above; the same hashes in every tenth tick, whether asleep, only held, or in another order; the stone wakes only the water, 2,752 particles beside it sleep on | 0.1 |
-| `wake` | an eye that moves along two sizes of cells; a wave into a sleeping bay | cells change their size and sleep again, 0 units of mass lost; the wave needs 94 ticks to the cliff, 89 if nothing may rest, 0.61 and 0.63 m high | 44 |
+| `wake` | an eye that moves along two sizes of cells; a wave into a sleeping bay | cells change their size and sleep again, 0 units of mass lost; the wave needs 89 ticks to the cliff, 94 if nothing may rest, 0.59 and 0.62 m high | 44 |
 | `materials` | the 21 files; reload; one block of each | see piece 4 | |
 | `cloth` | cloth on two corners, ropes with 4 and 527 kg, iron thrown at a cloth; cloth and rope come to rest, iron wakes them, a twin world that may not rest | hangs, holds, tears; everything rests from 4 s on; no hash differs | 12.8, at rest 0.38 |
 | `probe` | what `probe` says about falling sand, deep water, a warm stone, ground, matter at rest; again in another order and from a saved world | −4.406 m/s (right −4.4145), 8,132 Pa at 90 cm, 398.2 K; 25,704 cells the same | |
-| `light` | sensors in the open, below a plate, in a pit, in a cave with a glowing stone; morning, noon, night; lamps in the open and in closed rooms, walls in the sun; saved and read; another order | noon 115,395 lux, night 0; glow 236 and 246 lux by hand 230 to 370; the same to the last bit | |
-| `metal` | blocks of iron, copper, rubber, stone from 6 cm, 1 m, 5 m | iron, copper, rubber 0 of 512 cracked; stone 0, 150, 432 | |
-| `hop` | blocks of eight solids fall 6 cm, iron also on ground at three other heights | no hop higher than the last; all still from tick 86 or 87 (limit 120); 0 cracked | |
-| `slide` | six solids pushed along the ground at 2 m/s | all but ice stop within 0.42 m; ice slides 2.57 m (textbook 2.33) | |
+| `light` | sensors in the open, below a plate, in a pit, in a cave with a glowing stone; morning, noon, night; lamps in the open and in closed rooms, walls in the sun; saved and read; another order; 1, 8 and 32 sensors by the clock | noon 115,395 lux, night 0; glow 236 and 246 lux by hand 230 to 370; the same to the last bit; each sensor gets its turn | one sensor 0.20, 32 sensors 2.1 |
+| `metal` | blocks of iron, copper, rubber, stone from 6 cm, 1 m, 5 m | iron, copper, rubber 0 of 512 cracked; stone cracks from 1 m on | |
+| `hop` | blocks of eight solids fall 6 cm, iron also on ground at three other heights | no hop higher than the last; lowest bit at 1.57 to 1.61 cm (right 1.56); all still from tick 29 to 32; 0 cracked | |
+| `stack` (new) | a block falls on a block, four pairs; one pair that starts in contact | 9.1 cm between the layers (right 3.1): **wrong, and written down as such**; still after 0.6 to 1.5 s, iron on granite 4.1 s | |
+| `slide` | six solids pushed along the ground at 2 m/s | iron 35.2 cm (textbook 35.3), ice 2.34 m (2.33); granite tips | |
+| `strength` (new) | glass, wood, granite, ice, iron from 0.25 to 15 m, flat and on an edge | table above | |
 | `drop` | a few drops of water on a slope of 1 in 5, at a wall, between two | they run down, none ever climbs, none gets stuck | |
 | `brush` | all seven brushes | see piece 4 | |
 | `state` | saved and read in six scenes, one of them a cloth | every tick equal; 40 of 40 damaged files refused | |
 | `feel` | sensors and events | see piece 4 | |
 | `rules` | one number for all of heat: a glowing stone cools for 8 ticks at `heat_speed` 6, 60, 120 | 0.40, 3.93, 7.79 K. The file `world.json` was not read: the data layer is a stand-in | |
-| `sea` | bay with beach and cliff: calm, storm of 1.2 m waves, calm | waves run up 1.7 m beyond the shore line; 19,951 of 19,958 particles left after it, all asleep; drops at the ground lie evenly; account exact | 24 |
-| `hole` | a ditch dug into the cliff | full after 4.0 s, 1,585 particles (right: 1,600); the sea gave them | 26 |
+| `sea` | bay with beach and cliff: calm, storm of 1.2 m waves, calm | waves run up to x = 34.4 m (Hunt: about 33); 20,006 of 19,958 particles after it, all asleep; 37 l on dry land; account exact | 24 |
+| `hole` | a ditch dug into the cliff | full after 4.0 s, 1,603 particles (right: 1,600); the sea gave them | 26 |
 | `fire` | 10 s: wood beside glowing stone; without heat; buried in sand; without fuel | 64 bits of char and still spreading; none; at most 70 of 512 hot enough to burn, 22 at the end and falling, no char; none | 30 |
 | `wet` | burning boards, water after 2.5 s, dry twin; water on hot stone | 8 new char under water, 104 without; the wood cools by 248 K in 5 s, dry it gets 366 K hotter; water never above 373.5 K, leaves as steam | 44 |
 | `solids` | 9 beams | elastic sags 8.06 cm (textbook 8.62) and goes back; yielding stays bent 3.7 cm; brittle breaks at the root; along the fibre holds, across breaks; tires after 0.9 s; half molten bends almost twice as far | 42 |
 | `sand` | a cube and a tower of sand in the open, 11 s | heaps 330 and 228 mm wide (perfect cones: 269 and 222); everything rests from 7.8 s on | 14 |
-| `falls` | stone 6 cm and 5 m, rubber 1 m, sand | cracks at the bottom only; shatters; jumps back to 41 cm; heap | 39 |
+| `falls` | stone 6 cm and 5 m, rubber 1 m, sand | whole from 6 cm; shatters from 5 m, the rubble 0.16 m wide (right 0.20 to 0.23); jumps back to 22.5 cm (real rubber 50 to 60); heap | 39 |
 | `sizes` | the same wave with cells from 4 mm to 1 m; two sizes side by side | same time in units of its fall (1.14 to 1.32); no unit of mass lost | |
 | `budget` | 48,384 particles poured in, limit 4,000 | settles at 4,695 larger ones, 59 % of the allowed work, 0 units of mass lost | 28 |
 | `cost` | everything at once, 15,578 particles / 3,812 particles | see below | 52 to 71 / 16 to 33; eight ticks sent together 14 to 26 |
@@ -319,13 +371,14 @@ Not proven yet: an ARM processor, a real phone chip.
 
 | Scene | particles | ms per tick, calculated | worst tick |
 | --- | --- | --- | --- |
-| water alone | 8,192 | 1.01 to 1.17 | 1.02 to 1.19 |
-| fire alone | 2,020 | 0.45 to 0.51 | 0.53 to 0.61 |
-| solids alone | 4,304 | 0.60 to 0.69 | 0.63 to 0.73 |
-| all at once | 15,550 | 1.55 to 1.87 | 1.72 to 2.10 |
-| all at once, smaller | 3,810 | 0.68 to 0.77 | 0.76 to 0.891 |
+| water alone | 8,192 | 1.03 to 1.23 | 1.04 to 1.24 |
+| fire alone | 2,020 | 0.46 to 0.53 | 0.53 to 0.64 |
+| solids alone | 4,304 | 0.60 to 0.71 | 0.61 to 0.73 |
+| all at once | 15,550 | 1.56 to 1.98 | 1.72 to 2.23 |
+| all at once, smaller | 3,810 | 0.68 to 0.80 | 0.76 to 0.936 |
 
-(With solids that need no images, which saves, and the friction and calming of water, which cost 3 % more arithmetic for each step.)
+So this many surely fit into 1.5 ms: 9,673 of all kinds at once, 10,424 of water, 12,011 of solids, 7,082 with fire. Constants for each step of a particle, from Arm's compiler: 26.9 to 50.4 cycles, with 236 bytes in
+slow memory (last turn 208); the first step of a tick, with heat, 36.3 to 69.7 (316 bytes).
 
 The older figure "1.6 to 3.9 ms" was too wide and rested on wrong guesses: it left out arithmetic, slow memory and waits, and its upper end let nine threads
 of a cell each fetch the same entries again. The new way still cannot replace a measurement. `limits.awake_matter` has to come from a time that the phone itself measures.
@@ -350,8 +403,8 @@ of a cell each fetch the same entries again. The new way still cannot replace a 
 - **WS5:** solid blocks have to look like walls to matter (distance and speed), and give back the push; `law_ask`/`law_keep` in
   `law.glsl` already work for a bond, `law_bond` will only wrap them
 - **WS5:** a lamp built from parts hands its light over with `matter::lamp_set` (place, lumen, direction, width of its cone), again in every tick in which it moves, and `matter::lamp_remove` when it is gone. A hot lamp warms
-  nothing by that. Light sensors read `Sensing.Light`, in 1/256 lux; they are dear, so ask now and then, not in every tick
-- **WS6:** solids made of particles stop up to 3 cm above the ground and almost a cell above each other ("What will show"). A drawing that lets the surface reach half a cell farther hides most of it
+  nothing by that. Light sensors read `Sensing.Light`, in 1/256 lux; each gets a new value every 16 to 32 ticks, and a new sensor has none until its first turn
+- **WS6:** solids made of particles now lie on the ground without a gap, if the surface is drawn 1.56 cm (a quarter of a cell) in front of the outermost bits. A block on another block still floats by about 6 cm ("What will show")
 - **Whoever joins world and matter:** `rules/world.json` says `"sea_level": "0 m"` and means the water level of the terrain. `matter::Rules` takes it as a height in the world. Somebody has to convert it
 - **WS2:** `reload` asks the data layer for `matter` and for `rules/world`
 - **WS7, WS8:** what every number of a `Brush` means stands at the top of `src/matter/brushes.goose`. Motion is in 1/16384 m/s, `recipe` 0 in `Take` means everything. `write` ends within one frame when it is asked

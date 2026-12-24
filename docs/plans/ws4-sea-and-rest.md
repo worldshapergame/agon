@@ -182,3 +182,12 @@ The bay with these mends. The storm is the same everywhere. "Current" is the mea
 - A calm bay begins at +2.9 cm, because it is filled a little too full for its own weight
 - After a ditch has filled, the bay ends 1.0 cm below the line; it is 314 particles short of what it had at +2.9 cm. `hole` allows 2 % now, it was 1 %
 - Water over a low edge: 78 drops spill in `water`, with the old solver 202. The rule for nodes in the ground, at walls that stand upright, holds it back. The level behind the edge stands at 35.8 cm, 35.1 before
+
+**Changed on 2026-12-24, third turn.** Part 4, the friction uphill, is gone. It was a trick, and the 29.7 m above only held because of it.
+
+- **Friction of the bed is a real rule now** (`bed_of`, `bed_at`): Manning's law with Strickler's roughness, 0.0152 x (2.5 grains / depth)^(1/3), for the sand of 1 mm that the bay is made of, in every direction. At most 0.03. Written down from memory
+- **Waves run up to 34.4 m.** Hunt's formula for this swell (1.2 m, 20 m long, slope 1 in 5) gives about 33 m
+- **The late "slosh" is the last wave of the storm.** It comes in at tick 470 and reaches its highest place at tick 960. With a storm that does not end it reaches the same place
+- **Drops no longer lie on the dry beach:** two causes. Thin water took over the volume that the grid measured, which is too small at a surface, and so pushed itself up (`follow`: ten times more slowly there); and slow drops hung above the bed instead
+  of touching it (`CLOSES`). 243 l before, 37 l now, all at the water's edge
+- Still corrections for the grid, not nature: `CLINGS`, `STILLS`, `CLOSES`
