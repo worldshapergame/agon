@@ -2,9 +2,11 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 03:04 UTC. **State: nothing of this turn is landed yet.** All tests passed twice (82 at 02:33, 86 at 03:03), and both times another chat had landed a moment before and had changed the
-same lines of `src/main/game.goose`. **First thing to do:** `git merge 8389a6fb1609`, solve `src/main/game.goose` and `docs/ARCHITECTURE.md`, then `scripts/land.py`. The APK in the root is WS3's 0.0.19, without this work; the PC packages
-are still 0.0.17. After the landing exactly the new APK has to be looked at on the virtual phones: the numbers below come from a trial build of this branch on Android 11 only. Then the list *Next* below.
+Last update: 2026-12-24 03:50 UTC. **State: nothing newer than 0.0.18 of mine is in the base.** Both landings of the last turn passed all tests (82, then 86), and both times the base had moved. Now, in this order: the time of
+a tick, part by part, until it is under 16.7 ms; the base v0.0.20; the patches of WS2 and WS8 when they are in the base. The APK in the root is WS3's 0.0.19, without my work.
+
+**Did the last change make the tick slower (75 to 109 ms with 0.0.18, 98 to 182 with mine)? No: both files calculate the tick with the same shaders** (all 36 sources of the solver are the same byte for byte), and 0.0.18 itself
+needed 183 to 252 ms two minutes later. The computer had become busy with other machines. That run was no fair comparison; a fair one is the first thing measured now
 
 - **Code of mods: my part is in, WS2's is not in the base yet.** `docs/status/ws2-for-ws1.patch` alone cannot build: it needs `native/mod/build.py`, `src/data` and `src/mods`, and the base has
   only empty folders there. So the build looks whether they are there (`MODS` in `scripts/program.py`, `has_data` in `src/app/app.goose`) and switches everything on by itself on the day WS2 lands.
