@@ -2,9 +2,9 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 07:21 UTC. Everything is committed; nothing runs in the background. The owner said: **do not land** until they give the word. The order is WS4, WS6, then WS3.
+Updated: 2026-12-24 07:44 UTC. Everything is committed; nothing runs in the background. The owner said: **do not land** until they give the word. The order is WS4, WS6, then WS3.
 
-**State: ready to land on the word.** The base v0.0.27 (`d254057`) is merged in without a conflict (`9bc0a00`). Code of WS3: unchanged since `0d47afc`. All 37 world tests are running on it right now (since 07:18); not finished yet.
+**State: ready to land on the word.** The base v0.0.27 (`d254057`) is merged in without a conflict (`9bc0a00`). Code of WS3: unchanged since `0d47afc`. **37 of 37 world tests passed** on it (07:18 to 07:35, 983 s). The tests of the other packages did not run; a landing runs them all.
 **New:** the test APK can be fetched from GitHub ("The phone", point 7). `LAND = true` alone in the base does not draw the land: dropped (point 8).
 
 **Looking ahead to the landing (07:28), in a copy:** v0.0.27 + WS4 `cc8ef49` + WS6 `61a8376` + this branch merge without a conflict, and Goose translates the whole game, `world/again`, `world/saved`, `render/early` with 0 errors. Only translated: neither compiled further nor run.
@@ -203,14 +203,18 @@ The script taps *Start*, takes pictures all the time and prints the lines of the
 
 | | try 1 | try 2 | try 3 |
 | --- | --- | --- | --- |
-| Screen black, seconds after the tap on *Start* | 63 to 65 | about 70 | 55 to 57 |
-| First picture seen | 65 s | 74 s (one white picture first) | 57 s |
+| Screen black, seconds after the tap on *Start* | until 59 | until 66 | until 62 |
+| First picture seen | 61 s | 67 s | 63 s |
 | What it shows | sky, no land | sky, no land | sky, no land |
 | Rough view of the land | never | never | never |
+| Real picture of the land | never (watched for 86 s) | never (84 s) | never (86 s) |
 
 **Why, in one line:** the renderer in the base never asks the world. Its door, `shaders/render/world.glsl`, still holds WS6's stand-in (a few test bodies, none of them in the game), so every ray ends in the sky or in the grey below the horizon.
 WS6's branch puts `shaders/world/trace.glsl` behind that door, gives the materials their looks (`render::dress`) and has the rough view (`early.goose`). None of the three is in the base. So there is no small step before WS6's landing.
-v0.0.27 changed nothing in `src/render`, `shaders/render` or `src/main`, so it is the same there (by the list of changed files, not run). Pictures: they follow with a second, quieter run: an APK was being built beside this one, so its times may be too long.
+v0.0.27 changed nothing in `src/render`, `shaders/render` or `src/main`, so it is the same there (by the list of changed files, not run). Pictures, all opened:
+[try 1, black](../../images/4744338-20261224-0741-android11-base-0026-land-true-try-1-black.png), [try 1](../../images/4744338-20261224-0741-android11-base-0026-land-true-try-1-no-land.png), [try 2](../../images/4744338-20261224-0741-android11-base-0026-land-true-try-2-no-land.png),
+[try 3](../../images/4744338-20261224-0741-android11-base-0026-land-true-try-3-no-land.png); for comparison [test build 3 with hills](../../images/4744338-20261224-0741-android11-test-build-0d47afc-shows-hills.png).
+(A first run at 07:12 showed the same after 65, 74 and 57 s, and once a white picture for a moment. An APK was being built beside it, and that one replaced the app 69 s into its third try. So these are the numbers of the second run, with nothing beside it.)
 
 ## The numbers of the materials, step by step (for WS1, WS4, WS6)
 
