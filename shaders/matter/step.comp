@@ -72,6 +72,29 @@ void main() {
 }
 #endif
 
+#if PASS == 1 || PASS == 4
+// A cell's particles hang in a list: each one names the next. To walk it is the slowest thing that a phone does here, for it has to wait for one before it can ask for the next: 0.21
+// billion a second, against 1.01 of others. And three threads need every list. So the 64 threads of a group first walk 64 lists, each thread one, and note who stands in them; then
+// they share out the 3 x 64 pieces of work, and nobody waits for a list any more. Before, each of the three walked it alone.
+const int NOTED = 24;                                   // so many of a cell are noted (at rest it holds eight, and images); farther ones are found the old way
+shared uint noted_[64 * NOTED];                         // INDEX: here the list ends
+shared int cell_[64];                                   // -1: there is none
+void note() {
+    int t = int(gl_LocalInvocationIndex), q = int(gl_WorkGroupID.x) * 64 + t, n = 0;
+    cell_[t] = -1;
+    if (q < min(int(work[W_USED + step_]), USED)) {
+        int cell = int(work[W_CELLS + (step_ % 3) * USED + q]);
+        cell_[t] = cell;
+        for (uint j = list[cell] & INDEX; n < NOTED; n++) {
+            noted_[t * NOTED + n] = j;
+            if (j == INDEX) break;
+            j = entry[entry_of(int(j), 2)].w & INDEX;
+        }
+    }
+    barrier();
+}
+#endif
+
 #if PASS == 1
 // Somebody will read these nodes of the row a (across the row: lines b, in a line places c, from and up to): the block they lie in is needed.
 void need(Corner c, ivec3 l, ivec2 from, ivec2 to) {
@@ -97,11 +120,10 @@ const float BIAS_F = 12582912.0;
 const int BIAS = 0x4B400000;
 ivec3 quick(vec3 v) { return floatBitsToInt(v + BIAS_F); }
 int quick(float x) { return floatBitsToInt(x + BIAS_F); }
-// One thread per three lines of three nodes: what they share of a particle is fetched and calculated once.
-void main() {
-    int id = int(gl_GlobalInvocationID.x), q = id / 3, a = id - q * 3;
-    if (q >= min(int(work[W_USED + step_]), USED)) return;
-    int cell = int(work[W_CELLS + (step_ % 3) * USED + q]);
+// Three lines of three nodes at a time: what they share of a particle is fetched and calculated once. mine: which cell of this group, a: which three lines.
+void three_lines(int mine, int a) {
+    int cell = cell_[mine], q = int(gl_WorkGroupID.x) * 64 + mine;
+    if (cell < 0) return;
     float unit = real(rule[R_HEAD + 1].w), ox = float(a) - 0.5;
     ivec4 s0 = ivec4(0), s1 = ivec4(0), s2 = ivec4(0), s3 = ivec4(0), s4 = ivec4(0), s5 = ivec4(0), s6 = ivec4(0), s7 = ivec4(0), s8 = ivec4(0);
     ivec3 r0 = ivec3(0), r1 = ivec3(0), r2 = ivec3(0);
@@ -111,13 +133,15 @@ void main() {
     bool walled = brick_has_walls(cell);
     Planes w;
     if (walled) w = walls_of(cell);
-    uint j = list[cell] & INDEX;
-    for (int n = 0; j != INDEX && n < 8192; n++) {
+    uint next = INDEX;
+    for (int n = 0; n < 8192; n++) {
+        uint j = n < NOTED ? noted_[mine * NOTED + n] : next;
+        if (j == INDEX) break;
         int e = entry_of(int(j), 0);
         vec4 p = real(entry[e]), v = real(entry[e + 16]);
         uvec4 row = entry[e + 32], row2 = entry[e + 48];
         vec3 da = uintBitsToFloat(row.xyz), db = uintBitsToFloat(row2.xyz), dc = uintBitsToFloat(entry[e + 64].xyz);
-        j = row.w & INDEX;
+        next = row.w & INDEX;
         readers |= ~row.w & IS_IMAGE; marks |= row.w;
         if ((row.w & IS_WHOLE) != 0u) {
             rough = max(rough, row.w >> SLIPS);
@@ -156,20 +180,26 @@ void main() {
     if (y < 1) need(c, l, ivec2(y + 1, -1), ivec2(1, z));
     if (y < 1 && z < 1) need(c, l, ivec2(y, z) + 1, ivec2(1));
 }
+void main() {
+    note();
+    for (int job = int(gl_LocalInvocationIndex); job < 192; job += 64) three_lines(job / 3, job % 3);      // three rounds. Written so that no compiler makes three copies of it
+}
 #endif
 
 #if PASS == 4
 // Its warmth, only in the first step of a tick: how well it conducts, and that times how warm it is.
-void main() {
-    int id = int(gl_GlobalInvocationID.x), q = id / 3, a = id - q * 3;
-    if (q >= min(int(work[W_USED + step_]), USED)) return;
+void three_warm(int mine, int a) {
+    int q = int(gl_WorkGroupID.x) * 64 + mine;
+    if (cell_[mine] < 0) return;
     ivec3 warm0 = ivec3(0), warm1 = ivec3(0), warm2 = ivec3(0), conduct0 = ivec3(0), conduct1 = ivec3(0), conduct2 = ivec3(0);
-    uint j = list[int(work[W_CELLS + (step_ % 3) * USED + q])] & INDEX;
-    for (int n = 0; j != INDEX && n < 8192; n++) {
+    uint next = INDEX;
+    for (int n = 0; n < 8192; n++) {
+        uint j = n < NOTED ? noted_[mine * NOTED + n] : next;
+        if (j == INDEX) break;
         int e = entry_of(int(j), 0);
         vec3 p = uintBitsToFloat(entry[e].xyz), wy = weights(p.y), wz = weights(p.z), c;
         float heat = float(entry[e + 48].w & 0xfffffu) * P8, wx = pick(weights(p.x), a) * real(entry[e + 64].w);
-        j = entry[e + 32].w & INDEX;
+        if (n >= NOTED - 1) next = entry[e + 32].w & INDEX;
         c = (wx * wy.x) * wz; conduct0 += near(c * CONDUCT_UNIT); warm0 += near((heat * c) * HEAT_UNIT);
         c = (wx * wy.y) * wz; conduct1 += near(c * CONDUCT_UNIT); warm1 += near((heat * c) * HEAT_UNIT);
         c = (wx * wy.z) * wz; conduct2 += near(c * CONDUCT_UNIT); warm2 += near((heat * c) * HEAT_UNIT);
@@ -178,6 +208,10 @@ void main() {
     sum[r + 16].xyz = warm0; sum[r + 32] = ivec4(conduct0, 0);
     sum[r + 64] = ivec4(warm1, 0); sum[r + 80] = ivec4(conduct1, 0);
     sum[r + 112] = ivec4(warm2, 0); sum[r + 128] = ivec4(conduct2, 0);
+}
+void main() {
+    note();
+    for (int job = int(gl_LocalInvocationIndex); job < 192; job += 64) three_warm(job / 3, job % 3);      // three rounds. Written so that no compiler makes three copies of it
 }
 #endif
 

@@ -7,13 +7,18 @@ namespace matter;
 
 let CHIP_MANY: i64 = 4096;
 let CHIP_PLACE: u32 = 65;                      // AT_CHECK in shaders/common/bindings.glsl: the buffers of that page
-let CHIP_NAMES: const u8[:][11] = ["large whole numbers to decimals, as the chip likes", "the same without a sign", "the same as the solver does it", "sums that round", "four sums at once",
-    "decimals to whole numbers", "counting bits", "single values of a row", "reading what was just written", "reading what another thread clears later", "lists of many threads"];
+// In plain words, for the page reads: "This chip does it differently: <name>".
+let CHIP_NAMES: const u8[:][11] = ["turning large whole numbers into decimals", "turning large whole numbers without a sign into decimals", "turning large whole numbers into decimals in two exact parts",
+    "adding two decimals and rounding", "multiplying and adding four decimals at once", "turning decimals into whole numbers", "counting the bits of a whole number", "storing one value of four and leaving the other three alone",
+    "reading back what was just written", "reading a value that another thread clears a moment later", "making one list with many threads at once"];
+// The same for a row of the page, which holds 40 letters: "WRONG: " + 24 + ", +9 more".
+let CHIP_SHORT: const u8[:][11] = ["large whole numbers", "large whole numbers", "large whole numbers", "adding and rounding", "sums of four at once", "decimal to whole number", "counting bits", "storing 1 value of 4", "reading back own values", "values cleared by others", "lists of many threads"];
 // These may differ: Vulkan leaves them open, and the solver does not rest on them any more. They are said all the same, for they tell what this chip does.
 let CHIP_MAY: bool[11] = [true, true, false, false, false, false, false, false, false, true, false];
 
-// Adds one line to `out`: "Operations of matter: all as known", or how many of 4096 differ in which one. false: one differs that must not. Has its own buffer, so it needs no matter and touches none.
-fn chip_told(out: u8[>..]&) -> bool {
+// Adds to `out` in plain words what this chip does differently from a computer, and to `short` the first thing that must not differ and how many more, for a narrow row. false: something
+// differs that must not. Has its own buffer, so it needs no matter and touches none.
+fn chip_told(out: u8[>..]&, short: u8[>..]&) -> bool {
     let bytes = CHIP_MANY as u64 * 8 * 16;
     var nothing: u32[>..] = [];
     for i in 0..CHIP_MANY * 32 { nothing.push(0); }
@@ -28,7 +33,7 @@ fn chip_told(out: u8[>..]&) -> bool {
     for k in 0..2 { gfx::destroy(made[k]); }
     gfx::destroy(told);
     var differ: i64[11] = [0; 11];
-    if got.len != bytes as i64 { format(out, "Operations of matter: no answer\n");  return false; }
+    if got.len != bytes as i64 { format(out, "The 11 single operations of matter: the chip gave no answer\n");  format(short, "the chip gave no answer");  return false; }
     var lists: i64[256] = [0; 256];
     for i in 0..CHIP_MANY {
         let r = ((i + 1) * 2654435769) as! u32;
@@ -57,15 +62,19 @@ fn chip_told(out: u8[>..]&) -> bool {
         lists[i & 255] += i + 1 - word(got, (5 * CHIP_MANY + i) * 4 + 3);
     }
     for k in 0..256 { if lists[k] != word(got, (7 * CHIP_MANY + k) * 4) { differ[10] += 1; } }
-    format(out, "Operations of matter:");
+    format(out, "The 11 single operations of matter, this chip against a computer:");
     var fine = true;
     var any = false;
+    var more = 0;
     for k in 0..11 {
         if differ[k] == 0 { continue; }
-        format(out, if any { ", " } else { " " }, CHIP_NAMES[k], ": ", differ[k], " of ", if k == 10 { 256 } else { CHIP_MANY }, if CHIP_MAY[k] { " differ (allowed)" } else { " WRONG" });
         any = true;
-        if !CHIP_MAY[k] { fine = false; }
+        format(out, if CHIP_MAY[k] { "\n  differs, but may, matter does not rest on it: " } else { "\n  WRONG: " }, CHIP_NAMES[k], " (", differ[k], " of ", if k == 10 { 256 } else { CHIP_MANY }, " results)");
+        if CHIP_MAY[k] { continue; }
+        if fine { format(short, CHIP_SHORT[k]); } else { more += 1; }
+        fine = false;
     }
-    format(out, if any { "\n" } else { " all as known\n" });
+    if more > 0 { format(short, ", +", more, " more"); }
+    format(out, if any { "\n" } else { " all equal\n" });
     return fine;
 }

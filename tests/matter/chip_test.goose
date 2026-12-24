@@ -13,8 +13,9 @@ extern fn c_close() = "gfx_close";
 fn main() {
     assert(gfx::init(true));
     var text: u8[>..] = [];
-    let fine = matter::chip_told(text);
-    print(text);
-    assert(fine);
+    var short: u8[>..] = [];
+    let fine = matter::chip_told(text, short);
+    print(text, short);
+    assert(fine && short.len == 0);
     c_close();
 }

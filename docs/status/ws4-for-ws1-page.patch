@@ -1,8 +1,6 @@
-diff --git a/src/main/check.goose b/src/main/check.goose
-index 8272e937..945d1c07 100644
 --- a/src/main/check.goose
 +++ b/src/main/check.goose
-@@ -7,6 +7,7 @@ import gfx;
+@@ -7,6 +7,7 @@
  import gfx.check;
  import audio;
  import matter;
@@ -10,7 +8,7 @@ index 8272e937..945d1c07 100644
  import vec;
  import std;
  namespace check;
-@@ -501,6 +502,7 @@ var ran: i64 = 0;                              // ticks of this scene
+@@ -501,6 +502,7 @@
  var got: i64 = 0;                              // and those whose results are here
  var seen = matter::Work { .. };                // the last of them
  var faults: u32 = 0;
@@ -18,7 +16,7 @@ index 8272e937..945d1c07 100644
  var large = false;                             // the scene at work: first about 3,800 particles, as many as surely fit into 1.5 ms, then the goal of 15,500
  var small_ms: f32 = 0.0;
  var work_ms: f32[3] = [0.0; 3];                // of the chip, for each part of a tick
-@@ -522,10 +524,15 @@ fn stuff_new() {                               // as matter::check_in begins
+@@ -522,10 +524,15 @@
      faults = 0;
  }
  fn stuff_ticks(many: i64, hash_at: i64) {
@@ -36,7 +34,7 @@ index 8272e937..945d1c07 100644
  }
  fn same_matter() {
      if !stuff_there() { rows[MATTER].text = "getting ready"; return; }
-@@ -540,12 +547,16 @@ fn same_matter() {
+@@ -540,13 +547,19 @@
      format_uint(details, seen.hash, 16, 16, '0');
      if faults != 0 { format(details, ", faults ", faults); }
      format(details, if fine { " ok\n" } else { " WRONG\n" });
@@ -49,8 +47,12 @@ index 8272e937..945d1c07 100644
      if reference < matter::SCENES { return; }
      rows[MATTER].text.clear();
 -    if count > 0 { format(rows[MATTER].text, "WRONG in ", count, " of ", matter::SCENES); }
-+    if !matter::chip_told(details) { count += 1; }                                   // which single operation this chip does differently
-+    if count > 0 { format(rows[MATTER].text, "WRONG in ", count, " of ", matter::SCENES + 1); }
-     result(count == 0);
+-    result(count == 0);
++    var short: u8[>..] = [];
++    let same = matter::chip_told(details, short);                                    // which single operation this chip does differently, in plain words
++    if !same { format(rows[MATTER].text, "WRONG: ", short); }                         // 40 letters at most
++    else if count > 0 { format(rows[MATTER].text, "WRONG in ", count, " of ", matter::SCENES); }
++    result(same && count == 0);
  }
  fn matter_at_work() {
+     if !stuff_there() { return; }

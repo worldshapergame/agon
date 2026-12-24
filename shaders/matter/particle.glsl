@@ -220,7 +220,7 @@ void put(int j, Seen s, Corner c, int target, uint mark) {
         int q = int(atomicAdd(work[W_USED + target], 1u));
         if (q < USED) {
             work[W_CELLS + (target % 3) * USED + q] = uint(i);
-            atomicMax(work[W_ARGS_CELLS + target * 3], uint(q * 3 + 66) >> 6);
+            atomicMax(work[W_ARGS_CELLS + target * 3], uint(q + 64) >> 6);
         } else atomicOr(work[W_FAULT], FAULT_USED);
         list[CELLS + i] = stamp | uint(q < USED ? q : 0);
     }
