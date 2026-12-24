@@ -113,6 +113,7 @@ float wall_far(Wall w, vec3 f) { return exact_dot(w.n, vec3(f.x - 0.5, f.y - 0.5
 Wall wall_in(Planes w, int k, vec3 f) {
     uvec2 u = k == 0 ? w.a.xy : k == 1 ? w.a.zw : w.b;
     Wall o = wall_of(u.x, u.y);
+    if (w.thick == 0u) return o;                        // nearly always: only few things are thin
     float thick = float(w.thick >> (10 * k) & 1023u) * 0.00390625;
     if (thick > 0.0 && wall_far(o, f) < -0.5 * thick) o = Wall(-o.n, -o.at - thick);
     return o;
