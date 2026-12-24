@@ -146,7 +146,7 @@ fn early_again(e: Early&) { e.whole = false; e.shows = 0; e.step = 4; e.next = 0
 fn made(r: const Renderer&) -> i64, i64 {
     var ready: i64 = 0;
     var all: i64 = 0;
-    for &p in r.passes { if p.off { continue; }  all += 1;  let done, worked = gfx::is_ready(p.pipeline);  if done { ready += 1; } }
+    for &p in r.passes { if comes_later(p.name) { continue; }  all += 1;  let done, worked = gfx::is_ready(p.pipeline);  if done { ready += 1; } }
     let g = &world::pages;
     let others = [g.plan, g.come, g.touch, g.near, g.sweep[0], g.sweep[1], g.sweep[2], g.blocks, g.bake, g.ask];
     for p in others { if p.generation != 0 { let done, worked = gfx::is_ready(p);  if done { ready += 1; } } }

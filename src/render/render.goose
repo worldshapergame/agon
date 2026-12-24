@@ -39,6 +39,7 @@ struct Pass { name: u8[..24] = "", shader: u8[..48] = "", after: u8[..24] = "", 
 // What a picture can do without for a while: what glass and water mirror, light that goes on from wall to wall more than once, light that water bundles. More than half of the renderer's shaders by
 // the time they take. If `lean` is set before `create`, they are made one after the other when all the others are there (make_more); a test has all from its first picture on
 let LATER = ["mirror", "learn 0", "learn 1", "caustics 0", "caustics 1", "caustics 2"];
+fn comes_later(name: const u8[:]) -> bool { for x in LATER { if x == name { return true; } }  return false; }
 
 root struct Renderer {
     frame: i64 = 0,
@@ -93,8 +94,7 @@ fn add_own(r: Renderer&, name: const u8[:], shader: const u8[:], push: u32 = 0) 
 fn add_ray(r: Renderer&, name: const u8[:], shader: const u8[:]) {
     var whole: u8[..64] = "";
     format(whole, shader, if r.shows_stand_in { " WORLD=0" } else { " WORLD=1" });
-    var later = false;
-    if r.lean { for x in LATER { if x == name { later = true; } } }
+    let later = r.lean && comes_later(name);
     r.passes.push(Pass { name: name, shader: shader, pipeline: if later { gfx::Handle { .. } } else { gfx::compute(whole) }, off: later });
 }
 // Once in every frame: the next of the shaders that came later. True once, when the last one is made

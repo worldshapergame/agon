@@ -68,6 +68,8 @@ export fn agon_screen_begin() {
     });
     let link = net::status(n);
     let asked = app::frame(g, u, d, picture, link);  if asked != app::Wish.Stay { wish = asked; }
+    // The world is opened behind the start page already; a player waits for it from the moment the page is gone
+    if app::shown(g) != app::Page.None { entered = drawn > 0; } else if !entered { entered = true; opened_at = host::now_ms(); }
     if early() { say_wait(); }
     if app::shown(g) == app::Page.Mods { mods::frame(); if mods::closes() { app::back(g); } }                  // its cross
     mods::room(if app::shown(g) == app::Page.Together { core::Rect { .. } } else { app::room(g) });             // no panel of a mod covers a page
@@ -89,12 +91,12 @@ export fn agon_frame_end() {
     if check::is_open() { check::frame(dt); gfx::frame_end(); hear(true); return; }
     ui::camera(u, view); player::draw(p, s, view, u);
     // Nothing of the land is calculated while nobody sees it, or while its shaders are still being made: it would be work in every picture, 69 MB, and taps lost while the first picture waits.
-    let ready = LAND && world::warm() && render::warm(r) && app::in_world(g);          // (asked on the start page too: it begins to make them)
+    frames += 1;                                              // the page stands on the screen before anybody asks for the big shaders: a driver may do nothing else while it makes one
+    let ready = LAND && frames > 4 && world::warm() && render::warm(r) && app::in_world(g);          // (asked on the start page too: it begins to make them)
     // Without a graphics chip the first picture of the land holds everything up for seconds. So there a page keeps what was behind it before.
     let covered = app::shown(g) != app::Page.None && render::by_processor();
     if !w.ready { world::create(w, w.style, w.seed); }        // as prepare_frame does it: whoever asks for places in the world gets an answer, also before the first picture
     w.anchor = view.anchor;
-    if drawn == 0 && app::shown(g) != app::Page.None { opened_at = host::now_ms(); }          // the world is opened behind the start page; a player waits from the moment the page is gone
     if LAND && render::make_more(r) { var line: u8[>..] = []; format(line, "land: the last shaders are made, ", round((host::now_ms() - began_at) / 100.0) / 10.0, " s after the program began"); host::log(1, line); }
     if early() {
         let had = r.early.whole;
@@ -120,8 +122,8 @@ fn reload_all() {
 // A world is open, no page lies over it, and the shaders of its picture are still being made: the first time that takes seconds on a fast phone and may
 // take minutes on a slow one. So the processor draws the land until then (src/render/early.goose), and a line says what is going on. Never a black screen.
 fn early() -> bool { return LAND && app::in_world(g) && app::shown(g) == app::Page.None && !(world::warm() && render::warm(r) && (r.frame > 0 || render::early_seen(r.early))); }
-var began_at = 0.0;               var opened_at = 0.0;              var drawn: i64 = 0;                var waited = false;               var counted: i64 = -1;
-fn wait_begins() { opened_at = host::now_ms();  drawn = 0;  counted = -1;  waited = false;  if LAND { render::early_again(r.early); } }
+var frames: i64 = 0;              var entered = false;              var began_at = 0.0;               var opened_at = 0.0;              var drawn: i64 = 0;                var waited = false;               var counted: i64 = -1;
+fn wait_begins() { opened_at = host::now_ms();  entered = false;  drawn = 0;  counted = -1;  waited = false;  if LAND { render::early_again(r.early); } }
 fn say_wait() {
     let all = host::screen(); let made, many = render::made(r); let seconds = floor((host::now_ms() - opened_at) / 1000.0) as! i64;
     if made != counted { counted = made; var line: u8[>..] = []; format(line, "land: ", made, " of ", many, " shaders after ", seconds, " s"); host::log(1, line); }
