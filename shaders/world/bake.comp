@@ -5,6 +5,7 @@
 // world. A page that turns out to have no surface needs no brick. Plan: docs/plans/ws3-pages.md §3.
 #define WORLD_DUST 6                           // a cube is 2 cells wide: 4 in the page, and one before and after it
 const int W_CUBE = 1;
+#define WORLD_GROUP 81
 #define WORLD_CLEAR 3                          // at most so many clear recipes in a page: there is room for three more bricks
 #define WORLD_PLACES 9
 #include "make.glsl"

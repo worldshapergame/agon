@@ -398,29 +398,43 @@ uint w_part_of(uint lo, int sub, uint corner_lo, int corner_sub, int grid) {   /
     uvec2 parts = w_plus(w_left(far, 15), w_long(sub - corner_sub));
     return (grid <= 17 ? w_left(parts, 17 - grid) : w_right(parts, grid - 17)).x;
 }
-void w_even_out(WorldFrame f) {                // once per frame, before w_column
-    for (uint i = 0u; i < w_mem[W_LAYERS]; i++) {
-        uint l = w_mem[W_AT_LAYERS] + i * L_WORDS;
-        int table = w_i(l + L_TABLE), grid = w_i(l + L_GRID);
-        if (table < 0 || f.detail > w_i(l + L_COARSEST) || f.level + 3 > grid) continue;
-        Spot wide_one = w_frame_of(f.at, grid - 3, f.detail).at;                       // a cell of 2^grid, as a frame
-        uvec2 v[4];
-        for (int k = 0; k < 4; k++) {
+W_STORE uvec2 w_corners[24 * 4];               // `where` of every layer at the 4 corners of its wide cell
+// The ground along an upright line of a frame. For a new frame first what `w_walk` and `w_ground` need of it: how much of every layer with `where`
+// there is, straight from corner to corner of a wide cell. The invocations of a group share the corners. All of it stands in one loop, because
+// a chip copies `w_walk` to every place that calls it, and a phone then needs seconds longer to translate the shader.
+WColumn w_column(WorldFrame f, float x, float z, bool new_frame) {
+    uint layers = w_mem[W_LAYERS], me = W_ME;
+    WColumn c;
+    for (uint round_ = new_frame ? (layers * 4u + W_TEAM - 1u) / W_TEAM : 0u; ; round_--) {
+        bool here = round_ == 0u;
+        uint n = here ? 0u : (round_ - 1u) * W_TEAM + me, i = n >> 2, l = w_mem[W_AT_LAYERS] + i * L_WORDS;
+        WorldFrame at = f;
+        bool corner = !here && i < layers && w_i(l + L_TABLE) >= 0 && f.detail <= w_i(l + L_COARSEST) && f.level + 3 <= w_i(l + L_GRID);
+        if (corner) {
+            int grid = w_i(l + L_GRID);
             uvec2 by = w_left(uvec2(1u, 0u), 15 + grid);
-            WorldFrame c = WorldFrame(w_moved(wide_one, uvec2[3]((k & 1) != 0 ? by : uvec2(0u), uvec2(0u), (k >> 1) != 0 ? by : uvec2(0u))), f.level, f.detail);
-            WColumn g = w_walk(c, 0.0, 0.0, min(i, w_mem[W_COLUMNS]), false, false);
-            v[k] = w_left(w_long(int(w_look(table, g.slope, g.high) * 16777216.0)), 22);
+            at = WorldFrame(w_moved(w_frame_of(f.at, grid - 3, f.detail).at, uvec2[3]((n & 1u) != 0u ? by : uvec2(0u), uvec2(0u), (n & 2u) != 0u ? by : uvec2(0u))), f.level, f.detail);
         }
-        uint u = w_part_of(f.at.lo.x, f.at.sub.x, wide_one.lo.x, wide_one.sub.x, grid);
-        uint w = w_part_of(f.at.lo.z, f.at.sub.z, wide_one.lo.z, wide_one.sub.z, grid);
-        float k = w_wide(w_plus(w_minus(w_minus(v[0], v[1]), v[2]), v[3])) * W_PER46;
-        float by = w_power(f.level - grid);
-        w_evens[i] = WEven(w_between(w_between(v[0], v[1], u), w_between(v[2], v[3], u), w),
-            (w_wide(w_minus(v[1], v[0])) * W_PER46 + w_decimal(w) * W_LEAST * k) * by, (w_wide(w_minus(v[2], v[0])) * W_PER46 + w_decimal(u) * W_LEAST * k) * by, k * by * by);
+        if (here || corner) c = w_walk(at, here ? x : 0.0, here ? z : 0.0, here ? w_mem[W_COLUMNS] : min(i, w_mem[W_COLUMNS]), here, here && w_from_far);
+        if (here) break;
+        if (corner) w_corners[n] = w_left(w_long(int(w_look(w_i(l + L_TABLE), c.slope, c.high) * 16777216.0)), 22);
+        if (round_ > 1u) continue;
+        W_MEET
+        for (uint j = me; j < layers; j += W_TEAM) {
+            uint k = w_mem[W_AT_LAYERS] + j * L_WORDS;
+            int grid = w_i(k + L_GRID);
+            if (w_i(k + L_TABLE) < 0 || f.detail > w_i(k + L_COARSEST) || f.level + 3 > grid) continue;
+            Spot wide_one = w_frame_of(f.at, grid - 3, f.detail).at;                   // a cell of 2^grid, as a frame
+            uvec2 v0 = w_corners[j * 4u], v1 = w_corners[j * 4u + 1u], v2 = w_corners[j * 4u + 2u], v3 = w_corners[j * 4u + 3u];
+            uint u = w_part_of(f.at.lo.x, f.at.sub.x, wide_one.lo.x, wide_one.sub.x, grid);
+            uint w = w_part_of(f.at.lo.z, f.at.sub.z, wide_one.lo.z, wide_one.sub.z, grid);
+            float bend = w_wide(w_plus(w_minus(w_minus(v0, v1), v2), v3)) * W_PER46;
+            float by = w_power(f.level - grid);
+            w_evens[j] = WEven(w_between(w_between(v0, v1, u), w_between(v2, v3, u), w),
+                (w_wide(w_minus(v1, v0)) * W_PER46 + w_decimal(w) * W_LEAST * bend) * by, (w_wide(w_minus(v2, v0)) * W_PER46 + w_decimal(u) * W_LEAST * bend) * by, bend * by * by);
+        }
+        W_MEET
     }
-}
-WColumn w_column(WorldFrame f, float x, float z) {
-    WColumn c = w_walk(f, x, z, w_mem[W_COLUMNS], true, w_from_far);
     // Also where cells are larger than its waves: then every cell gets one of its values, and from afar the share of each material is right.
     // From cells of 128 km on it is left out: the place in the noise would not fit into 32 bits, and every device makes something else of such a number.
     c.rag = f.level <= 20 ? w_value(w_noise(W_RAG, f.at, x, z, f.level).v) : 0.0;
