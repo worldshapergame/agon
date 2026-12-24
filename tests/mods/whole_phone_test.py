@@ -2,7 +2,8 @@
 """The whole game with real mods as an Android app (WS2): the APK on a virtual phone, used with a finger. Compiled there, run there.
 
 Not one of the tests that always run: it needs the virtual phone of tools/phone.py (Linux with /dev/kvm), which takes minutes to start.
-First: python3 tools/phone.py on android-16. Afterwards: python3 tools/phone.py off
+First: python3 tools/phone.py on android-16, a phone with a chip like a PC, or android-11, which runs the arm64 app of real phones through a
+translator (slow: AGON_SLOW=3). Afterwards: python3 tools/phone.py off
 A real phone is left alone: the test empties the folder of the game, and somebody's worlds would lie there.
 
   whole_phone_test.py --show      also prints the log of the game
@@ -27,12 +28,6 @@ from whole_test import SCREEN, WORLD, number, well
 
 if not phone.state():
     print('not tested: no virtual phone is on. python3 tools/phone.py on android-16')
-    sys.exit(0)
-
-chips = phone.Phone(install=False, start=False).device.shell('getprop ro.product.cpu.abilist')
-if 'x86' in chips and 'arm64' in chips:
-    print('not tested: on this virtual phone the arm64 APK runs through a translator, and in there no program can start another one (even fork crashes on Android 11),\n'
-          'so the compiler of mods never starts. Take android-16')
     sys.exit(0)
 
 OUT = steps.BUILD / 'mod/test/phone'
@@ -170,9 +165,18 @@ def main():
         begun, line = p.turn_on('World rules', 'rules')
         rule = p.says('me.probe: gravity', 40, line)
         well('a mod with rules changes the running world after', number(rule) == 3.7, f'{(time.time() - begun) * 1000:.0f} ms: gravity', number(rule))
+        begun, line = p.turn_on('fireworks', 'fireworks')            # the example that comes with the game
+        said = p.says('philipi.fireworks: its code is loaded', 60, line)
+        well('the example fireworks runs after', 'on_event' in said, f'{(time.time() - begun) * 1000:.0f} ms:', said[2:])
+        time.sleep(1.5)
+        well('its row says nothing about code that does not run', not any('does not run' in name for name, _, _ in p.marks()))
+        p.picture('fireworks')
         p.turn_on('Small game', 'small')
         time.sleep(1)
         well('no panel of a mod covers the page', p.has('Sort: ') and not p.has('Tell the world'))
+        if 'mInputShown=true' in device.shell('dumpsys input_method'):          # Android's keyboard lies over the lower rows: put it away, as a player does
+            game.key('BACK')
+            time.sleep(1.5)
         p.game.tap('More about Small game')
         p.until(lambda: p.has('Back') and not p.has('Sort: '), 'the page of one mod')
         backs = 0
