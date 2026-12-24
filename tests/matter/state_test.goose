@@ -109,5 +109,15 @@ fn main() {
     both(c, "a cloth held at one corner", 30, 40, false);
     assert(c.ties_sent == 144);
     matter::solver_close(c);
+    // A cloth that lies on the ground and sleeps when it is saved. An iron that was thrown up at the start comes down on it afterwards and wakes it
+    var d = matter::Matter { .. };
+    matter::create(d, 10000);
+    d.recipes.push(matter::MaterialRecipe { name: "cloth", rest_density: 500.0, shear_modulus: 1.0e6, bulk_modulus: 1.0e7, stretch_limit: 0.25, melt_start: 6000.0, melt_end: 6100.0, boil_start: 9000.0, boil_end: 9000.0 });
+    d.recipes.push(matter::test_recipe("stone"));
+    matter::ground_box(d, [-4.0, -1.0, -4.0], [8.0, 0.0, 8.0]);
+    matter::place_box(d, 0, [0, 1, 0], [12, 1, 12], 0, 293.0);
+    matter::place_box(d, 0, [4, 36, 4], [4, 4, 4], 1, 293.0, [0.0, 10.0, 0.0]);
+    both(d, "a cloth that sleeps", 120, 40, false);
+    matter::solver_close(d);
     c_close();
 }

@@ -66,6 +66,8 @@ void main() {
     if (bed < 0) return;
     int s = int(work[W_SLOTS + int(atomicAdd(work[S_FREE], 0xffffffffu)) - 1]);
     for (int k = 0; k < 7; k++) state[value_of(MOST + s, k)] = state[value_of(i, k)];
+    int extra = state[value_of(i, 6)].w;
+    if (tied(extra)) link[TIES + tie_of(extra) * TIE + 2].w = -(MOST + s) - 1;           // whoever is tied to it finds it here (ties.comp)
     state[value_of(i, 6)].x = 0;
     work[W_BED_OF + s] = uint(bed) + 1u;
     atomicMax(work[S_TOP], uint(s) + 1u);

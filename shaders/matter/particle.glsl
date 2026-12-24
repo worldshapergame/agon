@@ -236,7 +236,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
     const bool shared_ = EDGE == 1;
     bool still = held(o.wear);
     float lets = l.shape > 0.0 ? 0.0 : 0.01;
-    if (still) room = HOLDS;
+    if (still && !tied(o.extra)) room = HOLDS;          // a nail in a cloth is no wall: beside it the cloth would seem to lie on something
     else if (room > 4.0) room = 4.0;                    // a gas that was let in much too dense: sums must not run over
 #if HEAT == 1 && PASS == 0
     { Warmth w = warmth_load(level, recipe_of(o.kind)); conduct = conducts(w, holds_heat(w, mass, l.drag > 0.0)); }

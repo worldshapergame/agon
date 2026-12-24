@@ -169,17 +169,24 @@ bool sea_took(ivec3 pos, ivec4 g, int region, int level, float cell, bool rests,
 // Its true speed: the weight of the next step is in its motion already.
 vec3 speed_now(int s, Level here, float share) { vec3 v = vec3(state[s + 16].xyz) * P24; v.y = v.y + here.weight * share; return v; }
 float larger(vec3 v) { v = abs(v); return v.x > v.y ? (v.x > v.z ? v.x : v.z) : v.y > v.z ? v.y : v.z; }
+// What is tied: threads carry it, so its motion does not tell whether its weight is in it. But its row knows where it was one tick ago (ties.comp).
+vec3 speed_tied(int s, ivec4 g, Level here) {
+    int region = region_of(g.y);
+    ivec3 was = link[TIES + tie_of(g.w) * TIE + TIE_WAS].xyz, now = state[s].xyz + (ivec3(region_key(region, 0).x, region_key(region, 1).x, region_key(region, 2).x) << 28);
+    return (0.16666667 * float(here.every)) * (vec3(now - was) * P20);
+}
 bool moves(int s, ivec4 g, int level, Level here) {
     float most = MOVES_ALONE * 0.0027777778 * float(here.every);                       // cells per step
+    if (tied(g.w)) return calm_of(g.z) == 0 || larger(speed_tied(s, g, here)) > most;
     if (calm_of(g.z) == 0 || larger(speed_now(s, here, 1.0)) > 2.0 * most + here.weight) return true;
     Law l = law_load(level, recipe_of(g.y));
     return l.drag > 0.0 || larger(speed_now(s, here, law_weight(l, float(state[s].w) * P22))) > most;      // gas never rests: it goes away
 }
 // Slow, but perhaps all of the brick goes the same way. Their motion is added up; spread looks at the sum.
-void creeps(int home, int s, Level here) {
+void creeps(int home, int s, ivec4 g, Level here) {
     int q = W_STIR + home * 4;
     atomicAdd(work[q + 3], 1u);
-    vec3 v = speed_now(s, here, float(state[s].w) * P22);
+    vec3 v = tied(g.w) ? speed_tied(s, g, here) : speed_now(s, here, float(state[s].w) * P22);
     if (larger(v) < 0.25 * MOVES_TOGETHER * 0.0027777778 * float(here.every)) return;
     ivec3 sum_ = near(v * 4194304.0);
     for (int a = 0; a < 3; a++) if (sum_[a] != 0) atomicAdd(work[q + a], uint(sum_[a]));
@@ -205,7 +212,6 @@ void main() {
     int level = region_level(region), age = age_of(g.z);
     bool rests = calm_of(g.z) == CALM_FULL;
     if (rests && (flag_ & HAS_STIRS) != 0 && brick_stirs(region, pos >> 23)) { g.z = with_calm(g.z, 0); rests = false; }
-    if (rests && tied(g.w)) { g.z = with_calm(g.z, CALM_FULL - 1); rests = false; }           // threads keep their places in the list: ties.comp
     if (!rests && age < AGE_MOST) g.z += 65536;         // who rests does not get older: nobody would count it while it sleeps
     state[s + 96] = g;
     Level here = level_of(level);
@@ -226,9 +232,9 @@ void main() {
     atomicAdd(found[F_LESS], ratio < 1.0 ? split_ : costs);
     if (rests) flags |= IS_STILL | (ratio < 0.94 ? split_ : costs) << COSTS_AT | (ratio < 1.0 && level > 0 ? SPLITS_SOON : 0u);
     need(region, pos, ratio < 1.2);
-    int home = ask(region, pos, reach, does | HAS_OWN);
+    int home = ask(region, pos, reach, does | HAS_OWN | (tied(g.w) ? TIED_HERE : 0u));
     uvec4 place = uvec4(uint(max(home, 0)), 0u, 0u, 0u);
-    if (home >= 0 && does == AWAKE_HERE) creeps(home, s, here);
+    if (home >= 0 && does == AWAKE_HERE) creeps(home, s, g, here);
     int up = region_up(region);
     if (ratio > 1.6 && up >= 0) need(up, (pos + region_half(region) * 268435456) >> 1, false);
     // What has just joined waits a moment: the regions around it on the next level are only made now.
@@ -276,7 +282,7 @@ void main() {
     int q = W_STIR + int(head.z) * 4, count = int(work[q + 3]);
     if (count > 0) {
         vec3 all_ = vec3(float(int(work[q])), float(int(work[q + 1])), float(int(work[q + 2]))) * P22;
-        float most = MOVES_TOGETHER * 0.0027777778 * float(level_of(region_level(region)).every) * float(count);
+        float most = MOVES_TOGETHER * 0.0027777778 * float(level_of(region_level(region)).every) * float(count) * ((m & TIED_HERE) != 0u ? MOVES_TIED : 1.0);
         if (exact_dot(all_, all_) > most * most) atomicOr(work[table_at(side(), int(head.z)) + 2], MOVES_HERE);
         for (int a = 0; a < 4; a++) work[q + a] = 0u;
     }

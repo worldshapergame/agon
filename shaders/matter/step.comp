@@ -399,6 +399,9 @@ void sea_leads(inout vec3 v, int recipe, int region, int level, float cell, vec3
 }
 #endif
 
+const float OWN_TIED = 0.5;   // with 0.8 a cloth gets no shorter either
+const float OWN_UNTIL = 0.6;  // so full is it where something else lies against it: there it has to follow the grid, or that would sink through. One layer alone: 0.35
+
 void main() {
     int i = int(gl_GlobalInvocationID.x);
     if (i >= int(work[W_COUNT])) return;
@@ -460,6 +463,13 @@ void main() {
         if (own > 1.0) own = 1.0;
         vec3 mine = o.v - (0.2 * slope.w) * slope.xyz;
         v = (1.0 - l.drag) * (v + own * (mine - v));
+    }
+    // Threads shorten themselves by small motions of single particles. The grid would average these away, so cloth and rope keep a share of
+    // their own motion. Not a weight that hangs on a rope: the one particle that is tied would leave the others.
+    if (tied(o.extra) && link[TIES + tie_of(o.extra) * TIE + TIE_WAS].w != 0) {
+        float own = (OWN_UNTIL - fill) * 8.0;
+        if (own > 0.0 && brick_has_walls(cell)) { Planes w = walls_of(cell); for (int k = 0; k < w.have; k++) if (wall_far(wall_in(w, k), f) < 1.0) own = 0.0; }        // nor into the ground
+        v = v + (OWN_TIED * (own < 0.0 ? 0.0 : own > 1.0 ? 1.0 : own)) * (o.v - v);
     }
 #if SEA == 1
     sea_leads(v, recipe_of(o.kind), region_of(o.kind), level, here.cell * 16.0, vec3(from >> 20) + f, float(step_ / here.every));

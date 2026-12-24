@@ -91,19 +91,34 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   | --- | --- | --- |
   | the 21 materials from `mods/agon.base/matter/*.json` | `materials`, one printed line for each of the 21 | 512 particles of each, 1.2 s: solids stay blocks (11.4 to 12.7 cm half width, 10.9 before), soil stands (11.0; it sticks together, a wall of it holds up to 2 m), sand and ash become heaps (16 and 17), water and oil puddles (87), lava flows (60), gases rise (tops at 1 to 3.7 m). No unit of mass lost. Sane numbers on all 24 sizes of cells |
   | `matter::reload` | `materials` | files read again in another order, one item new, one gone: every recipe keeps its number. A sleeping block of granite wakes when its melting point changes, and has melted a second later |
-  | links: cloth and rope | `cloth` | a cloth of 50 x 50 cm on two corners hangs, longest thread +24.8 % in the fall (limit 25), +13 % at the end; a rope with 4 kg gets 2.9 % longer (limit 12), with 527 kg it tears; iron at 12 m/s goes through a cloth |
+  | links: cloth and rope | `cloth` | since 2026-12-24 larger cloth holds too, and it rests: table below. A rope with 4 kg gets 4.3 % longer, thread to the weight included (limit 12); with 527 kg the knot tears; iron at 12 m/s goes through a cloth |
   | brushes, all seven: Pour, Take, Turn, Heat, Charge, Push, Pull | `brush` | half a ball poured: 1,088 particles (right: 1,072), poured again: none added; what was taken is missing to the unit; push by 2 m/s gives 1.998 |
   | `write` / `read` | `state` | six scenes saved, read in a fresh solver, run on for 30 to 40 ticks: every tick equal, also with sleepers, the sea, and a cloth. 40 of 40 damaged files refused. 1.1 MB for 8,704 particles |
   | readings | `feel`; also `state` | pressure 90 cm deep 8,567 Pa; a whole bar says 1, one with a gap 0; resting matter is noticed too, and stays free of cost |
   | events | `feel`; also `state` | 122 hits, 115 broke, 102 fires, 27 melted, 385 boiled in 100 ticks; the same in any order of the particles |
 
+  **Cloth, before and after** (2026-12-24). Longest thread; held at two corners:
+
+  | Cloth | before: in the fall / after 4 s | now: in the fall / at rest | rests from |
+  | --- | --- | --- | --- |
+  | 50 x 50 cm | 24.8 % / 13.0 % | **6.1 % / 5.3 %** | 3.5 s (tick 207); before: never |
+  | 75 x 75 cm | 61 % / 28.3 % | **10.3 % / 8.2 %** | 4.0 s (tick 239); before: never |
+  | 1 x 1 m | tore apart | 13.8 % / 11.5 % | 3.8 s (tick 229) |
+
+  - A scene of 874 particles (75 cm cloth, one of 50 cm that falls to the ground, a rope with 4 kg): 12.8 ms per tick here while it moves, **0.38 ms at rest, 0 awake**. Iron that falls on it wakes 640.
+    Every hash is the same as in a world where nothing may rest
+  - What did it: threads that reach over 4 places as well (rope: 4 and 16), and cloth keeps half of its own motion where nothing lies against it. Before, the grid averaged the mending away
+  - Still wrong: 120 kg of iron on a cloth of 50 cm stretch it by 25 %, and that did not come to rest within 6 s. Iron that breaks through is slowed too little: once it still bounced to 1.3 m.
+    A very slow swing of cloth, below about 3 cm/s, stops
+  - Work: ten rounds as before, but up to eight threads instead of four for each particle, 144 bytes for each instead of 96. The step for all other matter costs the phone nothing more
+
+
   **What is not done, or has limits:**
   - The real data layer is WS2's and not in `freebuff-base` yet. Here a small reader in the test folder reads the files (`tests/matter/files.goose`). With WS2's `src/data` (branch
     `freebuff/6d31ffee3ac72679abf98ae5`) copied in, `materials` and `rules` are green too, and both readers agree in every field. `set_value` could only be tested that way
   - A place on a piece counts as a place in the world until WS5's pieces are there
-  - Cloth: larger ones stretch too far (75 x 75 cm: 30 % while hanging). It weighs 15 kg/m2, as a carpet does. It never sleeps, and what lies beside it stays awake. There are 16,384 numbers for threads and they are
-    not used again. What a brush pours has no threads. What threads and events cost on a phone is not in the calculated figure; events by hand about 0.03 to 0.05 ms for 10,000 particles, and
-    `m.listens = false` turns them off
+  - Cloth weighs 15 kg/m2, as a carpet does. There are 16,384 numbers for threads and they are not used again. What a brush pours has no threads. What threads and events cost on a phone is not in the
+    calculated figure; events by hand about 0.03 to 0.05 ms for 10,000 particles, and `m.listens = false` turns them off
   - Second graphics driver (SwiftShader), 2026-12-24: `cloth` gives the same 34 lines as lavapipe, to the last digit. `brush` too, 10 lines. `feel`, `state` and `materials` ran on lavapipe only
   - **A fault that is mended now:** what a tick found out took effect as soon as somebody asked for it (`hash`, `write`). Two devices could have drifted apart that way. Now it takes effect four ticks later on every device
 - **What was cut before that; no result changed** (every number of every test is the same as before, to the last digit):
@@ -140,11 +155,14 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
 **The number from a real phone: what a person must do**
 
 The phone figures above are calculated. One real phone from 2023 settles it. The page *Check this phone* (WS1 made it) already runs the matter test. The app in `freebuff-base` holds an
-**old** solver, though. So use the trial app of this branch: `Agon-try-ws4.apk`. It is not in the repository; the owner has it from this chat (folder `artifacts/`, sha256 `1dccc4a3…`), and "How to build it" is below.
+**old** solver, though. So use the trial app of this branch: `artifacts/Agon-try-ws4.apk` (3.4 MB, sha256 `1dccc4a3…`). A phone gets it from this page, without signing in:
+<https://github.com/worldshapergame/agon/blob/freebuff/c1ef8826e8a8e14ed3423a11/artifacts/Agon-try-ws4.apk> (the arrow for download is at the top right of the file).
+It holds the solver of 2026-12-23, before the mended metals; the speed is the same within 0.01 ms. It has never run on a phone. "How to build it" is below.
 
 1. Charge the phone above 50 %. Then unplug it. Switch battery saver off. Let the phone lie for ten minutes, so that it is cool. Take off a thick case
-2. Copy `Agon-try-ws4.apk` to the phone (cable, cloud folder or messenger). Tap the file. Android asks whether this source may install apps: allow it, then tap *Install*.
-   If it says that the app cannot be installed because of another version, remove the old Agon first. Its worlds are lost with it
+2. Open the page above in the phone's browser and download the file. Tap the file. Android asks whether the browser may install apps: allow it, then tap *Install*.
+   A Xiaomi phone shows a scan and a warning first: wait for it, then tap *Install anyway* or *Continue*. If it says that the app cannot be installed because of another version,
+   remove the old Agon first. Its worlds are lost with it
 3. Close all other apps. Open Agon. Wait until the start page has stood still for ten seconds: the first start gets its shaders ready
 4. Tap *Check this phone*. Put the phone on a table. Do not touch it and do not turn it. It takes one to two minutes. Leave the screen on
 5. At the end tap *Share* and send the file `check.txt` to the owner. That file is the result; a photo of the screen is not enough
@@ -186,7 +204,7 @@ python3 scripts/build_android.py --try       # build/Agon-try.apk
 ```
 git fetch https://github.com/worldshapergame/agon freebuff/c1ef8826e8a8e14ed3423a11 && git merge FETCH_HEAD
 python3 scripts/test.py --show matter/rest matter/sea matter/water                      # 40 to 60 s each
-python3 scripts/test.py --show matter                                                   # all of matter: 20 tests, about 4 minutes
+python3 scripts/test.py --show matter                                                   # all of matter: 23 tests, about 5 minutes
 python3 scripts/land.py                                                                 # only when the owner wants it in freebuff-base
 ```
 
@@ -216,7 +234,10 @@ Software graphics chip (lavapipe); the milliseconds are real, but of this machin
 | `rest` | still life and calm bay, before and after; water behind a wall that is taken away, a stone that falls beside sand, three times | everything skipped, table above; the same hashes in every tenth tick, whether asleep, only held, or in another order; the stone wakes only the water, 2,752 particles beside it sleep on | 0.1 |
 | `wake` | an eye that moves along two sizes of cells; a wave into a sleeping bay | cells change their size and sleep again, 0 units of mass lost; the wave needs 94 ticks to the cliff, 89 if nothing may rest, 0.61 and 0.63 m high | 44 |
 | `materials` | the 21 files; reload; one block of each | see piece 4 | |
-| `cloth` | cloth on two corners, ropes with 4 and 527 kg, iron thrown at a cloth | hangs, holds, tears | |
+| `cloth` | cloth on two corners, ropes with 4 and 527 kg, iron thrown at a cloth; cloth and rope come to rest, iron wakes them, a twin world that may not rest | hangs, holds, tears; everything rests from 4 s on; no hash differs | 12.8, at rest 0.38 |
+| `probe` | what `probe` says about falling sand, deep water, a warm stone, ground, matter at rest; again in another order and from a saved world | −4.406 m/s (right −4.4145), 8,132 Pa at 90 cm, 398.2 K; 25,704 cells the same | |
+| `light` | sensors in the open, below a plate, in a pit, in a cave with a glowing stone; morning, noon, night; another order | noon 115,395 lux, night 0; glow 236 and 246 lux by hand 230 to 370; the same to the last bit | |
+| `metal` | blocks of iron, copper, rubber, stone from 6 cm, 1 m, 5 m | iron, copper, rubber 0 of 512 cracked; stone from 5 m 488 | |
 | `brush` | all seven brushes | see piece 4 | |
 | `state` | saved and read in six scenes, one of them a cloth | every tick equal; 40 of 40 damaged files refused | |
 | `feel` | sensors and events | see piece 4 | |
@@ -232,7 +253,7 @@ Software graphics chip (lavapipe); the milliseconds are real, but of this machin
 | `budget` | 48,384 particles poured in, limit 4,000 | settles at 4,695 larger ones, 59 % of the allowed work, 0 units of mass lost | 28 |
 | `cost` | everything at once, 15,578 particles / 3,812 particles | see below | 52 to 71 / 16 to 33; eight ticks sent together 14 to 26 |
 
-**The same numbers everywhere.** All nine hashes, with the new sand too, are equal on two graphics drivers that share no code for this: lavapipe (LLVM)
+**The same numbers everywhere.** All nine hashes of 2026-12-23 were equal on two graphics drivers that share no code for this: lavapipe (LLVM)
 and SwiftShader (Subzero), both on x86-64. The numbers before the sea were also equal when lavapipe had to do without wide registers and without fused
 multiply-add (`LP_NATIVE_VECTOR_WIDTH=128`, processor features down to SSE2): four numbers at a time, as on a phone's processor.
 Not proven yet: an ARM processor, a real phone chip.

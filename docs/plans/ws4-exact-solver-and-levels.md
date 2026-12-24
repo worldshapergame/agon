@@ -17,7 +17,7 @@ What turned out different while building, and why:
 
 | Point | Now |
 | --- | --- |
-| Cloth and rope | the grid is too coarse to know threads: with the law alone cloth tears like dough. So each particle has a number that sorting never changes, and up to four threads. After every step ten rounds mend the motion so that no thread gets longer. Each round reads what the last one left and writes only its own row, so the order does not matter |
+| Cloth and rope | the grid is too coarse to know threads: with the law alone cloth tears like dough. So each particle has a number that sorting never changes, and up to eight threads: to its neighbours, and over 4 places (rope also over 16), so that a pull is known far away at once. After every step ten rounds mend the motion so that no thread gets longer. Cloth and rope keep half of their own motion where nothing lies against them, or the grid would average the mending away. What rests holds its threads and does not move; its row says so, whether it only stands still or sleeps. Each round reads what the last one left and writes only its own row, so the order does not matter |
 | When a tick's results take effect | four ticks later, on every device. Before, they took effect as soon as somebody asked, and two devices could drift apart |
 | Loose grains | remember how far they came apart, and close up again before they push. Too far apart they neither push nor cling. Else a heap creeps on for ever |
 | Mirror images | only nodes that somebody reads are calculated. Half of all used cells hold nothing but images, and nobody reads there |

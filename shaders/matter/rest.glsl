@@ -19,12 +19,13 @@ int with_calm(int wear, int calm) { return (wear & ~CALM_BITS) | calm << CALM_AT
 // What counts as moving, in cells per second: one particle alone, or all particles of a brick together in one direction. Two limits,
 // because water at rest still trembles a little, each drop in another direction, while honey creeps: slower, but all of it the same way.
 const float MOVES_ALONE = 1.5, MOVES_TOGETHER = 0.12;
+const float MOVES_TIED = 4.0;           // so many times more together where something is tied: a weight on a rope trembles by hundredths of a millimetre, but within a few steps
 const int SETTLES = 8;        // from this count on (16 ticks) friction takes away what trembles:
 const float SETTLING = 0.1;   // this share of its motion in every step
 const float WARMS = 0.01;     // K per tick: what changes faster is awake
 
 // In the table of bricks, beside the 27 directions
-const uint AWAKE_HERE = 1u << 27, MOVES_HERE = 1u << 28, HAS_OWN = 1u << 29;
+const uint AWAKE_HERE = 1u << 27, MOVES_HERE = 1u << 28, HAS_OWN = 1u << 29, TIED_HERE = 1u << 30;
 // In the head of a brick, for the brick and its 26 neighbours
 const uint AROUND_AWAKE = 1u, AROUND_MOVES = 2u;
 

@@ -112,9 +112,10 @@ const int W_BED_TABLE = W_BEDS + BEDS * BED;            // finds a bed: key + 1,
 const int W_REGION = W_BED_TABLE + BED_TABLE * 3;     // per region: the neighbours that its sleepers need, how many sleepers
 const int W_TOOK = W_REGION + REGIONS * 2;            // mass that brushes took away, per recipe and level: low, high word
 const int W_WORDS = W_TOOK + RESTS * LEVELS * 2;
-// Behind both halves: a row of TIE values for each particle of a cloth or a rope (ties.comp): the up to four it is tied to: number + 1, and from bit 16 on over how many it reaches - 1 |
-// how many times its length it may get, the pull at which it tears, recipe, how much of its last pull it begins with | where it is, its slot + 1 | motion, how much it gives way | the same for the other round | how hard each thread pulls
-const int TIES = MOST * 7, TIE = 6;
+// Behind both halves: a row of TIE values for each particle of a cloth or a rope (ties.comp): four it is tied to: number + 1, and from bit 16 on over how many it reaches - 1 |
+// how many times its length it may get, the pull at which it tears, recipe, how much of its last pull it begins with | where it is, its slot + 1 (below 0: it rests) | motion, how much it gives way |
+// the same for the other round | how hard each thread pulls | four more it is tied to | how hard these pull | where it was when the tick began, how much the air slows it (0: it is no cloth or rope, only tied to one)
+const int TIES = MOST * 7, TIE = 9, TIE_WAS = 8;
 const int IS_TIED = int(0x80000000u);                   // in the word "fibre or links" of a particle: the rest is its number
 bool tied(int extra) { return extra < 0; }
 int tie_of(int extra) { return extra & 0x7fffffff; }
