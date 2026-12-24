@@ -16,7 +16,35 @@
 - **When a chip gives up, the log says at what:** `the chip was at work on: …`, how much memory was in use, and the longest piece of work before. That is the line to ask the owner of the phone for
 - **To make any driver weak:** `AGON_WEAK=1500,384` (a piece of work of more than 1500 ms loses the chip; 384 MB of memory and no more; 0: as it is). Test: `render/weak`
 
-(the numbers of the proof runs follow)
+**What the low step costs and brings** (software driver, window of 1280 x 2772 like the Xiaomi; other work ran beside it, so take the seconds as rough):
+
+| | whole light | low |
+| --- | --- | --- |
+| picture, and light followed for | 1080 x 2339, 540 x 1170 | 540 x 1169, 270 x 586 |
+| images and buffers of the light | 64 MB | 23 MB |
+| land near the eye | 32,768 pieces, 1,000 made in a picture | 16,384 pieces, 250 made in a picture |
+| a new picture every | 1.86 s | 0.48 s |
+| left out | nothing | mirrors in water and glass, light that goes on from wall to wall, lines of light under water |
+| beside the whole light (`render/weak`, the same land) | | squares of 40 pixels are 0.6 of 255 apart, the worst 3.5; it looks softer |
+
+The simplest step is 17.8 of 255 beside the whole light: no shadows, flat light, squares of about 5 pixels in a window 412 wide.
+
+**Proof runs, 08:44 to 09:25** (nothing ended the game in any of them)
+
+| Where | How weak | What came out |
+| --- | --- | --- |
+| PC, software driver, 412 x 915 | not at all | real picture begins after 10.7 s, whole light, nothing lost; longest piece of work 1.1 s |
+| the same | watchdog 1.5 s | after 11.0 s, whole light. Lost once, before the start page: there this driver makes its first machine code |
+| the same, **handed over in one piece as before** | watchdog 1.5 s | **lost at the first real picture** (3.6 s); low; lost again; simplest picture, which stays |
+| the same | 384 MB | low, real picture after 4.9 s |
+| the same | 256 MB | not enough room even for low: simplest picture |
+| the same | 128 MB | before the repair of the blocks **black**, now low, after 9.5 s. The matter solver finds no room for its buffers there (11 errors), so nothing burns or flows on the chip |
+| virtual phone, 2 cores | not at all | coarse land after 0.5 s, real picture after 6.5 s, whole light |
+| virtual phone, slowed driver | 512 MB, watchdog 2 s | low from the start, coarse land after 3.8 s, real picture begins after 57.7 s. **Then lost**: this driver makes machine code at first use, and that alone takes more than 2 s. In the next start lost once in the start page; the game went on both times as far as it was watched |
+
+- Tests, on the code of `f27c492` (the game itself was compiled with `-O1` there): `render`, `gfx`, `host`: 24 tests, 23 passed, 475 s. `render/light` failed, because it did not know the new file; repaired, passes alone. `render/weak` took 133 s beside others
+- **Not run: the whole suite.** The new base was not there. The other packages did not run with these changes
+- Pictures: `images/4744250-20261224-0909-render-weak-…` (four)
 
 **What I changed in files of others, and why**
 
