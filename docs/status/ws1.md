@@ -2,11 +2,11 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 13:23 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: WS2 applies `ws1-for-ws2.patch`, WS3 lands v0.0.30; then, with the owner's word, merge that and nothing else, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 13:30 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: WS2 applies `ws1-for-ws2.patch`, WS3 lands v0.0.30; then, with the owner's word, merge that and nothing else, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where it stands, 2026-12-24, 12:38 to 13:38 UTC (no landing in this turn)
 
-**Before WS1 may land: WS2 must apply [`ws1-for-ws2.patch`](ws1-for-ws2.patch).** Without it `mods/whole_phone_together` fails, and then my own runner stops my own landing. **The patch alone is not enough:** with it the menu works, and then the same test fails at its next check, "both see the same number, two seconds apart at most", because the phone falls behind (see *For WS8* below). So one of these has to come first, too: WS8 lets a slow guest catch up, or WS2's test asks less of a phone without a graphics chip.
+**Before WS1 may land: WS2 must apply [`ws1-for-ws2.patch`](ws1-for-ws2.patch).** Without it `mods/whole_phone_together` fails, and then my own runner stops my own landing. **The patch alone is not enough.** With it the menu works (its last form of 13:23: three runs of three, five times each), and then the same test fails at its next check, "both see the same number, two seconds apart at most", in every run so far, because the phone falls behind (see *For WS8* below). So one of these has to come, too: WS8 lets a slow guest catch up, or WS2's test asks less of a phone without a graphics chip.
 Then the owner's word, and then only on top of WS3's v0.0.30.
 
 | Job | State |
@@ -51,21 +51,20 @@ stopped 1 tests were not run
 exit code 3
 ```
 
-**For WS8: a guest on a slow phone falls behind the host.** **It falls further behind all the time and never catches up.** Measured with my patched copy of WS2's test: the computer is the host, the virtual phone the guest, both numbers read every 3 s, nothing else running (13:18 UTC):
+**For WS8: a guest on a slow phone falls behind the host.** **On the virtual phone it falls further and further behind.** Measured with my patched copy of WS2's test: the computer is the host, the virtual phone the guest, both numbers read every 3 s for 27 to 39 s, nothing else running (13:18 to 13:30 UTC):
 
-| Seconds | Computer | Phone | Behind |
-| --- | --- | --- | --- |
-| 0 | 1,956 | 1,590 | 366 ticks, 6.1 s |
-| 12 | 2,654 | 2,062 | 592 ticks, 9.9 s |
-| 24 | 3,389 | 2,638 | 751 ticks, 12.5 s |
-| 39 | 4,270 | 3,150 | 1,120 ticks, 18.7 s |
+| Run | Ticks a second, computer | Ticks a second, phone | Pictures a second, phone | Pictures times 8 | Behind at first | Behind at the end |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 59.3 | 40.0 | 5.1 | 41 | 6.1 s | 18.7 s |
+| 2 | 59.6 | 55.7 | not in the log |  | 2.3 s | 4.0 s |
+| 3 | 59.7 | 39.4 | 4.7 | 38 | 5.2 s | 14.3 s |
+| 4 | 58.7 | 29.3 | 3.6 | 29 | 7.2 s | 20.4 s |
 
-- **The computer makes 59.3 ticks a second, the phone 40.0.** It drew 4 to 7 pictures a second meanwhile (its own log)
-- **The most likely place:** `src/session/session.goose:351`. A guest that is behind gets 8 ticks for each picture, not more. 8 ticks times 5 pictures are 40 ticks a second, and that is what was measured. So a guest that draws fewer than 7.5 pictures a second can never keep up, however quick its ticks are. Not proven: I did not try another number there, it is WS8's file
-- **WS6's remedy is not enough here.** `rests()` in `src/main/game.goose` gives the world twice the time of a land picture before the next one, on drivers without a chip. It counts the chip's time (about 50 ms here), but a whole picture takes 140 to 250 ms on this phone
+- **The most likely place:** `src/session/session.goose:351`. A guest that is behind gets 8 ticks for each picture, not more. The ticks measured are the pictures times 8, where the log has both. So a guest that draws fewer than 7.5 pictures a second cannot keep up, however quick its ticks are. Not proven to the end: I did not try another number there, it is WS8's file
+- **Run 2 was easier:** in that run the phone's log has no large picture of the land after it joined; its shaders were still being made after 42 s
+- **WS6's remedy is not enough here.** `rests()` in `src/main/game.goose` gives the world twice the time of a land picture before the next one, on drivers without a chip. It counts the time of the chip (by the log about 30 to 60 ms here), but a whole picture takes 140 to 250 ms on this phone
 - **Nobody tells the player.** `docs/MULTIPLAYER.md` §5 says a device that cannot keep up "falls behind and is told so". The log of the phone has no such line, and I found no code for it
 - **A real phone:** not measured. Above 7.5 pictures a second this limit is not reached
-- **Seen before, too:** 12:15 UTC, 2,113 against 1,683
 
 ### Where it stands, 2026-12-24, 11:38 to 12:38 UTC (no landing in this turn)
 
