@@ -309,6 +309,22 @@ TOGETHER = {
     'ui': PAGES['ui'],
 }
 
+
+REAL = ('core', 'data', 'host', 'gfx', 'mods')                     # as they are, also in a program with doubles
+
+
+def sources(contracts, bodies, silent=False):
+    """{file: text} of src/ for a program with doubles. Every package outside REAL is made from its block in docs/ARCHITECTURE.md (scripts/contracts.py
+    makes these stand-ins), so that it does not matter which of them exist already."""
+    files = {file.relative_to(contracts.TREE).as_posix(): file.read_text() for package in REAL for file in (contracts.TREE / 'src' / package).glob('*.goose')}
+    for file, block in contracts.blocks().items():
+        package = file.split('/')[1]
+        if package not in (*REAL, 'main'):
+            text = contracts.working(package, contracts.StandIn(package, block).source())
+            files[file] = with_doubles(package, text, silent, bodies) if package in bodies else text
+    return files
+
+
 def end_of(text, at, pair):
     depth = 0
     for i in range(at, len(text)):

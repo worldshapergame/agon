@@ -32,12 +32,12 @@ def program(name='bridge', bodies=doubles.DOUBLES, out=OUT):
     """tests/mods/<name>.goose with its main loop <name>.c, the native part for mods, the compiler and the library beside it."""
     runner.contracts.check()                                       # copies src/ and tests/ into build/tree
     command, libraries, archive = runner.prepare()
-    for file in sorted((runner.contracts.TREE / 'src').rglob('*.goose')):
-        package = file.relative_to(runner.contracts.TREE / 'src').parts[0]
-        text = file.read_text()
-        if package in bodies and file.stem == package:
-            text = doubles.with_doubles(package, text, TIME, bodies)
-        steps.write(out / file.relative_to(runner.contracts.TREE), text)
+    files = doubles.sources(runner.contracts, bodies, TIME)
+    for file in (out / 'src').rglob('*.goose'):
+        if file.relative_to(out).as_posix() not in files:
+            file.unlink()
+    for file, text in files.items():
+        steps.write(out / file, text)
     steps.write(out / f'tests/mods/{name}.goose', (HERE / f'{name}.goose').read_bytes())
     game = out / 'build/gen/game.c'
     game.parent.mkdir(parents=True, exist_ok=True)
