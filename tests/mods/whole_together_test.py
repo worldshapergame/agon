@@ -51,14 +51,21 @@ def sees(play, after=0):
 
 def together(play):
     """From wherever we are to the page Play together."""
-    for _ in range(6):
-        if play.has('Open this world') or play.has('Stop sharing') or play.has('Leave'):
+    there = lambda: play.has('Open this world') or play.has('Stop sharing') or play.has('Leave')
+    taps = 0
+    for _ in range(12):
+        if there():
+            if taps > 1:
+                print(f'  NOTE: the button "Play together" was tapped {taps} times until its page opened')
             return
         if play.has('Play together'):
+            taps += 1
             play.game.tap('Play together')
         else:
             play.game.key('Escape')
-        time.sleep(0.4)
+        begun = time.time()                                        # a picture may take long when a world has just arrived
+        while time.time() < begun + (2.5 if play.has('Play together') else 0.4) and not there():
+            time.sleep(0.05)
     raise AssertionError(f'the page Play together does not open; there are {list(play.game.buttons())}')
 
 
@@ -189,10 +196,11 @@ def main():
         ana.until(lambda: sees(ana, line), 'the counter of Ana, who plays on')
         codes = ana.close(), ben.close()
         well('both close with exit code', codes == (0, 0), *codes)
+        own = max(int(line.split()[-1]) for line in ben.game.lines if 'ben.mine: mine ' in line and 'from' not in line)          # he played on at home between his visits
     with Play(ben_files, (640, 600)) as ben:
         ben.start()
         again = int(ben.says('ben.mine: mine from', 30).split()[-1])
-        well('Ben starts again: his own world stands where he left it, at', own <= again < own + 400, again, f'(he left at about {own})')
+        well('Ben starts again: his own world stands where he left it, at', own <= again < own + 100, again, f'(he left at about {own})')
     print(f'two whole games together: {whole.done} checks passed')
 
 

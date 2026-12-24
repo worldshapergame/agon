@@ -1,26 +1,27 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-23, 23:26 UTC.
+Updated: 2026-12-24, 00:55 UTC. Branch `freebuff/6d31ffee3ac72679abf98ae5`, with `freebuff-base` 0.0.17 merged in.
 
 ## Start here
 
 **Done and checked:** the data layer, compiling mods on the device, the library, packs and load order, search, mods that arrive and
 change while the game runs, the bridge between running mods and the game, the pages (manager, packs, settings, sharing), playing together (a guest gets the mods
-of the host), the checker with JSON schemas and eight templates, **the whole game with real mods** (the real program in a real window, no doubles, 18 checks),
-**two whole games playing together with mods** (real `session` and `net`, two windows on one computer, 12 checks), and **the whole game with mods as an Android app**
+of the host, and may always trust this host), the checker with JSON schemas and eight templates. And with everybody's newest work of the night, no doubles:
+**the whole game with real mods** (18 checks), **two whole games playing together with mods** (15 checks), **the whole game with mods as an Android app**
 on a virtual phone (20 checks). Commands and numbers are in the table below.
+
+**New since 23:26 UTC:** the base 0.0.17 is merged. The tests with doubles do not care any more which packages exist already. "Always trust mods from this host".
+A mod that somebody puts into the folder `mods/` while the game runs is in the list 0.2 s later (before: only after a new start). The test of two games follows WS8's own page.
 
 **Next, in this order:**
 
-1. WS8 has taken over `ws2-for-ws8.patch` by hand (its commit `644ec67`, version 0.0.16) and answered every question; read "For WS2 (Modsmith)" in its `docs/status/ws8.md`.
-   Merge its newest work into the joined copy, take its side in every conflict, do not apply `ws2-for-ws8.patch` any more and delete it, apply `docs/status/ws8-for-ws2.patch`
-   (its button is called *Stop sharing*, and the host is asked *Let in*), and run `whole_together_test.py` there.
-2. "Always trust mods from this host": `net::host_key(n)` gives a key that nobody can copy. `src/mods/together.goose`, the question to the guest.
-3. What stands under "Half done" and "Not built". The largest piece there: shader hooks.
+1. **Landing.** WS2 has never landed in `freebuff-base`. `scripts/land.py` is the way (rule 12 of `docs/WORKSTREAMS.md`). The owner has to say yes first: asked on 2026-12-24.
+   Without `ws2-for-ws1.patch` the landed game shows the page Mods, but runs no code of mods.
+2. The newest work of WS3 (`f423326`), WS4 (`12a3f0d`), WS6 (`f82f005`) and WS8 (`2c4c909`) is not in the joined copy yet. Merge it, run the three whole tests again.
+3. What stands under "Half done" and "Not built". The largest piece there: shader hooks. Nothing of it is begun.
 
-**The whole game runs mods only in the joined copy** ("The joined copy" below), until the owners take four small patches: `ws2-for-ws1.patch` (the build, starting
-the compiler on Android, closing the page Mods),
-`ws2-for-ws3.patch` (a mod no longer makes the land new), `ws2-for-ws4.patch` (materials by name), `ws2-for-ws8.patch` (playing together).
+**The whole game runs mods only in the joined copy** ("The joined copy" below), until the owners take two small patches: `ws2-for-ws1.patch` (the build, starting
+the compiler on Android, closing the page Mods) and `ws2-for-ws3.patch` (a mod no longer makes the land new). WS4 and WS8 have taken theirs, thank you; those files are gone.
 On this branch alone `whole_test.py`, `whole_together_test.py` and `whole_phone_test.py` say "not tested".
 
 **To go on in another chat:** check out `freebuff/6d31ffee3ac72679abf98ae5`. Then:
@@ -44,20 +45,21 @@ On this branch alone `whole_test.py`, `whole_together_test.py` and `whole_phone_
 | What is on the device, `src/mods/library.goose`: installed mods with automatic tags, copies, sharing, importing, bin, versions | `python3 scripts/test.py mods/library` | passed, 32 s (almost all of it compiling). 229 mods: reading them 6.0 ms, hashes of all their files 10.8 ms |
 | Packs and load order, `src/mods/packs.goose`, `order.goose`: turning on with needs, circles, clashes, moving, sorting, settings and conflict choices that reach the data, two versions of one mod, update with undo, a pack as one file, labels | `python3 scripts/test.py mods/packs` | passed. A pack taken to a second device gives the same order and the same world hash. 200 mods (fast compile without optimising): load order 5 ms, the whole start 31 to 45 ms |
 | Finding mods, `src/mods/search.goose`: every filter with its opposite, sorting, chips | `python3 scripts/test.py mods/search` | passed. A search among 519 mods: 2.3 ms |
-| Mods arrive, change and break while the game runs, `src/mods/code.goose`, `live.goose`: compiling in the background with a cache, a saved file takes effect, a mistake is told and the last good version keeps running, a mod with a fault is left out, a start without mods after a crash | `python3 scripts/test.py mods/live` | passed, 27.8 s. A data mod is on after 1.1 ms, a saved data file after 301 ms; new code after 256 ms, a saved code file after 552 ms, a mistake told after 566 ms; the next start takes the C text from the cache: 2.2 ms |
-| The bridge, `src/mods/turns.goose`, `bridge.goose`, `memory.goose`: all 52 functions, 24 kinds of actions, events, `State` in the world, faults, wrong names, the six examples, settings | `python3 tests/mods/bridge_test.py` | 9 of 9, 4.5 s: the three code templates run too, panels never cover each other or an open page, and their cross folds them. In the test it runs with doubles for the packages that do not exist yet |
+| Mods arrive, change and break while the game runs, `src/mods/code.goose`, `live.goose`: compiling in the background with a cache, a saved file takes effect, a mistake is told and the last good version keeps running, a mod with a fault is left out, a start without mods after a crash | `python3 scripts/test.py mods/live` | passed. A data mod is on after 4.9 ms, a saved data file after 297 ms; new code after 222 ms, a saved code file after 498 ms, a mistake told after 479 ms; a new folder in `mods/` is in the list after 201 ms; the next start takes the C text from the cache: 2.7 ms |
+| The bridge, `src/mods/turns.goose`, `bridge.goose`, `memory.goose`: all 52 functions, 24 kinds of actions, events, `State` in the world, faults, wrong names, the six examples, settings | `python3 tests/mods/bridge_test.py` | 9 of 9: the three code templates run too, panels never cover each other or an open page, and their cross folds them. In the test every other package is a double made from its block in `docs/ARCHITECTURE.md` |
 | The pages, `src/mods/pages.goose`: mods, settings, questions before a change, conflicts, load order, packs, bin, sharing, files from others, the start after a crash | `python3 tests/mods/pages_test.py` (`--show` prints every page) | 16 checks passed, 51 s (almost all of it compiling); the cross, Back and Esc too. Two devices: a pack shared by the first gives the second the same world hash. With 516 mods an open page costs under 0.01 ms per frame; making it again 0.37 ms on average, 5.2 ms at most |
-| Playing together, `src/mods/together.goose`: the list of the host, the question to the guest, files by hash, changes in one tick, `Shared` for guests, a guest takes over, a world remembers its pack | `python3 tests/mods/together_test.py` (`--show` prints both sides) | 4 checks passed, five runs in a row; 11 s, 59 s with compiling. Two programs with a real socket; `session` and `net` are doubles. The host changed its mods four times, and every tick ran with the same data on both sides. 10 harmful lists refused. `Shared` took 2.1 to 2.7 KB a second; the budget is 2 KB, new code on a guest asks for everything again |
+| Playing together, `src/mods/together.goose`: the list of the host, the question to the guest, files by hash, changes in one tick, `Shared` for guests, a guest takes over, a world remembers its pack | `python3 tests/mods/together_test.py` (`--show` prints both sides) | 5 checks passed; about 3 minutes with compiling. Two programs with a real socket; `session` and `net` are doubles. The host changed its mods four times, and every tick ran with the same data on both sides. 10 harmful lists refused. A trusted host is not asked about: only this very key, never for graphics or engine code, also after a restart, and it can be taken back. `Shared` took 2.0 to 2.7 KB a second; the budget is 2 KB, new code on a guest asks for everything again |
 | The checker, `scripts/check_moddable.py`, the schemas in `mods/sdk/schemas/`, the templates in `mods/sdk/templates/` | `python3 tests/mods/moddable_test.py` | passed, 3.4 s; in the joined copy with the real packages too, 24 s. The 52 functions and 26 structs are the same in all places. 12 files of the base game, 8 templates and 12 examples have no mistake with the real structs. 11 kinds of mistakes, made in a copy, are all found |
 | What mods cost in the running game | `python3 tests/mods/bridge_test.py --time` | 20 mods: 0.015 to 0.023 ms per frame on average, 0.063 to 0.096 ms in a tick with 29 orders. Without mods 0.0003 ms |
-| **The whole game with real mods**, in the joined copy: the page Mods, turning on, code, rules, a material, building, a panel with a button, a saved file, a mistake, closing, starting again | `python3 tests/mods/whole_test.py` (`--pictures` saves what the window shows, `--show` the log) | 18 checks passed, 36 s. New code runs 307 ms after the tap, rules after 100 ms; the longest picture while a mod is turned on: 37 to 85 ms in four runs on a computer without a graphics chip (4,584 ms before the patch for WS3); the world remembers `State` over a restart |
-| **Two whole games together**, in the joined copy: Ana opens her world with two mods, Ben joins without any | `python3 tests/mods/whole_together_test.py` (`--pictures`, `--show`) | 12 checks passed. Ben is asked 0.1 to 0.5 s after "Join this address", and has fetched and compiled the mods 0.9 to 2.0 s after his yes. Both see the same number, his tap reaches her world, a saved file changes both after 1.3 to 1.8 s, no tick differed, he leaves without her mods, and his own world goes on where he left it |
-| **The whole game with mods as an Android app**, in the joined copy: Android 16, a virtual phone with a PC processor, used with a finger | `python3 tools/phone.py on android-16`, then `python3 tests/mods/whole_phone_test.py` (`--pictures`, `--show`), at last `python3 tools/phone.py off` | 20 checks passed, 1 min 40 s; the phone starts in 58 to 103 s. New code runs 1.0 to 1.5 s after the tap, rules after 0.3 to 0.5 s, a saved file after 1.8 to 2.1 s (every tap goes through `adb`, and the phone draws without a graphics chip). Compiled there, run there. When other machines on the same host took much processor time, single taps got lost and Android ended the game while it closed (it gives an app about two seconds); the test says so with a NOTE and checks that nothing is lost. The page Mods, searching with Android's keyboard, Back, going to the home screen and coming back, swiping away, starting again |
+| **The whole game with real mods**, in the joined copy: the page Mods, turning on, code, rules, a material, building, a panel with a button, a saved file, a mistake, closing, starting again | `python3 tests/mods/whole_test.py` (`--pictures` saves what the window shows, `--show` the log) | 18 checks passed at 00:18 UTC, 49 s. New code runs 338 ms after the tap, rules after 100 ms; the longest picture while a mod is turned on: 37 to 98 ms in six runs on a computer without a graphics chip (4,584 ms before the patch for WS3); the world remembers `State` over a restart |
+| **Two whole games together**, in the joined copy: Ana opens her world with two mods, Ben joins without any | `python3 tests/mods/whole_together_test.py` (`--pictures`, `--show`) | 15 checks passed at 00:50 UTC, 1 min 24 s. Ben is asked 25 to 50 ms after "Let in", and has fetched and compiled the mods 0.9 to 1.0 s after his yes. Both see the same number, his tap reaches her world, a saved file changes both after 1.5 to 2.1 s, no tick differed. He leaves, and his own world is there again at once. He switched on "Always trust", so he gets her new mod without a question when he comes again (5.6 s after "Let in", most of it the world) |
+| **The whole game with mods as an Android app**, in the joined copy: Android 16, a virtual phone with a PC processor, used with a finger | `python3 tools/phone.py on android-16`, then `python3 tests/mods/whole_phone_test.py` (`--pictures`, `--show`), at last `python3 tools/phone.py off` | 20 checks passed, twice this night: 00:12 and 00:55 UTC, 2 min 50 s and 2 min 24 s; the phone starts in 58 to 103 s. New code runs 1.3 to 1.8 s after the tap, rules after 0.4 to 0.6 s, a saved file after 2.1 to 2.2 s (every tap goes through `adb`, and the phone draws without a graphics chip). Compiled there, run there. When other machines on the same host took much processor time, single taps got lost and Android ended the game while it closed (it gives an app about two seconds); the test says so with a NOTE and checks that nothing is lost. The page Mods, searching with Android's keyboard, Back, going to the home screen and coming back, swiping away, starting again |
 | **Code of mods as arm64 in the real APK** (`build_android.py --try`), Android 11, virtual phone with a translator, once by hand | not a test in the repository | The mod ran: gravity 9.81, a ball built and taken away, its button, `on_stop`, clean end. The compiler itself had to be started by hand: in this translator no program can start another one, even `fork` alone crashes. **So nobody has seen `agonc` being started by the game on an arm64 phone** |
 | The whole game still starts, now with the real `mods::boot` and `mods::poll` | `python3 scripts/test.py app` (alone: see below) | passed, 46 s |
-| Contracts | `python3 scripts/contracts.py check` | passed: 8 packages, 10 stand-ins |
+| Contracts | `python3 scripts/contracts.py check` | passed: 13 packages, 5 stand-ins |
 
-`python3 scripts/test.py data mods` runs the contracts and all of these tests together: 15 tests, all passed at 23:25 UTC; 99 to 173 s, as busy as the computer is.
+`python3 scripts/test.py data mods` runs the contracts and all of these tests together. With the base 0.0.17 it takes more than 8 minutes here, because every test compiles a larger program.
+So give it time, or run it in parts, as on 2026-12-24 between 00:31 and 00:55 UTC: contracts, data (3), library, packs, search, together, live, bridge, pages, moddable, unit. All passed in the end. `mods/moddable` failed once: since 0.0.17 the game reads `sounds/`, and the example Honey used two fields that nobody reads (`file`, `on_pour`). They are out of the example.
 
 `scripts/test.py app` failed once ("the window stays empty after it was hidden") while two other heavy tests ran on the same four
 processors, and passed alone, with and without my change. It waits a fixed 1.5 s for the window. Run it alone.
@@ -72,10 +74,10 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 - In the whole game nobody says yet which place is under the mouse (`build`, WS7, is a stand-in). So a mod cannot follow the pointer there, and the small game
   shows its points but not its button "Begin here". With doubles both work.
 - `src/mods/mods.goose`: everything of the contract is real now.
-- After a guest left, its game still shows the copy of the host's world, not its own world (WS1 with WS8). Its own world is safe:
-  after a new start it goes on where the guest left it.
 - World code that calls `note`, `tell` or `sound` too often is not slowed down yet (`MULTIPLAYER.md` §12).
-- "Always trust mods from this host" is not built yet. Since WS8's `644ec67` it can be: `net::host_key`.
+- "Always trust" covers mods with code, but never mods with graphics or engine code. `docs/MULTIPLAYER.md` §12 still says "not built yet"; that file belongs to WS8.
+- Now and then a tap is not heard: right after the start, and right after the world of a host has arrived. In a settled game 14 of 14 taps were heard. The whole tests tap again
+  and say so with a NOTE. The cause is not found; it is not in `src/mods` (the start page belongs to WS1).
 - The pages were seen drawn by WS1's small stand-in for `ui`, in a window of 900 x 700 and on a virtual phone (411 x 914 points). There the search field reaches 6 points
   into the button below it, because the stand-in gives a field with its name 70 points and my rows have 56. The real `ui` (WS7) does not exist yet.
 - Whether a panel of a mod is folded is forgotten when the game ends.
@@ -89,18 +91,17 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 
     git clone https://github.com/worldshapergame/agon build/others/all, there: git checkout -B whole origin/<this branch>
     git merge origin/freebuff/<branch> for each other workstream (list: git branch -r)
-    git apply docs/status/ws2-for-ws1.patch docs/status/ws2-for-ws3.patch docs/status/ws2-for-ws4.patch docs/status/ws2-for-ws8.patch
+    git apply docs/status/ws2-for-ws1.patch docs/status/ws2-for-ws3.patch
     python3 scripts/build_pc.py linux, then: python3 tests/mods/whole_test.py --pictures and python3 tests/mods/whole_together_test.py --pictures
     python3 tools/phone.py on android-16 (it builds the APK), then: python3 tests/mods/whole_phone_test.py --pictures, then: python3 tools/phone.py off
 
-The build takes a minute and a half. On 2026-12-23 at 21:50 everybody's newest work fitted together without a conflict: WS1 `322043a`, WS3 `e0f95ef`, WS4 `f3aed06`,
-WS6 `d4565e6…` (`6701a07`), WS8 `729c2b3`. The patches are made for these commits. At 23:05 those for WS1, WS3 (`263c963`) and WS4 (`f4a00b6`) still fitted the newest work; the one
-for WS8 is taken over and not needed any more. The newest work of WS3, WS4, WS6 (`7c3a2ca`) and WS8 was not joined yet. In it 14 packages are real; `logic`, `ui`, `build` and `solid` are still stand-ins.
-The three tests of the whole game passed there: 18 of 18, 12 of 12, and 20 of 20 on the virtual phone. The program for Windows builds with the patch too; nobody has started it.
+The build takes two and a half minutes. The joined copy of 2026-12-24 holds: WS1 `322043a`, WS3 `263c963`, WS4 `bd24a5c`, WS6 `7637336`, WS8 `2934c37`, `freebuff-base` `141e64b` (0.0.17),
+and this branch. In conflicts WS8's side was right (blobs, net, act, session). The hooks of `ws8-for-ws1.patch` stand beside mine in `src/main/game.goose`. 14 packages are real; `logic`, `ui`,
+`build` and `solid` are still stand-ins. `ws2-for-ws1.patch` fits WS1's newest `8370ea9`; `ws2-for-ws3.patch` is made for WS3's newest `f423326`, and type-checks there (for `263c963` take
+the older one: `git show eb4b740:docs/status/ws2-for-ws3.patch`). The program for Windows built with the patch before the base 0.0.17; nobody has started it.
 
 ## What the checker says is missing (joined copy, 2026-12-23)
 
-- `matter/` is read by nobody: the recipes of the base game and of mods do not reach the matter (WS4; a patch is ready, see request 7).
 - `light/quality`: the shell writes `size`, `rays`, `rate`, `show_speed`; the renderer reads `scale`, `short_side` and others. So the slider "Picture size"
   changes nothing (WS1, WS6). `size`, `rays` and `rate` have no unit, limits or help.
 - No value in the base game: `ui/layout` (5 fields), `sounds/volume` (2), `profile/player` (5), `rules/world` `sea_waves`, `sea_wave_length`, `sea_wave_direction`,
@@ -142,8 +143,7 @@ A real phone (above all: that the game starts `agonc` there), a real Windows PC.
 7. **WS8, WS1:** mods must hear before a world closes (`on_stop`). `mod_detach` only runs at the end of the app.
    **WS3, please take `docs/status/ws2-for-ws3.patch`:** `world::reload` made the whole land new whenever any data changed. A mod that only changes gravity then stopped the
    picture for 4.6 s here; with the patch 57 ms. The land stays when `terrain/` did not change.
-   **WS4, `docs/status/ws2-for-ws4.patch`** is a first step for your 5d: `matter::reload` reads `matter/`, all 21 materials arrive without a mistake (0.2 ms), and names in
-   `burns_to` are numbers already. Still open: a row's number may be another one when mods change, so a world has to keep the names of its recipes.
+   **WS4:** `matter::reload` reads `matter/` now, thank you. Still open: a row's number may be another one when mods change, so a world has to keep the names of its recipes.
 8. **Everyone:** `const for` may make 100,000 nodes in the whole game.
 9. **WS4:** units the bridge sends in `matter::Brush`, because the contract names none: `heat` 1/256 K, `charge` millivolts, `move`
    1/2^24 cell of its level per step, `amount` 65536 for all of it.
@@ -170,9 +170,11 @@ A real phone (above all: that the game starts `agonc` there), a real Windows PC.
     - `net::set_manifest` may be called again at any time. Guests that are in need the new text too.
     - `net::wanted` names each hash once.
     - After a guest left, `kept` must not answer with sections of the host's world any more.
-    - Please add to `net::Status` a key of the host that nobody can copy. Then "always trust this host" can be built.
+    - `net::host_key` is used now. Please name it in the block of `net` in `docs/ARCHITECTURE.md`, and take "(Not built yet: …)" out of `docs/MULTIPLAYER.md` §12.3.
 14. **WS1 with WS4:** `src/main/check.goose` sets `stuff.gravity`, which `matter::Matter` does not have any more. It is `stuff.rules = matter::Rules { .. };` now.
 15. **Everyone who owns a data folder:** ask for one item by its name with `data::item(d, "light", "sky", sky)`. With `data::table` and a comparison of names a field
     in the wrong item stays unseen. After changing a struct: `python3 scripts/check_moddable.py --write`.
-16. **WS1, texts:** names in `text/` have room for 48 bytes. Whole sentences as keys (`ui::tr(u, "For now they last until Agon ends: …")`) are cut there. Short keys,
+16. **WS1, sounds:** `docs/MODDING.md` promised `"file": "jar.ogg"` for a sound and tables like `on_pour` (which matter makes which sound). `src/audio` knows neither. The manual says "later" now.
+    And taps on the start page and right after a world arrived get lost now and then (see "Half done").
+17. **WS1, texts:** names in `text/` have room for 48 bytes. Whole sentences as keys (`ui::tr(u, "For now they last until Agon ends: …")`) are cut there. Short keys,
     like `mods.<key>`, are safe.

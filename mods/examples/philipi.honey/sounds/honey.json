@@ -2,7 +2,5 @@
 {
   "add": {
     "glug": { "noise": "pink", "low_pass": "900 Hz", "attack": "20 ms", "decay": "300 ms", "pitch": [0.8, 1.2] },
-    "jar":  { "file": "jar.ogg" },
   },
-  "change": { "on_pour": { "honey": "glug" } },
 }

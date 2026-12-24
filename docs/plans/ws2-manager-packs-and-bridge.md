@@ -139,7 +139,9 @@ The same id means the same mods.
 
 1. It reads the list. Every value is checked first. A wrong one means: no visit, and one sentence that says so.
 2. It looks for each mod here, by the hash of its files: in the store, among the examples, among its own.
-3. When something is new, or brings graphics or engine code, the page *Mods of this world* asks.
+3. When something is new, or brings graphics or engine code, the page *Mods of this world* asks. There the player can switch on *Always trust mods from Ana*.
+   From then on this host is not asked about any more, except for mods with graphics or engine code. A host is known by its key (`net::host_key`), never by its
+   name. The keys stand in `mods.json` under `trusted`. The page *Packs* has a button for each of them that takes the trust back.
 4. It fetches what is missing, unpacks it into `cache/guest/`, and checks the hash. A damaged file is fetched again, three times at most.
 5. The own pack is set aside, the set of the host comes in. Own screen mods stay on, behind it. Personal settings come from the own pack.
 6. The world hash has to be the one of the host. Then `net::ready`. The host gives `UseMods` with its hash when it opens the world, or `net` lets nobody in.
@@ -184,7 +186,7 @@ sent. New screen code on a guest asks for everything once (`#shared?`).
 
 | `tests/mods/whole_test.py` | The whole game in a real window, no doubles, used like a player: the page Mods, turning on, code, rules, a material, building, a panel, a saved file, a mistake, closing, starting again. It needs the build of `docs/status/ws2-for-ws1.patch`; without it, it says "not tested" |
 | `tests/mods/whole_phone_test.py` | The whole game as an Android app on a virtual phone (WS1's `tools/phone.py`), used with a finger: the same as `whole_test.py`, and also leaving the game, coming back, Back, and swiping the game away. Without a virtual phone that is on, it says "not tested" |
-| `tests/mods/whole_together_test.py` | Two whole games in two windows on one computer, real `session` and `net`: a guest without mods joins, plays, taps a button of the mod, changes along, leaves. It needs `docs/status/ws2-for-ws8.patch` too |
+| `tests/mods/whole_together_test.py` | Two whole games in two windows on one computer, real `session` and `net`: a guest without mods joins, plays, taps a button of the mod, changes along, leaves; then he trusts her and comes again for a new mod, without a question. It needs WS8's version 0.0.16 too |
 
 ## 4. What needs others
 

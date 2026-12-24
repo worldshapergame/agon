@@ -182,9 +182,7 @@ Examples of the other folders (each kind has a complete field list, §11):
 {
   "add": {
     "glug": { "noise": "pink", "low_pass": "900 Hz", "attack": "20 ms", "decay": "300 ms", "pitch": [0.8, 1.2] },
-    "jar":  { "file": "jar.ogg" },
   },
-  "change": { "on_pour": { "honey": "glug" } },
 }
 ```
 
@@ -553,7 +551,7 @@ struct, so they cannot disagree (§21).
 | `builds/` | saved pieces (`.agonpiece`) | made in the game with **Save as piece** | WS7 | everyone |
 | `worlds/` | ready-made worlds (`.agon`) | made in the game | WS8 | everyone |
 | `light/` | `sky`, `sun`, `eye`, `look`, `quality` | haze, sun size and colour, exposure, tone, picture size, rays and bounces | WS6 | screen only |
-| `sounds/` | sounds, `on_…` tables | voice fields or `file` (`.ogg`, `.wav`) | WS1 | screen only |
+| `sounds/` | sounds. Later: `on_…` tables | voice fields. Later: `file` (`.ogg`, `.wav`) | WS1 | screen only |
 | `ui/` | `theme`, `layout`, `pie_…`, panels | colours, sizes, slices, rows | WS7 | screen only |
 | `controls/` | actions | `gesture`, `key`, `mouse`, `sends` | WS7 | screen only |
 | `text/` | one file per language | key → text | WS7 | screen only |
@@ -916,10 +914,11 @@ and light, so patches of the heavy parts cost nothing extra.
 ```
 <Agon data>/
   me/                            your settings, as data files; always loaded last
-  mods/<author.name>/            your own, editable mods (visible in the phone's Files app, on PC a normal folder)
+  mods/<author.name>/            your own, editable mods (visible in the phone's Files app, on PC a normal folder).
+                                 A folder you put here while the game runs is in the list at once
   store/<hash>.agonmod           imported and downloaded mods, never changed, shared between packs
   packs/<name>.json              packs
-  mods.json                      labels, folders, saved filters, settings of mods
+  mods.json                      labels, saved filters, and hosts whose mods you always trust
   cache/                         merged tables, generated C, SPIR-V; can be deleted at any time
 ```
 
