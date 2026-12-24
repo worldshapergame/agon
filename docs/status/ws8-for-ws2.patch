@@ -1,6 +1,6 @@
 --- a/tests/mods/whole_test.py
 +++ b/tests/mods/whole_test.py
-@@ -6,6 +6,7 @@ It needs the program with the mod compiler beside it (docs/status/ws2-build.patc
+@@ -6,6 +6,7 @@
  
    whole_test.py --show      also prints the log of the game
    whole_test.py --pictures  also saves what the window showed, in build/mod/test/whole"""
@@ -8,7 +8,7 @@
  import re
  import shutil
  import sys
-@@ -63,6 +64,7 @@ fn on_ui(l: Local&, ui: agon::Ui&, f: agon::Frame) {
+@@ -63,6 +64,7 @@
  '''
  done = 0
  notes = []
@@ -16,7 +16,7 @@
  
  
  def well(what, right, *more):
-@@ -109,7 +111,7 @@ class Play:
+@@ -109,7 +111,7 @@
              (OUT / f'{name}.png').write_bytes(screenshot.png(w, h, rgb))
  
      def until(self, what, text, seconds=15):
@@ -25,12 +25,12 @@
          while not (got := what()):
              assert time.time() < end and not self.game.over(), f'waited in vain for {text}; there are {list(self.game.buttons())}'
              time.sleep(0.01)
-@@ -128,7 +130,7 @@ class Play:
+@@ -128,7 +130,7 @@
          """From the start page into the world. Its answer: when it was tapped."""
          self.until(lambda: self.has('Start') or self.has('Continue'), 'the start page', 60)
          self.until(lambda: list(self.files.glob('worlds/*.agon')), 'the first world', 30)
 -        self.until(lambda: any('ask.comp' in line for line in self.game.lines) or time.time() > self.born + 6, 'the shaders', 30)       # taps get lost meanwhile
 +        self.until(lambda: any('ask.comp' in line for line in self.game.lines) or time.time() > self.born + 6 * SLOW, 'the shaders', 30)       # taps get lost meanwhile
-         begun = time.time()
-         self.game.tap('Continue' if self.has('Continue') else 'Start')
-         self.until(lambda: not (self.has('Start') or self.has('Continue')), 'the world without a page')
+         gone = lambda: not (self.has('Start') or self.has('Continue'))
+         for turn in range(4):                                     # on a computer without a graphics chip one picture can take seconds, and a tap in it gets lost
+             begun = time.time()

@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 02:15 UTC)
+## Handover (read this first; refreshed 2026-12-24, 02:45 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
@@ -13,8 +13,12 @@
   | `net/land` (new): two devices build in the **real world of WS3** | 2,400 ticks and 20,000 places equal, 630 edits; on flat ground here, on real hills in the joined copy |
   | `nettest.py --alone` (new): the host is killed, one guest is left | it leads after 5.0 s (before 58 s). Control: a host that only stands still for 12 s keeps its world, 1,082 of 1,082 ticks equal |
   | `net/heir`: what mods remember, when the host vanishes | 19 ticks (0.3 s) old, before 257; 20,187 worlds compared, all equal |
-  | `net/sheets`, `player/play`, `player/walk`, `session/commands`, `session/save` | passed after the changes of this turn |
-  | Two real windows, joined copy, upright | every page, exit code 0 |
+  | `net/land`, places to begin in the real hills | 40 worlds with 8 guests each: 0 of 40 hosts and 0 of 320 guests without room for a body (before: up to 2.1 m inside of a slope) |
+  | `net/sheets` | passed after the last change, 58 s: also a tap while three other worlds come nearby |
+  | Two real windows, joined copy, upright and wide, with the new words | every page, exit code 0 both times; I looked at the pictures |
+  | Two real windows, *Go to ana* and *Go to ben*, joined copy | they stand 2 m from each other on the ground and look the same way; the names hang over the heads |
+  | The whole suite, `scripts/test.py` | started at 02:22, still running at this commit |
+  | WS2's test of two whole games with mods, joined copy | 12 of 12 with the code of yesterday; not run again yet with the new words |
 - **Faults and gaps now** (first the ones that a player meets)
 
   | No. | What is wrong | Who can cure it |
@@ -26,7 +30,7 @@
   | 5 | A world that differs comes again as a whole, not only the wrong part | WS8, waits for `matter::write` for single regions (WS4) |
   | 6 | Gravity, air, heat and sea of a saved world do not reach the matter | patch `ws8-when-ws4-lands.patch` is ready, waits for WS4 in the base |
   | 7 | Whoever joins while a piece is being placed waits for its file, 2.7 s for 100 KB on a bad line. The page says so | WS8 |
-  | 8 | A tap on a world gets lost when the list changes under the finger (a world comes nearby in that moment). Seen once in a real window | WS8, small |
+  | 8 | **With `LAND = true` the picture showed no hills and no other players** in my trial copy, only a flat grey plane: the renderer of that hour still drew a stand-in world. The players stand on the right hills (checked with numbers). WS6 has connected the real one at 02:08 (`b07a911`) | WS6 has done it; being tried in a new trial copy |
   | 9 | Nobody has tried it on real phones, on Windows or in a real network | the owner, WS1 |
 - **New in this turn (24 December, 01:33 to 02:50)**
   1. **Go to Ana** (plan `ws8-sheets.md` §2b no. 6): from the page of a person, for the host and for guests; two metres beside her, never behind a wall
@@ -34,8 +38,12 @@
      *Open this world to others*, *Address of another world*
   3. **A lone guest goes on after 5 s** when the host's game has died: the host's device itself says that nobody listens there (`net_hear_refusals`, plan `ws8-packets-and-joining.md` §6c)
   4. **What mods remember goes out every second** when it is little (10 s only for more than 10 KB)
-  5. **Three faults that only the real land showed.** In Build mode everybody began at the place 0/1.7/0, hundreds of metres inside of the hills, and a guest not beside the host: the camera did not go
-     along. And whoever joined began up to 2.1 m inside of a slope. Both are cured (`player::frame`, `session::room_near`). The third is no. 3 in the list above
+  5. **Four faults that only the real land showed.** In Build mode everybody began at the place 0/1.7/0, hundreds of metres inside of the hills, and with *Go to Ana* the camera did not go
+     along. Whoever joined began up to 2.1 m inside of a slope. And in some worlds the very first place was a cleft without room for a body. All three are cured (`player::frame`,
+     `session::room_near`, `session::ground`). The fourth is no. 8 in the list above
+  6. **The list of worlds stands still while a finger is on the page.** Before, a world that came nearby in that moment moved the rows: the tap was lost, or could have opened another world
+- **How the pages look** (pictures `images/4744659-…`): clean, readable, in one line, everything in reach of the thumb, upright and wide. Not good yet: the only blue button is always the last one,
+  so *Stop sharing* and *Back* catch the eye most (this comes from WS1's stand-in of `ui`); and the empty field for an address is hardly to be seen as a field
 - **New since 0.0.16 (on my branch only; the owner has said: do not merge into the base)**
   1. **What mods remember goes to the next host** (plan §6e, `src/session/memory.goose`, `tests/net/heir_test.goose`). Every 10 s what has changed goes to every guest; whoever is
      handed the world gets the newest at once. In the test, on a line that loses one packet in 20: 200 KB arrived everywhere; the host vanished: the next one remembered everything up to
@@ -248,7 +256,7 @@ What you have to know about the page:
 - **It closes by itself as soon as the world is there**, also after your question about the mods. Your test knows it since `304e4c0`. New: it waits until the
   guest has its place in the world (`session::person(s, session::me(s)) != null`). Before that every order of this guest is turned down, also one of a mod. Usually that is a few pictures later
 - On a slow computer your two games need more time than the tests give them: `AGON_SLOW=4` makes all waits of `whole_test.py` four times as long
-  (`docs/status/ws8-for-ws2.patch`, four lines; the rest of that patch you have already done yourself, thank you)
+  (`docs/status/ws8-for-ws2.patch`, four lines, fits your `cc882e4`; the rest of that patch you have already done yourself, thank you)
 - A name typed in the settings was lost with the next start, because the base game has no item `player` in `profile/`: your log said it ("there is no "player" to change"). My patch for WS1 adds it
 - While the lists are compared (`AskMods`) my page shows nothing, because yours stands at the same place
 - *Close it* is called **Stop sharing**. And the host is asked first: **Let in**
