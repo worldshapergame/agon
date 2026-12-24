@@ -11,6 +11,7 @@ extern fn c_slow() -> i32 = "store_slow";
 extern fn c_opened_with() -> i32 = "store_opened_with";
 extern fn c_at_once() -> i32 = "store_at_once";
 extern fn c_bytes() -> i64 = "store_bytes";
+extern fn c_close() = "gfx_close";
 extern fn c_damage(at: i32, shorter: i32) = "store_damage";
 
 let NAMES = ["render/sky.comp PASS=0", "render/sky.comp PASS=2", "render/filter.comp", "render/gather.comp", "render/tone.comp PASS=0", "render/tone.comp PASS=1"];
@@ -67,4 +68,5 @@ fn main() {
     let kept = c_slow();
     print("in the middle: the file is there after ", kept, " of 6 shaders were begun, ", c_bytes(), " bytes");
     assert(c_bytes() > 0 && c_bytes() < bytes);
+    c_close();                                                             // it waits for the shader that is just being made; without that the program would end under the feet of its thread
 }
