@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 00:39 UTC)
+## Handover (read this first; refreshed 2026-12-24, 00:50 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
@@ -24,7 +24,12 @@
   7. Devices with 0.0.16 and with this branch do not understand each other: `net` is version 3
   8. **Found with `nettest.py --pieces` at 00:30: a guest that had just joined could do nothing, and nobody told it.** In 4 of 9 runs the piece of the guest on the bad line never came into the
      world. The network was not the reason: this guest joined while somebody else placed a piece of 100 KB, waited 2.7 s for that file, and had no place in the world yet. Its own device turned
-     its order down at once ("you may not"). Now the page *Joining* stays until the guest has its place ("Almost there. The newest pieces are still coming."), and the test program waits for it, too
+     its order down at once ("you may not"). Now the page *Joining* stays until the guest has its place ("Almost there. The newest pieces are still coming."), and the test program waits for it, too. After the
+     change: 4 of 4 runs right, 3 of them with the early join that had failed before
+  9. **The whole suite** (`scripts/test.py`, 00:09 to 00:23): 56 of 57 tests passed. `net/wire` failed: my new lines in that test forgot that its players change rules at random. The game was right.
+     Cured, passes since (60 s). The page (no. 8) was changed after that; `net/sheets` passed again (73 s)
+  10. `nettest.py --short`, `--spoil`, `--away` with `net` version 3, all three at the same time: all equal; 45 wrong ticks after a change by hand, then right again; the next host led after 5.2 s
+  11. `tests/net/windows.py`: two real games go through all pages by themselves, upright and `--wide`, each about 100 s, pictures in `build/windows/`. Both passed in the joined copy, and I looked at the pictures
 - **Done and tested** (plans: `docs/plans/ws8-session-core-and-replay.md`, `docs/plans/ws8-saves.md`)
   1. Session core: all 35 commands, ticks, rights, undo and redo, rules as data, packed orders, check values, the clock of guests
   2. World files: saving, autosave, save points, going back, tidying up, damaged files, regions that lie only in the file

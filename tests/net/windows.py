@@ -172,6 +172,8 @@ def memory():
     ana.page('Mods')
     x, y = ana.wait(lambda: next((at for name, at in ana.game.buttons().items() if name.startswith('Counter')), None), 'the mod in the list')
     ana.game.press(x + 120, y)
+    time.sleep(0.2)
+    ana.game.release()
     ana.wait(lambda: number(ana, 'me.counter: counts'), 'the first number')
     ana.world()
     ana.page('Play together', 'Open this world', 'Others may continue without me')
