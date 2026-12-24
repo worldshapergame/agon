@@ -123,7 +123,7 @@ void main() {
             rough = max(rough, row.w >> SLIPS);
             uint piece = row2.w >> 20;
             if (piece != 0u) { high = max(high, piece); low = min(low, piece); }
-            if (walled) for (int k = 0; k < w.have; k++) near_ |= nearness(wall_in(w, k), p.xyz);
+            if (walled) for (int k = 0; k < w.have; k++) near_ |= nearness(wall_in(w, k, p.xyz), p.xyz);
         } else if ((row.w & IS_WET) != 0u) low = 0u;
         else if ((row.w & IS_FIRM) != 0u && row2.w >> 20 != 0u) high = max(high, uint(GRAINS));      // grains are only a piece against water: on blocks and beside them they stick as before
         float x = ox - p.x, y = -0.5 - p.y, z = -0.5 - p.z, wx = pick(weights(p.x), a) * unit;
@@ -284,7 +284,7 @@ void main() {
             Planes w = walls_of(n);
             float some = 0.25 * level_of(region_level(int(brick[slot * BRICK].x >> 15))).weight;
             for (int k = 0; k < w.have; k++) {
-                Wall one = wall_in(w, k);
+                Wall one = wall_in(w, k, vec3(0.5));
                 float vn = exact_dot(v, one.n);
                 if (rough_ >= 1u << 25) {
                     ground_stops(v, fill, one, marks_, rough_);
@@ -339,7 +339,7 @@ void main() {
     ivec3 ga = ivec3(0), gb = ivec3(0);                 // where each of them gets denser
     bool still_a = false, still_b = false, solid_b = false, grains_a = false;
     uint slip_a = 0u, slip_b = 0u;
-    int near_a = 0, near_b = 0;
+    int near_a = 0, near_b = 0, room_a = 0;             // room_a: how much room the grains take here, as in PASS 1
     for (int k = 0; k < 27; k++) {
         ivec3 e = ivec3(k / 9, k / 3 % 3, k % 3);       // this node is before, at or behind the cell
         int cell = cell_at(c, l + 1 - e);
@@ -363,15 +363,15 @@ void main() {
             ivec3 denser = near(room * vec3(de.x * we.y * we.z, we.x * de.y * we.z, we.x * we.y * de.z));
             bool whole_ = (row.w & IS_WHOLE) != 0u, wet = (row.w & IS_WET) != 0u, firm = (row.w & IS_FIRM) != 0u;
             int close = 0;
-            if (whole_ && walled) for (int f = 0; f < w.have; f++) close |= nearness(wall_in(w, f), p.xyz);
-            if (firm && row2.w >> 20 == one) { grains_a = grains_a || !whole_; ma += brings; ga += denser; still_a = still_a || v.w > 4.5; if (whole_) slip_a = max(slip_a, row.w >> SLIPS); near_a |= close; }
+            if (whole_ && walled) for (int f = 0; f < w.have; f++) close |= nearness(wall_in(w, f, p.xyz), p.xyz);
+            if (firm && row2.w >> 20 == one) { grains_a = grains_a || !whole_; ma += brings; if (!whole_ && v.w <= 4.5) room_a += near((we.x * we.y * we.z) * v.w * unit); ga += denser; still_a = still_a || v.w > 4.5; if (whole_) slip_a = max(slip_a, row.w >> SLIPS); near_a |= close; }
             else { mb += brings; if (whole_ || wet) gb += denser; if (whole_) { solid_b = true; slip_b = max(slip_b, row.w >> SLIPS); near_b |= close; } still_b = still_b || v.w > 4.5; }
         }
     }
     vec3 va = vec3(0.0), vb = vec3(0.0);
     if (ma.w > 0 && !still_a) va = exact_rcp(float(ma.w)) * vec3(ma.xyz);
     if (mb.w > 0 && !still_b) vb = exact_rcp(float(mb.w)) * vec3(mb.xyz);
-    float fill = node[n].w;
+    float fill = node[n].w, own_a = 0.0;
     if (grains_a) {
         // Water between grains: both keep their own motion, and only the difference is held back. So sand sinks, and water seeps through a heap. Not for grains lighter than water: nothing lifts them here (brushes.goose).
         if (ma.w > 0 && mb.w > 0) {
@@ -381,6 +381,10 @@ void main() {
             va = va - share * gives;
             vb = vb + (1.0 - share) * gives;
         }
+        // How full it is, for each of them. Only grains press on grains: what the water weighs does not (Terzaghi's effective stress). Counted together, sand under water believed that it
+        // was pressed twice as hard as it is, and stood as steep as a wall. And the water has the room between the grains.
+        own_a = float(room_a) * real(rule[R_HEAD + 2].x);
+        fill = fill - GRAINS_FILL * own_a;
     } else if (ma.w > 0 && mb.w > 0) {
         // The line between them. Two things that do not cut each other are farthest apart along the right line. It lies between "straight into b" and "straight out of a":
         // beside an edge both of these are slanted, and what is slanted in both cancels out somewhere on the way from one to the other. So eight lines from one to the other
@@ -455,14 +459,15 @@ void main() {
     if (brick_has_walls(n)) {
         Planes w = walls_of(n);
         for (int k = 0; k < w.have; k++) {
-            Wall g = wall_in(w, k);
+            Wall g = wall_in(w, k, vec3(0.5));
             if (slip_a > 0u && !still_a) ground_stops(va, fill, g, near_a, slip_a << 25);
             if (slip_b > 0u && !still_b) ground_stops(vb, fill, g, near_b, slip_b << 25);
             // Water between a block and the ground: it has to get out to the sides, and presses against the block until it has.
             if (!solid_b && !still_b && g.at < 0.0) vb = vb - wet_stops(exact_dot(vb, g.n), 0.25 * level_of(region_level(int(brick[(n >> 9) * BRICK].x >> 15))).weight) * g.n;
         }
     }
-    node[ALONE + q] = ma.w > 0 ? vec4(va, float(one)) : vec4(0.0);
+    // Whose motion it is stands in w. For grains, number 1, how full it is with them stands behind the point, in eighths: they are never eight times too full
+    node[ALONE + q] = ma.w > 0 ? vec4(va, float(one) + (grains_a ? 0.125 * (own_a > 7.9 ? 7.9 : own_a) : 0.0)) : vec4(0.0);
     if (mb.w > 0) node[n] = vec4(vb, fill);
 }
 #endif
@@ -472,11 +477,13 @@ void main() {
 const float FULLER = 2.0;     // 4 x weight for each cell of depth, one and a half cells deep, over the 3 of a liquid's push
 struct Near { vec3 v; Mat G; float fill, warm, low; vec4 slope; };    // slope: where it gets fuller; w: how full, as measured; low: emptiest node
 // Where two solids meet, the one with the higher piece has a motion of its own at this node (PASS 5).
+bool in_water = false;                                  // grains that share a node with water
 void alone(int n, inout vec4 v, uint mine, uint now) {
     uint e = list[2 * CELLS + n];
     if ((e & ~INDEX) != now) return;
     vec4 own = node[ALONE + int(e & INDEX)];
     if (own.w == float(mine)) v = vec4(own.xyz, v.w);
+    else if (mine == uint(GRAINS) && own.w > 1.0 && own.w < 2.0) { v = vec4(own.xyz, 8.0 * (own.w - 1.0)); in_water = true; }       // grains: with how full it is of them alone
 }
 Near gather(int cell, vec3 f, Corner c, float full, uint mine) {
     ivec3 l = cell_local(cell);
@@ -654,6 +661,7 @@ const float STILLS = 1.0, STILLS_BELOW = 0.4;
 // Between the bed and the water above it a gap can stay that the grid does not see: a layer that is too thin, so it is lighter than the water around it, and on a
 // slope it ran up the beach for ever (measured: 0.44 m/s) and carried water there. Where it is fuller above than at the wall, slow drops move this far toward
 // the wall in a step, in cells. Only their place changes, not their speed.
+const float SLIDES = 0.1;     // cells per second: 6 mm/s. Faster than this, a grain in water is not at rest
 const float CLOSES = 0.06;
 const float OWN_TIED = 0.5;   // with 0.8 a cloth gets no shorter either
 const float OWN_UNTIL = 0.6;  // so full is it where something else lies against it: there it has to follow the grid, or that would sink through. One layer alone: 0.35
@@ -725,7 +733,7 @@ void main() {
     // their own motion. Not a weight that hangs on a rope: the one particle that is tied would leave the others.
     if (tied(o.extra) && link[TIES + tie_of(o.extra) * TIE + TIE_WAS].w != 0) {
         float own = (OWN_UNTIL - fill) * 8.0;
-        if (own > 0.0 && brick_has_walls(cell)) { Planes w = walls_of(cell); for (int k = 0; k < w.have; k++) if (wall_far(wall_in(w, k), f) < 1.0) own = 0.0; }        // nor into the ground
+        if (own > 0.0 && brick_has_walls(cell)) { Planes w = walls_of(cell); for (int k = 0; k < w.have; k++) if (wall_far(wall_in(w, k, f), f) < 1.0) own = 0.0; }        // nor into the ground
         v = v + (OWN_TIED * (own < 0.0 ? 0.0 : own > 1.0 ? 1.0 : own)) * (o.v - v);
     }
     float follow = 1.0;                                 // a thin layer of slow water keeps the volume that it remembers: what the grid measures there is wrong by a little, and would drive it up the beach
@@ -745,12 +753,12 @@ void main() {
     else if (brick_has_walls(cell)) {
         Planes w = walls_of(cell);
         if (l.shape == 0.0 && l.drag == 0.0 && calmer > 0.0) for (int k = 0; k < w.have; k++) {     // a slow drop closes the gap to the ground
-            Wall one = wall_in(w, k); float dist = wall_far(one, f);
+            Wall one = wall_in(w, k, f); float dist = wall_far(one, f);
             if (dist < 1.5 && dist > 0.2) { float gap = exact_dot(slope.xyz, one.n); if (gap > 0.0) shift = shift - (CLOSES * calmer * (gap > 1.0 ? 1.0 : gap)) * one.n; }
         }
         float push = l.slip > 0.0 ? l.press * (exact_rcp(o.J) - 1.0) : 0.0, cling = (place.w & IS_BESIDE) != 0u && calm_of(o.wear) < SETTLES ? 0.0 : CLINGS * float(here.every), rest = l.slip == 0.0 ? GAP : l.shape > 0.0 && !is_grains(l) ? REST : 0.0, bed = l.slip > 0.0 || w.have == 0 ? 0.0 : bed_at(level, w.recipe);
-        for (int k = 0; k < w.have; k++) { Wall one = wall_in(w, k); float dist = wall_far(one, f); if (dist < 1.5) wall_stop(v, G, o.v, one, dist, rest, l.slip, push, cling, slope.w, bed); }
-        for (int k = 0; k < w.have; k++) lands = lands || wall_far(wall_in(w, k), f) < 0.5;
+        for (int k = 0; k < w.have; k++) { Wall one = wall_in(w, k, f); float dist = wall_far(one, f); if (dist < 1.5) wall_stop(v, G, o.v, one, dist, rest, l.slip, push, cling, slope.w, bed); }
+        for (int k = 0; k < w.have; k++) lands = lands || wall_far(wall_in(w, k, f), f) < 0.5;
     }
     ivec3 move = near(vec3(within(v.x, 0.9), within(v.y, 0.9), within(v.z, 0.9)) * 16777216.0);
     v = vec3(move) * P24;
@@ -780,6 +788,8 @@ void main() {
         }
         int wear = wear_of(k.damage, o.wear);
         if (((wear ^ o.wear) & 0xffff) != 0 && !is_grains(l)) wear = with_calm(wear, 0);                // it cracks: that is not rest
+        // Sand slides in water at a few cm/s, slower than what counts as moving elsewhere. If that were calm, a heap would fall asleep while it is still too steep.
+        if (EDGE == 1 && in_water) { float most = SLIDES * STEP_TIME * float(here.every); if (exact_dot(v, v) > most * most) wear = with_calm(wear, 0); }
         o.b = k.b; o.J = k.J; o.G = G; o.wear = wear;
         o.v = vec3(v.x, v.y - here.weight * law_weight(l, o.J), v.z);
     }

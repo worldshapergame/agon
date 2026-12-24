@@ -91,7 +91,7 @@ void main() {
     if (room && (flag_ & HAS_LAND) != 0) {              // the world is not in that list, but its walls are known already
         Planes w = walls_of(cell_of(i));
         vec3 f = vec3(pos & 1048575) * P20;
-        for (int k = 0; k < w.have; k++) if (wall_far(wall_in(w, k), f) < 0.1) room = false;
+        for (int k = 0; k < w.have; k++) if (wall_far(wall_in(w, k, f), f) < 0.1) room = false;
     }
     if (room) return;
     state[value_of(i, 6)].x = 0;

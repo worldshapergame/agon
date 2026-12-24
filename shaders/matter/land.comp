@@ -1,10 +1,10 @@
 #version 450
 // shaders/matter/land.comp (WS4): the ground of the real world, for matter: land, hills, caves, and everything that was built or dug on it. For every new
-// brick, and for all of them when somebody changed the world, it asks WS3's exact distance (shaders/world/edits.glsl) at the 9 x 9 x 9 corners of its cells and
+// brick, and for all of them when somebody changed the world, it asks WS3's exact distance (shaders/world/edits.glsl) at the 11 x 11 x 11 corners of its cells and of those around it, and
 // keeps that behind the walls. bricks.comp (PASS 2) then finds the walls of each cell from it. A shader of its own, because the exact world is large, and
 // because whoever has no world does not need it.
 // Pieces (doors, loose blocks) are not in it: a loose block that is matter would push against itself. src/matter/loose.goose tells of those that are near.
-// The answer is rounded to 1/65536 cell, so it is the same on every device. What is thinner than two cells (12.5 cm on the finest usual level) can be missed.
+// The answer is rounded to 1/65536 cell, so it is the same on every device. One cell outside of the brick it is right up to 3 cells: bricks.comp needs only 2.7.
 #extension GL_GOOGLE_include_directive : require
 layout(local_size_x = 64) in;
 #include "layout.glsl"
@@ -34,12 +34,12 @@ void main() {
         sub[a] = e >= 0 ? 0 : int(at_.x & ((1u << -e) - 1u)) << (15 + e);
     }
     world_find(world_frame(lo, hi, sub, level));
-    WMix m[18];                                         // up to two columns of nine places above each other
-    int columns = t < 17 ? 2 : 1;
+    WMix m[22];                                         // up to two columns of eleven places above each other
+    int columns = t < 57 ? 2 : 1;
     bool first = true, ground = true;
     do {
         world_ready();
-        if (first) for (int k = 0; k < columns * 9; k++) { int c = t + k / 9 * 64; m[k] = world_start(vec3(float(c / 9), float(k % 9), float(c % 9))); }
+        if (first) for (int k = 0; k < columns * 11; k++) { int c = t + k / 11 * 64; m[k] = world_start(vec3(float(c / 11 - 1), float(k % 11 - 1), float(c % 11 - 1))); }
         first = false;
         if (ground) {
             WCursor c = w_more;                         // as world_apply does it, but only up to the first piece
@@ -49,13 +49,13 @@ void main() {
                 if (n < w_item_count) o = w_items[n];
                 else if (w_item_count < W_ITEMS || !w_next(w_frame, c, o)) break;
                 if ((o.kind & W_FRESH) != 0u) { ground = false; break; }
-                for (int k = 0; k < columns * 9; k++) { int q = t + k / 9 * 64; w_mix_in(m[k], o, vec3(float(q / 9), float(k % 9), float(q % 9))); }
+                for (int k = 0; k < columns * 11; k++) { int q = t + k / 11 * 64; w_mix_in(m[k], o, vec3(float(q / 11 - 1), float(k % 11 - 1), float(q % 11 - 1))); }
             }
             w_end = c;
         }
     } while (world_more());
-    for (int k = 0; k < columns * 9; k++) {
-        int c = t + k / 9 * 64, n = c / 9 * 81 + k % 9 * 9 + c % 9;
+    for (int k = 0; k < columns * 11; k++) {
+        int c = t + k / 11 * 64, n = c / 11 * 121 + k % 11 * 11 + c % 11;
         float d = m[k].d > 4.0 ? 4.0 : m[k].d < -4.0 ? -4.0 : m[k].d;
         uint recipe = m[k].recipe < uint(RECIPES) ? m[k].recipe : 0u;
         wall[LAND + slot * LAND_ROWS + (n >> 2)][n & 3] = uint(near(d * 65536.0)) << 12 | recipe;

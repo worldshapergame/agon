@@ -50,7 +50,7 @@ layout(std430, binding = AT_MATTER + 5) buffer Bricks { uvec4 brick[]; };
 // 6: per cell two values: up to three walls and what they are made of
 layout(std430, binding = AT_MATTER + 6) buffer Walls { uvec4 wall[]; };
 // Behind them, per brick: the ground of the world at the 729 corners of its cells (land.comp): distance in 1/65536 cell << 12 | recipe
-const int LAND = BRICKS * 1024, LAND_ROWS = 183;
+const int LAND = BRICKS * 1024, LAND_ROWS = 333;
 // 7: counters, sizes of the next passes, lists and tables of whole numbers
 layout(std430, binding = AT_MATTER + 7) buffer Work { uint work[]; };
 // 8: from the processor: this tick, levels, regions, recipes per level
@@ -229,6 +229,7 @@ const int GRAINS = 1;                                    // the piece of all san
 // Water holds back a grain that falls through it by 9.81 / 0.126 of its speed per second: then a grain of 1 mm falls with 0.126 m/s, as it does in nature (Ferguson and Church, 2004:
 // w = R g D^2 / (18 v + root(0.75 R g D^3)), R = 1.65).
 const float WATER_HOLDS = 77.857;
+const float GRAINS_FILL = 0.6;                           // so much of a heap of sand or gravel is stone (2650 kg/m3, the heap 1600): the rest is room for water
 const int SLIPS = 25;                                    // from this bit on: 1 + 126 x its friction, only beside IS_WHOLE
 const uint IS_IMAGE = INDEX * 2u + 2u;                   // nobody who reads from the grid: an image, or water of the sea outside of a window
 const int JOINING = 6, EMPTIED = 7;

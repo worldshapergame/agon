@@ -106,10 +106,17 @@ const float CLINGS = 0.016666668;
 const float REST = 0.25;
 bool brick_has_walls(int cell) { return brick[(cell >> 9) * BRICK].w != 0u; }
 // No arrays with a changing index here: on phones they live in slow memory and push everything else out there too.
-struct Planes { uvec4 a; uvec2 b; int have, recipe; };
-Planes walls_of(int cell) { uvec4 b = wall[cell * 2 + 1]; return Planes(wall[cell * 2], b.xy, int(b.w), int(b.z)); }
-Wall wall_in(Planes w, int k) { uvec2 u = k == 0 ? w.a.xy : k == 1 ? w.a.zw : w.b; return wall_of(u.x, u.y); }
+struct Planes { uvec4 a; uvec2 b; int have, recipe; uint thick; };
+Planes walls_of(int cell) { uvec4 b = wall[cell * 2 + 1]; return Planes(wall[cell * 2], b.xy, int(b.w & 3u), int(b.z), b.w >> 2); }
 float wall_far(Wall w, vec3 f) { return exact_dot(w.n, vec3(f.x - 0.5, f.y - 0.5, f.z - 0.5)) + w.at; }     // f: place in the cell
+// Something thin, a board or a pane, has a back too: how thick it is stands beside `have`, in 1/256 cell, ten bits for each wall; 0: it has none that is near. Who is beyond its middle sees the back.
+Wall wall_in(Planes w, int k, vec3 f) {
+    uvec2 u = k == 0 ? w.a.xy : k == 1 ? w.a.zw : w.b;
+    Wall o = wall_of(u.x, u.y);
+    float thick = float(w.thick >> (10 * k) & 1023u) * 0.00390625;
+    if (thick > 0.0 && wall_far(o, f) < -0.5 * thick) o = Wall(-o.n, -o.at - thick);
+    return o;
+}
 // How near a solid comes to this wall, for the nodes that will move it (step.comp, PASS 2). One of seven bits says it, and all above are set too: when cells put
 // theirs together (or), the lowest one left is that of the nearest bit. Bit 0: nearer than 1/128 cell (half a millimetre), bit k: nearer than 2^k / 128. Seven
 // bits per axis: a wall counts for the axis that it faces most, so a block that lies on the ground still gets close to a wall beside it.
@@ -240,7 +247,7 @@ void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, f
     vec3 first = vec3(local), f = s.p - first;
     int on = 0;
     for (int k = 0; k < w.have; k++) {
-        Wall a = wall_in(w, k);
+        Wall a = wall_in(w, k, f);
         float d = wall_far(a, f);
         if (d >= FAR) continue;
         vec3 n = a.n;
@@ -248,7 +255,7 @@ void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, f
         bool mine = true;
         for (int j = 0; j < w.have; j++) {
             if (j == k) continue;
-            Wall b = wall_in(w, j);
+            Wall b = wall_in(w, j, f);
             float blunt = exact_dot(n, b.n);
             if (blunt > 0.1 && wall_far(b, f) - 2.0 * d * blunt < -d) mine = false;
         }
@@ -259,14 +266,14 @@ void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, f
     for (int m = 1; m <= on; m++) {
         if ((m & on) != m) continue;
         if ((m & (m - 1)) != 0) {                       // images of images only where walls stand square
-            vec3 x = wall_in(w, 0).n, y = wall_in(w, 1).n, z = wall_in(w, 2).n;
+            vec3 x = wall_in(w, 0, f).n, y = wall_in(w, 1, f).n, z = wall_in(w, 2, f).n;
             float xy = exact_dot(y, x), xz = exact_dot(z, x), yz = exact_dot(z, y);
             if ((m & 3) == 3 && (xy > 0.1 || xy < -0.1)) continue;
             if ((m & 5) == 5 && (xz > 0.1 || xz < -0.1)) continue;
             if ((m & 6) == 6 && (yz > 0.1 || yz < -0.1)) continue;
         }
         Seen q = entry_load(j, first);
-        for (int k = 0; k < w.have; k++) if ((m >> k & 1) != 0) { Wall a = wall_in(w, k); q = mirrored(q, a, wall_far(a, f), weight); }
+        for (int k = 0; k < w.have; k++) if ((m >> k & 1) != 0) { Wall a = wall_in(w, k, f); q = mirrored(q, a, wall_far(a, f), weight); }
         int e = extra_entry(target);
         if (e >= 0) put(e, q, c, target, mark | IS_IMAGE);
     }

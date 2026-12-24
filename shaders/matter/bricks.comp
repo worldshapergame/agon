@@ -320,12 +320,14 @@ void main() {
 #if PASS == 2
 // The ground is what the list of shapes says (walls.glsl), and the real world, if there is one: land.comp has asked it at the corners of the cells. Between them it is
 // read off in a straight line. Outside of the brick it goes on as at its rim: a wall there is known by how far it is.
-shared float land_[729];
+shared float land_[1331];                             // the corners of the brick and one more all around, x, y, z
+shared uint thin_;                                     // is there anything thinner than two cells?
 bool land_there = false;
 int land_slot;
 vec3 land_corner;
 float land_size;
-float land_of(ivec3 c) { return land_[c.x * 81 + c.y * 9 + c.z]; }
+int land_place(ivec3 c) { return c.x * 121 + c.y * 11 + c.z + 133; }      // -1 to 9
+float land_of(ivec3 c) { return land_[land_place(c)]; }
 Ground land_at(vec3 p) {
     vec3 q = exact_rcp(land_size) * (p - land_corner);
     vec3 i = vec3(q.x < 0.0 ? 0.0 : q.x > 8.0 ? 8.0 : q.x, q.y < 0.0 ? 0.0 : q.y > 8.0 ? 8.0 : q.y, q.z < 0.0 ? 0.0 : q.z > 8.0 ? 8.0 : q.z);
@@ -340,7 +342,7 @@ Ground land_at(vec3 p) {
         float gx0 = (a1 - a0) + f.y * ((b1 - b0) - (a1 - a0)), gx1 = (c1 - c0) + f.y * ((d1 - d0) - (c1 - c0));
         d = d + (out_.x * (gx0 + f.z * (gx1 - gx0)) + out_.y * ((b - a) + f.z * ((h - g) - (b - a))) + out_.z * (r - s));
     }
-    int n = (c.x + (f.x > 0.5 ? 1 : 0)) * 81 + (c.y + (f.y > 0.5 ? 1 : 0)) * 9 + c.z + (f.z > 0.5 ? 1 : 0);
+    int n = land_place(c + ivec3(f.x > 0.5 ? 1 : 0, f.y > 0.5 ? 1 : 0, f.z > 0.5 ? 1 : 0));
     return Ground(d >= 3.99 ? 1.0e6 : d * land_size, int(wall[LAND + land_slot * LAND_ROWS + (n >> 2)][n & 3] & 4095u));
 }
 Ground ground_here(vec3 p, int first, int count) {
@@ -444,10 +446,118 @@ void look_for_walls(int slot, int region, ivec3 b, int cell, int first, int coun
     if (have > 0) atomicMax(brick[slot * BRICK].w, 1u);
     wall[(slot * 512 + cell) * 2] = uvec4(plane[0], plane[1]); wall[(slot * 512 + cell) * 2 + 1] = uvec4(plane[2], uint(recipe), uint(have));
 }
+// ---- what is thinner than two cells: a board, a pane, the wall of a box -----------------------------------------------------------
+// Between the corners the land is read off in a straight line, so it knows nothing of a board that lies between two of them: water ran through. But every corner knows how far the nearest
+// face is, and the distance grows straight away from it. So each corner before a face gives its plane, also that of a thin board: it lies there on both sides. In the open the distance never
+// grows to both sides of a place: only something solid does that.
+const float THINNEST = 0.1;                             // cells: 6 mm. What is built is never thinner than half a cell here (edits.glsl), what is left over may be
+bool on_grid(int x) { return x >= -1 && x <= 9; }
+// Does the thread see something thin beside its corners?
+void find_thin(int t) {
+    for (int n = t; n < 1331; n += 64) {
+        ivec3 c = ivec3(n / 121, n / 11 % 11, n % 11) - 1;
+        float a = land_[n];
+        if (a < 0.0 || a > 2.0) continue;
+        for (int k = 0; k < 3; k++) for (int l = 1; l < 4; l++) {
+            ivec3 e = ivec3(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0);
+            if (c[k] < 0 || c[k] + l + 1 > 9) break;
+            float b = land_of(c + l * e);
+            if (b < 0.0) continue;                      // still inside of it
+            float before = land_of(c - e) - a, behind = land_of(c + (l + 1) * e) - b;
+            if (before > 0.4 && behind > 0.4 && float(l) * (0.5 * (before + behind)) - a - b > THINNEST) atomicOr(thin_, 1u);
+            break;
+        }
+    }
+}
+// The planes of one cell from the corners around it, up to three, the nearest ones. false: there is none.
+bool look_for_faces(int slot, int cell) {
+    ivec3 at_ = cell_local(cell);
+    vec3 middle = vec3(at_) + 0.5;
+    vec4 seen[64];                                      // of each corner: the way to the open, and how far the face is; -1: it lies inside
+    for (int i = 0; i < 64; i++) {
+        ivec3 c = at_ + ivec3(i >> 4, i >> 2 & 3, i & 3) - 1;
+        float d = land_of(c);
+        vec3 n;
+        for (int k = 0; k < 3; k++) {                   // to the side to which it grows more: the other neighbour may lie behind the board
+            ivec3 e = ivec3(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0);
+            float up = c[k] < 9 ? land_of(c + e) - d : 0.0, down = c[k] > -1 ? d - land_of(c - e) : 0.0;
+            n[k] = abs(up) >= abs(down) ? up : down;
+        }
+        float n2 = exact_dot(n, n);
+        if (d < 0.0 || d > 2.7 || n2 < 0.3) { seen[i] = vec4(0.0, 0.0, 0.0, -1.0); continue; }
+        float r = exact_rsq(n2);
+        seen[i] = vec4(r * n, d * r);
+    }
+    vec3 found_[3];
+    float far_[3], thick_[3], near_[3];
+    int have = 0, recipe = 0;
+    for (int i = 0; i < 64; i++) {
+        vec4 s = seen[i];
+        if (s.w < 0.0) continue;
+        ivec3 c = at_ + ivec3(i >> 4, i >> 2 & 3, i & 3) - 1;
+        vec3 n = s.xyz;
+        float far = exact_dot(n, middle - vec3(c)) + s.w;
+        if (far > 2.2 || far < -2.6) continue;
+        // How thick is it? The first corner behind it, on the axis to which the face looks most, sees its back.
+        int k = axis_of(n);
+        ivec3 e = ivec3(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0) * (n[k] > 0.0 ? -1 : 1);
+        float thick = 0.0;                              // 0: thicker than anybody has to know
+        for (int l = 1; l < 4; l++) {
+            ivec3 q = c + l * e;
+            if (!on_grid(q[k])) break;
+            float d = land_of(q);
+            if (d < 0.0) continue;
+            thick = float(l) * abs(n[k]) - s.w - d;
+            if (thick < THINNEST) thick = -1.0;         // nothing is there: something was dug away up to this face, and the distance to it is still 0
+            break;
+        }
+        if (thick < 0.0) continue;
+        // Does the face reach under this cell? For the corners of the cell before it, it is no farther away than its plane. Beyond its edge it is.
+        int good = 0, bad = 0;
+        for (int j = 0; j < 8; j++) {
+            ivec3 o = ivec3(j >> 2, j >> 1 & 1, j & 1);
+            vec4 u = seen[(o.x + 1) * 16 + (o.y + 1) * 4 + o.z + 1];
+            float h = exact_dot(n, vec3(at_ + o - c)) + s.w;
+            if (u.w < 0.0 || h < -0.02) continue;
+            if (u.w <= h + 0.06) good++;
+            else if (h - u.w * exact_dot(n, u.xyz) < 0.1) bad++;            // and what it sees is this face's edge, not another wall
+        }
+        if (far >= 0.0 && good < bad || good + bad == 0 && far > 0.9) continue;
+        bool known = false;
+        for (int j = 0; j < have; j++) {
+            float same = exact_dot(found_[j], n), sum_ = far + far_[j];
+            if (same > 0.95 && far - far_[j] < 0.4 && far_[j] - far < 0.4) { known = true; if (thick_[j] == 0.0) thick_[j] = thick; }
+            else if (same < -0.95 && sum_ < 0.0 && sum_ > -3.0) { known = true; if (thick_[j] == 0.0) thick_[j] = -sum_; }       // its back
+        }
+        if (known) continue;
+        float close_ = far >= 0.0 ? far : thick > 0.0 && far < -thick ? -far - thick : 0.0;
+        if (have == 3 && close_ >= near_[2]) continue;
+        int m = have < 3 ? have : 2;
+        for (; m > 0 && close_ < near_[m - 1]; m--) { found_[m] = found_[m - 1]; far_[m] = far_[m - 1]; thick_[m] = thick_[m - 1]; near_[m] = near_[m - 1]; }
+        found_[m] = n; far_[m] = far; thick_[m] = thick; near_[m] = close_;
+        if (m == 0) { int q = land_place(c); recipe = int(wall[LAND + slot * LAND_ROWS + (q >> 2)][q & 3] & 4095u); }
+        if (have < 3) have++;
+    }
+    if (have == 0) return false;
+    uvec2 plane[3];
+    uint backs = 0u;
+    for (int k = 0; k < 3; k++) {
+        plane[k] = uvec2(0u, 32767u);
+        if (k >= have) continue;
+        vec3 n = found_[k];
+        plane[k].x = uint(near(n.x * 16384.0)) << 16 | (uint(near(n.y * 16384.0)) & 0xffffu);
+        plane[k].y = uint(near(n.z * 16384.0)) << 16 | (uint(near(far_[k] * 4096.0)) & 0xffffu);
+        backs |= uint(near((thick_[k] > 3.9 ? 3.9 : thick_[k]) * 256.0)) << (10 * k);
+    }
+    atomicMax(brick[slot * BRICK].w, 1u);
+    wall[(slot * 512 + cell) * 2] = uvec4(plane[0], plane[1]); wall[(slot * 512 + cell) * 2 + 1] = uvec4(plane[2], uint(recipe), uint(have) | backs << 2);
+    return true;
+}
 // One group per brick.
 void main() {
     int i = int(gl_WorkGroupID.x), t = int(gl_LocalInvocationIndex);
     if (i >= BRICKS) return;
+    if (t == 0) thin_ = 0u;
     int old = int(work[W_LIVES + (1 - side()) * BRICKS + i]);
     if (t == 0 && i < int(work[W_LIVE + 1 - side()]) && brick[old * BRICK].y != uint(tick_) + 1u) {
         int n = int(atomicAdd(work[W_FREE], 1u));
@@ -480,12 +590,15 @@ void main() {
     float size = level_of(region_level(region)).cell * 16.0;
     land_there = (flag_ & HAS_LAND) != 0 && (is_new != 0u || ground);
     land_slot = slot; land_size = size; land_corner = region_origin(region) + size * vec3(b * 8);
-    if (land_there) for (int n = t; n < 729; n += 64) land_[n] = float(int(wall[LAND + slot * LAND_ROWS + (n >> 2)][n & 3]) >> 12) * P16;
+    if (land_there) for (int n = t; n < 1331; n += 64) land_[n] = float(int(wall[LAND + slot * LAND_ROWS + (n >> 2)][n & 3]) >> 12) * P16;
     barrier();
+    if (land_there) { find_thin(t); }
+    barrier();
+    bool thin = land_there && thin_ != 0u;
     for (int k = 0; k < 8; k++) {
         int cell = t * 8 + k;
         if (is_new != 0u || sweep == 0u) list[slot * 512 + cell] = list[CELLS + slot * 512 + cell] = list[2 * CELLS + slot * 512 + cell] = stamp_of(run_, EMPTIED);
-        if (is_new != 0u || ground) look_for_walls(slot, region, b, cell, first, shapes, size);
+        if ((is_new != 0u || ground) && !(thin && look_for_faces(slot, cell))) look_for_walls(slot, region, b, cell, first, shapes, size);
     }
     barrier();
     if (t < 8) {                                        // the eight bricks around each corner

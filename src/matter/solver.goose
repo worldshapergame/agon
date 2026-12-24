@@ -42,7 +42,7 @@ let W_ARGS_PAIR: u64 = W_PAIR as u64 + 6;
 let W_ARGS_BOTH: u64 = W_ARGS_PAIR + 18;
 let W_HAND: i32 = W_PAIR + 27 + 2 * PAIRS;     // hands: hands.goose
 let W_ALL: i32 = W_HAND + 4 + 32 * 40;
-let LAND_ROWS: u64 = 183;                      // per brick, behind the walls: the ground of the world at the corners of its cells (land.comp)
+let LAND_ROWS: u64 = 333;                      // per brick, behind the walls: the ground of the world at the corners of its cells (land.comp)
 let W_ARGS_LOAD: u64 = 104;   let W_ARGS_BACK: u64 = 107;   let W_ARGS_AGAIN: u64 = 110;   let W_ARGS_BEDS: u64 = 113;   let W_ARGS_KEYS: u64 = 116;
 let F_WANT: i32 = 4;  let F_LESS: i32 = 5;  let F_LEVELS: i32 = 8;  let F_FAST: i32 = 32;  let F_NEED: i32 = 64;  let F_DOWN: i32 = 320;  let F_AWAKE: i32 = 576;  let F_HELD: i32 = 600;  let F_ASLEEP: i32 = 624;  let F_WORDS: i32 = 632 + 32 * 24;        // behind 632: loose pieces (loose.goose)
 let R_REGIONS: i32 = 256;
