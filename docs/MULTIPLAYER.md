@@ -154,7 +154,7 @@ player (`ARCHITECTURE.md` §4.7). Regions nobody is near lie in the world file o
 - **A guest leaves:** its body disappears, its work stays.
 - **The next host** is always known: the connected guest in the lowest slot that has the whole world.
   Because every guest calculates everything, it already has all but one thing: the `State` of world code.
-  Every 10 seconds the host sends to all guests what has changed in it, if the owner has allowed one of the
+  Every 1 to 10 seconds (often if it is little) the host sends to all guests what has changed in it, if the owner has allowed one of the
   two things below (`src/session/memory.goose`).
 - **The host leaves or its phone goes to the background:** it finishes a tick, sends the newest `State` and
   says "from tick T on, it is you" (`NewHost`). Players see "Ana is hosting now". Without a suitable guest

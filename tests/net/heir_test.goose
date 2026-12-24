@@ -221,7 +221,7 @@ fn ::main() {
     must(n1.hosting && s1.host.slot == s1.me.slot && !n2.hosting && !n3.hosting, "the wrong one took over");
     must(worlds() == before, "somebody needed a new state");
     let ticks_lost = last - first_clock;
-    must(first_clock > 0 && first_clock >= remembered && ticks_lost < 700, "the next host remembers too little");
+    must(first_clock > 0 && first_clock >= remembered && ticks_lost < 200, "the next host remembers too little");
     print("what mods remember was ", ticks_lost, " ticks old when the host vanished");
     print("the host vanished at tick ", last, ": Ben plays on with Ana after ", (plays / 100.0) as! i64 / 10.0, " s, Cleo, who was still behind, after ", (took / 60.0 * 10.0) as! i64 / 10.0, " s; nobody needed a new state");
     let handed = s1.tick;

@@ -124,7 +124,7 @@
      in the joined copy (`session/commands`); it does not build without WS4's `matter::Rules`
   2. Sending and repairing one region alone. **Waits for WS4:** `matter::write` gives only the whole matter, and a region without its matter would be wrong again at once. What I need:
      `matter::write(m, only: RegionKey[:], out)`, like `world` has it. Until then the whole world comes once more, as today (right again after about half a second)
-  3. *Jump to them*
+  3. ~~*Jump to them*~~: done, *Go to Ana*
 - **To go on:** (two real windows, once the patch for WS1 is in: `python3 tests/net/windows.py`, with `--wide`, `--memory`, `--memory --kill`)
   ```bash
   git fetch origin freebuff/fef96017860ac1528c913175 && git merge --ff-only FETCH_HEAD    # in a new chat: the work so far
@@ -190,10 +190,12 @@ packages of WS3 and WS5 are not in the base yet. No phone was measured.
 `player`: `Player.playing` (Play mode is on), `Player.jumps` (the jump button of the UI is held), `player::fingers(p, u)` (before `frame`: which fingers the UI has),
 `Player.hands.stick` (from where to where the left thumb pulls, for drawing the stick). `Pose.at` is the place of the feet; the ways to stand are in `player.goose` (`STANDS` to `BUILDS`).
 
+`session::visit(s, who)` and `may_visit`: the wish to go to somebody; `player` fulfils it in the next frame.
+
 For the next host (`net` calls them): `session::standing`, `welcome_back`, `goes_on`, `going_on`, `lists_after`, `lead`, `last_list`. For the sheets:
 `net::give(n, s, who)` hands the world over and stays (*Take it back*); `net::leave` hands over by itself if the rule allows it.
 
-For the page Play together, called by the main program: `net::closed`, `net::door`, `net::news`, `net::home`; `net::host_key` for `mods`. In `session`, called by `net`: `introduce` (whoever leads says its
+For the page Play together, called by the main program: `net::closed`, `net::to_world` (true when it closed because the player arrived or went to somebody: then no page may lie in front), `net::door`, `net::news`, `net::home`; `net::host_key` for `mods`. In `session`, called by `net`: `introduce` (whoever leads says its
 name), `cannot_show` (the world cannot be written, so nobody can get it), `waits_for_data`, `ask_again`; `Session.profile`, `Session.data`, `Session.no_data`. `session` reads the data kind `profile`, too.
 The call for *Nearby* has another form: `net` has version 2, so devices with 0.0.14 or older cannot join newer ones.
 
@@ -225,13 +227,15 @@ Your questions:
 - **After leaving:** `net::home(n)` is true once, then the main program opens the own world again, and `kept` knows nothing of the host any more. Comes with my patch for WS1
 - **`heat_speed`** is a rule of `session` now, with the same lines in `rules/world.json` as WS4 wrote
 
-- **`State` for the next host is there** (since 24 December, plan `ws8-packets-and-joining.md` §6e). Every 10 s all sections that you write with `session::keep` go to every guest, if they have
+- **`State` for the next host is there** (since 24 December, plan `ws8-packets-and-joining.md` §6e). Every 1 to 10 s (1 s for less than 1 KB) all sections that you write with `session::keep` go to every guest, if they have
   changed; whoever is handed the world gets the newest at once. You have nothing to do: `mods:at` has another tick then, so your `is_another_world` takes `State` from the world. Please
   keep a `State` small: a large one that changes all the time goes to every guest again every 10 s
 - **Names that begin with `net:`** are mine now among the sections (`net:blocked`: devices that the owner has blocked). `mod:` and `mods:` stay yours
 
 What you have to know about the page:
 
+- **New words since 24 December, 01:50.** The button is *Open this world to others*, the field *Address of another world*, a world in the list *Join dunes*. The beginnings that your tests look for
+  (`Open this world`, `Address`) are the same. Also new: a guest can tap a name, and *Go to ana* brings the player there
 - **It closes by itself as soon as the world is there**, also after your question about the mods. Your test knows it since `304e4c0`. New: it waits until the
   guest has its place in the world (`session::person(s, session::me(s)) != null`). Before that every order of this guest is turned down, also one of a mod. Usually that is a few pictures later
 - On a slow computer your two games need more time than the tests give them: `AGON_SLOW=4` makes all waits of `whole_test.py` four times as long

@@ -151,7 +151,7 @@ address, right, and a secret of this session (parcel 11). Without that no guest 
   a new secret. When the owner sets `goes_on` back to 0, parcel 11 is one byte: forget what you know.
 - Whoever is sent away or refused is out: it calls nobody and does not lead.
 - Somebody who is behind gets the missing lists as fast as the line allows, not one packet per turn.
-- What mods remember (`State`) goes to every guest each 10 seconds: §6e.
+- What mods remember (`State`) goes to every guest every 1 to 10 seconds: §6e.
 
 Parcels: 11 the family (nearby and ask 1, right for new people 1, secret 16, how many 1; per person: place, right, has the world: 1 each, key 32, address 18),
 12 give me the lists after this tick (8), 13 the lists after this tick (8; then size and bytes of each).
@@ -178,7 +178,7 @@ Parcels: 11 the family (nearby and ask 1, right for new people 1, secret 16, how
 Only the host runs the world code of mods. What it remembers (`State`) lies in the world as sections that `session::keep` writes: `mod:<name>`, and `mods:at`
 with the tick. A guest gets them with the state when it joins. After that it knows nothing new, so the next host would begin with an old State.
 
-- Every 600 ticks the host makes a **round**: the names of all its sections, and the bytes of those that somebody does not have yet. A section that the round
+- Every 60 to 600 ticks the host makes a **round** (its bytes divided by 16, so about 1 KB/s for one guest; most mods remember little, then it is every second): the names of all its sections, and the bytes of those that somebody does not have yet. A section that the round
   does not name is gone. Nothing has changed: nothing is sent. Without mods with world code there is never a byte. And none while nobody may go on without the
   owner (`goes_on`) or keep a copy (`copies`), which is how every world starts. Once one of them is switched on, the next round has all that was missed.
 - A guest takes a round only when it is whole, before a tick. So all sections are of the same tick.
@@ -186,7 +186,7 @@ with the tick. A guest gets them with the state when it joins. After that it kno
 - Whoever joins has everything from its state. Whoever came back, or has a new host, gets everything once more: the new host does not know what they have.
 - **The host leaves on purpose** (`say_goodbye`, `give`): the next host gets a round at once, before the last list. It waits for it, at most 0.3 s, and at most
   1 s when a part is there already.
-- **The host vanishes:** State goes back to the last round. That is at most 10 seconds plus the way. The world itself loses nothing.
+- **The host vanishes:** State goes back to the last round. That is 1 second for little and at most 10 seconds for much, plus the way. The world itself loses nothing.
 - Names that belong to `session`, `world`, `matter` and `logic` are not taken from anybody.
 - WS2 has to do nothing: after a change of the host its `is_another_world` sees another tick in `mods:at` and takes State from the world.
 

@@ -1,14 +1,16 @@
 // src/session/memory.goose (WS8): what mods remember (State, the sections of `keep`) goes from the host to the guests, so that the next host has it.
 // Only the host runs world code. docs/MULTIPLAYER.md §9, plan docs/plans/ws8-packets-and-joining.md §6e.
 //
-// Every ten seconds the host makes a round: the names of all sections, and the bytes of those that somebody does not have yet. The next round waits until
+// Every one to ten seconds the host makes a round (often when it is small): the names of all sections, and the bytes of those that somebody does not have yet. The next round waits until
 // everybody has read this one. If nobody may go on without the owner, and nobody may keep a copy, no round is made. A guest takes a round only when it is whole, so all sections are of the same tick.
 import std;
 import core;
 import binary;
 namespace session;
 
-let MEMORY_EACH = 600;                  // ticks between two rounds
+let MEMORY_EACH = 600;                  // at most so many ticks between two rounds
+let MEMORY_SOON = 60;                   // at least so many
+let MEMORY_FLOW = 16;                   // between them: bytes per tick for one guest, 1 KB/s. Most mods remember little, then only a second is lost
 let MEMORY_PART = 65536;                // bytes in one parcel
 let GOES_ON = rule_index("goes_on");    let COPIES = rule_index("copies");
 
@@ -35,7 +37,7 @@ fn begin_round(s: Session&, only: i64) {                                      //
 // Host: the next part for this guest. False: nothing now.
 fn memory_parcel(s: Session&, to: core::PlayerId, out: u8[>..]&) -> bool {
     if s.role != Role.Host || to.slot > 15 || (s.rules[GOES_ON] <= 0.0 && s.rules[COPIES] <= 0.0) { return false; }      // nobody will ever need it
-    if s.tick >= s.memory_tick + MEMORY_EACH || s.tick < s.memory_tick {
+    if s.tick >= s.memory_tick + clamp(s.memory.len / MEMORY_FLOW, MEMORY_SOON, MEMORY_EACH) || s.tick < s.memory_tick {
         var busy = false;
         for &x in s.guests { if x.reads && x.how == Coming.Follows { busy = true; } }
         if !busy { begin_round(s, -1); }
