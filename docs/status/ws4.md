@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24, 08:18 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
+Updated: 2026-12-24, 08:21 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
 **Not in `freebuff-base` yet. WS1 (0.0.26) and WS8 (0.0.27) have landed, WS4 is next. It lands only when the owner sends the word.**
 
 **The landing is ready.** State: branch `freebuff/c1ef8826e8a8e14ed3423a11-land`, commit `45d8e1a`: this work and the base 0.0.27 (`d254057`, WS1 and WS8 in it) in one, both patches in it, the schema files made new. Done in a second folder, 06:57 to 07:28:
@@ -14,7 +14,7 @@ Updated: 2026-12-24, 08:18 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
 | `check_moddable.py --write`, then `check_moddable.py` | **0 wrong**; `matter.json` is new, `rules.json` has 10 lines changed |
 | all 34 matter tests, one run, two at a time | **34 green, 0 failed**, 1,155 s with compiling; the longest: `state` 137 s, `wake` 101 s, `rest` 84 s (the base stops a test after 300 s) |
 | `check_docs.py` | right |
-| the other packages | running |
+| the other packages | **24 of 70 ran, all green, 0 failed** (data: merge, numbers, parse; mods: bridge, library, whole; session: clock, commands, crash, door, file, frame, hostile, pack, recording, replay, rights, rules, save; net: mods, pieces, repair; gfx: layout; app: app). **46 did not run for want of time**: the machine was restarted in the middle of the first try (mods: live, moddable, packs, pages, search, shader, together, unit, whole_phone, whole_phone_together, whole_together; session: replay_tool; player: play, walk; core: core, exact_pass; host: files, shapes; audio: base, game, mixer, sound; net: heir, land, sheets, wire; gfx: check, close, coarse, lost, misuse, screen, tiles; render: calm, display, golden, light, optics, sky, spectral; app: check, desktop, land, lost, shell, taps). The 33 of `world` did not run either. `land.py` runs all of them |
 | the APK, `build_android.py --next` | **built: `Agon-v0.0.28.apk`, 8.98 MB** (0.0.27: 7.53 MB). Not started on a phone or an emulator |
 
 **Version after the landing: 0.0.28.** The way to land, on the word of the owner: from a folder with that branch, `python3 scripts/land.py`. It fetches the base again, runs all tests again and builds the APK again. It will find no conflict as long as the base is `d254057`.
@@ -27,7 +27,9 @@ Updated: 2026-12-24, 08:18 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
 3. In every tick the chip adds up where the bits of the piece are and how they turn (`hand.comp`). Four ticks later the processor makes a place and a turn of it.
 4. That goes out as `Late.moved`, and the session puts it into the world, as it always could. So the picture, the rays and the bodies of the players find the block where the solver has it.
 
-Real run, granite, 25 cm: 512 bits, **41.4 kg** (right: 41.4). Lifted at 1.5 m/s it is 14.2 cm behind the hand (5 ticks); after a second at rest 0.0 mm from it. Let go, it falls with **9.81 m/s²** and lies with its middle at 12.90 cm (right: 12.5), 0.23 mm aside, turned by 0.05 degrees.
+Real run, granite, 25 cm: 512 bits, **41.4 kg** (right: 41.4). Lifted at 1.5 m/s it is 14.2 cm behind the hand (5 ticks); after a second at rest 0.0 mm from it. Let go, it falls with **9.81 m/s²** and lies with its middle at 12.90 cm (right: 12.5), 0.23 mm aside, turned by 0.05 degrees. Carried 2 m and let go over a table 1 m high: it lies on it at 1.131 m (right: 1.125), turned by 0.17 degrees. A ray from above meets it after 1.744 m (right: 1.75). Saved in the middle of a fall and opened again: the same place and the same bits in 120 of 120 ticks. (The base's world does not write its pieces into the file yet, WS3 has that on its branch; so the opened world does not know the piece.)
+**Tests of this newest code:** `carry` green, 24 s. `hold` was green with the version before it (07:20). The other 33 matter tests did not run again on it: `hand.comp`, `layout.glsl`, `saves.goose` and `probe.goose` changed, so run all of matter first. The landing commit does not have this code.
+**WS3 needs one thing of it:** a test with two `Matter` at the top of a file (their `world/again`) does not compile against the landing commit; `saves.goose` of this branch mends that
 
 **Not in it yet:** the player's finger, Play mode and the picture of the land belong to others, see below: **in the app on the phone nothing is different yet.** A loose piece that nobody has taken stays where it is. Strokes, rings, flattened and smoothed forms count as nothing. A piece that is deleted or pinned
 while it is matter stays in the solver, unseen. A piece that breaks stays one piece for the world. Water does not notice a piece before somebody has taken it. A hand that lets go is seen five ticks (0.08 s) later.
