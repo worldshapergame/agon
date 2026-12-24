@@ -134,4 +134,11 @@ fn ::main() {
     print("strokes under way in saves: ", live, ", ticks with regions waiting for the next save: ", stashed, ", most regions away at once: ", most_away);
     assert(busy > 0 && paused > 0 && coming > 5 && moving > 5 && away > 5 && live > 5 && stashed > 50 && most_away > 20);
     print("tick ", s.tick, ": ", w.items.len, " shapes in memory, ", s.sections.len, " sections, file of ", s.end, " bytes; every tick of the second world was equal");
+    // A world from before 0.0.28: nobody could have matter then, and that part of its file is empty. It opens, and everything else is there.
+    matter::mute = true;
+    session::save(s, w, m, c);
+    matter::mute = false;
+    assert(open());
+    assert(s2.tick == s.tick && world::hash(w2) == world::hash(w) && logic::hash(c2) == logic::hash(c) && play::own(s2) == play::own(s) && m2.grains.len == 0);
+    print("a file whose part for matter is empty opens: ", w2.items.len, " shapes in memory, ", s2.sections.len, " sections");
 }
