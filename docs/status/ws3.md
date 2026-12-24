@@ -7,6 +7,10 @@ Updated: 2026-12-24 07:21 UTC. Everything is committed; nothing runs in the back
 **State: ready to land on the word.** The base v0.0.27 (`d254057`) is merged in without a conflict (`9bc0a00`). Code of WS3: unchanged since `0d47afc`. All 37 world tests are running on it right now (since 07:18); not finished yet.
 **New:** the test APK can be fetched from GitHub ("The phone", point 7). `LAND = true` alone in the base does not draw the land: dropped (point 8).
 
+**Looking ahead to the landing (07:28), in a copy:** v0.0.27 + WS4 `cc8ef49` + WS6 `61a8376` + this branch merge without a conflict, and Goose translates the whole game, `world/again`, `world/saved`, `render/early` with 0 errors. Only translated: neither compiled further nor run.
+**It has to be WS4's `cc8ef49` or newer.** With the older `45d8e1a` (07:08) `world/again` and `world/saved` do not compile together with this branch (10 errors in `src/matter/saves.goose`, lines 35 and 36); alone, WS4's branch has no such errors. WS4 has repaired it since.
+Still open on WS6's branch (step 4 of the material list): water stays as hard as stone for a body, because nobody calls `world::liquid_recipes`. That stops no test.
+
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
 
@@ -188,11 +192,12 @@ It is a test build, **not the base**: v0.0.26, this branch, the newest of WS4 (`
 Before landing, `git rm` the file, or it lies in the base, too. To measure again on the virtual phone:
 
 ```
-python3 tools/phone.py on android-11
+python3 -c "import sys; sys.path[:0] = ['tools', 'scripts']; import phone; phone.switch_on('android-11')"
 python3 tests/world/tools/phone_land.py FILE.apk FOLDER --tries 3 --wait 400 --empty      # --empty: the driver forgets its shaders before each try
 ```
 
-It taps *Start*, takes pictures all the time and prints the lines of the log. Known gap: with `--keep` it looks for *Start*, but the button is called *Continue* then.
+**Not `tools/phone.py on`:** that also builds the app of this folder and installs it, minutes later. On 2026-12-24 it replaced the app under test in the middle of a try.
+The script taps *Start*, takes pictures all the time and prints the lines of the log. Known gap: with `--keep` it looks for *Start*, but the button is called *Continue* then.
 
 **8. The one-line switch: `LAND = true` alone does not draw the land. Dropped.** The base v0.0.26 (`6981ac3`) with line 22 of `src/main/game.goose` changed and nothing else, built as an APK, three tries on the virtual Android 11, nothing stored:
 
