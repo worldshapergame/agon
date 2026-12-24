@@ -1,6 +1,6 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 05:12 UTC)
+## Handover (read this first; refreshed 2026-12-24, 05:34 UTC)
 
 **The game draws the world since 04:03 UTC** (`LAND = true` in `src/main/game.goose`): hills from `terrain/hills.json`, grass, soil, gravel, granite and snow in
 their colours, sky, sun by the day, and the bodies of the other players. Pictures: `images/4744556-…-render-game-first-world-pc.png`, `images/4744552-…-render-players-bodies-with-shadows.png`.
@@ -16,23 +16,28 @@ their colours, sky, sun by the day, and the bodies of the other players. Picture
   bodies are pieces of WS3's world (`add_piece` and `set_piece` do nothing in the base). `show_people` in `game.goose` puts them in. The own body has no shadow yet
 - **The hook for the sky of WS2** is in (`ws2-for-ws6.patch`)
 - **The sun:** `matter::sun_way` is not in the base, only on WS4's branch. The renderer keeps its copy of the same rule (`sun_of_day`) until then
-- **The first picture takes long without a graphics chip:** the software driver makes each shader when it is first used, about 40 s after *Start* the first time. The picture is black in that time. On a real phone nobody has measured it
+- **PC without a graphics chip:** land **4.7 s and 6.2 s** after the tap on *Start* (two runs, 05:28, shaders stored). At 04:56 it was 9 to 10 s. The very first time, with no shader stored,
+  it took 30 to 40 s (not run again since)
 - **Building takes longer:** with WS2's data layer `game.c` has 393,000 lines, and the compiler needs about 2.5 minutes for it
 
-**The phone (virtual, Android 16, 1080 x 2400, everything drawn by the processor), measured 2026-12-24, 05:00 to 05:08 UTC**
+**The phone (virtual, Android 16, 1080 x 2400, everything drawn by the processor), measured 2026-12-24, 05:00 to 05:31 UTC**
 
 | | From the tap on *Start* to a drawn world | What it waits for |
 | --- | --- | --- |
 | Very first start, no shader stored anywhere | **about 95 s**, then Android itself restarted | the software driver makes machine code of each shader when it is first used. All programs of the virtual phone share this driver, so Android's screen stood still too, and Android gave up (`SYSTEM_RESTART`, 05:02:04). The game did not hang and did not crash |
-| Shaders stored in the driver, app new | **11 to 14 s** | 7.3 to 9.5 s until all shaders are handed over, then 2 to 6 s for the first picture |
-| Second day of a player (app keeps its store) | the land lies behind the start page: 6.0 s after the world was opened its first picture begins, 8.2 s the second | |
+| Shaders stored in the driver, app new, tapped at once | **8.3 s** (05:25, newest state; before the repairs 11 to 14 s) | until all shaders are handed over (6.3 s after the world was asked for), then the first picture |
+| the same, but the start page stood for 6 s before the tap | **6.4 s** (05:31) | the first picture |
+| Second day of a player (app keeps its store) | not measured again since the start page has its new rule | |
 
+- The times are those of the first shot that shows land. A shot takes some seconds itself there, so the land may have come a little earlier
+- **Start page:** the land stands behind the buttons only if there is a graphics chip. On a driver without one a picture of the land takes a second and the buttons would stick, so there the test cubes stay
+  (`render::by_processor`). Seen on the PC and on the virtual phone. **Nobody has seen the land behind the buttons on a real chip**
 - So that the driver keeps its shaders: `MESA_SHADER_CACHE_DIR=$PWD/build/mesa-cache-phone python3 tools/phone.py on android-16`. Without it every virtual phone starts at 95 s. **WS1:** good as the default in `tools/phone.py`
 - A picture takes 1.1 to 1.4 s there. That says nothing about a real phone
 - **A real phone makes its shaders before the first picture, in the background.** Arm's own compiler (malioc, Mali-G715, on one core here while other work ran) needs **4.7 s for all 21 shaders of
   the renderer, and 30 s for the 10 of the world: `world/blocks.comp` 17 s, `world/bake.comp` 15 s.** So on the first start a real phone would show no land for half a minute or more. **WS3:** these two are
   what a player waits for. Measure with `ws6-tools/mali_time.py`
-- After *Start* the phone shows **black** until the land is there, no word and no picture
+- When *Start* was tapped in the first moment the phone showed **black** until the land was there. When the page had stood for 6 s it stayed until the land came, not black
 - The log says it by itself now: `land: picture 1 begins 7.3 s after the world was asked for`
 - **The first picture was white**, 11 times too bright: the eye began with a wrong sign. Repaired and seen
 
@@ -43,8 +48,8 @@ their colours, sky, sun by the day, and the bodies of the other players. Picture
 
 **Open, in this order**
 
-1. When most of the ground in a view lies in shade, the eye takes the blue light of the sky as white: the sky looks teal, sunlit stones yellow (`images/…-ground-in-shade.png`). The rule is `see` in
-   `src/render/display.goose`
+1. The teal sky is gone since the eye gets only half used to the colour of light (`"colors": 0.5` in `light/eye.json`, seen on the phone: `images/…-sky-blue-again.png`). The half is my choice by eye, not a
+   measured number. The picture of that run is rather dark; I have not looked for the cause yet
 2. The bodies were seen in the test only, not yet in two real games that play together
 3. The green of the grass is still too strong for my eyes, and the ground has no texture
 
@@ -61,7 +66,11 @@ their colours, sky, sun by the day, and the bodies of the other players. Picture
 | Colour difference in the moving pool, squares of 16: half / 95 of 100 are under | 1.95 / 4.24 | 1.41 / 3.57 (run again 02:10) |
 | Floor in the shade under water beside the truth: red / green / blue | 1.14 / 1.07 / 0.96 | 0.97 / 1.02 / 1.01 (run again 02:10) |
 | Colour difference to the truth, `noon` / `evening` / `optics` | 0.55 / 2.09 / 0.35 | 0.57 / 2.09 / 0.35 |
-| Render tests | 8 of 8 | 10 of 10 (new: `render/land`, `render/door`) |
+| The same bodies through both doors (`render/door`), run again with v0.0.21 | light 1.001, 95 of 100 squares under 9.35 % | **worse: 0.990 and 12.1 %.** My shaders for it did not change, WS3's `trace.glsl` did |
+| Render tests, on my work alone on the base | 10 of 10 | **11 of 11** (new: `render/people`). App tests there: **5 of 5** |
+
+- **The limit of `render/door`, `render/land`, `render/people` is 300 s now, not 120** (`LONGER` in `scripts/test.py`). With an empty `build/mesa-cache` the software driver first makes about 95 s of machine
+  code. With stored shaders they take 49, 57 and 35 s
 
 - **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`7b5dc58`, v0.0.18, with WS3's world) is merged into it; all 8 render tests pass on that
 - **Landed:** everything up to 17:17. **Not landed:** what came after `cdebc75`: sharp caustics, cheap rays, water
