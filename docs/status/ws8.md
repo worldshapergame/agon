@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 05:23 UTC)
+## Handover (read this first; refreshed 2026-12-24, 05:26 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
@@ -23,7 +23,8 @@
   branch has no such switch any more. Picture: `images/4744478-20261224-0521-base-0024-two-windows-no-play-together.png`
 - **WS1's newest (`f1d26aa`, 05:19) and this branch** join with one conflict, `images/INDEX.md`, which a tool makes; the joined copy type-checks. Not run in this form
 - **After the landing:** two windows on exactly the base; `python3 tests/net/windows.py --lan` in the joined copy `build/others/all` (this branch is merged in there, `4bd1747`, type-checks, not built, not run)
-- **Not run on this newest state (`9232231`, base 0.0.23 merged in):** the whole suite, and any test after the merge except `contracts.py check` and `check_docs.py`. The machine was busy with the landing the whole time
+- **The whole suite on WS8's newest code** (`4cfba50`, base 0.0.24 merged in; later commits change only this note and `images/`): one run of `scripts/test.py`, 112 tests, began at 05:21. **Still running at 05:26, no result yet**
+- **Not run on it:** the joined program with WS1's newest, `windows.py --lan` with the four kinds of lines, a real Wi-Fi card, real phones
 - **Is anything in the base a copy of work that its owner had not landed?** Looked at every file and every long line of the base 0.0.23 (04:43): no. `native/platform/compile.c` is the same as on WS1's branch, but WS2 wrote
   it (its patch of 23 December, 22:44), and WS1 had taken this patch early. In the game two comment lines in `rules/world.json` were written first by WS4; WS8 took them over on 23 December, 22:09
 - **Decided by the owner on 24 December:** there is no extra server. The host's device does the meeting part, players join its address. A rented server may come later, for playing with
