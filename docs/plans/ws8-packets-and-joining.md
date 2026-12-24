@@ -87,7 +87,9 @@ has moved there.
 3. The lists since S wait at the guest. It opens the state and runs up to 8 ticks per frame until it is where it should be.
 4. Only then its `Join` is ordered: it appears when it can act. (It is not in the world before; the others see its name in the list with "is coming".)
 
-Guests that join at the same time share one snapshot.
+**Several at once** (`Session.images`, since 24 December; `tests/session/door_test.goose`). Whoever comes within 2 s after a snapshot gets the same one and runs the
+lists since then. Whoever comes later gets a snapshot of its own, also while somebody on a slow line still reads an older one. At most 6 lie in the memory at once, and one
+that nobody reads any more is let go. Before, everybody waited until the slowest had read to the end: 2.7 s on a good line, because a friend with 256 kbit/s was still reading.
 
 **Repair.** A guest whose check value differs from the host's says so (parcel 4). The host sends the state of now, the guest runs on meanwhile, takes the
 state when it is whole, and runs the lists after it once more. It ignores check values until then.
@@ -204,6 +206,7 @@ The functions of the contract; between `session` and `net` those of §10.10 (`pa
 | --- | --- |
 | `tests/net/wire` | two ends in one program with a line that loses, doubles, delays and mixes up packets: both flows arrive whole and in order; changed, foreign, old and repeated packets are thrown away; 100,000 random packets never crash |
 | `tools/nettest.py` | separate processes: a host and 1 to 7 guests, each behind a line with its own delay and losses. Joins in the middle, a line that breaks for 5 seconds and comes back from another address, leaving. All check values equal; measured: bytes per second, delay, milliseconds per frame |
+| `tests/net/lan.py` | real processes in networks of their own on one machine (Linux: `unshare`, a switch, one cable for each device, real addresses 10.7.0.x). Cables are pulled out and put in again, one line is slow, one guest leaves and comes back, one is killed and starts again, one gets a new address, the host's own cable is out |
 | `tools/nettest.py --spoil` | the control: one guest changes one cell. It must be noticed |
 | Later with piece C | killed host, repair, guests that come back after minutes with their own file |
 
