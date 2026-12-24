@@ -82,11 +82,12 @@ fn copy_here(n: Net&, s: session::Session&) {
         for line in split(there, '\n') { if line == low[..] { taken = true; } }
         if !taken { break; }
     }
-    if !session::keep_copy(s, str("worlds/", file)) { n.sheet.copy = ""; }
+    var path: u8[>..] = [];
+    if !host::storage_path(str("worlds/", file), path) || !session::keep_copy(s, path) { n.sheet.copy = ""; }
 }
 fn mind_the_copy(n: Net&, s: session::Session&) {
     if n.sheet.copy.len == 0 || s.copied == 0 && s.copy_to.len > 0 { return; }
-    if s.copied > 0 { tell(n, str("Kept as ", n.sheet.copy, ". You find it under Worlds.")); } else { tell(n, "The copy could not be written. Is the disk full?"); }
+    if s.copied > 0 { tell(n, str("Kept as ", n.sheet.copy, ", under Worlds")); } else { tell(n, "The copy could not be written. Is the disk full?"); }
     n.sheet.copy = "";
     s.copied = 0;
 }
@@ -408,7 +409,7 @@ fn one_person(n: Net&, s: session::Session&, u: ui::Ui&) {                  // t
     if undoes { rows.push(4); }
     if !owner { rows.push(3); }
     if mine { rows.push(5); }
-    if !ui::card(u, stand(TITLE + (if owner { 40.0 } else { 0.0 }) + rows.len * ROW + ROW + END + 8.0), shown_name(x)) { p.person = -1; }
+    if !ui::card(u, stand(TITLE + (if owner { 40.0 } else { 0.0 }) + rows.len * ROW + ROW + END), shown_name(x)) { p.person = -1; }
     if owner { ui::label(u, ui::tr(u, "This is the owner of the world.")); }
     var step = 0;
     let first, last = ui::list(u, "person", rows.len as! i32, ROW);
@@ -440,15 +441,18 @@ fn as_guest(n: Net&, s: session::Session&, u: ui::Ui&) {
     let p .= n.sheet;
     let people = session::people(s);
     let keeps = session::rule(s, "copies") > 0.0;
-    if !ui::card(u, stand(TITLE + people.len * ROW + ROW + (if keeps { ROW } else { 0.0 }) + END), if n.world.len > 0 { n.world[..] } else { ui::tr(u, "Playing together") }) { p.closes = true; }
-    let first, last = ui::list(u, "with", people.len as! i32, ROW);
+    if !ui::card(u, stand(TITLE + (people.len + (if keeps { 1 } else { 0 })) * ROW + ROW + END), if n.world.len > 0 { n.world[..] } else { ui::tr(u, "Playing together") }) { p.closes = true; }
+    var keep = false;
+    let first, last = ui::list(u, "with", (people.len + (if keeps { 1 } else { 0 })) as! i32, ROW);
     for i in first..last + 1 {
-        if i >= people.len { continue; }
+        if i >= people.len {
+            if keeps && i == people.len && ui::button(u, str(ui::tr(u, "Keep a copy"), "\n", ui::tr(u, "It is a world of your own then"))) { keep = true; }
+            continue;
+        }
         var t: u8[>..] = [];
         describe(n, s, u, people[i], t);
         ui::button(u, t);
     }
-    let keep = keeps && ui::button(u, str(ui::tr(u, "Keep a copy"), "\n", ui::tr(u, "As it is now. It is a world of your own then.")));
     let stop = ui::button(u, ui::tr(u, "Leave"));
     ui::card_end(u);
     if keep { copy_here(n, s); }

@@ -194,7 +194,7 @@ fn ::main() {
         lg.news = "";
         tap(lg, eg, "Keep a copy");
         for i in 0..200 { if lg.news.len > 0 { break; }  frames(1); }
-        must(has(lg.news, if k == 1 { "Kept as Dunes." } else { "Kept as Dunes 2." }), "the guest is told how its copy is called");
+        must(has(lg.news, if k == 1 { "Kept as Dunes," } else { "Kept as Dunes 2," }), "the guest is told how its copy is called");
         must(pair::g.state == net::State.In && pair::s2.file.len == 0, "the guest plays on in the world of the host");
     }
     let theirs = play::look(pair::w, pair::c);

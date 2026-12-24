@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 00:03 UTC)
+## Handover (read this first; refreshed 2026-12-24, 00:12 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
@@ -58,10 +58,14 @@
      start, also for the pages of WS1. Cure: `mods/agon.base/profile/player.json`. Both are in `ws8-for-ws1.patch`. In two real windows Ben now reads "dunes / ana, 1 of 8 players", and
      Ana "ben wants to join"
   3. **The same with two whole games and WS2's real world code** (joined copy of all branches): Ana's mod counts, her game closes at 1371, after 0.3 s Ben's game leads and counts on from
-     1375; no tick was another one; both end with exit code 0
+     1375; no tick was another one; both end with exit code 0. With `kill -9` at about 1339: Ben goes on from 1173 (166 ticks, 2.8 s of memory lost), after 58 s, because one guest
+     alone waits a minute
   4. **The smaller tools** (plan `ws8-sheets.md` §2b, `tests/net/sheets_test.goose`): *Others may keep a copy*, *Undo everything by Ana* (two taps), *Block for this world*, *Played before*. Tested
-     with taps on the real page and two devices in one program; not yet looked at in real windows
-  5. Devices with 0.0.16 and with this branch do not understand each other: `net` is version 3
+     with taps on the real page and two devices in one program, and used in two real windows (upright): the copy stands under Worlds and opens; whoever is blocked reads it, and the host is not
+     asked. *Undo everything* only in the test, because nobody can build in the game yet
+  5. **WS2's own test of two whole games with everybody's newest code** (their branch `eb4b740`, base 0.0.17, WS3, WS4, WS6, mine): 12 of 12 checks passed, first try, with `AGON_SLOW=4`
+  6. `tests/net/wire` writes rubbish with the right key in all kinds of parcels now, and 3,000 damaged rounds of what mods remember: nothing crashed
+  7. Devices with 0.0.16 and with this branch do not understand each other: `net` is version 3
 - **Landed:** the page Play together and my half of the mods are in `freebuff-base` as 0.0.16 (`8715c3b`), with `scripts/land.py`: 57 tests in one run, all passed, 899 s.
   `tools/nettest.py --short --spoil --away --pieces` before that: every world equal; the host killed, Ana led after 5.2 s. The title of that commit says "landed as 0.0.15": that is
   wrong. 0.0.15 is WS1's, it came into the base while my first run was going on, so I joined it and tested everything again
@@ -85,7 +89,9 @@
   needed longer than the 6 s that the test gives them (12 to 22 s here), once Ben needed longer than 15 s to make Ana's land. In a run with time stamps that took 6.6 s, in one single
   picture, on a graphics card that is only calculated. How long it takes on a real one, nobody has measured
 - **Next, in this order** (each at most an hour, then test, note, push)
-  1. When WS4 is in the base: `session` hands gravity, `heat_speed` and the sea to the matter (`matter::set_rules`, marked "[session]" there) and calls it again after `Command.Rule`
+  1. When WS4 is in the base: `patch -p1 < docs/status/ws8-when-ws4-lands.patch`. Then `session` hands gravity, the warmth of the air, `heat_speed` and the sea to the matter before a step,
+     when one of them has changed: by the command `Rule`, by undo, or because a saved world has others. Without it WS4's matter keeps what it read from the data. Tested with the toy matter
+     in the joined copy (`session/commands`); it does not build without WS4's `matter::Rules`
   2. Sending and repairing one region alone. **Waits for WS4:** `matter::write` gives only the whole matter, and a region without its matter would be wrong again at once. What I need:
      `matter::write(m, only: RegionKey[:], out)`, like `world` has it. Until then the whole world comes once more, as today (right again after about half a second)
   3. *Jump to them*

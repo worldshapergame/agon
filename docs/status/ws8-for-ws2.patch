@@ -1,6 +1,42 @@
+--- a/tests/mods/whole_test.py
++++ b/tests/mods/whole_test.py
+@@ -6,6 +6,7 @@ It needs the program with the mod compiler beside it (docs/status/ws2-build.patc
+ 
+   whole_test.py --show      also prints the log of the game
+   whole_test.py --pictures  also saves what the window showed, in build/mod/test/whole"""
++import os
+ import re
+ import shutil
+ import sys
+@@ -63,6 +64,7 @@ fn on_ui(l: Local&, ui: agon::Ui&, f: agon::Frame) {
+ '''
+ done = 0
+ notes = []
++SLOW = float(os.environ.get('AGON_SLOW', 1))            # on a slow computer: so many times longer waits
+ 
+ 
+ def well(what, right, *more):
+@@ -109,7 +111,7 @@ class Play:
+             (OUT / f'{name}.png').write_bytes(screenshot.png(w, h, rgb))
+ 
+     def until(self, what, text, seconds=15):
+-        end = time.time() + seconds
++        end = time.time() + seconds * SLOW
+         while not (got := what()):
+             assert time.time() < end and not self.game.over(), f'waited in vain for {text}; there are {list(self.game.buttons())}'
+             time.sleep(0.01)
+@@ -128,7 +130,7 @@ class Play:
+         """From the start page into the world. Its answer: when it was tapped."""
+         self.until(lambda: self.has('Start') or self.has('Continue'), 'the start page', 60)
+         self.until(lambda: list(self.files.glob('worlds/*.agon')), 'the first world', 30)
+-        self.until(lambda: any('ask.comp' in line for line in self.game.lines) or time.time() > self.born + 6, 'the shaders', 30)       # taps get lost meanwhile
++        self.until(lambda: any('ask.comp' in line for line in self.game.lines) or time.time() > self.born + 6 * SLOW, 'the shaders', 30)       # taps get lost meanwhile
+         begun = time.time()
+         self.game.tap('Continue' if self.has('Continue') else 'Start')
+         self.until(lambda: not (self.has('Start') or self.has('Continue')), 'the world without a page')
 --- a/tests/mods/whole_together_test.py
 +++ b/tests/mods/whole_together_test.py
-@@ -52,7 +52,7 @@
+@@ -52,7 +52,7 @@ def sees(play, after=0):
  def together(play):
      """From wherever we are to the page Play together."""
      for _ in range(6):
@@ -9,7 +45,7 @@
              return
          if play.has('Play together'):
              play.game.tap('Play together')
-@@ -85,7 +85,7 @@
+@@ -85,7 +85,7 @@ def main():
          ana.until(lambda: sees(ana)[1] == 3.7, 'the gravity of the mod')
          together(ana)
          ana.game.tap('Open this world')
@@ -18,7 +54,7 @@
          well('Ana plays with two mods and opens her world', True, sees(ana))
  
          ben.turn_on('mine', 'mine')
-@@ -97,6 +97,8 @@
+@@ -97,6 +97,8 @@ def main():
          ben.game.type('127.0.0.1')
          time.sleep(0.3)
          ben.game.tap('Join this address')
@@ -27,3 +63,12 @@
          begun = time.time()
          ben.until(lambda: ben.has('Not now'), 'the question about the mods of Ana')
          ben.picture('question')
+@@ -115,6 +117,8 @@ def main():
+         well('both see the same number, half a second apart at most:', abs(a - b) <= 60, a, b)
+         ben.picture('guest')
+ 
++        together(ben)                                              # it has closed by itself when the world was there
++        ben.until(lambda: ben.has('Leave') and not ben.has('Say hello'), 'the page Play together')
+         well('while a page is open no panel of a mod lies over it', ben.has('Leave') and not ben.has('Say hello'))
+         while ben.has('Leave') or ben.has('Mods'):                 # back to the world: the page Play together, then the menu
+             ben.game.key('Escape')
