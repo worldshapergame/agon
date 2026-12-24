@@ -122,8 +122,8 @@ static void add(Playing *p, float *out, int frames) {    // at most STEP frames
         for (int t = 0; t < many; t++) {
             tone += wave(v->wave, p->phase[t]) * share[t] * damp;
             damp *= level;                               // the higher, the shorter
-            p->phase[t] += speed[t];
-            p->phase[t] -= (float)(int)p->phase[t];
+            p->phase[t] += speed[t];                     // below 1 (f is at most 20,000), so once is enough. Not (float)(int): the virtual Android 11 cannot do what that becomes
+            if (p->phase[t] >= 1) p->phase[t] -= 1;
         }
         tone *= sum;
         if (v->noise > 0) {

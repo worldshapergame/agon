@@ -14,7 +14,7 @@ yet:** in place of a world runs a test scene of the matter solver. What works an
 
 ## Try it
 
-- **Phone (Android 10 or newer, 64 bit):** install `Agon-v0.0.16.apk` from this folder. *Check this phone* tells in a minute
+- **Phone (Android 10 or newer, 64 bit):** install `Agon-v0.0.18.apk` from this folder. *Check this phone* tells in a minute
   whether your phone calculates exactly and fast enough, and *Share* sends the report.
 - **PC:** `python3 scripts/build_pc.py all` makes the Windows and the Linux package. It fetches every tool it needs by
   itself, into the folder for temporary files.
@@ -85,7 +85,7 @@ The docs are updated on every turn, so the APK always describes the exact build 
 | --- | --- |
 | Planning | Complete, third version: the engine simplified, matter at any size, solids that break. |
 | Implementation (8 chats, WS1–WS8) | WS1 has built the ground: program start, graphics, start screen, build and tests. WS2 to WS8 build on it. See `docs/WORKSTREAMS.md` §2 for the order and `docs/STATUS.md` for the state. |
-| APK | `Agon-v0.0.16.apk` in this folder. Every later one is called `Agon-v<version>.apk`, with the version from `version.txt`. |
+| APK | `Agon-v0.0.18.apk` in this folder. Every later one is called `Agon-v<version>.apk`, with the version from `version.txt`. |
 
 ## Build
 
