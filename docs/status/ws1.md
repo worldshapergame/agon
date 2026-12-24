@@ -2,11 +2,11 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 13:11 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: WS2 applies `ws1-for-ws2.patch`, WS3 lands v0.0.30; then, with the owner's word, merge that and nothing else, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 13:23 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: WS2 applies `ws1-for-ws2.patch`, WS3 lands v0.0.30; then, with the owner's word, merge that and nothing else, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where it stands, 2026-12-24, 12:38 to 13:38 UTC (no landing in this turn)
 
-**Before WS1 may land: WS2 must apply [`ws1-for-ws2.patch`](ws1-for-ws2.patch).** Without it `mods/whole_phone_together` fails, and then my own runner stops my own landing. 
+**Before WS1 may land: WS2 must apply [`ws1-for-ws2.patch`](ws1-for-ws2.patch).** Without it `mods/whole_phone_together` fails, and then my own runner stops my own landing. **The patch alone is not enough:** with it the menu works, and then the same test fails at its next check, "both see the same number, two seconds apart at most", because the phone falls behind (see *For WS8* below). So one of these has to come first, too: WS8 lets a slow guest catch up, or WS2's test asks less of a phone without a graphics chip.
 Then the owner's word, and then only on top of WS3's v0.0.30.
 
 | Job | State |
@@ -36,7 +36,7 @@ What the watcher saw (it began 9 s after the phone was switched on):
 | 13:01:45 to 13:06:28 | starting | none |
 | 13:06:29 to 13:08:32 | on | `whole_phone_together` alone |
 | 13:08:33 to 13:10:39 | on | `whole_phone` alone |
-| 13:10:42 | off | none |
+| 13:10:45 | off, looked at by hand | none |
 
 The run in which a test could test nothing (13:10:44 to 13:10:57):
 
@@ -51,7 +51,21 @@ stopped 1 tests were not run
 exit code 3
 ```
 
-**For WS8: a guest on a slow phone falls behind the host.** Seen once (12:15 UTC, virtual phone, the computer is the host): the host counts 2,113, the phone shows 1,683. That is 430 ticks, 7 s; the test allows 2 s. It is measured more closely after the whole run
+**For WS8: a guest on a slow phone falls behind the host.** **It falls further behind all the time and never catches up.** Measured with my patched copy of WS2's test: the computer is the host, the virtual phone the guest, both numbers read every 3 s, nothing else running (13:18 UTC):
+
+| Seconds | Computer | Phone | Behind |
+| --- | --- | --- | --- |
+| 0 | 1,956 | 1,590 | 366 ticks, 6.1 s |
+| 12 | 2,654 | 2,062 | 592 ticks, 9.9 s |
+| 24 | 3,389 | 2,638 | 751 ticks, 12.5 s |
+| 39 | 4,270 | 3,150 | 1,120 ticks, 18.7 s |
+
+- **The computer makes 59.3 ticks a second, the phone 40.0.** It drew 4 to 7 pictures a second meanwhile (its own log)
+- **The most likely place:** `src/session/session.goose:351`. A guest that is behind gets 8 ticks for each picture, not more. 8 ticks times 5 pictures are 40 ticks a second, and that is what was measured. So a guest that draws fewer than 7.5 pictures a second can never keep up, however quick its ticks are. Not proven: I did not try another number there, it is WS8's file
+- **WS6's remedy is not enough here.** `rests()` in `src/main/game.goose` gives the world twice the time of a land picture before the next one, on drivers without a chip. It counts the chip's time (about 50 ms here), but a whole picture takes 140 to 250 ms on this phone
+- **Nobody tells the player.** `docs/MULTIPLAYER.md` §5 says a device that cannot keep up "falls behind and is told so". The log of the phone has no such line, and I found no code for it
+- **A real phone:** not measured. Above 7.5 pictures a second this limit is not reached
+- **Seen before, too:** 12:15 UTC, 2,113 against 1,683
 
 ### Where it stands, 2026-12-24, 11:38 to 12:38 UTC (no landing in this turn)
 
@@ -86,7 +100,7 @@ exit code 3
 - The loop of the test presses Back as long as *Play together* is there, and that button is in the quick menu. On the computer the same key (Escape) only closes the menu, so there the test is right. `whole_phone_test.py` knows this and takes the cross
 - **No record says that this test ever passed.** `docs/status/ws2.md` line 175 names "Playing together on Android" among the things that were not tested. With no phone on, it counted as passed: the gap above
 - **For WS2: [`ws1-for-ws2.patch`](ws1-for-ws2.patch)**, two places in the test, and a missing folder that hid the real message behind a `FileNotFoundError`. I did not put it into their files. **With the patch on the merged code** (12:15) the fault is gone: *Play together* opens at the first tap, five times of five. Two earlier forms of the patch were not good enough, both because they pressed Back a second time: after a first start the software driver kept the game waiting for 35 s, and the list of players changed the buttons in the wrong moment
-- **Behind it a second one shows up, never reached before:** `both see the same number, two seconds apart at most: 2113 1683`. The phone sees the number of the computer 430 ticks late, 7 s. One run, with a compiler beside it. My guess, not proven: the virtual phone needs 45.6 ms for a tick that may take 16.7, so it falls behind. **For WS2 and WS8:** shall a slow guest skip, or may the test be milder on a phone without a graphics chip?
+- **Behind it a second one shows up, never reached before:** `both see the same number, two seconds apart at most: 2113 1683`. The phone sees the number of the computer 430 ticks late, 7 s. One run, with a compiler beside it. My first guess, the dear tick of 45.6 ms, was not the best one: see *For WS8* above. **For WS2 and WS8:** shall a slow guest skip, or may the test be milder on a phone without a graphics chip?
 - **My first plain run (12:00) does not count:** my own recorder had cut the waiting time of the test from 40 to 20 s
 
 ### Where it stands, 2026-12-24, 10:37 to 11:37 UTC (no landing in this turn)
