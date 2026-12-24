@@ -142,6 +142,8 @@ def packed():
 def licences():
     """The licence text of everything that ships (THIRD_PARTY.md §1), one file each. The About page shows them."""
     third, toolchain = ROOT / 'native/third', fetch_toolchain.path
+    sys.path.insert(0, str(ROOT / 'native/mod'))
+    import build                                                                     # native/mod/build.py (WS2)
     texts = {
         'Goose': (toolchain('goose') / 'LICENSE').read_text(),
         'SDL3': (toolchain('sdl') / 'LICENSE.txt').read_text(),
@@ -149,6 +151,7 @@ def licences():
         'miniz': (third / 'miniz-LICENSE.txt').read_text(),
         'stb': (third / 'stb_image.h').read_text().rpartition('/*')[2].replace('*/', ''),       # the same in all three files
         'mingw-w64': (toolchain('zig') / 'lib/libc/mingw/COPYING').read_text(errors='replace'),  # start-up code in the Windows program
+        **build.licences(),                                                          # TinyCC, glslang: inside agonc and libagonmod
     }
     for name, text in texts.items():
         if len(text) < 400:
