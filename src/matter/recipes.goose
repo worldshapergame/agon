@@ -9,6 +9,8 @@ let LEVELS: i32 = 24;                          // sizes of cells the solver know
 let LOWEST: i32 = -6;
 let LAW: i32 = 36;                             // numbers per recipe and level: 9 x 4 in shaders/matter/layout.glsl
 let STIFFEST: f64 = 1.5;                       // more shape than this per step is not stable (measured, plan §2)
+let SETTLES_BY: f64 = 2.0;                     // measured on iron that falls on granite
+let BOUNCES: f64 = 2.6;                        // measured on rubber that falls from 1 m
 let AIR_PRESSURE: f64 = 101325.0;
 let BURN_TICKS: f64 = 36000.0;                 // a particle of 3 cm with all the air it wants burns for ten minutes in nature
 
@@ -111,7 +113,10 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
         if yields < crack { tough = easier / (2.4494897427831781 * r.damage_threshold); }           // it cracks at the energy that bends it as far as this in nature
     }
     let liquid_flow = least(most(8.0 * r.viscosity * step / (rho * h * h), 0.01), 1.0);
-    let solid_flow = least(8.0 * r.plastic_viscosity * step / (rho * h * h), 1.0);
+    // How a solid springs (law.glsl, springs). One that is stiffer in nature than a step can hold rings for so long only because it is softer here: SETTLES_BY takes that
+    // away. What is as soft in nature as here (cloth, a soft beam) keeps its spring. `bounce`: the share of its fall that it jumps back, measured on rubber.
+    let softer = if shear > 0.0 && !grains && !thin { 1.0 - shear_here / shear } else { 0.0 };
+    let solid_flow = if r.bounce > 0.0 { -BOUNCES * r.bounce } else { least(SETTLES_BY * softer + 8.0 * r.plastic_viscosity * step / (rho * h * h), 4.0) };
     let wide = most(r.melt_end - r.melt_start, 1.0);
     let capacity = most(r.heat_capacity, 1.0) / 4186.0;
     let coarse = 0.0625 / h;                   // heat needs longer through a larger cell

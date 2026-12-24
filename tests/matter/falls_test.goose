@@ -8,17 +8,22 @@ import data from "../../src/data";
 import solid from "../../src/solid";
 import matter from "../../src/matter";
 import std;
+import .files;
 extern fn c_close() = "gfx_close";
 
 struct Thing { name: u8[..32] = "", first: i32 = 0, count: i32 = 0, low: f64 = 0.0, high: f64 = 0.0, middle: f64 = 0.0, wide: f64 = 0.0, broken: i32 = 0, touched: bool = false, jump: f64 = 0.0, part: f64 = 0.0 }
 
 fn main() {
-    assert(gfx::init(true));
+    var rows: data::Row<matter::MaterialRecipe>[>..] = [];
+    assert(gfx::init(true) && files::read("assets/base/matter", rows));
     var m = matter::Matter { .. };
     matter::create(m, 10000);
     matter::ground_box(m, [-4.0, -1.0, -4.0], [8.0, 0.0, 12.0]);
     m.recipes.push(matter::MaterialRecipe { name: "stone", rest_density: 2600.0, shear_modulus: 2.0e10, bulk_modulus: 4.0e10, damage_threshold: 0.0002, toughness: 150.0, friction_angle: 45.0, grain: 0.1, melt_start: 1500.0, melt_end: 1600.0, boil_start: 9000.0, boil_end: 9000.0 });
-    m.recipes.push(matter::test_recipe("rubber"));
+    var rubber = matter::MaterialRecipe { .. };             // the rubber of the game: mods/agon.base/matter/things.json
+    for &r in rows { if r.name == "rubber" { rubber = r.value; } }
+    rubber.burns_to = [];                  // ash and smoke are not in this world
+    m.recipes.push(rubber);
     m.recipes.push(matter::test_recipe("sand"));
     var all: Thing[>..] = [];
     let names: u8[..32][5] = ["stone from 6 cm", "stone from 5 m", "rubber from 1 m", "sand", "sand, a big block"];
@@ -65,7 +70,8 @@ fn main() {
     // A deep one: it breaks and slumps. NOT RIGHT YET: crushed stone lies no steeper than 45 degrees, so a block of 25 cm becomes a heap of at least 0.2 m half width
     // (a pyramid: 0.227); here it is 0.16. The limit was 0.3, then 0.25: both were only reached because the ground gave what landed motion out of nothing, and because
     // the pieces slid with a quarter of their real friction. Both are gone, and so is what they hid: broken pieces that lie on each other still hold too well.
-    assert(all[2].broken == 0 && all[2].jump > 0.2 && all[2].jump < 1.0);   // rubber jumps, and never higher than it came from
+    // Rubber jumps back to 50 to 60 cm: rubber gives back 50 to 60 % of a blow (rebound resilience, ISO 4662). Until 2026-12-24 it was 22 cm, and the test only asked for 20.
+    assert(all[2].broken == 0 && all[2].jump > 0.5 && all[2].jump < 0.6);
     assert(all[4].high < 0.3 && all[4].high > 0.1 && all[4].wide > 0.3);// a heap: neither a block nor a puddle
     c_close();                                 // or a shader that is still being built in the background is cut off
 }

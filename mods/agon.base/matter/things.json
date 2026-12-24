@@ -25,7 +25,7 @@
     },
     "rubber": {
       "name": "Rubber", "color": "#2B2B2B", "tags": "elastic fuel", "rest_density": 1100, "shear_modulus": "500 kPa", "bulk_modulus": "50 MPa",
-      "damage_threshold": 1.2, "toughness": 10000, "friction_angle": 40, "heat_capacity": 1900, "conductivity": 0.16,
+      "damage_threshold": 5.0, "bounce": 0.55, "toughness": 10000, "friction_angle": 40, "heat_capacity": 1900, "conductivity": 0.16,
       "melt_start": 480, "melt_end": 560, "latent_heat_melt": 50000, "boil_start": 9000, "boil_end": 9000,
       "ignition_temperature": "350 °C", "burn_heat": 32000000, "burns_to": [["ash", 0.1], ["smoke", 0.9]],
     },

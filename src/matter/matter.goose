@@ -40,7 +40,7 @@ struct MaterialRecipe {
     shear_modulus: f32 = 0.0, bulk_modulus: f32 = 2.2e9, yield_stress: f32 = 0.0, friction_angle: f32 = 0.0,
     cohesion: f32 = 0.0, damage_threshold: f32 = 0.0, toughness: f32 = 0.0, fatigue: f32 = 0.0, grain: f32 = 0.0,
     bend_stiffness: f32 = 0.0, stretch_limit: f32 = 0.0,
-    viscosity: f32 = 0.001, plastic_viscosity: f32 = 0.0, fiber_dir: f32[3] = [1.0, 0.0, 0.0], anisotropy: f32 = 0.0,
+    viscosity: f32 = 0.001, plastic_viscosity: f32 = 0.0, bounce: f32 = 0.0, fiber_dir: f32[3] = [1.0, 0.0, 0.0], anisotropy: f32 = 0.0,
     heat_capacity: f32 = 4186.0, conductivity: f32 = 0.6, emissivity: f32 = 0.95, thermal_expansion: f32 = 0.0002,
     melt_start: f32 = 273.15, melt_end: f32 = 273.15, latent_heat_melt: f32 = 334000.0,
     boil_start: f32 = 373.15, boil_end: f32 = 373.15, latent_heat_vapor: f32 = 2.26e6,

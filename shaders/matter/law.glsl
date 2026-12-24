@@ -15,7 +15,8 @@ struct Law {
     float room;               // cells that a unit of mass fills at rest
     float shape;              // how much of a wrong shape one step takes back
     float press;              // the push for every share of volume that is missing
-    float flow;               // share of the shear motion that one step takes away
+    float flow;               // a liquid: share of the shear motion that one step takes away. A solid: above 0 its springing dies out, by this much; below 0
+                              // it gives back so much more than the grid leaves it (see springs)
     float yield_, grow;       // most stretch it can carry before it stays bent; more of it for every share of pressure
     float pull;               // largest volume: 1 when it cannot pull together
     float slip;               // friction at walls
@@ -90,13 +91,32 @@ Law law_warm(Law l, float heat, float mass) {
 // Weight, less what the air around it weighs. Hot gas rises.
 float law_weight(Law l, float J) { return (l.shape == 0.0 ? J : 1.0) * (1.0 - AIR * l.room); }
 
+// What a solid does with the work that was put into it. works: what its stress does in this step, above 0 while it springs back; stress2: square of that stress.
+// A step can only hold solids that are thousands of times softer than iron or stone. A real block rings for less than a hundredth of a second after a blow; so soft
+// it would swing for seconds, and everybody would see it. So its springing dies out (flow above 0): its stress is smaller while it springs back, by at
+// most this share. Not larger while it is pressed: a step could not hold that, and a blow would not crack it any more.
+// Rubber really is soft, and it really gives back more than half (flow below 0). But bits and grid lose that by handing the motion to and fro. So while it springs
+// back it pushes harder. Only while it is pressed, and pressed far more than its own weight does: or it would never lie still.
+const float LOSES = 0.6, WEAK = 0.0015, STRONG = 278.0;   // squares of stresses: what a layer or two of its own weight cause; 1 / what a hop of 6 cm does
+float springs(float works, float stress2, float push, float flow) {
+    if (flow < 0.0) {
+        if (works <= 0.0 || push <= 0.0) return 0.0;
+        float k = (stress2 - WEAK) * STRONG;
+        return k > 0.0 ? -flow * (k > 1.0 ? 1.0 : k) : 0.0;
+    }
+    if (works <= 0.0 || stress2 < 1.0e-10) return 0.0;
+    float k = -flow * works * exact_rcp(stress2);
+    return k < -LOSES ? -LOSES : k;
+}
+
 // ---- before the grid: what this bit asks for ------------------------------------------------------------------------
 // slow: square of its own motion. The answer replaces the gradient of the motion that it hands to the grid.
 Mat law_ask(Mat G, Sym b, float J, float damage, Law l, float slow) {
     Mat D = G;
-    float push = l.press * (exact_rcp(J) - 1.0);
+    float push = l.press * (exact_rcp(J) - 1.0), wide = G.a.x + G.b.y + G.c.z;
     if (push < 0.0) push = push * (1.0 - damage);       // a crack cannot pull
-    push = push - DAMP * (G.a.x + G.b.y + G.c.z);
+    float held_ = push;
+    push = push - DAMP * wide;
     if (l.shape > 0.0) {
         // Y becomes 1 / square root of the shape after this motion: what would undo the shear. Two steps are enough.
         Sym B = stretched(G, b), Y = toward(B);
@@ -106,9 +126,14 @@ Mat law_ask(Mat G, Sym b, float J, float damage, Law l, float slow) {
         R.b = Y.o.x * F.a + Y.d.y * F.b + Y.o.z * F.c;
         R.c = Y.o.y * F.a + Y.o.z * F.b + Y.d.z * F.c;
         R = plus(R, -mean(R));
+        if (l.flow != 0.0) {                            // springs back more, or less, than it was pressed
+            float more = springs(held_ * wide + l.shape * (exact_dot(R.a, G.a) + exact_dot(R.b, G.b) + exact_dot(R.c, G.c)),
+                3.0 * held_ * held_ + l.shape * l.shape * (exact_dot(R.a, R.a) + exact_dot(R.b, R.b) + exact_dot(R.c, R.c)), held_, l.flow);
+            push = push + more * held_; R = scaled(R, 1.0 + more);
+        }
         D.a = D.a + l.shape * R.a; D.b = D.b + l.shape * R.b; D.c = D.c + l.shape * R.c;
     }
-    float f = l.flow;
+    float f = l.shape > 0.0 ? 0.0 : l.flow;
     if (l.shape == 0.0) { float s = 1.0 - slow * CALM_BELOW; if (s > 0.0) f = f + CALM * s; }
     if (f > 0.0) {
         if (f > 1.0) f = 1.0;
