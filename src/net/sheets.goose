@@ -18,7 +18,7 @@ struct Before { where: u8[..64] = "", world: u8[..48] = "", host: u8[..24] = "" 
 struct Sheet {
     before: Before[..8] = [], read: bool = false, went: u8[..64] = "", noted: bool = false,       // newest first, in net/before.txt; went: the address of the world on its way
     sure: bool = false,                                                         // one more tap undoes everything of this person
-    typed: u8[..120] = "", person: i64 = -1, drawn: i64 = -9, closes: bool = false, waits: bool = false,       // person: whose page is open; drawn: at which `poll` it was drawn last, counted, because on a slow device a picture may take half a second; waits: this device is on its way into a world
+    typed: u8[..120] = "", person: i64 = -1, drawn: i64 = -9, closes: bool = false, goes: bool = false, waits: bool = false,       // person: whose page is open; drawn: at which `poll` it was drawn last, counted, because on a slow device a picture may take half a second; waits: this device is on its way into a world
     address: u8[..64] = "", looked: f64 = -1.0e9, copied: bool = false,         // the own address, for others to type
     here: u32 = 0, names: u8[..24][16] = [""; 16], counts: bool = false, led: bool = false,      // who was here in the frame before; counts: this has been filled once; led: this device was the host
     copy: u8[..80] = "",                                                        // the name of the copy that is being written
@@ -27,6 +27,7 @@ struct Sheet {
 
 // ── What the root program asks ──────────────────────────────────────────────────────────
 
+fn to_world(n: Net&) -> bool { let yes = n.sheet.goes;  n.sheet.goes = false;  return yes; }               // ask when `closed` is true: arrived, or gone to somebody. No page should lie in front of the world
 fn closed(n: Net&) -> bool { let yes = n.sheet.closes;  n.sheet.closes = false;  return yes; }             // true once: the player is done with the page
 fn home(n: Net&) -> bool { let yes = n.sheet.home;  n.sheet.home = false;  return yes; }                   // true once: the world of somebody else is over, open the own one again
 fn news(n: Net&, out: u8[>..]&) -> bool {                                                                  // a short line for the top of the screen
@@ -201,12 +202,12 @@ fn frame(n: Net&, s: session::Session&, u: ui::Ui&) {                       // w
     p.drawn = n.polls;
     if new { p.person = -1;  p.copied = false;  return; }                   // opened just now: the tap that did it must not also press what stands at the same place here
     let sits = session::person(s, session::me(s)) != null;                  // before that the world still waits for something (a piece that was placed meanwhile), and nothing this player does counts
-    if n.state == State.In && sits && p.waits { p.waits = false;  p.closes = true;  return; }     // the world is there: nothing should lie in front of it
+    if n.state == State.In && sits && p.waits { p.waits = false;  p.closes = true;  p.goes = true;  return; }     // the world is there: nothing should lie in front of it
     match n.state {
         Off => { outside(n, s, u); },
         Lost => { outside(n, s, u); },
         Hosting => { if p.person >= 0 { one_person(n, s, u); } else { as_host(n, s, u); } },
-        In => { if p.waits { on_the_way(n, s, u); } else { as_guest(n, s, u); } },
+        In => { if p.waits { on_the_way(n, s, u); } else if p.person >= 0 { one_person(n, s, u); } else { as_guest(n, s, u); } },
         AskMods => {},                                                      // `mods` has a page of its own for this, with its own yes and no at the same place
         _ => { on_the_way(n, s, u); },
     }
@@ -392,25 +393,27 @@ fn describe(n: const Net&, s: const session::Session&, u: const ui::Ui&, x: cons
     for &p in n.peers { if n.hosting && p.stage != Stage.Free && p.who.slot == x.who.slot { format(out, ", ", p.rtt as! i32, " ms"); } }
     if !n.hosting && x.hosting { format(out, ", ", n.peers[0].rtt as! i32, " ms"); }
 }
-fn one_person(n: Net&, s: session::Session&, u: ui::Ui&) {                  // the host has tapped a name
+fn one_person(n: Net&, s: session::Session&, u: ui::Ui&) {                  // a name was tapped, by the host or by a guest
     let p .= n.sheet;
     let who = core::PlayerId { slot: p.person as! u8 };
     let x = session::person(s, who);
     if !x { p.person = -1;  return; }                                       // left meanwhile
     let owner = x.right == session::Right.Owner;
-    let gives = session::rule(s, "goes_on") > 0.0 && n.family[who.slot & 15].can;
+    let gives = n.hosting && session::rule(s, "goes_on") > 0.0 && n.family[who.slot & 15].can;
+    let sets = session::has(s, session::me(s), session::PEOPLE) && !owner;  // also the owner of the world while somebody else leads it
     let i_am = session::person(s, session::me(s));
     var mine = false;                                                       // only the owner of the world does the two hard things
     if i_am != null { mine = i_am.right == session::Right.Owner && !owner; }
     var deeds = 0;
     for &e in session::history(s, who) { if !e.undone { deeds += 1; } }
     let undoes = mine && deeds > 0;
-    var rows: i32[..8] = [];                                                // 1 the right, 2 let lead, 4 undo everything, 3 send away, 5 block
-    if !owner { rows.push(1); }
+    var rows: i32[..8] = [];                                                // 6 go there, 1 the right, 2 let lead, 4 undo everything, 3 send away, 5 block
+    if session::may_visit(s, who) { rows.push(6); }
+    if sets { rows.push(1); }
     if gives { rows.push(2); }
     if undoes { rows.push(4); }
-    if !owner { rows.push(3); }
-    if mine { rows.push(5); }
+    if n.hosting && !owner { rows.push(3); }
+    if n.hosting && mine { rows.push(5); }
     if !ui::card(u, stand(TITLE + (if owner { 40.0 } else { 0.0 }) + rows.len * ROW + ROW + END), shown_name(x)) { p.person = -1; }
     if owner { ui::label(u, ui::tr(u, "This is the owner of the world.")); }
     var step = 0;
@@ -422,6 +425,7 @@ fn one_person(n: Net&, s: session::Session&, u: ui::Ui&) {                  // t
             1 => { format(t, ui::tr(u, match x.right { Player => "May play", Watcher => "May watch", _ => "May build" }), "\n", ui::tr(u, "Tap to change")); },
             2 => { format(t, ui::tr(u, "Let lead"), " ", shown_name(x), "\n", ui::tr(u, "The world goes on there. You stay in it.")); },
             3 => { format(t, ui::tr(u, "Send away")); },
+            6 => { format(t, ui::tr(u, "Go to"), " ", shown_name(x)); },
             4 => {
                 if p.sure { format(t, ui::tr(u, "Really undo everything?"), "\n", ui::tr(u, "Tap again to do it")); }
                 else { format(t, ui::tr(u, "Undo everything by"), " ", shown_name(x), "\n", ui::tr(u, "Actions:"), " ", deeds); }
@@ -438,6 +442,7 @@ fn one_person(n: Net&, s: session::Session&, u: ui::Ui&) {                  // t
     if step == 4 && !p.sure { p.sure = true; }
     else if step == 4 { p.sure = false;  session::submit(s, session::Command.Undo { whose: who, entry: 0 }); }
     if step == 5 { p.person = -1;  shut_out(n, s, who); }
+    if step == 6 && session::visit(s, who) { p.person = -1;  p.closes = true;  p.goes = true; }
 }
 fn as_guest(n: Net&, s: session::Session&, u: ui::Ui&) {
     let p .= n.sheet;
@@ -453,7 +458,7 @@ fn as_guest(n: Net&, s: session::Session&, u: ui::Ui&) {
         }
         var t: u8[>..] = [];
         describe(n, s, u, people[i], t);
-        ui::button(u, t);
+        if ui::button(u, t) && people[i].who.slot != session::me(s).slot { p.person = people[i].who.slot;  p.sure = false; }
     }
     let stop = ui::button(u, ui::tr(u, "Leave"));
     ui::card_end(u);

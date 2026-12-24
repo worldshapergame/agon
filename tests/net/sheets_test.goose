@@ -146,6 +146,22 @@ fn ::main() {
     must(person_row(lg, pair::g, ug, pair::s2, "Philomena", "host, ") && person_row(lg, pair::g, ug, pair::s2, "Ana", "builds, you") && sees(lg, "Leave") && person_row(lh, pair::h, uh, pair::s, "Ana", "builds, "), "both see both");
     print("let in: in after ", took, " frames; the guest sees Philomena and itself");
 
+    // "Go to": both can fly here. The page closes, and the wish lies in the session, where `player` finds it (tests/player/play).
+    tap(lg, eg, "Philomena");
+    frames(5);
+    must(sees(lg, "Go to Philomena") && !sees(lg, "Send away") && !sees(lg, "Block") && !sees(lg, "May "), "a guest may only go there");
+    tap(lg, eg, "Go to Philomena");
+    must(pair::s2.visits == 0 && lg.closed && !lg.page && net::to_world(pair::g), "Ana goes to Philomena, and no page lies in front of the world");
+    tap(lh, eh, "Ana");
+    frames(5);
+    tap(lh, eh, "Go to Ana");
+    must(pair::s.visits == pair::s2.me.slot && !lh.page && net::to_world(pair::h), "Philomena goes to Ana");
+    pair::s.visits = 255;  pair::s2.visits = 255;
+    lh.page = true;  lg.page = true;
+    frames(30);
+    must(sees(lh, "Stop sharing") && sees(lg, "Leave"), "both are at the list again");
+    print("go to: one tap on the name, one on \"Go to Ana\"");
+
     // The disk of the host is full: whoever waits is told so, and does not wait for ever. (A folder that is not there does the same to the file.)
     lg.page = true;
     tap(lg, eg, "Leave");

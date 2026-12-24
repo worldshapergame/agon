@@ -105,6 +105,7 @@ root struct Session {
     role: Role = Role.Alone,
     ready: bool = false,                                         // a world is open
     me: core::PlayerId = core::PlayerId { .. }, own: u32 = 0,    // who I am, my newest number
+    visits: u8 = 255,                                            // the slot of whom this player wants to go to; `player` does it in the next frame
 
     // the exact state: equal on every device, part of every snapshot
     tick: i64 = 0,                                               // the newest tick that ran
@@ -203,6 +204,13 @@ fn submit(s: Session&, command: Command) -> u32 {                // own number, 
     let o = Order { from: s.me, seq: s.own, command: command, .. };
     if s.role == Role.Guest { add_order(s.waiting, o); } else { s.heard[s.me.slot] = s.own;  add_order(s.inbox, o); }
     return s.own;
+}
+// "Go to Ana": from a page. Only for whoever may fly, because the others are checked for how fast they are. False: not possible.
+fn may_visit(s: const Session&, who: core::PlayerId) -> bool { return s.ready && who.slot < 16 && who.slot != s.me.slot && person(s, who) != null && has(s, s.me, FLY); }
+fn visit(s: Session&, who: core::PlayerId) -> bool {
+    if !may_visit(s, who) { return false; }
+    s.visits = who.slot;
+    return true;
 }
 // A newer place of a player, or of the hand that carries something, makes an older one pointless that nobody has seen yet.
 fn add_order(list: Order[>..<]&, o: const Order&) {
