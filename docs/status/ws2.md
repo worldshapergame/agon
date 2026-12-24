@@ -121,7 +121,7 @@ LGPL, and that licence asks for its source. **It is still missing for 0.0.23 to 
     sha256sum build/mod/android/libagonmod.so
     unzip -p <folder>/Agon-v$V.apk lib/arm64-v8a/libagonmod.so | sha256sum      # the same number
 
-Done so at 07:01 UTC for 0.0.26: both are `3921307d99e5…`.
+Done so at 07:01 UTC for 0.0.26: both are `3921307d99e5…`. The library in `Agon-v0.0.27.apk` is the same file (07:37 UTC).
 
 **What is in the zip** (`source_zip` in `native/mod/build.py` puts it together): TinyCC as Goose brings it, unchanged (`tinycc/`); Goose's licence and runtime files that the library uses (`goose/`); all of `native/mod/` and
 `native/abi.h`; `src/data/words.goose`, `src/data/fields.goose`, `mods/sdk/agon.goose`; what builds it: `tools/pins.json`, `scripts/steps.py`, `scripts/fetch_toolchain.py`; `THIRD_PARTY.md`, `version.txt`, and a `README.txt` with these steps.
@@ -160,7 +160,9 @@ There are two branches. `…-inside` is the compiler inside the game with the ba
    `python3 scripts/contracts.py check` (8 s), then `python3 scripts/test.py --stop mods/unit mods/inside mods/moddable mods/lines mods/whole mods/pages`, then `python3 tests/mods/unit_test.py windows` (it is not among the tests of the landing).
 6. **The arm64 app:** `python3 scripts/build_android.py --try`, `python3 tools/phone.py on android-11`, then with `AGON_SLOW=3`: `python3 tests/mods/whole_phone_test.py --pictures` (20 checks) and
    `python3 tests/mods/sideways_phone_test.py --pictures` (12 checks), then `python3 tools/phone.py off`. **Never two builds of one folder at the same time:** at 06:57 UTC that packed old game code into the app, and nothing complained.
-7. **Land:** `python3 scripts/land.py`. It merges once more, runs all tests (114 now, about 23 minutes), builds the APK with the next number and moves the base. **Nothing else runs on the computer meanwhile.**
+7. **Land:** `python3 scripts/land.py`. It merges once more, runs all tests (115 now, about 26 minutes), builds the APK with the next number and moves the base. **Nothing else runs on the computer meanwhile.**
+   Rehearsed on the base 0.0.27 between 07:20 and 07:46 UTC, on `e276fae`: 114 of 115 tests passed in 1,545 s. `mods/pages` failed: its old rule wanted every card as wide as a list, and the lower buttons stand in a
+   narrower column now. The rule is changed (`f6eba88`), and the test passed at 07:46 UTC. Only that test and this file changed since the run, nothing of the game.
 8. **The version:** one more than the base that it lands on. **0.0.31**, if WS4, WS6 and WS3 land once each before; 0.0.28, if it were the next one.
 9. **After it:** put `agonmod-source-v<version>.zip` beside the APK (see above), start exactly this APK on the virtual phone, and look at the page Mods.
 
