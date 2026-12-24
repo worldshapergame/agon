@@ -2,9 +2,10 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 06:58 UTC. Everything is committed; nothing runs in the background. The owner said: **do not land** until they give the word.
+Updated: 2026-12-24 07:21 UTC. Everything is committed; nothing runs in the background. The owner said: **do not land** until they give the word. The order is WS4, WS6, then WS3.
 
-**State: ready to land on the word.** Code: `0d47afc` (later commits only change documents). The base v0.0.26 (`6981ac3`) is merged in. **37 of 37 world tests passed** on it (06:39 to 06:56, `python3 scripts/test.py world`: 546 s to compile, then 1013 s in all). **New: why the phone had no picture, and quicker shaders: see "The phone" below.**
+**State: ready to land on the word.** The base v0.0.27 (`d254057`) is merged in without a conflict (`9bc0a00`). Code of WS3: unchanged since `0d47afc`. All 37 world tests are running on it right now (since 07:18); not finished yet.
+**New:** the test APK can be fetched from GitHub ("The phone", point 7). `LAND = true` alone in the base does not draw the land: dropped (point 8).
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -173,8 +174,18 @@ of your branch). In the three tries all 32 shaders were ready 14.1, 11.5 and 9.7
 A real phone calculates these rays much faster than this virtual one, so it may be a short wait there; nobody has measured it. Proposal: when all shaders are ready, wait 2 s for it at the most.
 Also: the text "You can already look around." sticks out of the bottom of its dark box at 1080 x 2400 (seen in every picture of the wait).
 
-**7. Try it on the real phone:** `build/phone/Agon-v0.0.26-TEST-not-the-base-ws3-0d47afc.apk` in the folder of this chat (9.8 MB). It is a test build, **not the base**: v0.0.26, this branch, the newest of WS4 (`e8a2c75`), WS6 (`4b4d7ca`) and WS8 (`19b947e`), and both patches.
-Files below `build/` are not in the repository. To measure again:
+**7. Try it on the real phone.** The file: `artifacts/Agon-v0.0.26-TEST-not-the-base-ws3-0d47afc.apk` on this branch, since commit `7b3c9c5`, 9,772,677 bytes,
+sha256 `2460658745b3383790f73adad15831ba0f0ca10d10284f1b2368fd631a582f0e`. It is byte for byte the file of the three tries of test build 3. A phone gets it without signing in:
+<https://github.com/worldshapergame/agon/raw/freebuff/9ccea6b51ed630d667724fb5/artifacts/Agon-v0.0.26-TEST-not-the-base-ws3-0d47afc.apk> (fetched from outside at 07:08: 200, the same sha256).
+It is a test build, **not the base**: v0.0.26, this branch, the newest of WS4 (`e8a2c75`), WS6 (`4b4d7ca`) and WS8 (`19b947e`), and both patches.
+
+1. **If Agon v0.0.27 or newer is on the phone, delete it first. That deletes its worlds, too.** Android does not put an older version over a newer one (tried on the virtual phone: `INSTALL_FAILED_VERSION_DOWNGRADE`). Over v0.0.26 it installs, and after deleting as well (both tried).
+2. Open the link in the phone's browser, tap the file, allow the browser to install apps, tap *Install*.
+3. Open Agon, tap *Start* and wait. **Screenshot 1:** the dark box "The light is loading. … of 32 parts are ready after … s".
+4. When the hills are there, a short message says "The light is ready. It took … seconds." (only if it took more than 10 s): **screenshot 2**, or write the number down: the message stays for 4 seconds only. That number is the measurement.
+5. Close Agon, swipe it away, open it again and tap *Continue*. If the box comes again, a third screenshot: it says whether the phone keeps its finished shaders.
+
+Before landing, `git rm` the file, or it lies in the base, too. To measure again on the virtual phone:
 
 ```
 python3 tools/phone.py on android-11
@@ -182,6 +193,19 @@ python3 tests/world/tools/phone_land.py FILE.apk FOLDER --tries 3 --wait 400 --e
 ```
 
 It taps *Start*, takes pictures all the time and prints the lines of the log. Known gap: with `--keep` it looks for *Start*, but the button is called *Continue* then.
+
+**8. The one-line switch: `LAND = true` alone does not draw the land. Dropped.** The base v0.0.26 (`6981ac3`) with line 22 of `src/main/game.goose` changed and nothing else, built as an APK, three tries on the virtual Android 11, nothing stored:
+
+| | try 1 | try 2 | try 3 |
+| --- | --- | --- | --- |
+| Screen black, seconds after the tap on *Start* | 63 to 65 | about 70 | 55 to 57 |
+| First picture seen | 65 s | 74 s (one white picture first) | 57 s |
+| What it shows | sky, no land | sky, no land | sky, no land |
+| Rough view of the land | never | never | never |
+
+**Why, in one line:** the renderer in the base never asks the world. Its door, `shaders/render/world.glsl`, still holds WS6's stand-in (a few test bodies, none of them in the game), so every ray ends in the sky or in the grey below the horizon.
+WS6's branch puts `shaders/world/trace.glsl` behind that door, gives the materials their looks (`render::dress`) and has the rough view (`early.goose`). None of the three is in the base. So there is no small step before WS6's landing.
+v0.0.27 changed nothing in `src/render`, `shaders/render` or `src/main`, so it is the same there (by the list of changed files, not run). Pictures: they follow with a second, quieter run: an APK was being built beside this one, so its times may be too long.
 
 ## The numbers of the materials, step by step (for WS1, WS4, WS6)
 
