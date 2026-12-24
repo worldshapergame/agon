@@ -1,6 +1,6 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-24, 02:17 UTC. Branch `freebuff/6d31ffee3ac72679abf98ae5`, with `freebuff-base` 0.0.18 and the newest work of WS1, WS3, WS4, WS6 and WS8 merged in.
+Updated: 2026-12-24, 02:24 UTC. Branch `freebuff/6d31ffee3ac72679abf98ae5`, with `freebuff-base` 0.0.18 and the newest work of WS1, WS3, WS4, WS6 and WS8 merged in.
 
 ## Start here
 
@@ -17,8 +17,8 @@ One cause of lost taps and one of lost letters are found, both in the stand-in `
 one fault, and it is in the base 0.0.18 without any work of WS2 too (`app/check` and `app/shell` failed there on this computer at 01:38 UTC): the real `world` waits for its
 shaders in the first picture, 8 to 11 seconds on a computer without a graphics chip, and the tests give the start page 10 seconds. All 72 tests of the base 0.0.17 with WS2's work had
 passed at 01:21 UTC. `docs/status/ws2-for-ws1-and-ws3-start.patch` repairs it, in two places: the start page does not wait for the world (`world::built()`), and a shader that a picture
-waits for is made at once instead of after all others in the queue (`native/vk/vk_pipeline.c`). In the joined copy with the patch, `app/shell` passed at 02:15 UTC (with the first half only),
-and the page Check this computer waited 77 ms at most for a shader instead of 9,638 ms (02:19 UTC). `audio/game` was not run again with the patch.
+waits for is made at once instead of after all others in the queue (`native/vk/vk_pipeline.c`). In the joined copy with the patch, `app/check` (02:21), `app/shell` (02:22) and `audio/game` (02:23 UTC) pass, each started by hand,
+and the page Check this computer waited 77 ms at most for a shader instead of 9,638 ms (02:19 UTC).
 
 **Next, in this order:**
 
@@ -88,8 +88,8 @@ Sizes: `libagonc.so` 6,240,760 bytes (2.2 MB of it glslang and the text of the s
 
 The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 
-**After the join of 02:03 UTC, run again on this branch:** `unit`, `bridge`, `pages`, `moddable` pass (02:17 to 02:22 UTC). `moddable` failed first, and rightly: WS3 and WS6 had new
-fields (`copies`, `sea_…`, `waves_frames`) that the schemas did not know; `check_moddable.py --write` made them new. In the joined copy with the patches `app/check` passes (02:21 UTC).
+**After the join of 02:03 UTC, run again on this branch:** `unit`, `bridge`, `pages`, `moddable`, `together` pass (02:17 to 02:23 UTC). `moddable` failed first, and rightly: WS3 and WS6 had new
+fields (`copies`, `sea_…`, `waves_frames`) that the schemas did not know; `check_moddable.py --write` made them new. In the joined copy with all patches `whole_test.py` passed once more at 02:23 UTC; the two-game and the phone test ran before the change in `native/vk/vk_pipeline.c`.
 `live` and `shader` passed at 01:58 UTC, before the join. The tests of the other workstreams were not run after the join.
 Do not start several of the Python tests side by side by hand: two of them build the same file, and one fails. `scripts/test.py` takes care of that.
 
