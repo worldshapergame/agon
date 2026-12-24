@@ -22,6 +22,7 @@ What turned out different while building, and why:
 | Loose grains | remember how far they came apart, and close up again before they push. Too far apart they neither push nor cling. Else a heap creeps on for ever |
 | Mirror images | only nodes that somebody reads are calculated. Half of all used cells hold nothing but images, and nobody reads there |
 | Mirror images at walls | up to 2.0 cells away, and only while the thing comes nearer or presses. The extra weight in images only for liquids: it lifted solids off the floor and made them shake |
+| Solids at walls | solids in one piece have **no** images (since 2026-12-24): while a block rang, its images gave back a little more than they took, and it hopped higher each time. The nodes that lie in the ground stop it instead: they never move deeper. Up to 1.5 cells above it a landing costs 5 % of the motion down and up in each step. The ground counts as full there |
 | Friction at walls | from pressure, or at least the particle's own support. The stretch along the wall is scaled with it: else the shape remembers a stretch that never happened, and grows for ever |
 | Cracks | limit = crack - help x (volume - 1); what the load is over the limit opens the crack; the rest of the limit shrinks with it, so the stretch gathers in one place and the crack runs |
 | Held matter | highest bit of `wear`. On the grid it has a mark of its own (it says it fills 48 cells, nothing else says more than 4); every node it touches stands still |

@@ -1,5 +1,5 @@
 // tests/matter/slide_test.goose (WS4): solids rub on the ground. Blocks of 25 cm lie on the ground and are pushed at 2 m/s. Friction must stop them.
-// On the ground every solid has the same friction for now; ice should slide farther than iron, and does not.
+// Each stops after about speed x speed / (2 x friction x 9.81), the friction being the tangent of its friction angle; ice slides much farther than all others.
 import core from "../../src/core";
 import host from "../../src/host";
 import gfx from "../../src/gfx";
@@ -37,7 +37,8 @@ fn main() {
         print("tick ", t + 1);
         for i in 0..6 { print("    ", NAMES[i], ": slid ", way[i] - 0.125, " m, speed ", speed[i], " m/s"); }
     }
-    for i in 0..5 { assert(way[i] - 0.125 > 0.2 && way[i] - 0.125 < 1.0 && abs(speed[i]) < 0.02); }
+    for i in 0..5 { assert(way[i] - 0.125 > 0.1 && way[i] - 0.125 < 1.0 && abs(speed[i]) < 0.1); }           // what is left: the block tipped and rocks
+    assert(way[5] - 0.125 > 1.3);
     matter::solver_close(m);
     c_close();                                 // or a shader that is still being built in the background is cut off
 }

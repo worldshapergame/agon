@@ -122,7 +122,7 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
     return [
         (125.0 / rho) as f32, shape as f32, press as f32, (if shear > 0.0 { solid_flow } else { liquid_flow }) as f32,
         yields as f32, grow as f32, (if shear == 0.0 { 1.0 } else if grains { 1.0 + r.cohesion / bulk_here } else { 3.9 }) as f32,
-            (if shear == 0.0 { 0.0 } else if grains { sine / sqrt(1.0 - sine * sine) } else { 0.5 }) as f32,
+            (if shear == 0.0 { 0.0 } else if sine > 0.0 { least(sine / sqrt(1.0 - sine * sine), 1.0) } else { 0.5 }) as f32,     // friction on the ground: ice slides far, granite does not
         crack as f32, opens as f32, tire as f32, help as f32,
         (if r.anisotropy > 0.0 && !thin { 1.0 / (across * across) } else { 0.0 }) as f32, tough as f32, r.melt_start, (1.0 / wide) as f32,
         r.thermal_expansion, if r.boil_start > 0.0 { r.boil_start } else { 0.0 }, mass_of_gas as f32, liquid_flow as f32,

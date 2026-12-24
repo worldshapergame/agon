@@ -92,11 +92,14 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   - **The mend** (`step.comp` PASS 2, `particle.glsl`): solids in one piece have no images any more. The nodes of the grid that lie in the ground stop them: such a node never moves deeper. That can only take motion away.
     Up to 1.5 cells above the ground a landing costs 5 % of the motion down and up in each step (`LANDING`). And the ground counts as full there, or buried wood would get air from below (`fire` found that)
   - **Cracks:** a little growth of up to 5 % no longer weakens a solid (`law_keep`): when a corner lands, the grid lets the layer above it seem 4 % larger, though it is pressed. Granite cracks from 0.0003 on (before
-    0.0002), ice from 0.0004 (0.0003). From higher up they still break: stone from 1 m 196 of 512 (before 318), from 5 m 437 (488). Iron, copper: 0 from 6 cm, 1 m, 5 m
+    0.0002), ice from 0.0004 (0.0003). From higher up they still break: stone from 1 m 150 of 512 (before 318), from 5 m 432 (488). Iron, copper: 0 from 6 cm, 1 m, 5 m
   - The same block on ground that lies a quarter, a half and three quarters of a cell higher: still from tick 53, 21 and 21, no hop higher than the last. Before, one of them flew 50 cm up
-  - Friction is still there (new test `slide`): pushed along the ground at 2 m/s a block stops after 0.46 m (before 0.74)
-  - **Still wrong:** (1) the block comes to rest 0.3 to 2.9 cm too high, depending on where the ground lies in its cell: the grid stops it, not its own surface. (2) On the ground every solid has the same friction: ice slides no farther
-    than iron. That is old, `slide` only made it visible. (3) After sliding it sways by about 1 mm for some seconds. (4) Glass from 1 m mostly stays whole; wood from 1 m still cracks. (5) A solid that lands on another solid was not measured
+  - **Friction on the ground is now each material's own** (new test `slide`); before, it was 0.5 for all. Pushed at 2 m/s, a block of iron stops after 0.34 m, granite 0.29, wood 0.42, rubber 0.27, glass 0.34, **ice only after 2.45 m**
+    (textbook for ice: 2.33). Before, each of them slid 0.74 m, ice too. It is the tangent of `friction_angle` in the material files, at most 1; a material without one keeps 0.5
+  - **Still wrong:** (1) the block comes to rest 0.3 to 2.9 cm too high, depending on where the ground lies in its cell: the grid stops it, not its own surface. (2) After such a push granite and rubber tip and rock
+    for some seconds, at up to 6 cm/s. (3) Glass from 1 m mostly stays whole; wood from 1 m still cracks. (4) **A block on a block floats:** iron or
+    wood that lands on a block of granite or iron does not gain motion either and nothing cracks, but it comes to rest 5.4 to 5.8 cm above it, almost one cell of 6 cm. On the grid two solids touch before their surfaces do.
+    With the finer cells near a player the gap is smaller, always about one cell
 - **Why iron and copper do not crack** (test `metal`), three causes, all mended before: (1) a block that rings after a blow added up small errors, until bits inside it believed that they were 2.6 times as large. Now a solid
   forgets volume that the grid cannot see (`law_keep`); (2) metal bends about 900 times too easily here, because stiffer is not stable, and every bit of that bending counted as damage in full. Now it counts 900 times less
   (`resolve`: `easier`); (3) the same for being pulled apart. The other side: from a fall it now practically never cracks, and under a heavy load it still bends too easily
@@ -278,7 +281,7 @@ Not proven yet: an ARM processor, a real phone chip.
 | Scene | after 1 tick | 10 ticks | 40 ticks |
 | --- | --- | --- | --- |
 | 0 water, rubber, sand | `daaffce305af7fde` | `6f42e061a0194468` | `9c8010b2ec1b4ed6` |
-| 1 fire, steam, beam | `0521d7a1126faccf` | `5e0a7a23d2d388b1` | `2cf9f840f5064355` |
+| 1 fire, steam, beam | `2c52fac8c127b535` | `f62e11ab21c41dcf` | `a3b188a6a00f82e3` |
 | 2 three sizes of cells | `59442edf0f1b7acb` | `6a3f86dc09050934` | `714ab7ae81e6c69b` |
 
 **Cost on a phone: a calculation, not a measurement.** For a Mali-G715 with 7 cores at 890 MHz. The limit is 1.5 ms per frame.
