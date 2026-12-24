@@ -15,7 +15,13 @@ How to write a test: put a program into tests/<package>/, it is found by its nam
                       gives a graphics chip without a window. On Linux that is lavapipe, a driver that calculates in software.
                       A file <name>_test.c beside it is compiled with it, for C functions that only the test needs.
   <name>_test.py      a Python program. tests/app/check_test.py shows how one plays the whole game in a real window.
-Tests that failed the last time run first. Passed means: exit code 0 within five minutes, and no complaint of the Vulkan checker (lines with "vulkan"). A good
+
+Passed means: exit code 0 within five minutes, and no complaint of the Vulkan checker (lines with "vulkan"). A test that cannot test anything here prints a line that
+begins with "not tested: " and says why. That never counts as passed: it is counted by itself and named at the end, and the exit code is 3 (1: something failed;
+0: everything was tested, and all of it passed), so nothing lands (scripts/land.py).
+A test that uses a phone has the word `phone` in its name. These run at the end, one after the other and beside nothing else, on the virtual phone (tools/phone.py).
+When none is on, it is switched on at the beginning, while the other tests run, and off at the end.
+All others run two at a time, first those that failed the last time. A good
 test needs less than one minute alone; the end of the list names those that took more than two. Five minutes are there because two tests run at the same time, and
 beside a heavy one the same test takes twice as long. First all tests are compiled, four at a time, then they run: nothing is compiled beside them. The current
 folder of a test is empty and its own, so it may write files there; Agon's own folder (`host::storage_write`) is another.
@@ -34,6 +40,7 @@ import build_pc
 import contracts
 import fetch_toolchain
 import layout_check
+import phone
 import program
 import steps
 
@@ -51,6 +58,55 @@ def find(wanted):
         if file.suffix in ('.goose', '.py') and (not wanted or file.parent.name in wanted or name in wanted):
             found.append((name, file))
     return found
+
+
+def on_phone(test):
+    return 'phone' in test[0]
+
+
+def play(tests, one):
+    """Runs the tests and hands back each result as it comes. Two at a time; those that use the phone at the end, one after the other: there is one phone, and one APK for it."""
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:
+        yield from pool.map(one, [t for t in tests if not on_phone(t)])
+    yield from map(one, [t for t in tests if on_phone(t)])
+
+
+def verdict(code, output):
+    """True: passed. False: failed. None: it tested nothing, and says so."""
+    if code or re.search(r'vulkan check|ERROR: vulkan', output):
+        return False
+    return None if re.search(r'^\s*not tested\b', output, re.M) else True
+
+
+def result(count, failed, untested, seconds):
+    """The last line, and the exit code. `count` tests were wanted; `failed` and `untested` are names."""
+    said = ', '.join([f'{len(failed)} failed ({", ".join(failed)})'] * bool(failed) + [f'{len(untested)} NOT TESTED ({", ".join(untested)})'] * bool(untested))
+    return f'{count} tests, {said or "all passed"}, {seconds:.0f} s', 1 if failed else 3 if untested else 0
+
+
+class VirtualPhone:
+    """The phone for the tests that need one. It starts beside the other tests, because that takes minutes. One that is on already is used, and stays on."""
+    def __init__(self):
+        self.start, self.said, self.waited = time.time(), OUT / 'phone.txt', False
+        OUT.mkdir(parents=True, exist_ok=True)
+        self.process = None if phone.state() else subprocess.Popen([sys.executable, str(ROOT / 'tools/phone.py'), 'on', 'android-16', 'empty'], stdout=open(self.said, 'w'),
+                                                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+
+    def wait(self):
+        if self.process and not self.waited:
+            fine, self.waited = self.process.wait() == 0, True
+            print(f'ok      a virtual phone is on ({time.time() - self.start:.0f} s after the beginning)' if fine else f'NO PHONE  {self.said.read_text().strip()[-1500:]}', flush=True)
+
+    def keep(self):
+        """It ends by itself when nobody uses it for 20 minutes, and the other tests may take that long."""
+        if phone.HOME.exists():
+            phone.USED.touch()
+
+    def off(self):
+        if self.process:
+            self.process.terminate()
+            self.process.wait()
+            phone.switch_off()
 
 
 def environment(files):
@@ -92,7 +148,7 @@ def ahead(test, tools):
 
 
 def one(test, tools):
-    """Runs one test. Returns (name, passed, seconds, output)."""
+    """Runs one test. Returns (name, passed, seconds, output). `passed` as in `verdict`: None is not passed."""
     name, file = test
     start = time.time()
     box = OUT / name.replace('/', '-')
@@ -108,7 +164,7 @@ def one(test, tools):
     try:
         run = subprocess.run(command, capture_output=True, text=True, errors='replace', timeout=LIMIT, cwd=box / 'run', env=environment(box / 'files'))
         output = run.stdout + run.stderr
-        return name, run.returncode == 0 and not re.search(r'vulkan check|ERROR: vulkan', output), time.time() - start, output
+        return name, verdict(run.returncode, output), time.time() - start, output
     except subprocess.TimeoutExpired as late:
         text = late.stdout or b''
         return name, False, time.time() - start, (text.decode(errors='replace') if isinstance(text, bytes) else text) + f'\nstopped after {LIMIT} s'
@@ -142,14 +198,18 @@ def main():
     args = [a for a in args if a not in ('--show', '--stop')]
     if any(a.startswith('-') for a in args):
         sys.exit(__doc__)
-    failed = 0
+    if not args:                                         # some tests do less, or something else, when a variable says so (AGON_ONLY, AGON_LOOK, …). Not when everything is tested
+        for name in [n for n in os.environ if n.startswith('AGON_') and n not in ('AGON_HEAVY', 'AGON_TOOLCHAIN', 'AGON_PHONE_CORES')]:
+            print(f'{name} is set: not looked at in a whole run', flush=True)
+            del os.environ[name]
+    failed, untested, slow, done, virtual = [], [], [], 0, None
     start = time.time()
     with fetch_toolchain.heavy():
         problems = contracts.check()
         print('\n'.join(problems) if problems else 'ok      contracts', flush=True)
-        failed += bool(problems)
+        failed += ['contracts'] * bool(problems)
         if (ROOT / 'scripts/check_docs.py').exists() and not args:
-            failed += subprocess.run([sys.executable, str(ROOT / 'scripts/check_docs.py')]).returncode != 0
+            failed += ['documents'] * (subprocess.run([sys.executable, str(ROOT / 'scripts/check_docs.py')]).returncode != 0)
         try:
             tools = prepare()
         except steps.Failed as problem:
@@ -157,31 +217,50 @@ def main():
         if not args:
             count, problems, _ = layout_check.check()    # the same bytes in Goose and in the shaders
             print('\n'.join(f'WRONG {p}' for p in problems) or f'ok      layouts ({count})', flush=True)
-            failed += bool(problems)
+            failed += ['layouts'] * bool(problems)
         remember = OUT / 'failed.txt'
         late = set(remember.read_text().split() if remember.exists() else []) & {name for name, _ in find([])}
-        tests, done = sorted(find(args), key=lambda t: t[0] not in late), 0
-        slow = []
+        tests = sorted(find(args), key=lambda t: t[0] not in late)
+        strange = [name for name, file in tests if file.suffix == '.py' and not on_phone((name, file)) and re.search(r'^(import|from) (phone|whole_phone_test)\b', file.read_text(encoding='utf-8'), re.M)]
+        if strange:
+            print(f'WRONG   {", ".join(strange)}: uses the phone, so `phone` has to be in its name', flush=True)
+            failed += strange
         if not (stop and failed):
-            with concurrent.futures.ThreadPoolExecutor(4) as pool:
-                list(pool.map(lambda t: ahead(t, tools), tests))
-            print(f'ok      compiled ({time.time() - start:.0f} s)', flush=True)
-        with concurrent.futures.ThreadPoolExecutor(2) as pool:
-            for name, passed, seconds, output in pool.map(lambda t: one(t, tools), tests if not (stop and failed) else []):
-                print(f'{"ok     " if passed else "FAILED "} {name} ({seconds:.1f} s)', flush=True)
-                done, failed = done + 1, failed + (not passed)
-                slow += [f'{name} {seconds:.0f} s'] if seconds > SLOW else []
-                late = late - {name} if passed else late | {name}
-                remember.write_text('\n'.join(sorted(late)))
-                if show or not passed:
-                    print('    ' + '\n    '.join(output.strip().split('\n')[-60:]), flush=True)
-                if stop and failed:
-                    pool.shutdown(wait=False, cancel_futures=True)
-                    break
+            try:
+                if any(map(on_phone, tests)):
+                    virtual = VirtualPhone()
+                with concurrent.futures.ThreadPoolExecutor(4) as pool:
+                    list(pool.map(lambda t: ahead(t, tools), tests))
+                print(f'ok      compiled ({time.time() - start:.0f} s)', flush=True)
+
+                def run(test):
+                    if virtual and on_phone(test):
+                        virtual.wait()
+                    return one(test, tools)
+                for name, passed, seconds, output in play(tests, run):
+                    done += 1
+                    if virtual:
+                        virtual.keep()
+                    print(f'{"ok     " if passed else "FAILED " if passed is False else "NOT TESTED"} {name} ({seconds:.1f} s)', flush=True)
+                    failed += [name] * (passed is False)
+                    untested += [name] * (passed is None)
+                    slow += [f'{name} {seconds:.0f} s'] * (seconds > SLOW)
+                    late = late - {name} if passed else late | {name}
+                    remember.write_text('\n'.join(sorted(late)))
+                    if show or not passed:
+                        print('    ' + '\n    '.join(output.strip().split('\n')[-60:]), flush=True)
+                    if stop and (failed or untested):
+                        break
+            finally:
+                if virtual:
+                    virtual.off()
     if slow:
         print(f'slow    longer than {SLOW} s: {", ".join(slow)}')
-    print(f'{len(tests)} tests, {f"{failed} failed" if failed else "all passed"}{f", {len(tests) - done} not run" if done < len(tests) else ""}, {time.time() - start:.0f} s')
-    sys.exit(1 if failed else 0)
+    if done < len(tests):
+        print(f'stopped {len(tests) - done} tests were not run')
+    said, code = result(len(tests), failed, untested, time.time() - start)
+    print(said)
+    sys.exit(code)
 
 
 if __name__ == '__main__':

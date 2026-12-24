@@ -174,6 +174,7 @@ CASES = {
     'a README with other words while the tests run': stops('second', 'README.md', MEANWHILE='echo late >> README.md'),
     'a commit while the tests run': stops('own', 'the newest commit is', MEANWHILE=COMMIT),
     'the tests fail': stops('second', 'tests: failed', MEANWHILE='false'),
+    'a test has tested nothing (exit code 3)': stops('second', 'tests: failed', MEANWHILE='exit 3'),
     'somebody commits in the chat during the push': busy,
     'freebuff sends another commit than we think': stops('second', 'The base was not touched', HOW='other'),
     'another chat lands while the tests run': lambda box: faster(box, {'MEANWHILE': f'{sys.executable} "$BOX/another.py"'}),
