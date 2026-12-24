@@ -1,8 +1,8 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 12:55 UTC)
+## Handover (read this first; refreshed 2026-12-24, 13:05 UTC)
 
-**A plain picture for Philipi's phone (11:31 to 12:55 UTC), not landed.** Base v0.0.29 (`dc95afe`), branch `freebuff/d4565e630e4e1c82f33b4191`. The app: `artifacts/Agon-v0.0.29-TEST-plain-<commit>.apk`, made from the commit in its name.
+**A plain picture for Philipi's phone (11:31 to 12:55 UTC), not landed.** Base v0.0.29 (`dc95afe`), branch `freebuff/d4565e630e4e1c82f33b4191`. The app: `artifacts/Agon-v0.0.29-TEST-plain-38443c3.apk`, made from `38443c3`, in the branch since `f8242e2`: 10,924,063 bytes, sha256 `5f913fe6cd5ecce948de13878a519e57c85ce5e852a5bbdfc3656a449a66b472`, downloaded from GitHub without a login: the same file, the same signature as every Agon, arm64 only.
 In that commit two switches in `mods/agon.base/light/weak.json` are on, `"plain": 1` and `"report": 40`; the commit after it sets both to 0 again, so nothing of it is on by default.
 
 - **The plain picture** (`src/render/plain.goose`, `shaders/render/plain.comp`; `"plain": 1`, read when Agon starts): one ray for each pixel, then its colour, the sun, the sky and haze by one short formula. No wavelengths, no shadows, no light from other surfaces,
@@ -27,7 +27,9 @@ In these runs `"software": 1` judges the driver without a chip like a real one (
 - Pictures: `images/*-render-weak-phone-cold-start-keeps-full-light.png` (the 78 s run) and `images/*-render-weak-phone-true-first-start-keeps-full-light.png` (after 185 s)
 - One more run broke off when this machine stood still from 12:16 to 12:39 UTC; it counts for nothing
 - **Download, on the same phone, twice:** the card came, a tap on *Download*, and Android's own Downloads page shows `agon-log 2026-12-24 12-46.txt`, 3,102 bytes, owner `com.brainiac.agon`, not pending. Pictures: `images/*-main-phone-download-seen-in-androids-downloads.png`, `images/*-main-phone-download-the-log.png`
-- **The plain picture** on the phone: the one of the download, and `images/*-render-plain-beside-the-processors-picture.png` from the test. On this driver without a chip a picture of 900 x 2000 takes 0.3 to 0.5 s, so it says nothing about a real chip
+- **The plain picture on the virtual phone, the code of the app:** it began with 720 x 1600 and went at once to 432 x 960; then 2.5 to 3.1 pictures a second (the full light has 0.9 there), of the chip's 116 ms the picture took 60. This phone has no chip, so that says nothing about the Adreno.
+  Pictures: `images/*-render-plain-phone-smallest-size.png`, `images/*-render-plain-beside-the-processors-picture.png`
+- **Known flaws of the plain picture:** short dark dashes on some slopes; no shadows, so a cave is as bright as a wall outside; things in water are not where they would really be seen
 - **Tests touched, each run once at the end:** `render/plain` (new), `render/weak` (31.1 s), `render/light` (6.7 s): 3 tests, all passed, 353 s; the schema of the data: 0 wrong. The whole suite was not run: nothing lands this turn
 
 **What I changed in files of others for this, and why** (the owner asked for the button)

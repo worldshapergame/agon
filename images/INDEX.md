@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744016-20261224-1303-render-plain-phone-smallest-size.png`](4744016-20261224-1303-render-plain-phone-smallest-size.png): Virtual phone without a graphics chip, the code of the TEST app for Philipi (38443c3): the plain picture at its smallest size, 432 x 960, which the game chose by itself. 3.1 pictures a second; the full light has 0.9 there.
 - [`4744032-20261224-1247-main-phone-download-seen-in-androids-downloads.png`](4744032-20261224-1247-main-phone-download-seen-in-androids-downloads.png): Virtual phone, Android 16: the card with the log, the answer after a tap on Download, and then Android's own Downloads page with the file agon-log, 3.10 kB.
 - [`4744034-20261224-1245-render-weak-phone-true-first-start-keeps-full-light.png`](4744034-20261224-1245-render-weak-phone-true-first-start-keeps-full-light.png): Virtual phone, a true first start: app data and the driver's store of shaders empty. The slowest picture while it was cold took 40.4 s; one warm picture over 1.2 s would be enough for a step down. After 185 s still the full light, 1080 x 2400.
 - [`4744037-20261224-1242-main-phone-download-the-log.png`](4744037-20261224-1242-main-phone-download-the-log.png): Virtual phone, Android 16, the plain picture: the card with the log and its two buttons; after a tap on Download the game says that the log is in the Downloads folder. Android's list of downloads has the file, 2,618 bytes.
