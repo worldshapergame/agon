@@ -2,14 +2,15 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 11:49 UTC. The owner said: **do not land** until they give the word. WS6 has landed (**v0.0.29, `dc95afe`**), so WS3 is next.
+Updated: 2026-12-24 11:52 UTC. **Landed in the base right after v0.0.29** (on the owner's word). The next landing again only on their word.
 
-**State: ready to land on the word.** The base v0.0.29 is merged in (`2dc6f3f`). Conflicts were only `images/INDEX.md` (made again) and `src/world/pages.goose` (the file of this branch stays: it has all of WS6's plus the cure below). Against the base this branch changes only the folders of WS3.
-**Both repairs that were asked for are in the base already:** the save repair (`07182ec`; its three files are the same there) and the source of TinyCC (`2967726`). Nothing had to be picked.
-**Tests on this state:** 39 of 39 world tests passed (11:37 to 11:48, 640 s). The tests of the other packages did not run; a landing runs them all. The APK of this branch itself was not built yet: the phone numbers come from a test copy with the same code and switches.
+**For the owner, still untested:** a phone held sideways, and a quick turn in the first moment after the start (the first look is narrower now, so the land at the sides can be coarse for a moment). Neither has been run on the phone, virtual or real.
+**For WS6, still open after this landing:** `primary` is the longest piece of work now (0.4 to 0.7 s on the slow virtual phone). Not urgent; how to cut it is in "For WS6: exact lines".
+
+**What came with it:** the first look at the land counts its work on the chip and makes only what the picture needs (v0.0.29 could still lose the chip there: "The newest version of WS6 in four worlds"); the land comes back after a crash of the driver; pieces are saved; falling, carrying and copying of pieces, which wait for WS8.
+**Tests before the landing:** 39 of 39 world tests on v0.0.29 (640 s). The landing runs the whole suite.
 **The search app for the real phone** has left the branch; it can still be had at the link in "One APK that searches by itself".
 
-**Read first: v0.0.29 can still lose the chip while it makes the land.** On the slow virtual phone world 5 loses it at a limit of 2.0 s, in both starts: empty pieces fool the guess, and 48 pieces go as one. This branch has the cure, and the first real picture comes sooner than ever before in small pieces: "The newest version of WS6 in four worlds" below. **So this landing is worth having before the next test app for the real phone.**
 **What kills the Adreno 810** is still not proven. The first real picture went to the chip as one piece of work; on the slow virtual phone that takes 2.0 to 8.3 s, by world, and the Adreno's driver ends a piece after 2 s. Only a run on the real phone decides.
 **Next for WS3:** a look at what somebody sees who turns quickly in the first moment (the first look is narrower now), and the same numbers with the screen held sideways. **For WS6:** `primary` in strips.
 `LAND = true` alone in the base does not draw the land: dropped ("The phone", point 8).
@@ -37,7 +38,7 @@ Still open on WS6's branch (step 4 of the material list): water stays as hard as
 - **Sharp while moving:** at the phone's size and limits a picture on the way is nearly the one after standing still (0.04 to 1.4 of 255 apart; the
   most at 320 m/s; turning fast, up to 7 % of the pixels are two or more levels coarser for a moment). Cells stay about two pixels wide. Lists: 2,048 instead of 4,096 (8 MB less); if they ever run short, cells get wider as with bricks.
 - **Together with the others:** the world is in the common base on GitHub. `freebuff-base` = Agon v0.0.22 (325ba99), landed on 2026-12-24 at 04:08: 91 of 91 tests passed in 817 s, the APK was built (not started on a phone). In it: loose pieces (put down, turned, moved, solid, seen) and
-  the cure for slits in thin doors. **Only on the branch, not in the base:** saving, falling, Flatten on pieces, land without a number (grey, not air), the same material on both halves from very far. **Do not land before the owner says so.** Then: `python3 scripts/land.py -m "World: pieces are saved and fall"`, started with
+  the cure for slits in thin doors. **In the base since the landing after v0.0.29:** saving, falling, Flatten on pieces, land without a number (grey, not air), the same material on both halves from very far. **Do not land before the owner says so.** Then: `python3 scripts/land.py -m "World: pieces are saved and fall"`, started with
   `setsid nohup`, because a background command of the chat is ended after 30 minutes. This branch changes nothing outside the folders of WS3 any more.
 - **The 27 tests that the stopped landing skipped: all run on 2026-12-24, 04:28 to 04:43, all right now.** 26 were right at once: `halves index liquid live look memory moved pages pages_edits pieces preview rays rays_edits regions room saved sharp sharp_balls sharp_fly sharp_high smooth strokes sure thin truth view`.
   **`halves_edits` was wrong:** 16 of 21,440 places had another material on the processor (0, air) than on the chip (4094), 32 km deep in the ground, the shape was the same. The cause is old and also in the base: from cells of 262 km on, a place in the noise that frays the borders of materials
@@ -52,8 +53,8 @@ Still open on WS6's branch (step 4 of the material list): water stays as hard as
     0.13 ms per tick for five moving things here, 0.9 ms when the host is busy, nothing when they sleep; no phone tried. **It lives in `src/world/fall.goose` because `src/solid` (WS5) is empty. In the game nothing falls yet: `run_tick` has to call it, and that is a file of WS8 (request below).**
   - **Not yet:** pieces do not push each other or matter, nothing floats, all weigh the same, a thin post can poke through a large face between its marks (up to 50 cm apart on a door), the pages around a moving
     piece are made anew in every tick, `detach`.
-  - **Carried** (`Hand` in `fall`, test `world/hands`; new, only on the branch): a crate follows a hand, hangs from it, leans against a wall when the hand is behind it, and falls when it is let go. A board lies level in two hands. Three worlds: the same bits. The rule `strength` counts nothing yet: all pieces weigh the same.
-  - **Copied** (`copy.goose`, tests `world/copies`, `world/again`; new, only on the branch): a piece as bytes and back, for copying and for `.agonpiece` files. The door is 142 bytes; the copy has the same bits at 36,000 places; host and guest agree; undo doubles nothing.
+  - **Carried** (`Hand` in `fall`, test `world/hands`): a crate follows a hand, hangs from it, leans against a wall when the hand is behind it, and falls when it is let go. A board lies level in two hands. Three worlds: the same bits. The rule `strength` counts nothing yet: all pieces weigh the same.
+  - **Copied** (`copy.goose`, tests `world/copies`, `world/again`): a piece as bytes and back, for copying and for `.agonpiece` files. The door is 142 bytes; the copy has the same bits at 36,000 places; host and guest agree; undo doubles nothing.
 - **`Flatten` on turned and resized pieces** reaches as far as it should (`works_in` in `shape.goose`, the same number on both halves): `world/moved` with ten Flatten brushes of all shapes in each of 12 things: 532 places near a surface, at most
   1.0 mm beside it; `halves_edits`: 0 of 52,544 places differ.
 - **No slits in thin doors any more** (`trace.glsl`, test `world/thin`). Looking at the first picture of a turned door showed it: from near, 802 of 7,344 rays went through a door 8 cm thick, also in the versions before.
