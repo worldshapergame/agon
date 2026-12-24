@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 10:15 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 10:17 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where it stands, 2026-12-24, 09:49 to 10:49 UTC (no landing in this turn)
 
@@ -10,7 +10,7 @@ Last update: 2026-12-24 10:15 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS
 | --- | --- |
 | The base v0.0.28 (`c58c7d9`, WS4) | **merged, clean**, no conflict: `d9dc88d` |
 | Why the store has 76 bytes | **found:** the driver of the virtual phone hands back no shader, only its own name. An Adreno driver hands back megabytes; see "Does a driver hand back its shaders?" |
-| `new` and `old`, first and second start | **were not lost:** both ran to the end at 08:00 to 08:19 UTC and are in the tables below. A third series runs now, each row is written here as soon as its run ends |
+| `new` and `old`, first and second start | **were not lost:** both ran to the end at 08:00 to 08:19 UTC and are in the tables below. Run again all the same, one at a time: six rows below |
 | The source of TinyCC | **0.0.23 to 0.0.28: in `artifacts/`; 0.0.28 also beside its APK.** Inside the APK from the first version that is built with this branch on |
 
 **Third series, one run after the other, 2026-12-24 from 10:03 UTC** (virtual Android 16, newly started, **draws in software**; the same two apps as at 08:00: the land of WS6's `bf2d5fb`, only `vk_pipeline.c` differs). Seconds; page: from the start of the app;
@@ -23,18 +23,26 @@ the others from the tap on *Start*. "Driver's store emptied": the software drive
 | old (v0.0.27) | first | yes | 4.2 | 2.2 | 7.5 | 47.7 | no file |
 | old (v0.0.27) | second | yes | 3.7 | 2.2 | 7.5 | 48.2 | no file |
 | **new** | first | yes | 4.1 | 1.2 | 6.2 | 37.6 | 76 bytes |
+| **new** | second | yes | 3.5 | 1.7 | 6.5 | 36.5 | 76 bytes |
 
-**Does a driver hand back its shaders?** Asked directly, without the game, with the game's real shaders (`tools/ws1/cache.sh`, 09:52 to 10:0x UTC). Two runs: the second one gives the driver what the first one got back
+- **On the virtual phone the store gains nothing, and that is measured now.** With the driver's store emptied, the second start is as long as the first: `old` 48.2 and 47.7 s, `new` 36.5 and 37.6 s. The quick second starts of 08:00 to 08:20 UTC
+  came from the driver's store on this computer, not from the game
+- **`new` 37 s and `old` 48 s are no proof that `new` is quicker.** One run each, one after the other, on a computer that others use, too; the first run of `new` took 52.7 s
+- The second row was disturbed by myself: a push ran beside it. At 08:02 UTC the same start had rough view 2.4, real picture 9.8, stands 11.8 s
+- The game never crashed, and none of the 36 pictures was black. Before the series the whole virtual phone went down once, at 09:57 UTC, while my own small test program (`cache.c`) ran on it with `world/blocks`; I did not look for the cause
+
+**Does a driver hand back its shaders?** Asked directly, without the game, with the game's real shaders (`tools/ws1/cache.sh`, 09:52 to 10:17 UTC). Two runs: the second one gives the driver what the first one got back
 
 | Driver | Shaders | First time | Handed back | Second time |
 | --- | --- | --- | --- | --- |
-| The virtual phone's | is asked after the series | | | |
+| The virtual phone's (llvmpipe, Mesa 26.2) | six of `render` | 0.1 s | **20 bytes: a piece of its name, no shader** | 0.2 s, nothing gained |
 | Software driver of this computer (lavapipe 25.2.8) | `world/blocks` | 1.6 s | **32 bytes: its name, no shader** | 1.7 s, nothing gained |
 | **Mesa's driver for an Adreno 810** (Turnip 26.3.3, the chip only played) | `world/blocks`, `world/bake` | **21.6 s** | **1,113,726 bytes** | **0 ms** |
 | the same | the 83 others of `render`, `world`, `matter` | **63.5 s** | **4,463,278 bytes** | **1 ms** |
 
 - **So the 0 kB are not a fault of our code.** The store file is our head (56 bytes) and what the driver gives. The virtual phone's driver gives nothing worth keeping, whatever we do
 - **The real Xiaomi, in one line:** its Adreno 810 should hand back several megabytes and skip nearly all the waiting at the second start; **not measured**, because it runs Qualcomm's own driver and not Mesa's, and I found no published number for that one
+- Our 76 bytes, looked at: 56 are our head, the other 20 are the beginning of the driver's own 32-byte head (`20 00 00 00 01 00 00 00 05 00 01 00 …`, then "26.2"), cut off by the driver. No shader is in there
 - Seconds are of this computer, one thread; the chip's own processor needs other times. What counts is: megabytes back, and nothing to make the second time
 - **What proves it on the Xiaomi:** the line `… kB of stored shaders are there` in the game's log at the second start. 0 there would mean that Qualcomm's driver keeps them itself or not at all
 
