@@ -1,0 +1,196 @@
+#version 450
+// shaders/matter/sea.comp (WS4): where the endless sea touches calculated water: the open sides of a window. docs/plans/ws4-sea-and-rest.md
+// 0 beside: two layers of cells outside press and move like the sea, for one step     1 fill: what is missing at the edges comes from the sea
+// (all cells when the window opens)     2 measure: how much too much or too little the cells inside each open side hold, before the steps
+// build: PASS=0,1,2
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x = 64) in;
+#define HEAT 1
+#if PASS == 0
+#define ENTERS
+#endif
+#include "particle.glsl"
+#include "sea.glsl"
+#if PASS != 0
+#include "walls.glsl"
+#endif
+
+// The n-th cell of `layers` layers along the open sides, outside (out_ = 1) or inside (0). Sizes as in matter::sea_edge.
+bool edge_cell(int n, ivec3 size, int sides, int layers, int out_, out ivec3 c) {
+    c = ivec3(0);
+    int wide = size.z + 4 * out_, many = layers * wide * size.y;
+    for (int s = 0; s < 2; s++) {
+        if ((sides >> s & 1) == 0) continue;
+        if (n < many) {
+            int l = n % layers;
+            n = n / layers;
+            c = ivec3(s == 0 ? (out_ != 0 ? -1 - l : l) : (out_ != 0 ? size.x + l : size.x - 1 - l), n % size.y, n / size.y - 2 * out_);
+            return true;
+        }
+        n -= many;
+    }
+    many = layers * size.x * size.y;
+    for (int s = 0; s < 2; s++) {
+        if ((sides >> (2 + s) & 1) == 0) continue;
+        if (n < many) {
+            int l = n % layers;
+            n = n / layers;
+            c = ivec3(n / size.y, n % size.y, s == 0 ? (out_ != 0 ? -1 - l : l) : (out_ != 0 ? size.z + l : size.z - 1 - l));
+            return out_ != 0 || !((c.x < layers && (sides & SIDE_X0) != 0) || (c.x >= size.x - layers && (sides & SIDE_X1) != 0));      // those had it already
+        }
+        n -= many;
+    }
+    if ((sides & SIDE_BELOW) == 0) return false;
+    many = layers * wide * (size.x + 4 * out_);
+    if (n >= many) return false;
+    int l = n % layers;
+    n = n / layers;
+    c = ivec3(n / wide - 2 * out_, out_ != 0 ? -1 - l : l, n % wide - 2 * out_);
+    if (out_ != 0) return true;
+    float d = window_depth(sides, vec3(size), vec3(c) + 0.5);
+    return d > float(layers);
+}
+vec3 eighth(int e) { return vec3(float(e >> 1 & 1), float(e >> 2), float(e & 1)) * 0.5 + 0.25; }        // from below upward
+
+// How much of an eighth is not in the ground, when its middle is so many cells away from it. Slivers do not count.
+float free_share(float d) { float s = d * 2.0 + 0.5; return s < 0.2 ? 0.0 : s > 1.0 ? 1.0 : s; }
+
+#if PASS == 2
+// How much water belongs into the eighth of a cell around p, 1: full. far: from the middle of its cell to the ground
+float sea_share(int w, vec3 p, float steps, float hold, float far, vec3 corner, float big, int first, int shapes) {
+    Swell s = sea_at(w, p, steps);
+    float share = (s.high - p.y) * 2.0 + 0.5;
+    if (share <= 0.0) return 0.0;
+    if (share > 1.0) share = 1.0;
+    if (far < 1.0) share = share * free_share(ground_at(corner + big * p, first, shapes).d * exact_rcp(big));
+    return share * (1.0 + s.push * hold);
+}
+#endif
+
+void main() {
+    int n = int(gl_GlobalInvocationID.x), w = window_at(flag_ >> 8);
+    uvec4 a = rule[w], b = rule[w + 1], z = rule[w + 2];
+    int level = int(a.y), sides = int(a.z & 255u), recipe = int(b.w);
+    ivec3 size = ivec3(z.xyz), c;
+    Level here = level_of(level);
+    float heat = real(z.w);
+    Law l = law_warm(law_load(level, recipe), heat, 1.0);
+    float hold = exact_rcp(l.press);
+#if PASS == 0
+    if (!edge_cell(n, size, sides, 2, 1, c)) return;
+#elif PASS == 2
+    int layers = int(real(rule[w + 7]).y);
+    if (!edge_cell(n, size, sides & 15, layers, 0, c)) return;
+#else
+    bool all_ = (a.z >> 8 & WINDOW_OPENS) != 0u;
+    if (all_) {
+        if (n >= size.x * size.y * size.z) return;
+        c = ivec3(n / (size.y * size.z), n / size.z % size.y, n % size.z);
+    } else if (!edge_cell(n, size, sides, 1, 0, c)) return;
+#endif
+    ivec3 q = ivec3(b.xyz) + c, d = (q + 256) / 256 - 1;
+    int region = int(a.x);
+    if (d != ivec3(0)) region = region_near(region, d);
+    if (region < 0) { atomicOr(work[W_FAULT], FAULT_REGION); return; }
+    q -= d * 256;
+#if PASS != 0
+    if (brick_rests(brick_key(region, q >> 3))) return;     // who sleeps was not counted, so it would look empty here. But nothing is missing
+#endif
+
+#if PASS == 0
+    int h = find(brick_key(region, q >> 3), side());
+    if (h < 0) return;                                  // nothing calculated is near
+    int cell = cell_in(h, q);
+    if (cell < 512) return;
+    bool ground = brick_has_walls(cell);
+    Planes around = walls_of(cell);
+    Warmth warmth = warmth_load(level, recipe);
+    Mat still = Mat(vec3(0.0), vec3(0.0), vec3(0.0));
+    vec3 middle = vec3(c) + 0.5, way;
+    int side_ = window_side(sides, vec3(size), middle, 0.0, way);
+    vec3 runs = middle.y < 0.0 ? vec3(0.0) : sea_runs(w, side_) * way;
+    for (int e = 0; e < 8; e++) {
+        vec3 f = eighth(e), p = vec3(c) + f;
+        Swell s = sea_at(w, p, float(step_ / here.every));
+        float share = (s.high - p.y) * 2.0 + 0.5;       // so much of this eighth lies below the surface
+        if (share <= 0.0) return;
+        if (share > 1.0) share = 1.0;
+        if (ground) {                                   // the part that lies in the ground is not there; what is left has its middle farther out
+            float near_ = 9.0;
+            vec3 up = vec3(0.0);
+            for (int k = 0; k < around.have; k++) { Wall one = wall_in(around, k); float far = wall_far(one, f); if (far < near_) { near_ = far; up = one.n; } }
+            float left = free_share(near_);
+            if (left <= 0.0) continue;
+            f = f + (0.25 * (1.0 - left)) * up; share = share * left;
+        }
+        // At rest its volume is as small as this push makes it, so there is more of it in the same room.
+        float dense = 1.0 + s.push * hold, weight = here.weight * law_weight(l, exact_rcp(dense)), mass = share * dense;
+        Seen g;
+        g.p = vec3(cell_local(cell)) + f; g.v = vec3(s.move.x + runs.x, s.move.y - weight, s.move.z + runs.z); g.D = plus(still, s.push);
+        g.mass = mass; g.room = mass * l.room; g.warm = heat; g.conduct = conducts(warmth, holds_heat(warmth, mass, false));
+        int j = extra_entry(step_);
+        if (j >= 0) put_with_images(j, g, still, cell, step_, weight, 0.01, IS_IMAGE);
+    }
+#endif
+
+#if PASS == 2
+    int at_ = W_WINDOW + int(a.w) + (c.x * size.y + c.y) * size.z + c.z, have = int(work[at_] >> 8), belongs = 0;
+    vec3 way;
+    float depth = window_depth(sides, vec3(size), vec3(c) + 0.5);
+    if (depth > 1.0 && ((sides & SIDE_BELOW) == 0 || c.y > 0)) work[at_] = 0u;       // the outermost layer is still needed by the pass that fills
+    vec4 corner = real(rule[w + 3]);
+    int shapes = int(rule[R_HEAD + 4].x), first = int(rule[R_HEAD + 4].y);
+    float big = exact_rcp(corner.w), far = ground_at(corner.xyz + big * (vec3(c) + 0.5), first, shapes).d * corner.w;
+    if (far >= -0.9) for (int e = 0; e < 8; e++) belongs += near(sea_share(w, vec3(c) + eighth(e), 0.0, hold, far, corner.xyz, big, first, shapes) * 4096.0);
+    int side_ = W_FLOW + (w - R_SEA) + window_side(sides, vec3(size), vec3(c) + 0.5, depth, way) * 2;
+    atomicAdd(work[side_], uint((have - belongs) / 256)); atomicAdd(work[side_ + 1], uint(belongs / 256));
+#endif
+
+#if PASS == 1
+    int at_ = W_WINDOW + int(a.w) + (c.x * size.y + c.y) * size.z + c.z;
+    uint have = work[at_];
+    work[at_] = 0u;
+    if (work[W_ROOM] == 0u) return;                     // for all or for none
+    vec4 corner = real(rule[w + 3]);
+    int shapes = int(rule[R_HEAD + 4].x), first = int(rule[R_HEAD + 4].y);
+    float big = exact_rcp(corner.w), far = ground_at(corner.xyz + big * (vec3(c) + 0.5), first, shapes).d * corner.w;
+    if (far < -0.9) return;
+    uint gave = 0u;
+    int missing = -int(have >> 8);
+    for (int turn = 0; turn < 2; turn++) {              // first what has to be here, then what of it is missing
+        if (turn == 1 && !all_ && missing <= 3072) break;
+        for (int e = 0; e < 8; e++) {
+            vec3 f = eighth(e), p = vec3(c) + f;
+            Swell s = sea_at(w, p, 0.0);
+            float share = (s.high - p.y) * 2.0 + 0.5, left = 1.0, dense = 1.0 + s.push * hold;
+            if (share <= 0.0) break;
+            if (share > 1.0) share = 1.0;
+            if (far < 1.0) { left = free_share(ground_at(corner.xyz + big * p, first, shapes).d * corner.w); if (left <= 0.0) continue; }
+            if (turn == 0) { missing += near(share * left * dense * 4096.0); continue; }
+            if (share < 0.5 || (have >> e & 1u) != 0u || (!all_ && missing <= 3072)) continue;
+            if (left < 1.0) {                           // away from the ground
+                vec3 at_ = corner.xyz + big * p;
+                float s2 = 0.05 * big;
+                vec3 up = vec3(ground_at(at_ + vec3(s2, 0.0, 0.0), first, shapes).d - ground_at(at_ - vec3(s2, 0.0, 0.0), first, shapes).d,
+                               ground_at(at_ + vec3(0.0, s2, 0.0), first, shapes).d - ground_at(at_ - vec3(0.0, s2, 0.0), first, shapes).d,
+                               ground_at(at_ + vec3(0.0, 0.0, s2), first, shapes).d - ground_at(at_ - vec3(0.0, 0.0, s2), first, shapes).d);
+                float u2 = exact_dot(up, up);
+                if (u2 > 1.0e-9) f = f + (0.25 * (1.0 - left) * exact_rsq(u2)) * up;
+            }
+            int mass = near((all_ ? share : 1.0) * left * dense * 65536.0);
+            missing -= mass >> 4;
+            int i = int(atomicAdd(work[W_BORN], 1u));
+            if (i >= BORN) { atomicOr(work[W_FAULT], FAULT_FULL); return; }
+            atomicMax(work[W_ARGS_BORN], uint(i >> 6) + 1u);
+            int j = (BORN + i) * 7;
+            link[j] = ivec4((q << 20) + near(f * 1048576.0), near(exact_rcp(dense) * 4194304.0));
+            link[j + 1] = ivec4(near(vec3(s.move.x, s.move.y - here.weight * law_weight(l, exact_rcp(dense)), s.move.z) * 16777216.0), near(heat * 256.0));
+            link[j + 2] = ivec4(0); link[j + 3] = ivec4(0); link[j + 4] = ivec4(0);
+            link[j + 5] = ivec4(4194304, 4194304, 4194304, 0);
+            link[j + 6] = ivec4(mass, kind_of(recipe, region), 0, 0);
+            gave += uint(mass);
+        }
+    }
+    if (gave != 0u) sea_account(W_SEA + level * 4, gave);
+#endif
+}

@@ -1,0 +1,61 @@
+// tests/matter/sea_test.goose (WS4): a bay on the endless sea (bay.goose). It is still, then a swell of 1.2 m runs in for nine
+// seconds, then it calms down again. Waves have to run up the beach, throw water up the cliff and run back; afterwards the bay has to
+// hold the water it began with, at the level it began with. And in every look the sum has to be right to the last unit: what is
+// here = what the sea gave - what it took back.
+import core from "../../src/core";
+import host from "../../src/host";
+import gfx from "../../src/gfx";
+import world from "../../src/world";
+import data from "../../src/data";
+import solid from "../../src/solid";
+import matter from "../../src/matter";
+import bay;
+import std;
+extern fn c_close() = "gfx_close";
+
+fn show(t: i64, s: const bay::State&, work: const matter::Work&, ms: f64) {
+    print("tick ", t, ": ", s.count, " particles, surface ", (s.level * 1000.0) as! i64, " mm, uneven ", (s.uneven * 1000.0) as! i64, " mm, speed ", (s.speed * 100.0) as! i64, " cm/s, on the beach ", (s.land * 1000.0) as! i64, " l up to x ", (s.shore * 100.0) as! i64, " cm, cliff up to ", (s.high * 100.0) as! i64, " cm, sea gave ", s.gave / 65536, " took ", s.took / 65536, ", off by ", s.mass + s.air - s.gave + s.took, " units; awake ", work.awake, ", held ", work.held, ", asleep ", work.asleep, ", ", ms, " ms per tick");
+}
+fn main() {
+    assert(gfx::init(true));
+    var m = matter::Matter { .. };
+    matter::create(m, 10000);
+    bay::build(m);
+    m.rules.sea_wave_length = 20.0;
+    var bits: matter::Bit[>..] = [];
+    let start = host::now_ms();
+    let storm: i64 = 60;  let calm: i64 = 600;  let ticks: i64 = 1320;
+    var still = bay::State { .. };  var last = bay::State { .. };
+    var ms: f64 = 0.0;  var skipped: f64 = 0.0;
+    var land: f64 = 0.0;  var shore: f64 = 0.0;  var high: f64 = 0.0;  var back: f64 = 100.0;
+    for t: i64 in 0..ticks {
+        if t == storm { m.rules.sea_waves = 1.2; }
+        if t == calm { m.rules.sea_waves = 0.0; }
+        let began = host::now_ms();
+        let work = matter::tick_whole(m, t, false);
+        ms += (host::now_ms() - began) / 60.0;
+        if t >= storm && t < calm { skipped += work.asleep as f64 / work.particles / (calm - storm); }
+        assert(work.faults == 0);
+        if t % 12 != 11 { continue; }
+        last = bay::look(m, bits);
+        assert(last.mass + last.air == last.gave - last.took);                        // no water is lost, and none appears
+        if t % 60 == 59 { show(t + 1, last, work, ms);  ms = 0.0; }
+        if t == storm - 1 { still = last; }
+        if t > storm && t < calm + 180 {       // the last waves are still on their way when the wind has gone
+            land = matter::most(land, last.land);  high = matter::most(high, last.high);
+            shore = matter::most(shore, last.shore);
+        }
+        if t > calm + 180 { back = matter::least(back, last.shore); }
+    }
+    print("waves ran up to x = ", shore, " m and back to ", back, " m, at most ", land * 1000.0, " l on the beach, drops at the cliff up to ", high, " m");
+    print("before ", still.mass / 65536, " particles of water at ", still.level * 100.0, " cm, now ", last.mass / 65536, " at ", last.level * 100.0, " cm");
+    print("in the storm ", skipped * 100.0, " % of the particles sleep");
+    print(ticks, " ticks in ", host::now_ms() - start, " ms");
+    matter::solver_close(m);
+    assert(abs(still.level) < 0.03 && still.uneven < 0.05 && still.speed < 0.08);     // the still sea is flat, at its line, and rests
+    assert(shore > 29.5 && land > 1.0 && back < 29.0);                                // the shore is at 28 m: up the beach and back
+    assert(high > 0.8);                                                               // the swell is 0.6 m high above the line: it splashes higher
+    assert(abs(last.level - still.level) < 0.04);                                     // the level is where it was
+    assert(abs((last.mass - still.mass) as f64) < still.mass * 0.015);                // and so is the amount
+    c_close();                                 // or a shader that is still being built in the background is cut off
+}

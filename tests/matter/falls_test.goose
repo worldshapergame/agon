@@ -8,6 +8,7 @@ import data from "../../src/data";
 import solid from "../../src/solid";
 import matter from "../../src/matter";
 import std;
+extern fn c_close() = "gfx_close";
 
 struct Thing { name: u8[..32] = "", first: i32 = 0, count: i32 = 0, low: f64 = 0.0, high: f64 = 0.0, middle: f64 = 0.0, wide: f64 = 0.0, broken: i32 = 0, touched: bool = false, jump: f64 = 0.0, part: f64 = 0.0 }
 
@@ -29,6 +30,7 @@ fn main() {
         let count = matter::place_box(m, 0, [64, high[i], i * 36], [size[i], size[i], size[i]], kind[i], 293.0);
         all.push(Thing { name: names[i], first: first, count: count });
     }
+    matter::births_mark(m);
     let start = host::now_ms();
     var bits: matter::Bit[>..] = [];
     var words: i32[>..] = [];
@@ -38,6 +40,8 @@ fn main() {
         if work.faults != 0 { print("FAULTS ", work.faults, " in tick ", t); assert(false); }
         if t % 3 != 2 { continue; }
         matter::look(m, bits, words);
+        sort(bits) { a, b => a.mark < b.mark };
+        assert(bits.len == all[4].first + all[4].count && bits[bits.len - 1].mark == bits.len - 1);
         for &b in all {
             b.low = 100.0;  b.high = 0.0;  b.middle = 0.0;  b.broken = 0;  b.wide = 0.0;  b.part = 0.0;
             var x: f64 = 0.0;
@@ -60,4 +64,5 @@ fn main() {
     assert(all[1].broken > all[1].count / 2 && all[1].wide > 0.3);      // a deep one: pieces fly
     assert(all[2].broken == 0 && all[2].jump > 0.2 && all[2].jump < 1.0);   // rubber jumps, and never higher than it came from
     assert(all[4].high < 0.3 && all[4].high > 0.1 && all[4].wide > 0.3);// a heap: neither a block nor a puddle
+    c_close();                                 // or a shader that is still being built in the background is cut off
 }

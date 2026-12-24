@@ -10,8 +10,7 @@ let LOWEST: i32 = -6;
 let LAW: i32 = 32;                             // numbers per recipe and level: 8 x 4 in shaders/matter/layout.glsl
 let STIFFEST: f64 = 1.5;                       // more shape than this per step is not stable (measured, plan §2)
 let AIR_PRESSURE: f64 = 101325.0;
-let HEAT_FASTER: f64 = 60.0;                   // a second shows a minute
-let BURN_TICKS: f64 = 600.0;                  // a particle of 3 cm with all the air it wants burns for 10 s; in reality for ten minutes
+let BURN_TICKS: f64 = 36000.0;                 // a particle of 3 cm with all the air it wants burns for ten minutes in nature
 
 fn steps_of(level: i32) -> i32 { return if level <= 0 { 6 } else if level <= 2 { 3 } else { 1 }; }   // per tick
 fn cell_of_level(level: i32) -> f64 {          // metres
@@ -37,14 +36,19 @@ fn shape_of_stretch(share: f64, poisson: f64) -> f64 {
 
 // The numbers of one recipe on one level. A solid that is stiffer than a step can hold becomes as stiff as possible, and
 // its limits are moved so that it still breaks at the same energy: a fall that breaks it in reality breaks it here.
-fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32) -> f32[32] {
+// faster: heat runs so many times faster than in nature (the rule world.heat_speed).
+fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, faster: f64) -> f32[32] {
     let h = cell_of_level(level);
     let step = 1.0 / (60.0 * steps_of(level));
     let u = h / step;
     let rho = most(r.rest_density, 0.01);
     let hard = rho * u * u;                    // pascal; what a step can move
     let bulk = r.bulk_modulus as f64;
-    let shear = r.shear_modulus as f64;
+    // Threads (ties.goose) hold what is thin, and tear at its stretch_limit. What is left for the grid is how hard it is to bend: as a
+    // sheet one particle thick that bends just as hard.
+    let thin = r.stretch_limit > 0.0;
+    let thick = 0.5 * h;
+    let shear = if thin { most(4.0 * r.bend_stiffness / (thick * thick * thick), 0.0001 * hard) } else { r.shear_modulus as f64 };
     let shape = least(8.0 * shear / hard, STIFFEST);
     let shear_here = shape * hard / 8.0;
     let press = least(4.0 * bulk / hard, if shear > 0.0 { 1.0 } else { 3.0 });
@@ -58,25 +62,32 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32) -
     // A slope cannot be finer than a particle: what a layer of a quarter cell presses with always counts, or heaps would creep.
     let sticks = r.cohesion + 0.25 * rho * 9.81 * h;
     var yields = 9.0;
+    var easier = 1.0;
     if grains { yields = if sine > 0.0 && shape > 0.0 { 0.81649658092772603 * rub * sticks * sqrt(1.0 - sine * sine) / sine / shear_here } else { 0.0 }; }
-    else if r.yield_stress > 0.0 && shape > 0.0 { yields = least(0.81649658092772603 * r.yield_stress / shear_here, 0.3); }
+    else if r.yield_stress > 0.0 && shape > 0.0 {
+        let nature = 0.81649658092772603 * r.yield_stress / shear_here;
+        yields = least(nature, 0.3);           // more is not stable. So stiff metal bends far too easily here,
+        easier = yields / nature;              // by this much; what bending does to it has to count so much less, or iron would crack where it only rings
+    }
 
     var crack = 9.0;
     var opens = 0.0;
     var help = 0.0;
     var tire = 0.0;
     var tough = 0.0;
-    if r.damage_threshold > 0.0 && shape > 0.0 {
-        let share = most(r.damage_threshold, least(0.5, r.damage_threshold * sqrt(shear / shear_here)));
+    if r.damage_threshold > 0.0 && shape > 0.0 && !thin {
+        let far = r.damage_threshold * sqrt(shear / shear_here);           // as far it would have to stretch here to hold as much energy as in nature
+        let share = most(r.damage_threshold, least(0.5, far));
         crack = shape_of_stretch(share, poisson);
         help = 7.3 * sine;                     // pressure closes cracks: stone carries far more than it can be pulled
+        if yields < crack && far > share { help = help * share / far; }              // metal: being pulled apart counts as much less as the limit is too low
         crack = crack * (1.0 + help * (1.0 - 2.0 * poisson) / (1.6329931618554521 * (1.0 + poisson)));
         let young = 9.0 * bulk_here * shear_here / (3.0 * bulk_here + shear_here);
         // The energy to open a crack belongs to its area, not to the cells: small cells may stretch further.
         let further = shape_of_stretch(least(2.0 * r.toughness / most(young * share * h, 1.0e-9), 4.0), poisson);
         opens = 1.0 / most(further, 0.02 * crack);
         tire = r.fatigue / crack;
-        if yields < crack { tough = 1.0 / (2.4494897427831781 * r.damage_threshold); }
+        if yields < crack { tough = easier / (2.4494897427831781 * r.damage_threshold); }           // it cracks at the energy that bends it as far as this in nature
     }
     let liquid_flow = least(most(8.0 * r.viscosity * step / (rho * h * h), 0.01), 1.0);
     let solid_flow = least(8.0 * r.plastic_viscosity * step / (rho * h * h), 1.0);
@@ -86,19 +97,19 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32) -
     let coarse = 0.0625 / h;                   // heat needs longer through a larger cell
     let holds = most(rho * r.heat_capacity / 4186000.0, 0.000001);
     let burns = r.ignition_temperature > 0.0 && r.burn_heat > 0.0;
-    // Heat runs HEAT_FASTER times faster than in reality: a plank burns for an hour there, and nobody watches a stone cool
-    // for a day. Everything about heat has the same factor, so all balances stay the real ones.
+    // Heat runs `faster` times faster than in nature: a plank burns for an hour there, and nobody watches a stone cool for a
+    // day. Everything about heat has the same factor, cooling too, so all balances stay the real ones.
     // Two things in touch exchange heat through their outer layers, as deep as heat gets in a second; that decides, not the
     // slow way through the middle: square root of (conductivity x density x heat capacity) x surface / heat it holds.
     let c = most(r.heat_capacity, 1.0);
     let through = 4.0 * r.conductivity / (rho * c * h * h);
     let touch = sqrt(r.conductivity * rho * c) * 2.0 / (rho * c * h);
-    var spread = HEAT_FASTER / 60.0 * most(through, touch);        // share of a difference in heat that is gone after a tick
+    var spread = faster / 60.0 * most(through, touch);        // share of a difference in heat that is gone after a tick
     if shear == 0.0 { spread = most(spread, 0.01 * coarse); }      // a liquid mixes
     if r.boil_start <= 0.0 { spread = 0.1; }
-    let cool = HEAT_FASTER * 0.0000072 * r.emissivity / holds * coarse;          // radiation at 1000 K from one side of a particle
-    let calm = HEAT_FASTER * 0.0000013 / holds * coarse;
-    let burn = if burns { coarse / BURN_TICKS } else { 0.0 };
+    let cool = faster * 0.0000072 * r.emissivity / holds * coarse;          // radiation at 1000 K from one side of a particle
+    let calm = faster * 0.0000013 / holds * coarse;
+    let burn = if burns { coarse * faster / BURN_TICKS } else { 0.0 };
     let gain = if burns { 0.6 * r.burn_heat / c * burn } else { 0.0 };           // what a surface gets back; the rest goes with the flames
     var into: i32 = 0;                         // recipes + 1; 0: none
     var gives: i32 = 0;
@@ -113,7 +124,7 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32) -
         yields as f32, grow as f32, (if shear == 0.0 { 1.0 } else if grains { 1.0 + r.cohesion / bulk_here } else { 3.9 }) as f32,
             (if shear == 0.0 { 0.0 } else if grains { sine / sqrt(1.0 - sine * sine) } else { 0.5 }) as f32,
         crack as f32, opens as f32, tire as f32, help as f32,
-        (if r.anisotropy > 0.0 { 1.0 / (across * across) } else { 0.0 }) as f32, tough as f32, r.melt_start, (1.0 / wide) as f32,
+        (if r.anisotropy > 0.0 && !thin { 1.0 / (across * across) } else { 0.0 }) as f32, tough as f32, r.melt_start, (1.0 / wide) as f32,
         r.thermal_expansion, if r.boil_start > 0.0 { r.boil_start } else { 0.0 }, mass_of_gas as f32, liquid_flow as f32,
         spread as f32, capacity as f32, (if burns { r.ignition_temperature as f64 } else { 0.0 }) as f32, gain as f32,
         burn as f32, keep as f32, whole_number(into), whole_number(gives),

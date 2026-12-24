@@ -1,0 +1,138 @@
+# WS4 plan: the sea, and matter that rests at no cost
+
+Owner: WS4 (Alchemist). Written before the code, 2026-12-23. It fills two gaps of `ws4-exact-solver-and-levels.md` §0: the sea below
+the sea line (§7 there) and rest (§6 there). The design is `docs/ARCHITECTURE.md` §4.4 ("Going to rest") and §4.7 ("Oceans").
+
+## 1. The sea
+
+**The sea is a formula, not matter.** Everything below the rule `world.sea_level` that is not ground is water at rest. It has no
+particles, costs nothing and has no end. With `world.sea_waves` it carries a swell: height, motion and pressure of the water at any
+place and time are a formula too (Airy's waves, whole range from shallow to deep), so a far sea can be drawn without being calculated.
+
+**Where something happens it becomes matter: a window.** A window is a box of cells of one level. When it opens, its cells below
+the surface are filled with water at rest in one tick. Inside, the one matter system does everything: waves break, water splashes at
+cliffs, runs up a beach and back. At its open sides the window touches the endless sea:
+
+| At an open side | How |
+| --- | --- |
+| Pressure | two layers of cells outside press and move like the sea (its formula), as eight still particles per cell. They exist only on the grid |
+| Water that flows out | the sea takes it: the particle is gone, its mass is written to the sea's account |
+| Water that is missing | the outermost layer of cells inside is filled up to what the formula says, from the same account |
+| Waves that run out | six cells inside the open side lead the motion gently over into that of the sea, so nothing is thrown back |
+| Too much or too little inside | before the steps of a tick those six cells are measured, side by side: how much water is there, how much belongs there. The share that is too much runs out as fast as a long wave carries it, `sqrt(weight x depth)`; what is missing comes in the same way (`sea_runs`) |
+
+**It can never drain, and no unit is lost.** The account counts what the sea gave and what it took, exact to 1/65536 particle, per
+level, in 64 bits. At every moment: water in windows and on land = given - taken - turned into air. A window that is closed gives all its
+water back.
+
+**Exact:** births and decisions come from whole-number sums per cell, never from slots. Windows open and close by command, so on
+every device in the same tick.
+
+Interface, in `src/matter/sea.goose`:
+
+```goose
+fn sea_window(m: Matter&, level: i32, lo: i64[3], size: i32[3], sides: u32) -> i32;   // [session] opens it. sides: 1 -x, 2 +x, 4 -z, 8 +z, 16 below
+fn sea_close(m: Matter&, window: i32);                                                // [session] the sea takes its water back
+fn sea_account(m: Matter&, level: i32) -> i64, i64;                                   // given, taken; waits, for tests
+```
+
+Rules (`rules/` `world`): `sea_level` (m), `sea_waves` (height from trough to crest, m), `sea_wave_length` (m), `sea_wave_direction`
+(degrees from +x to +z), `sea_temperature` (K). Shaders: `sea.glsl` (the formula, for WS6's picture too), `sea.comp`.
+
+**Checked by** `tests/matter/sea_test.goose`, a bay 40 m long with a beach and a cliff, cells of 50 cm: 1. still: the level stays,
+nothing moves; 2. swell of 1 m: waves arrive, break, splash above the cliff, run up the beach and back; 3. swell off: the level goes back to where
+it was; 4. (`tests/matter/hole_test.goose`)
+a ditch is dug into the cliff: it fills to the sea's level and stops, the sea does not sink.
+In every look the account must be right to the unit.
+
+**Learned while building it.** Still water was stirred for ever, for five reasons, each found in a run: 1. mirror images reflected the pull of
+gravity too; 2. in a corner two walls are equally far, and one slanted wall was found instead of two: the search now starts beside the middle;
+3. eighths of a cell that the ground cuts were left out or filled whole: now by their share; 4. the correction for free surfaces also
+worked deep inside and made uneven places look too full: now only up to full; 5. behind a blunt corner a wedge stayed empty and sucked
+water in (a current of 1 m/s up every slope): now both walls are listed, and an image counts for the wall that it lies deepest behind. A little
+friction at the bed (`CLINGS`, the same per second on every level) lets the rest die down. No plane goes through an edge that stands out any more.
+
+**Learned from storm and ditch**, each again in a run:
+
+| Seen | Cause | Now |
+| --- | --- | --- |
+| Waves stopped 1.4 m before the shore | a plane through the cliff's corner closed the channel beside it | a plane is a wall only with ground behind its foot, and not where the ground falls away to both sides of it (`faces`) |
+| The ditch stopped half full, an empty strip in the water | the ditch began exactly at the old face of the cliff. Taking away up to a face leaves a sheet without thickness, and the distance to it is still 0 | the ground is looked for a little behind the plane, not on it |
+| 5 % too much water after a storm, up to eight times too dense at the ground | a drop pressed exactly onto a mirror never leaves it | the middle of a drop stays 0.1 cell away (`GAP`) |
+| | water fuller than 4 was taken for held matter, and froze | what is held has a mark of its own on the grid |
+| | what a wall stopped still counted the growth away from the wall, forgot that it was pressed together and never pushed back | that growth is taken out |
+| | the open side aimed at the sea's own motion, 0 when calm, and held back what wanted out | `sea_runs` |
+| Cold water boiled where a wave hit a wall | the sum of heat per node ran over above five times the density | units with room for 14 times (3000 K) and 40 times (room temperature) |
+
+WS3's exact distance has to keep the second row in mind: blocks lie face to face everywhere, so sheets without thickness and seams inside
+the ground will be common. Tried and not taken: `FOLLOW` above 0.05 (a pond then stands up to 4 cm too high), open sides that answer two or three times as
+hard (the ditch hardly gains, waves lose a metre on the beach), one image less behind outer edges (no effect), images only up to 1.5 or 1.75 cells.
+
+## 2. Rest
+
+**What does not move costs nothing.** Each particle counts how long nothing has moved around it. After about a second its count is full.
+Then it is in one of two states:
+
+| State | When | What it costs |
+| --- | --- | --- |
+| held | something awake is in the same brick (8 x 8 x 8 cells) or in one beside it | it stays exactly where it is, but still presses on others: it enters the grid, nothing more |
+| asleep | nothing awake is that near | **nothing**: it lies behind the list of particles, and no pass of a tick touches it |
+
+When nothing at all is awake and nobody changed anything, the processor skips the whole tick.
+
+**What wakes it.** Something near it moves; something near it changes its warmth by more than 0.01 K in a tick, or cracks; new matter appears beside it;
+somebody digs or builds there (`stir`, a box); a rule changes (everything wakes); a window of the sea opens or closes; or somebody comes so near or goes so
+far away that its cells should have another size.
+
+**What counts as moving** (`shaders/matter/rest.glsl`): one particle alone faster than 1.5 cells per second, or all particles of a brick together
+faster than 0.12 cells per second in one direction. There are two limits because water at rest still trembles a little, every drop another way, while honey creeps: slower, but
+all of it the same way. What has been calm for a quarter of a second settles: friction takes away what still trembles.
+
+**Exact, and why.** The count lies in the particle (5 bits of `wear`; the age has 10 bits now). What a particle does depends only on the counts around it, never on where
+it is stored. So it does not matter if somebody stays in the list longer than needed. But whoever is needed must be back **before** the steps of a tick
+begin, or the water beside it would fall into a hole. The order in a tick:
+
+1. what sleeps where something was changed comes back (only when something was changed)
+2. every particle in the list marks its brick: here is somebody, awake or not, moving or not
+3. each brick with somebody awake calls back what sleeps in it and around it, also across sizes of cells
+4. the steps; who is held only enters the grid
+5. in every eighth tick whole bricks fall asleep, if nothing around them is awake
+
+The hash of all sleepers is kept as a sum, so the hash of everything is right in every tick and still costs nothing for them. What sleeps still counts for the size of the cells
+(`budget_follow`): otherwise everything would become fine again as soon as it rests, wake up, become coarse, and so on for ever.
+
+**Checked by** `rest_test.goose` (work and time before and after; one story three times: as it is, in another order, and with nobody ever leaving the list; the same hash every ten
+ticks) and `wake_test.goose` (an eye that moves across two sizes of cells; a wave into a sleeping bay, as fast and as high as into one that never sleeps).
+
+**Learned.** 1. The two tables of bricks took turns by even and odd ticks. When whole ticks are skipped, that goes wrong, and only on waking up. The solver now counts the
+ticks it really calculated (`run_`). 2. The last tick before all sleep must still be calculated: it takes the last tremble out.
+
+**Known limits**
+
+- What creeps more slowly than 0.12 cells per second stops: 0.8 cm/s with cells of 6 cm, 6 cm/s with cells of 50 cm. Thick honey freezes early
+- Water that a storm has stirred does not come to rest on a slope: a current of 0.2 to 0.4 m/s runs up along the ground for ever and back on top. It comes from the squashed
+  layer at the ground (handover, "What will show"). So a sea that nobody touched sleeps; one with a beach after a storm does not yet
+- A heap of sand in the open creeps apart for more than twelve seconds (up to 6 cm/s) and gets too flat. In a tray it sleeps after a second and a half. The fault is in the law for
+  loose grains, not in rest
+- When a player joins, all devices have to put their sleepers back into the list in the same tick, before the state is sent
+
+## 3. Deep water: what was tried so that its drops lie evenly and the bay rests (2026-12-23, late)
+
+**Not solved, and not in the code.** This is what is known now, each line from a run of 1,860 ticks of the bay (calm, storm from tick 60 to 600, calm):
+
+| Tried | drops of the lowest layer in its lowest quarter (even: 0.25 to 0.5) | current up the slope 12 to 21 s after the storm | asleep then | run-up | surface |
+| --- | --- | --- | --- | --- | --- |
+| nothing | 0.98 | 300 to 350 mm/s | 2 % | 29.8 m | -2 to -5 cm |
+| each cell tells its drops where they crowd, and they drift apart | 0.62 | 200 mm/s | 0 | 29.3 m | -5 to -6 cm |
+| the same, and the volume beside the ground is corrected 15 times faster | 0.5 | 0 | **all 19,591** | **27.6 m: the waves die** | -7 cm |
+| the same, only while no swell runs in | 0.57 | 45 to 97 mm/s | 0 to 8,200 | 29.7 m | -5 to -8 cm |
+| drops drift apart, and slow water loses its speed within a second while no swell runs in | 0.59 | 12 to 16 mm/s | **8,072 of about 19,600, 16 s after the storm** | 29.4 m | **-10 cm** |
+
+- Every way that lets the bay rest leaves the water 5 to 10 cm too low. A level must keep its water, so none of them went in
+- **The crowded drops are not the cause, they are a result.** A calm bay that is forbidden to rest builds the same current by itself: 36 mm/s after 1 s, 218 after 4 s, 307 after 8 s. Only then do
+  the drops crowd (0.50, 0.58, 0.81). So something pushes water up the sloping ground that should not. It also tilts the surface: low in the deep part, high at the shore
+- It is not the rule in `wall_stop` that a stopped drop did not grow: without that rule it is worse (-11 cm), and applied in both directions it changes nothing
+- It is not the density of the copies below the ground either. Water is denser at depth, and the copies are only as dense as the drops they mirror. Correcting that (0.7 %) changes nothing: 298 instead
+  of 305 mm/s after 8 s
+- **Next try:** a small box with a sloping floor and nothing else. Measure the push on one layer of drops: from the copies behind the wall, from the volume, from the weight. The three must cancel. Look
+  first at the kink where the slope begins, and at the cells that the slope cuts
