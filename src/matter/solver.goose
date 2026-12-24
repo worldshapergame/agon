@@ -42,6 +42,7 @@ let W_ARGS_PAIR: u64 = W_PAIR as u64 + 6;
 let W_ARGS_BOTH: u64 = W_ARGS_PAIR + 18;
 let W_HAND: i32 = W_PAIR + 27 + 2 * PAIRS;     // hands: hands.goose
 let W_ALL: i32 = W_HAND + 4 + 32 * 40;
+let LAND_ROWS: u64 = 183;                      // per brick, behind the walls: the ground of the world at the corners of its cells (land.comp)
 let W_ARGS_LOAD: u64 = 104;   let W_ARGS_BACK: u64 = 107;   let W_ARGS_AGAIN: u64 = 110;   let W_ARGS_BEDS: u64 = 113;   let W_ARGS_KEYS: u64 = 116;
 let F_WANT: i32 = 4;  let F_LESS: i32 = 5;  let F_LEVELS: i32 = 8;  let F_FAST: i32 = 32;  let F_NEED: i32 = 64;  let F_DOWN: i32 = 320;  let F_AWAKE: i32 = 576;  let F_HELD: i32 = 600;  let F_ASLEEP: i32 = 624;  let F_WORDS: i32 = 632 + 32 * 24;        // behind 632: loose pieces (loose.goose)
 let R_REGIONS: i32 = 256;
@@ -62,6 +63,7 @@ struct Solver {                                // handles; all other state of a 
     step: gfx::Handle[17] = [gfx::Handle { .. }; 17],              // 2 x pass + 1 when it carries heat; 8 and 9: pass 3 near the sea; 10: pass 0, 11 to 14: 6 to 9, for particles near a coarser level
     sea: gfx::Handle[3] = [gfx::Handle { .. }; 3], tie: gfx::Handle[4] = [gfx::Handle { .. }; 4], brush: gfx::Handle[3] = [gfx::Handle { .. }; 3], hand: gfx::Handle[3] = [gfx::Handle { .. }; 3], feel: gfx::Handle[6] = [gfx::Handle { .. }; 6], light: gfx::Handle[6] = [gfx::Handle { .. }; 6],
     recipes_most: i32 = 0,
+    land: gfx::Handle = gfx::Handle { .. }, land_made: bool = false,                       // land.comp: only when there is a world
 }
 struct Push { tick: i32 = 0, step: i32 = 0, run: i32 = 0, flag: i32 = 0 }
 struct Area { key: core::RegionKey = core::RegionKey { .. }, last: i64 = -1 }          // a region with awake matter; last: tick it was needed, -1: free
@@ -83,7 +85,7 @@ fn solver_open(m: Matter&) {
     let g .= m.gpu;
     let sizes: u64[12] = [
         MOST as u64 * 2 * 112, (MOST + 3 * POOL) as u64 * 80, BRICKS as u64 * 512 * 12, USED as u64 * 54 * 16, (BRICKS * 640 + PAIRS) as u64 * 16, BRICKS as u64 * 160,
-        BRICKS as u64 * 512 * 32, W_ALL as u64 * 4, 0, MOST as u64 * 16, L_WORDS as u64 * 16, F_WORDS as u64 * 4,
+        BRICKS as u64 * (512 * 32 + LAND_ROWS * 16), W_ALL as u64 * 4, 0, MOST as u64 * 16, L_WORDS as u64 * 16, F_WORDS as u64 * 4,
     ];
     g.state = gfx::buffer(sizes[0]);   g.entries = gfx::buffer(sizes[1]);   g.lists = gfx::buffer(sizes[2]);    g.sums = gfx::buffer(sizes[3]);
     g.nodes = gfx::buffer(sizes[4]);   g.bricks = gfx::buffer(sizes[5]);    g.walls = gfx::buffer(sizes[6]);    g.work = gfx::buffer(sizes[7]);
@@ -195,6 +197,7 @@ fn solver_close(m: Matter&) {
     for h in g.feel { gfx::destroy(h); }
     for h in g.light { gfx::destroy(h); }
     for i in 1..15 { gfx::destroy(g.step[i]); }
+    if g.land_made { gfx::destroy(g.land); }
     m.gpu = Solver { .. };
 }
 fn solver_use(m: const Matter&) {              // the numbers shaders find the buffers under: AT_MATTER + 0 to 11
@@ -433,7 +436,7 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     if m.brushes > 0 { brushes_send(m, came); }
     if m.hands.len > 0 { gfx::write_buffer(g.work, W_HAND as u64 * 4, bytes_of(m.hands)); }
     let flag: i32 = (if m.ground_new { 1 } else { 0 }) + (if hash { 4 } else { 0 }) + (if m.windows.len > 0 { 8 } else { 0 }) + (if m.pieces > 0 { 256 } else { 0 })
-        + (if looks { 16 } else { 0 }) + (if m.rests && m.sleeps && tick % BED_TIME == BED_TIME - 1 { 32 } else { 0 }) + (if m.rests { 128 } else { 0 });
+        + (if looks { 16 } else { 0 }) + (if m.rests && m.sleeps && tick % BED_TIME == BED_TIME - 1 { 32 } else { 0 }) + (if m.rests { 128 } else { 0 }) + (if m.land { 512 } else { 0 });
     let sleepers = rest_any(m, tick);
     m.stirs.clear();
     m.ground_new = false;
@@ -463,6 +466,11 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
         gfx::run_indirect(g.brick[1], gfx::flat(push), g.work, W_ARGS_AGAIN * 4);
         gfx::barrier();
         push.flag = flag;
+    }
+    if m.land {
+        if !g.land_made { g.land = gfx::compute("matter/land.comp", 16);  g.land_made = true; }
+        gfx::run_indirect(g.land, gfx::flat(push), g.work, W_ARGS_READY * 4);
+        gfx::barrier();
     }
     gfx::run_indirect(g.brick[2], gfx::flat(push), g.work, W_ARGS_READY * 4);
     gfx::run(g.brick[3], gfx::flat(push), TABLE as u32 * 3 / 256);

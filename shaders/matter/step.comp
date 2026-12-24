@@ -64,7 +64,7 @@ void main() {
         }
     }
     if ((around & AROUND_PIECES) != 0u) {
-        if (piece_of(o.kind) != 0 && l.shape > 0.0 && !is_grains(l)) { place.w |= IS_PAIR; at[i].w = place.w; }
+        if (piece_of(o.kind) != 0 && l.shape > 0.0) { place.w |= IS_PAIR; at[i].w = place.w; }
         else if (l.shape == 0.0 && l.drag == 0.0) { place.w |= IS_BESIDE; at[i].w = place.w; }
     }
     if ((place.w & (IS_SHARED | IS_PAIR)) != 0u) atomicMax(work[W_ARGS_BOTH], uint(i >> 6) + 1u);
@@ -125,6 +125,7 @@ void main() {
             if (piece != 0u) { high = max(high, piece); low = min(low, piece); }
             if (walled) for (int k = 0; k < w.have; k++) near_ |= nearness(wall_in(w, k), p.xyz);
         } else if ((row.w & IS_WET) != 0u) low = 0u;
+        else if ((row.w & IS_FIRM) != 0u && row2.w >> 20 != 0u) high = max(high, uint(GRAINS));      // grains are only a piece against water: on blocks and beside them they stick as before
         float x = ox - p.x, y = -0.5 - p.y, z = -0.5 - p.z, wx = pick(weights(p.x), a) * unit;
         vec3 wy = weights(p.y), wz = weights(p.z), dz = vec3(da.z, db.z, dc.z), dy = vec3(da.y, db.y, dc.y), my = (wx * p.w) * wy, ry = (wx * v.w) * wy;
         vec3 line = vec3(v.x + da.x * x + da.y * y + da.z * z, v.y + db.x * x + db.y * y + db.z * z, v.z + dc.x * x + dc.y * y + dc.z * z);
@@ -293,7 +294,7 @@ void main() {
         node[n] = vec4(v, fill);
     }
     // Two solids that are not one piece reach this node: each gets a motion of its own here (PASS 5).
-    if (rough_ >= 1u << 25 && (brick[slot * BRICK + 1].x & AROUND_PIECES) != 0u) {
+    if ((rough_ >= 1u << 25 || (marks_ & 8) != 0) && (brick[slot * BRICK + 1].x & AROUND_PIECES) != 0u) {
         uint high = 0u, low = 4096u;
         for (int k = 0; k < 27; k++) { uint two = pieces_at(c.near, x[k / 9] + y[k / 3 % 3] + z[k % 3], now); high = max(high, two >> 13); low = min(low, two & 8191u); }
         if (high > low) {
@@ -336,7 +337,7 @@ void main() {
     float unit = real(rule[R_HEAD + 1].w);
     ivec4 ma = ivec4(0), mb = ivec4(0);                 // motion and mass, as in PASS 1
     ivec3 ga = ivec3(0), gb = ivec3(0);                 // where each of them gets denser
-    bool still_a = false, still_b = false, solid_b = false;
+    bool still_a = false, still_b = false, solid_b = false, grains_a = false;
     uint slip_a = 0u, slip_b = 0u;
     int near_a = 0, near_b = 0;
     for (int k = 0; k < 27; k++) {
@@ -360,10 +361,10 @@ void main() {
             vec3 u = v.xyz + vec3(exact_dot(uintBitsToFloat(row.xyz), far), exact_dot(uintBitsToFloat(row2.xyz), far), exact_dot(dc, far));
             ivec4 brings = ivec4(near(m * u), near(m));
             ivec3 denser = near(room * vec3(de.x * we.y * we.z, we.x * de.y * we.z, we.x * we.y * de.z));
-            bool whole_ = (row.w & IS_WHOLE) != 0u, wet = (row.w & IS_WET) != 0u;
+            bool whole_ = (row.w & IS_WHOLE) != 0u, wet = (row.w & IS_WET) != 0u, firm = (row.w & IS_FIRM) != 0u;
             int close = 0;
             if (whole_ && walled) for (int f = 0; f < w.have; f++) close |= nearness(wall_in(w, f), p.xyz);
-            if (whole_ && row2.w >> 20 == one) { ma += brings; ga += denser; still_a = still_a || v.w > 4.5; slip_a = max(slip_a, row.w >> SLIPS); near_a |= close; }
+            if (firm && row2.w >> 20 == one) { grains_a = grains_a || !whole_; ma += brings; ga += denser; still_a = still_a || v.w > 4.5; if (whole_) slip_a = max(slip_a, row.w >> SLIPS); near_a |= close; }
             else { mb += brings; if (whole_ || wet) gb += denser; if (whole_) { solid_b = true; slip_b = max(slip_b, row.w >> SLIPS); near_b |= close; } still_b = still_b || v.w > 4.5; }
         }
     }
@@ -371,7 +372,16 @@ void main() {
     if (ma.w > 0 && !still_a) va = exact_rcp(float(ma.w)) * vec3(ma.xyz);
     if (mb.w > 0 && !still_b) vb = exact_rcp(float(mb.w)) * vec3(mb.xyz);
     float fill = node[n].w;
-    if (ma.w > 0 && mb.w > 0) {
+    if (grains_a) {
+        // Water between grains: both keep their own motion, and only the difference is held back. So sand sinks, snow rises, and water seeps through a heap.
+        if (ma.w > 0 && mb.w > 0) {
+            float k = solid_b ? 1.0e6 : WATER_HOLDS * STEP_TIME * float(level_of(region_level(int(brick[(n >> 9) * BRICK].x >> 15))).every);       // beside a block they stick together, as before
+            float share = still_a ? 0.0 : still_b ? 1.0 : float(mb.w) * exact_rcp(float(ma.w) + float(mb.w));       // of what the grains lose or get: what is held does not move
+            vec3 gives = (k * exact_rcp(1.0 + k)) * (va - vb);
+            va = va - share * gives;
+            vb = vb + (1.0 - share) * gives;
+        }
+    } else if (ma.w > 0 && mb.w > 0) {
         // The line between them. Two things that do not cut each other are farthest apart along the right line. It lies between "straight into b" and "straight out of a":
         // beside an edge both of these are slanted, and what is slanted in both cancels out somewhere on the way from one to the other. So eight lines from one to the other
         // are tried, then eight more around the best one.

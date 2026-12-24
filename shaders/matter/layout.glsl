@@ -49,6 +49,8 @@ const int ALONE = BRICKS * 640;
 layout(std430, binding = AT_MATTER + 5) buffer Bricks { uvec4 brick[]; };
 // 6: per cell two values: up to three walls and what they are made of
 layout(std430, binding = AT_MATTER + 6) buffer Walls { uvec4 wall[]; };
+// Behind them, per brick: the ground of the world at the 729 corners of its cells (land.comp): distance in 1/65536 cell << 12 | recipe
+const int LAND = BRICKS * 1024, LAND_ROWS = 183;
 // 7: counters, sizes of the next passes, lists and tables of whole numbers
 layout(std430, binding = AT_MATTER + 7) buffer Work { uint work[]; };
 // 8: from the processor: this tick, levels, regions, recipes per level
@@ -223,6 +225,10 @@ const uint IS_BIG = INDEX + 1u;                         // marks beside the numb
 const uint IS_FIRM = INDEX * 4u + 4u;                    // it has a shape: no liquid and no gas
 const uint IS_WHOLE = INDEX * 8u + 8u;                   // a solid in one piece: no grains, no liquid, no gas. The ground stops it in the nodes (step.comp, PASS 2)
 const uint IS_WET = INDEX * 16u + 16u;                   // a liquid: where it meets a solid in one piece it has a motion of its own, as another solid has (step.comp, PASS 5)
+const int GRAINS = 1;                                    // the piece of all sand, gravel and snow that is poured: where water is between the grains, they have a motion of their own (step.comp, PASS 5)
+// Water holds back a grain that falls through it by 9.81 / 0.126 of its speed per second: then a grain of 1 mm falls with 0.126 m/s, as it does in nature (Ferguson and Church, 2004:
+// w = R g D^2 / (18 v + root(0.75 R g D^3)), R = 1.65).
+const float WATER_HOLDS = 77.857;
 const int SLIPS = 25;                                    // from this bit on: 1 + 126 x its friction, only beside IS_WHOLE
 const uint IS_IMAGE = INDEX * 2u + 2u;                   // nobody who reads from the grid: an image, or water of the sea outside of a window
 const int JOINING = 6, EMPTIED = 7;
@@ -249,7 +255,7 @@ int cell_in(int h, ivec3 cell) {
 // run_: number of the tick, counting only those that were calculated: when nothing is awake there is nothing to do.
 // flag_: 1 the ground changed, 4 the hash is wanted, 8 there are windows of the sea, 16 something may wake sleepers from outside, 32 who may, falls
 // asleep in this tick, 64 second round for those that were just called back, 128 matter may rest; from 256 on: number of the window that a pass is for
-const int HAS_SEA = 8, HAS_STIRS = 16, TO_BED = 32, CALLED = 64, RESTS_ON = 128, HAS_PIECES = 256;
+const int HAS_SEA = 8, HAS_STIRS = 16, TO_BED = 32, CALLED = 64, RESTS_ON = 128, HAS_PIECES = 256, HAS_LAND = 512;
 
 // ---- particles ----------------------------------------------------------------------------------------------------------
 // The kind of a particle: recipe (12 bits), region (8 bits, from 16 on), and between and above them the piece it belongs to (12 bits). Two solids with different numbers

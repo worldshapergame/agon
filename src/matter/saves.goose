@@ -12,7 +12,7 @@ import world;
 namespace matter;
 
 let SAVE_MARK: u32 = 0x54414d41;               // "AMAT"
-let SAVE_VERSION: u32 = 6;                     // 6: loose pieces of the world that are matter. 5: every solid has a number that says which piece it belongs to. 4: light sensors take turns, so whose turn it is and what they said last belong to it
+let SAVE_VERSION: u32 = 7;                     // 7: the ground is that of the world. 6: loose pieces of the world that are matter. 5: every solid has a number that says which piece it belongs to. 4: light sensors take turns, so whose turn it is and what they said last belong to it
 let PATIENCE: i32 = 64;                        // so many questions without an answer, then it waits for the chip
 
 // ── What else belongs to it ─────────────────────────────────────────────────────────────
@@ -21,13 +21,15 @@ struct Block { from: u64 = 0, bytes: u64 = 0 }                     // of the buf
 fn save_blocks(m: const Matter&, out: Block[>..]&) { out.push(Block { from: MOST as u64 * 112, bytes: m.ties_sent as u64 * TIE as u64 * 4 }); }             // which parts of links[] must come back. It may only depend on the values below
 fn save_more(m: const Matter&, out: u8[>..]&) { save_list(out, m.ties);  save_put(out, m.ties_sent);  save_list(out, m.names);
     save_put(out, m.tells);  save_put(out, m.mirror_tick);  save_list(out, m.mirror_rows);  save_list(out, m.mirror_keys);  save_list(out, m.told);  save_list(out, m.told_later);  save_list(out, m.lamps);  save_list(out, m.lit);  save_list(out, m.shone);
-    save_list(out, m.strokes);  save_put(out, m.pieces);  save_list(out, m.loose);  save_list(out, m.heard);  save_put(out, m.shapes_near); }                  // values of the processor
+    save_list(out, m.strokes);  save_put(out, m.pieces);  save_list(out, m.loose);  save_list(out, m.heard);  save_put(out, m.shapes_near);
+    save_put(out, m.land);  save_put(out, m.world_is);  save_put(out, m.world_orders);  save_put(out, m.world_sum); }                  // values of the processor
 fn save_more_in(r: binary::Reader&, m: Matter&) -> bool {
     let known = save_list_in(r, m.ties, TIES as i64 * TIE_SENT) && save_get(r, m.ties_sent) && m.ties_sent >= 0 && m.ties_sent as i64 <= m.ties.len / TIE_SENT && save_list_in(r, m.names, 4096)
         && save_get(r, m.tells) && save_get(r, m.mirror_tick) && save_list_in(r, m.mirror_rows, 8 * MOST) && save_list_in(r, m.mirror_keys, REGIONS)
         && save_list_in(r, m.told, 16) && save_list_in(r, m.told_later, 128 * MOST) && save_list_in(r, m.lamps, LAMPS_MOST) && save_list_in(r, m.lit, SENSES) && save_list_in(r, m.shone, SENSES) && m.mirror_rows.len % 4 == 0
         && save_list_in(r, m.strokes, 256) && save_get(r, m.pieces) && m.pieces >= 0 && m.pieces <= PIECES
-        && save_list_in(r, m.loose, LOOSE_MOST) && save_list_in(r, m.heard, 1024) && save_get(r, m.shapes_near) && m.shapes_near >= 0 && m.shapes_near <= m.shapes.len;
+        && save_list_in(r, m.loose, LOOSE_MOST) && save_list_in(r, m.heard, 1024) && save_get(r, m.shapes_near) && m.shapes_near >= 0 && m.shapes_near <= m.shapes.len
+        && save_get(r, m.land) && save_get(r, m.world_is) && save_get(r, m.world_orders) && save_get(r, m.world_sum);
     for t in m.told { if t.first < 0 || t.count < 0 || t.count > 2 * MOST || t.first > m.told_later.len || t.first + t.count * 4 > m.told_later.len { return false; } }
     for a in m.mirror_keys { if a.level < LOWEST || a.level >= LOWEST + LEVELS { return false; } }
     mirror_index(m);

@@ -1,0 +1,63 @@
+#version 450
+// shaders/matter/land.comp (WS4): the ground of the real world, for matter: land, hills, caves, and everything that was built or dug on it. For every new
+// brick, and for all of them when somebody changed the world, it asks WS3's exact distance (shaders/world/edits.glsl) at the 9 x 9 x 9 corners of its cells and
+// keeps that behind the walls. bricks.comp (PASS 2) then finds the walls of each cell from it. A shader of its own, because the exact world is large, and
+// because whoever has no world does not need it.
+// Pieces (doors, loose blocks) are not in it: a loose block that is matter would push against itself. src/matter/loose.goose tells of those that are near.
+// The answer is rounded to 1/65536 cell, so it is the same on every device. What is thinner than two cells (12.5 cm on the finest usual level) can be missed.
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x = 64) in;
+#include "layout.glsl"
+#define WORLD_GROUP
+#define L_TABLE W_L_TABLE
+#define W_AIR W_NO_PIECE
+#define W_BLOCK W_IS_BLOCK
+#define W_FIRST W_IS_FIRST
+#include "../world/edits.glsl"
+#undef W_FIRST
+
+uvec2 far_word(int region, int i) { return uvec2(uint(region_word(region, i)), uint(region_word(region, i + 1))); }
+void main() {
+    int i = int(gl_WorkGroupID.x), t = int(gl_LocalInvocationIndex);
+    if (i >= BRICKS || i >= int(work[W_LIVE + side()])) return;
+    int slot = int(work[W_LIVES + side() * BRICKS + i]);
+    if (slot == 0 || ((brick[slot * BRICK + 1].w & 1u) == 0u && (flag_ & 1) == 0)) return;
+    uint key = brick[slot * BRICK].x;
+    int region = int(key >> 15), level = region_level(region) + LOWEST;
+    // The corner of the brick: whole cells of level 0, and 1/32768 of one
+    uvec3 lo; ivec3 hi, sub;
+    for (int a = 0; a < 3; a++) {
+        uvec2 at_ = w_plus(w_left(far_word(region, a == 0 ? 44 : a == 1 ? 46 : 38), 5), uvec2(key >> (10 - 5 * a) & 31u, 0u));      // in bricks
+        int e = level + 3;
+        uvec2 whole = e >= 0 ? w_left(at_, e) : w_right(at_, -e);
+        lo[a] = whole.x; hi[a] = int(whole.y);
+        sub[a] = e >= 0 ? 0 : int(at_.x & ((1u << -e) - 1u)) << (15 + e);
+    }
+    world_find(world_frame(lo, hi, sub, level));
+    WMix m[18];                                         // up to two columns of nine places above each other
+    int columns = t < 17 ? 2 : 1;
+    bool first = true, ground = true;
+    do {
+        world_ready();
+        if (first) for (int k = 0; k < columns * 9; k++) { int c = t + k / 9 * 64; m[k] = world_start(vec3(float(c / 9), float(k % 9), float(c % 9))); }
+        first = false;
+        if (ground) {
+            WCursor c = w_more;                         // as world_apply does it, but only up to the first piece
+            w_seen_at = 0;
+            for (int n = 0; ; n++) {
+                WItem o;
+                if (n < w_item_count) o = w_items[n];
+                else if (w_item_count < W_ITEMS || !w_next(w_frame, c, o)) break;
+                if ((o.kind & W_FRESH) != 0u) { ground = false; break; }
+                for (int k = 0; k < columns * 9; k++) { int q = t + k / 9 * 64; w_mix_in(m[k], o, vec3(float(q / 9), float(k % 9), float(q % 9))); }
+            }
+            w_end = c;
+        }
+    } while (world_more());
+    for (int k = 0; k < columns * 9; k++) {
+        int c = t + k / 9 * 64, n = c / 9 * 81 + k % 9 * 9 + c % 9;
+        float d = m[k].d > 4.0 ? 4.0 : m[k].d < -4.0 ? -4.0 : m[k].d;
+        uint recipe = m[k].recipe < uint(RECIPES) ? m[k].recipe : 0u;
+        wall[LAND + slot * LAND_ROWS + (n >> 2)][n & 3] = uint(near(d * 65536.0)) << 12 | recipe;
+    }
+}

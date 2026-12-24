@@ -13,6 +13,7 @@ import .sea;
 import .saves;
 import .brushes;
 import .hands;
+import .land;
 import .loose;
 import .feel;
 import .light;
@@ -99,6 +100,8 @@ root struct Matter {
     hands: u32[>..] = [],                      // what is held in this tick: hands.goose
     // loose pieces of the world that are matter now, what the chip said about them and is not used yet; how many of `shapes`, the last ones, are ground that was found around them: loose.goose
     loose: Loose[>..] = [], heard: Heard[>..] = [], shapes_near: i64 = 0,
+    // the ground is that of the world (land.goose); the state of the world that matter knows: its number, the number of its newest edit, the sum of its edits
+    land: bool = false, world_is: u64 = 0, world_orders: i64 = 0, world_sum: u64 = 0,
     // sensors of this tick, those whose answers are on their way, answers and events that `late` has not given out yet (feel.goose)
     senses: u32[>..] = [], sense_count: i32 = 0, asked: Asked[>..] = [], felt: Felt[>..] = [], happened: Happened[>..] = [], listens: bool = true /* events */, lights: i32[>..] = [] /* the light sensors that this tick calculates */, lit: Lit[>..] = [], shone: Shone[>..] = [] /* all of them, and what they said last: light.goose */,
     lit_by: f64[>..] = [], lit_since: i64 = 0 /* since then neither matter, sun nor sky changed */, light_runs: i64 = 0 /* light sensors calculated so far: what they cost */, lamps: Lamp[>..] = [] /* by id: light.goose */,
@@ -189,6 +192,7 @@ fn step(m: Matter&, w: const world::World&, tick: i64, acts: const Acts&, senses
     told_follow(m, tick - 5);                  // the same for who never asks for `late`
     brushes_take(m, tick, acts.brushes);
     loose_follow(m, tick - 5);
+    land_follow(m, w);
     loose_take(m, w, acts.joints);
     hands_take(m, w, acts.joints);
     senses_take(m, tick, senses);

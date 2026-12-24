@@ -318,6 +318,37 @@ void main() {
 #endif
 
 #if PASS == 2
+// The ground is what the list of shapes says (walls.glsl), and the real world, if there is one: land.comp has asked it at the corners of the cells. Between them it is
+// read off in a straight line. Outside of the brick it goes on as at its rim: a wall there is known by how far it is.
+shared float land_[729];
+bool land_there = false;
+int land_slot;
+vec3 land_corner;
+float land_size;
+float land_of(ivec3 c) { return land_[c.x * 81 + c.y * 9 + c.z]; }
+Ground land_at(vec3 p) {
+    vec3 q = exact_rcp(land_size) * (p - land_corner);
+    vec3 i = vec3(q.x < 0.0 ? 0.0 : q.x > 8.0 ? 8.0 : q.x, q.y < 0.0 ? 0.0 : q.y > 8.0 ? 8.0 : q.y, q.z < 0.0 ? 0.0 : q.z > 8.0 ? 8.0 : q.z);
+    ivec3 c = ivec3(i.x >= 8.0 ? 7 : int(i.x), i.y >= 8.0 ? 7 : int(i.y), i.z >= 8.0 ? 7 : int(i.z));
+    vec3 f = i - vec3(c);
+    float a0 = land_of(c), a1 = land_of(c + ivec3(1, 0, 0)), b0 = land_of(c + ivec3(0, 1, 0)), b1 = land_of(c + ivec3(1, 1, 0));
+    float c0 = land_of(c + ivec3(0, 0, 1)), c1 = land_of(c + ivec3(1, 0, 1)), d0 = land_of(c + ivec3(0, 1, 1)), d1 = land_of(c + ivec3(1, 1, 1));
+    float a = a0 + f.x * (a1 - a0), b = b0 + f.x * (b1 - b0), g = c0 + f.x * (c1 - c0), h = d0 + f.x * (d1 - d0);
+    float s = a + f.y * (b - a), r = g + f.y * (h - g), d = s + f.z * (r - s);
+    vec3 out_ = q - i;
+    if (out_ != vec3(0.0)) {
+        float gx0 = (a1 - a0) + f.y * ((b1 - b0) - (a1 - a0)), gx1 = (c1 - c0) + f.y * ((d1 - d0) - (c1 - c0));
+        d = d + (out_.x * (gx0 + f.z * (gx1 - gx0)) + out_.y * ((b - a) + f.z * ((h - g) - (b - a))) + out_.z * (r - s));
+    }
+    int n = (c.x + (f.x > 0.5 ? 1 : 0)) * 81 + (c.y + (f.y > 0.5 ? 1 : 0)) * 9 + c.z + (f.z > 0.5 ? 1 : 0);
+    return Ground(d >= 3.99 ? 1.0e6 : d * land_size, int(wall[LAND + land_slot * LAND_ROWS + (n >> 2)][n & 3] & 4095u));
+}
+Ground ground_here(vec3 p, int first, int count) {
+    Ground g = ground_at(p, first, count);
+    if (land_there) { Ground l = land_at(p); if (l.d < g.d) g = l; }
+    return g;
+}
+#define ground_at ground_here
 shared uint beside[27], around[27], above[27], high_[27], low_[27];      // the brick itself and its neighbours: numbers, what goes on there, and what goes on around it on the coarser level
 // Is this plane a face of the ground in front of this cell? Not when there is no ground behind its foot (the point of the plane nearest
 // to the middle of the cell): what was dug away right up to an old face leaves a sheet without thickness there, and the distance to it is
@@ -381,6 +412,10 @@ void look_for_walls(int slot, int region, ivec3 b, int cell, int first, int coun
         if (k == 0) recipe = g.recipe;
         if (have < 3) have++;
     }
+    if (have == 0 && land_there && land_of(cell_local(cell)) < -3.5) {                   // deep in the ground, where no surface is near: the way out is up
+        have = 1; found_[0] = vec3(0.0, 1.0, 0.0); far_[0] = -4.0;
+        recipe = land_at(middle).recipe;
+    }
     uvec2 plane[3];
     for (int k = 0; k < 3; k++) {
         plane[k] = uvec2(0u, 32767u);
@@ -426,6 +461,10 @@ void main() {
     bool ground = (flag_ & 1) != 0;                     // the ground changed: look again everywhere
     int shapes = int(rule[R_HEAD + 4].x), first = int(rule[R_HEAD + 4].y);
     float size = level_of(region_level(region)).cell * 16.0;
+    land_there = (flag_ & HAS_LAND) != 0 && (is_new != 0u || ground);
+    land_slot = slot; land_size = size; land_corner = region_origin(region) + size * vec3(b * 8);
+    if (land_there) for (int n = t; n < 729; n += 64) land_[n] = float(int(wall[LAND + slot * LAND_ROWS + (n >> 2)][n & 3]) >> 12) * P16;
+    barrier();
     for (int k = 0; k < 8; k++) {
         int cell = t * 8 + k;
         if (is_new != 0u || sweep == 0u) list[slot * 512 + cell] = list[CELLS + slot * 512 + cell] = list[2 * CELLS + slot * 512 + cell] = stamp_of(run_, EMPTIED);

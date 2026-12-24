@@ -87,7 +87,13 @@ void main() {
     int region = region_of(state[value_of(i, 6)].y);
     float size = level_of(region_level(region)).cell * 16.0;
     uvec4 shapes = rule[R_HEAD + 4];
-    if ((sum[cell_of(i)].x >> eighth_of(pos) & 1) == 0 && ground_at(region_origin(region) + size * (vec3(pos) * P20), int(shapes.y), int(shapes.x)).d > 0.1 * size) return;
+    bool room = (sum[cell_of(i)].x >> eighth_of(pos) & 1) == 0 && ground_at(region_origin(region) + size * (vec3(pos) * P20), int(shapes.y), int(shapes.x)).d > 0.1 * size;
+    if (room && (flag_ & HAS_LAND) != 0) {              // the world is not in that list, but its walls are known already
+        Planes w = walls_of(cell_of(i));
+        vec3 f = vec3(pos & 1048575) * P20;
+        for (int k = 0; k < w.have; k++) if (wall_far(wall_in(w, k), f) < 0.1) room = false;
+    }
+    if (room) return;
     state[value_of(i, 6)].x = 0;
     at[i].w = IS_GONE;
 #endif

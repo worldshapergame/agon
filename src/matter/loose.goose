@@ -101,7 +101,7 @@ fn loose_begin(m: Matter&, w: const world::World&, id: u32, p: const world::Piec
     var fits: f64 = 1.0;                       // what is lost or won by whole bits is put into their weight: the weight of the piece is right
     for a in 0..3 { fits = fits * (long[a] / (count[a] * h)); }
     let base = fine_place(p.at);
-    l.piece = if m.pieces >= PIECES { 1 } else { m.pieces + 1 };
+    l.piece = next_piece(m);
     var some: i64 = 0;  var key = core::RegionKey { level: level as! i8 };  var slot: i32 = -1;
     let wide = cell_of_level(level) * 16.0;    // one cell, in cells of level 0
     for i in 0..count[0] { for j in 0..count[1] { for k in 0..count[2] {
@@ -231,6 +231,7 @@ fn loose_ground(m: Matter&, w: const world::World&) {
     var all: world::Edit[>..] = [];
     for &l in m.loose {
         if all.len >= GROUND_MOST { break; }
+        if m.land { break; }                   // the world itself is the ground (land.goose)
         let e = land_under(w, l.at);
         var known = false;
         for &o in all { known = known || world::same_edit(o, e); }
