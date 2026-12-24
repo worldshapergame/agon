@@ -57,9 +57,8 @@ computer had become slower: 0.0.18 itself showed 75 to 109 ms, then 183 to 252, 
 
 ### State
 
-- **Landing stopped by me, 2026-12-24 05:47 UTC; nothing of mine landed.** It started at 05:43 on the agreed base 0.0.24 (`f466a0e`). At 05:45:50 WS2 landed 0.0.25 (`194cff6`: the page *Licences* shows TinyCC and glslang); their
-  landing had begun at 05:20, before the agreement. The owner's rule was: if the base looks different, stop. Two checks had passed (`contracts`, `layouts`), no real test had begun. 0.0.25 changes no file that calculates a tick, and
-  a trial merge with this branch has no conflict (`git merge-tree`); it is **not merged yet**. Next: the owner's word, then `python3 scripts/land.py`
+- **Landing, 2026-12-24.** A first one was stopped at 05:47 UTC, because the base moved from 0.0.24 to 0.0.25 (`194cff6`) while it ran. The second one began at 05:50 on `194cff6`, merged here without a conflict. If
+  `freebuff-base` has a commit "Agon v0.0.26: WS1: …", it went in: with everything of WS1 since 0.0.18. New rule of the owner: no chat starts a landing until the one before it has fully finished
 - **0.0.18 (`7b5dc58`), 0.0.23 (`31e3a28`), 0.0.24 (`f466a0e`) and 0.0.25 (`194cff6`) calculate a tick with the same files, byte for byte** (`git diff` over `shaders/common/check`, `src/gfx`, `src/main/check.goose`, `native/vk`,
   `native/exact`). So a difference between them is the computer, never the game. After the landing measure them beside it in one run
 - **The Xiaomi shows no picture after *Start*** (owner, 2026-12-24). To cure by WS1 together with WS6; until then no numbers come from it. Every number from the virtual phone is graphics in software. Order of landings after this one: WS8, WS4, WS6
@@ -67,9 +66,7 @@ computer had become slower: 0.0.18 itself showed 75 to 109 ms, then 183 to 252, 
   `if LAND { render::reload(r, d); render::dress(r, w, m, d); }` in `reload_all` of `src/main/game.goose`. **Not in yet, because it does not compile yet:** `render::dress` comes with the renderer of WS6 (branch
   `freebuff/d4565e630e4e1c82f33b4191`, which has both lines already). `LAND` stays `false` until that has landed, then WS4 with number 0 kept for air. After WS4: `stuff.rules = matter::Rules { .. };` in `src/main/check.goose`
 - **Patches of others:** WS8's `ws8-for-ws1-rest.patch` and `ws8-names-over-heads.patch` are in my branch; WS2 landed its two itself (0.0.23, merged here): **code of mods runs in the normal game**
-- **Nothing newer than 0.0.18 of mine is in the base,** so `Agon-v0.0.24.apk` does not have these cuts. Three landings passed every test they reached; each time the base had moved into the same lines. 0.0.24 is merged here
-  without a conflict, and its `land.py` lands exactly what it has tested. **Next step: land** (about 20 minutes, nobody else landing meanwhile). Of the merged state only `contracts`, `check_docs`, `gfx/check` and the check on
-  the virtual Android 11 have run, not all tests
+- **Before 0.0.26 nothing of WS1 newer than 0.0.18 was in the base:** `Agon-v0.0.25.apk` and older ones do not have the quicker first start and the cuts of the tick
 - **The hooks of WS8 are in** (`ws8-for-ws1.patch`): *Join*, *Play together*, the card at the door, short news, the way back into the own world
 - **Speed, before and after, on the virtual Android 11:** a first start moves after 1.6 s instead of 24.0, a second one after 2.5 instead of 5.0. Every device waited for the two largest shaders of the game, for a land
   that nobody sees yet (`LAND = false`). WS3 found the same and landed `world::warm`; both are joined. **The tick is as it was:** its arithmetic is near the floor of the law, and the virtual phone
