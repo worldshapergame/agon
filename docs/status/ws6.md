@@ -1,6 +1,6 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 00:28 UTC)
+## Handover (read this first; refreshed 2026-12-24, 00:38 UTC)
 
 | Number (all run on 2026-12-23 and 24) | Before this chat's work of the evening | Now |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 | the same, the darkest 3 of 100 places: light | 0.948 / 0.926 at 00:03 | 0.971 / 0.994 |
 | Render tests | 8 of 8 | 8 of 8 |
 
-- **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`8715c3b`, v0.0.16) is merged into it
+- **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`141e64b`, v0.0.17) is merged into it
 - **Landed:** everything up to 17:17. **Not landed:** what came after `cdebc75`: sharp caustics, cheap rays, water
 - **Done in this chat, and checked**
   - **Rays cost 4.2 and 4.4 ms instead of 8.0 and 7.7** (two views, 1.7 m and 60 m above the ground). For the first time these are real rays: this
@@ -43,7 +43,7 @@
   - **Lines of light under water are sharp** (earlier today): 0.980 of them in the right places in still water, 0.912 in moving water (1 is perfect)
 - **Not in these milliseconds:** waiting for memory outside the chip; a view full of water. That one costs 0.5 to 0.9 ms more, so it may go over 8.2
   (reckoned from single counts, not run). **No phone was measured**
-- **Not there yet from others** (looked at 23:48): WS2's data layer and WS3's `trace.glsl` are not in `freebuff-base`
+- **Not there yet from others** (looked at 00:36 on 2026-12-24, v0.0.17): WS2's data layer and WS3's `trace.glsl` are not in `freebuff-base`
 - **Next, in this order**
   1. See the picture in the running app and on a phone, with the real milliseconds of every pass (`gfx::times`), as soon as the app shows it
   2. When WS2's data layer is there: the body of `read_light` in `src/render/light.goose` becomes `return data::item(d, "light", name, v);`
