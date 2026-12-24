@@ -1,27 +1,38 @@
 diff --git a/tests/mods/whole_phone_together_test.py b/tests/mods/whole_phone_together_test.py
-index 2adc503e..1f2f5d70 100644
+index 2adc503e..f606b548 100644
 --- a/tests/mods/whole_phone_together_test.py
 +++ b/tests/mods/whole_phone_together_test.py
-@@ -31,8 +31,8 @@ def page(ben, wanted, seconds=40):
+@@ -31,8 +31,11 @@ def page(ben, wanted, seconds=40):
          elif ben.has('Cancel'):                                     # the page is open, the world is still arriving
              end = time.time() + 0.2
          else:
--            ben.game.key('Escape')
++            # Back opens the quick menu. Once more, in that menu, it leaves the game (UI_SPEC.md §4.5). A key is never lost, but the first pictures of a world may keep it
++            # waiting for half a minute without a graphics chip: so press once, and wait for the menu.
+             ben.game.key('Escape')
 -            end = time.time() + 1.5
-+            ben.answer(lambda: ben.game.key('Escape'))              # Back opens the quick menu. Once more, in that menu, it leaves the game (UI_SPEC.md §4.5): so wait for the menu
++            ben.until(lambda: ben.has(wanted) or ben.has('Play together') or ben.has('Cancel'), 'the menu', seconds)
 +            end = time.time() + 0.2
          while time.time() < end and not ben.has(wanted) and not (ben.has('Cancel') and end - time.time() > 0.2):
              time.sleep(0.05)
      return taps, time.time() - begun, two.shown(ben.game.lines[first:])
-@@ -90,9 +90,8 @@ def main():
+@@ -65,7 +68,7 @@ def main():
+         ana.until(lambda: ana.has('Stop sharing'), 'an open world')
+         well('Ana, on the computer, plays with two mods and opens her world', True, two.sees(ana))
+ 
+-        taps, took, pages = page(ben, 'Address')
++        taps, took, pages = page(ben, 'Address', 80)
+         well('the page Play together opens on the phone after', taps == 1, taps, f'tap, {took:.1f} s')
+         x, y = ben.has('Address')
+         ben.game.tap(x, y + 12)
+@@ -90,9 +93,8 @@ def main():
          print(f'  right after the world arrived: "Play together" was tapped {taps} times in {took:.1f} s; the phone showed: {pages}', flush=True)
          again = []
          for _ in range(5):
 -            while ben.has('Leave') or ben.has('Play together'):
 -                ben.game.key('Escape')
 -                time.sleep(0.6)
-+            while ben.has('Leave'):                                 # not also in the quick menu: there Back leaves the game (UI_SPEC.md §4.5), and no page comes any more
-+                ben.answer(lambda: ben.game.key('Escape'))
++            ben.game.key('Escape')                                  # once: in the quick menu, which comes now, Back leaves the game (UI_SPEC.md §4.5)
++            ben.until(lambda: not ben.has('Leave'), 'the page closed', 40)
              again.append(page(ben, 'Leave')[0])
          well('later "Play together" opens its page at the first tap, five times:', again == [1] * 5, *again)
          ben.picture('together-guest')

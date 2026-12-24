@@ -2,7 +2,43 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 11:38 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 12:15 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: the lane is WS3, WS2, WS4; then merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+
+### Where it stands, 2026-12-24, 11:38 to 12:38 UTC (no landing in this turn)
+
+| Job | State |
+| --- | --- |
+| Merge of v0.0.29 (`dc95afe`, WS6) | **done, `1a9cf8d`.** Exactly the five conflicts that were predicted, nothing else. In `native/vk/vk_pipeline.c`, `tests/render/store_test.c`, `.goose` and `THIRD_PARTY.md` I took mine: WS6's side of each is byte for byte an older state of my own file (compared by hash with `8e23b9b`, `a3a942f`, `2967726`), so nothing of WS6 is lost. `images/INDEX.md` was made again by the tool. `platform/sources/` and `agonmod-source-v0.0.28.zip` go: `artifacts/` holds the same source for 0.0.23 to 0.0.28 |
+| WS6's repair in `native/platform/window.c` | **in, the file is byte for byte WS6's.** Seen on the virtual phone in the merged state (12:10 UTC): Home button while playing; 4 s later the world's file is still the old one, at 7 s it is written (5.6 s after Home, 5,648 to 8,368 bytes), nothing is drawn meanwhile, and 20 s later the game is back with the land (picture `images/*-android16-merged-0029-back-after-home-button.png`). Plain v0.0.28, tried the same way: it drew on behind the home screen (29 pictures in 5 s, by its own log), and the file was not written within the 4 s I looked |
+| `whole_phone_together` on plain v0.0.28 | **fails there, too: two times of two, at the same line.** So it is WS2's test and goes to them, with the evidence below and a patch. The game does what `UI_SPEC.md` says |
+| "Not tested" counted as passed | **closed, `a337a00`.** It is counted by itself, named in the last line, and the exit code is 3, so `land.py` lands nothing |
+| Tests on the phone | **one after the other, at the end, beside nothing else.** `test.py` switches a virtual phone on at the beginning, while the other tests run, and off at the end |
+| All tests on the merged state | a part runs since 12:15 UTC |
+
+**What the gap means for older numbers.** `mods/whole_phone` and `mods/whole_phone_together` are in the base since 0.0.24. Every whole run since then that had no phone on counted two too many: "139 tests, all passed" was 137 passed and 2 not tested. That holds for the runs of all chats, not only for mine. All other tests were looked at for a way out before their end:
+
+- Six tests of mine (`app/check`, `desktop`, `lost`, `shell`, `taps`, `audio/game`) and WS2's `mods/whole`, `mods/whole_together` leave at once where there is no Linux. All our runs are on Linux, so there they really tested. They say "not tested: " now
+- `session/crash_test.goose:65` (WS8) leaves where a second process cannot be started, with other words. On Linux it runs. **For WS8:** let it print `not tested: ` there
+- Some tests do less when a variable is set (`AGON_ONLY`, `AGON_LOOK` and others). A whole run takes these variables away now, and says so
+- `app/runner` is new: small tests of its own, played by the real `test.py`. Four old faults, put back on purpose, were each noticed: "not tested" as passed, exit code 0 for it, phone tests side by side, a phone that stays on
+
+**Why `whole_phone_together` failed: the test leaves the game by itself.** The menu is not lost, as I wrote at 11:38; the game is not in front any more.
+
+- **Plain v0.0.28** (`git archive c58c7d9`, built from nothing in a folder of its own; `vk_pipeline.c`, `save.goose`, `window.c` and the test compared by hash with the commit): **failed two times of two**, 12:01 and 12:03 UTC, at the same line with the same words as with my work (two of two, 11:33 and 11:37)
+- **At the failure Android's home screen is in front** (`com.android.launcher3`), in both runs. What the test pressed, seconds after its beginning (12:01):
+
+| s | Pressed | Buttons afterwards |
+| --- | --- | --- |
+| 68.8 | *Play together* | the page opens: *Leave* … |
+| 70.2 | Back | the quick menu comes |
+| 71.8 | **Back, in the quick menu** | **the game leaves the screen.** `UI_SPEC.md` §4.5 wants it so: "from menu → background the app", and `src/app/app.goose:103` does it |
+| 77.8 to 111.5 | Back, 17 times | nothing: they go to the home screen |
+
+- The loop of the test presses Back as long as *Play together* is there, and that button is in the quick menu. On the computer the same key (Escape) only closes the menu, so there the test is right. `whole_phone_test.py` knows this and takes the cross
+- **No record says that this test ever passed.** `docs/status/ws2.md` line 175 names "Playing together on Android" among the things that were not tested. With no phone on, it counted as passed: the gap above
+- **For WS2: [`ws1-for-ws2.patch`](ws1-for-ws2.patch)**, two places in the test, and a missing folder that hid the real message behind a `FileNotFoundError`. I did not put it into their files. **With the patch on the merged code** (12:15) the fault is gone: *Play together* opens at the first tap, five times of five. Two earlier forms of the patch were not good enough, both because they pressed Back a second time: after a first start the software driver kept the game waiting for 35 s, and the list of players changed the buttons in the wrong moment
+- **Behind it a second one shows up, never reached before:** `both see the same number, two seconds apart at most: 2113 1683`. The phone sees the number of the computer 430 ticks late, 7 s. One run, with a compiler beside it. My guess, not proven: the virtual phone needs 45.6 ms for a tick that may take 16.7, so it falls behind. **For WS2 and WS8:** shall a slow guest skip, or may the test be milder on a phone without a graphics chip?
+- **My first plain run (12:00) does not count:** my own recorder had cut the waiting time of the test from 40 to 20 s
 
 ### Where it stands, 2026-12-24, 10:37 to 11:37 UTC (no landing in this turn)
 
@@ -13,7 +49,7 @@ Last update: 2026-12-24 11:38 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS
 | The store when the driver hands back nothing | **done, tested:** nothing is written any more when the driver hands back up to 64 bytes. Before 163 ms in one start (middle; up to 2,720), now 1 to 2.5 ms. Table below |
 | Ready to land | **both commits are in, on 0.0.28.** `2967726` (source of TinyCC inside every APK): in, `git merge-base --is-ancestor 2967726 HEAD`. WS8's `07182ec` (worlds of 0.0.27 open again): in as `cc8672c`, the same three files, taken with `cherry-pick -x`; `tests/session/save` has the case.<br>**After WS6 has landed** I merge the base: in `native/vk/vk_pipeline.c`, `tests/render/store_test.c` and `.goose` take mine (theirs is byte for byte the form I began from), in `THIRD_PARTY.md` mine, too, `platform/sources/` goes (it is in `artifacts/` now), `images/INDEX.md` is made by the tool. Then all tests again, then land. WS6 (`6b2cfc9d`) has both commits, WS3 (`eb9beeb4`) neither, looked at 10:56 UTC |
 
-**Open fault: "the menu does not come back on the phone of the guest"** (`mods/whole_phone_together`, a phone joins a world of the computer). The phone joins, gets the mods, sees the counter and opens *Play together* the first time. Then the test closes the page and opens it again, five times in a row. In one of these the menu does not come for 40 s, though the test presses Back again and again (`"Leave" does not come; there are ['Say hello', 'x']`). The world goes on meanwhile: the counter still arrives, and pictures are drawn.
+**Solved at 12:03, see above: the test leaves the game by itself.** What I wrote at 11:38 about "the menu does not come back on the phone of the guest" (`mods/whole_phone_together`, a phone joins a world of the computer). The phone joins, gets the mods, sees the counter and opens *Play together* the first time. Then the test closes the page and opens it again, five times in a row. In one of these the menu does not come for 40 s, though the test presses Back again and again (`"Leave" does not come; there are ['Say hello', 'x']`). The world goes on meanwhile: the counter still arrives, and pictures are drawn.
 
 - **Not known:** the cause, and whether it also happens on v0.0.28 without my changes. Those are `native/vk/vk_pipeline.c` and WS8's one line in `src/session/save.goose`; neither has to do with the menu, but that is no proof
 - **Next, before any landing:** the same test on plain `c58c7d9`. If it fails there too, it goes to WS2, whose test it is (`24c770f7`)
