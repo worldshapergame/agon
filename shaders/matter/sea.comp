@@ -161,7 +161,7 @@ void main() {
     // much too low that the sea streams in faster than what counts as calm, the shore stays awake.
     vec3 way;
     float depth = window_depth(sides, vec3(size), vec3(c) + 0.5);
-    int trickle = sea_runs(w, window_side(sides, vec3(size), vec3(c) + 0.5, depth, way)) > -MOVES_TOGETHER * 0.0027777778 * float(here.every) ? 1 : 0;
+    int trickle = sea_runs(w, window_side(sides, vec3(size), vec3(c) + 0.5, depth, way)) > -MOVES_TOGETHER * STEP_TIME * float(here.every) ? 1 : 0;
     for (int turn = 0; turn < 2; turn++) {              // first what has to be here, then what of it is missing
         if (turn == 1 && !all_ && missing <= 2560) break;
         for (int e = 0; e < 8; e++) {

@@ -179,10 +179,10 @@ float larger(vec3 v) { v = abs(v); return v.x > v.y ? (v.x > v.z ? v.x : v.z) : 
 vec3 speed_tied(int s, ivec4 g, Level here) {
     int region = region_of(g.y);
     ivec3 was = link[TIES + tie_of(g.w) * TIE + TIE_WAS].xyz, now = state[s].xyz + (ivec3(region_key(region, 0).x, region_key(region, 1).x, region_key(region, 2).x) << 28);
-    return (0.16666667 * float(here.every)) * (vec3(now - was) * P20);
+    return (60.0 * STEP_TIME * float(here.every)) * (vec3(now - was) * P20);
 }
 bool moves(int s, ivec4 g, int level, Level here) {
-    float most = MOVES_ALONE * 0.0027777778 * float(here.every);                       // cells per step
+    float most = MOVES_ALONE * STEP_TIME * float(here.every);                       // cells per step
     if (tied(g.w)) return calm_of(g.z) == 0 || larger(speed_tied(s, g, here)) > most;
     if (calm_of(g.z) == 0 || larger(speed_now(s, here, 1.0)) > 2.0 * most + here.weight) return true;
     Law l = law_load(level, recipe_of(g.y));
@@ -193,7 +193,7 @@ void creeps(int home, int s, ivec4 g, Level here) {
     int q = W_STIR + home * 4;
     atomicAdd(work[q + 3], 1u);
     vec3 v = tied(g.w) ? speed_tied(s, g, here) : speed_now(s, here, float(state[s].w) * P22);
-    if (larger(v) < 0.25 * MOVES_TOGETHER * 0.0027777778 * float(here.every)) return;
+    if (larger(v) < 0.25 * MOVES_TOGETHER * STEP_TIME * float(here.every)) return;
     ivec3 sum_ = near(v * 4194304.0);
     for (int a = 0; a < 3; a++) if (sum_[a] != 0) atomicAdd(work[q + a], uint(sum_[a]));
 }
@@ -224,7 +224,7 @@ void main() {
     float size = here.cell * 16.0, wish = wanted(region_origin(region) + size * (vec3(pos) * P20));
     if ((flag_ & HAS_SEA) != 0 && sea_took(pos, g, region, level, size, rests, wish)) { state[s + 96].x = 0; return; }
     float ratio = wish * exact_rcp(size);
-    float reach = fastest_of(state[s + 16].xyz) * float(6 / here.every) + 2.5, a = (ratio - 1.875) * 8.0;
+    float reach = fastest_of(state[s + 16].xyz) * float(STEPS / here.every) + 2.5, a = (ratio - 1.875) * 8.0;
     if (reach > 7.9) reach = 7.9;
     uint flags = uint(level) | IS_ALIVE, does = rests ? 0u : AWAKE_HERE | (moves(s, g, level, here) ? MOVES_HERE : 0u);
     // What it will cost once it has joined or split as far as is wanted here. The budget number follows this, not what is
@@ -232,7 +232,7 @@ void main() {
     int later = level;
     float still_ = ratio;
     while (still_ > 2.12 && later < level + 3 && later < LEVELS - 1) { still_ = still_ * 0.5; later++; }
-    uint costs = uint(6 / level_of(later).every) * 512u >> uint(3 * (later - level));
+    uint costs = uint(STEPS / level_of(later).every) * 512u >> uint(3 * (later - level));
     uint split_ = level > 0 ? costs_split(level) : costs;
     atomicAdd(found[F_WANT], ratio < 0.94 ? split_ : costs);
     atomicAdd(found[F_LESS], ratio < 1.0 ? split_ : costs);
@@ -291,7 +291,7 @@ void main() {
     int q = W_STIR + int(head.z) * 4, count = int(work[q + 3]);
     if (count > 0) {
         vec3 all_ = vec3(float(int(work[q])), float(int(work[q + 1])), float(int(work[q + 2]))) * P22;
-        float most = MOVES_TOGETHER * 0.0027777778 * float(level_of(region_level(region)).every) * float(count) * ((m & TIED_HERE) != 0u ? MOVES_TIED : 1.0);
+        float most = MOVES_TOGETHER * STEP_TIME * float(level_of(region_level(region)).every) * float(count) * ((m & TIED_HERE) != 0u ? MOVES_TIED : 1.0);
         if (exact_dot(all_, all_) > most * most) atomicOr(work[table_at(side(), int(head.z)) + 2], MOVES_HERE);
         for (int a = 0; a < 4; a++) work[q + a] = 0u;
     }

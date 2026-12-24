@@ -633,7 +633,7 @@ void main() {
     if (step_ % here.every != 0) return;
     if ((place.w & IS_STILL) != 0u) {                   // it is held: it only carries the others
         int next = step_ + here.every;
-        if (next >= 6) return;
+        if (next >= STEPS) return;
         Bit o = bit_load(i);
         announce(i, o, place, law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16), level, here, next);
         return;
@@ -695,7 +695,7 @@ void main() {
     }
     float follow = 1.0;                                 // a thin layer of slow water keeps the volume that it remembers: what the grid measures there is wrong by a little, and would drive it up the beach
     if (l.shape == 0.0 && l.drag == 0.0) {
-        float steps = 0.0027777778 * float(here.every), most = STILLS_BELOW * steps, k = 1.0 - exact_dot(v, v) * exact_rcp(most * most);
+        float steps = STEP_TIME * float(here.every), most = STILLS_BELOW * steps, k = 1.0 - exact_dot(v, v) * exact_rcp(most * most);
         if (k > 0.0) { v = v - (STILLS * steps * k) * v; follow = slope.w < 0.7 ? 1.0 - 0.9 * k : 1.0; }
     }
 #if SEA == 1
@@ -749,6 +749,6 @@ void main() {
     bit_store(i, o);
     if (EDGE == 1) at[i] = place; else at[i].x = place.x;         // the rest did not change, so it does not have to wait in slow memory
     int next = step_ + here.every;
-    if (next < 6) announce(i, o, place, l, level, here, next);
+    if (next < STEPS) announce(i, o, place, l, level, here, next);
 }
 #endif

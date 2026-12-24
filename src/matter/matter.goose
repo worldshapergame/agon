@@ -176,7 +176,7 @@ fn late(m: Matter&, tick: i64, out: Late&) -> bool {
 }              // [session] what the GPU found out in tick - LATE; false: still on the way
 fn step(m: Matter&, w: const world::World&, tick: i64, acts: const Acts&, senses: const Sense[:], most_awake: i32) {     // [session] six steps of 1/360 s, solids too
     m.now = tick;
-    m.limit = most_awake * 6;                  // a particle of the size of a cell of 6 cm acts six times in a tick
+    m.limit = most_awake * STEPS;                  // a particle of the size of a cell of 6 cm acts six times in a tick
     m.steady = true;
     if m.begun { budget_follow(m, tick);  areas_follow(m, tick); }
     told_follow(m, tick - 5);                  // the same for who never asks for `late`

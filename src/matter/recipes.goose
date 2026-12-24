@@ -12,7 +12,8 @@ let STIFFEST: f64 = 1.5;                       // more shape than this per step 
 let AIR_PRESSURE: f64 = 101325.0;
 let BURN_TICKS: f64 = 36000.0;                 // a particle of 3 cm with all the air it wants burns for ten minutes in nature
 
-fn steps_of(level: i32) -> i32 { return if level <= 0 { 6 } else if level <= 2 { 3 } else { 1 }; }   // per tick
+let STEPS: i32 = 6;                            // of a tick, on the finest levels: shaders/matter/layout.glsl
+fn steps_of(level: i32) -> i32 { return if level <= 0 { STEPS } else if level <= 2 { 3 } else { 1 }; }   // per tick
 fn cell_of_level(level: i32) -> f64 {          // metres
     var h: f64 = 0.0625;
     for i in 0..level { h = h * 2.0; }

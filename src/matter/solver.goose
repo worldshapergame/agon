@@ -313,7 +313,7 @@ fn rules_write(m: Matter&, tick: i64) {
     for i in 0..LEVELS {
         let level = i + LOWEST;
         let up = speed_of(level) / speed_of(level + 1);
-        w.push((6 / steps_of(level)) as u32);  push_real(w, cell_of_level(level) as f32);  push_real(w, speed_of(level) as f32);  push_real(w, weight_of(level, m.rules.gravity) as f32);
+        w.push((STEPS / steps_of(level)) as u32);  push_real(w, cell_of_level(level) as f32);  push_real(w, speed_of(level) as f32);  push_real(w, weight_of(level, m.rules.gravity) as f32);
         push_real(w, up as f32);  push_real(w, (steps_of(level) as f64 / steps_of(level + 1)) as f32);  push_real(w, (1.0 / (up * up)) as f32);  w.push(0);
         for k in 0..8 { w.push(0); }
     }
@@ -489,7 +489,7 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     sea_beside(m, push, 0);
     gfx::barrier();
     let last: i64 = if m.windows.len > 0 { 8 } else { 6 };         // the pass for particles
-    for s: i32 in 0..6 {
+    for s: i32 in 0..STEPS {
         push.step = s;
         let heat = if s == 0 { 1 } else { 0 };
         gfx::run_indirect(g.step[2], gfx::flat(push), g.work, (W_ARGS_CELLS + s as u64 * 3) * 4);
@@ -501,7 +501,7 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
         gfx::barrier();
         gfx::run_indirect(g.step[last + heat], gfx::flat(push), g.work, W_ARGS * 4);
         gfx::run_indirect(g.step[last + heat + 5], gfx::flat(push), g.work, W_ARGS_BOTH * 4);
-        if s < 5 { sea_beside(m, push, s + 1); }
+        if s < STEPS - 1 { sea_beside(m, push, s + 1); }
         gfx::barrier();
         if m.ties.len > 0 { ties_pull(m, push); }
     }

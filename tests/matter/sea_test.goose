@@ -16,6 +16,9 @@ extern fn c_close() = "gfx_close";
 fn show(t: i64, s: const bay::State&, work: const matter::Work&, ms: f64) {
     print("tick ", t, ": ", s.count, " particles, surface ", (s.level * 1000.0) as! i64, " mm, uneven ", (s.uneven * 1000.0) as! i64, " mm, speed ", (s.speed * 100.0) as! i64, " cm/s, on the beach ", (s.land * 1000.0) as! i64, " l up to x ", (s.shore * 100.0) as! i64, " cm, cliff up to ", (s.high * 100.0) as! i64, " cm, sea gave ", s.gave / 65536, " took ", s.took / 65536, ", off by ", s.mass + s.air - s.gave + s.took, " units; awake ", work.awake, ", held ", work.held, ", asleep ", work.asleep, ", ", ms, " ms per tick");
 }
+// How far waves run up a smooth beach is known: Hunt (1959) measured height x slope / root of (height / length) above the still line. This swell is 1.2 m high and
+// 20 m long and the beach rises 1 m in 5, so 1.2 x 0.2 / root of (1.2 / 20) = 0.98 m higher, and 4.9 m farther along the sand than the still line at 28 m.
+let REAL: f64 = 33.0;
 fn main() {
     assert(gfx::init(true));
     var m = matter::Matter { .. };
@@ -59,9 +62,10 @@ fn main() {
     print("of ", deep, " drops in the lowest 50 cm of the deep water ", low, " lie in the lowest 12 cm");
     matter::solver_close(m);
     assert(abs(still.level) < 0.03 && still.uneven < 0.05 && still.speed < 0.08);     // the still sea is flat, at its line, and rests
-    // The shore is at 28 m: up the beach and back. How far is known: Hunt measured height x slope / root of (height / length) on smooth beaches, here 1.2 m x 0.2 /
-    // root of (1.2 / 20) = 1 m above the line, so x = 33 m. The limit was 29.8 until 2026-12-24; that held only because water that ran uphill was braked by a
-    // friction that does not exist, and because the test stopped looking before the last wave came. Now the bed is sand of 1 mm (Manning and Strickler).
+    // The real figure is 33 m (REAL, above). The limit was 29.8 until 2026-12-24; that held only because water that ran uphill was braked by a friction that does not
+    // exist, and because the test stopped looking before the last wave came. Now the bed is sand of 1 mm (Manning and Strickler), and the owner decided on
+    // 2026-12-24: nature wins over the old number, waves may reach 34 m, and the swell stays 1.2 m high. The limits did not move: a third of the way off at most.
+    print("nature: x = ", REAL, " m; here ", shore, " m, so ", (shore - REAL) * 100.0, " cm farther along the sand, ", (shore - REAL) * 20.0, " cm higher");
     assert(shore > 31.5 && shore < 34.7 && land > 1.0 && back < 29.0);
     assert(last.land < 0.05);                                                         // no water stays lying on dry land: at most three drops of 16 l at its edge (right: none)
     assert(high > 0.8);                                                               // the swell is 0.6 m high above the line: it splashes higher

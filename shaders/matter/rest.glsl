@@ -93,7 +93,7 @@ uint regions_near(ivec3 pos) {
     }
     return near_;
 }
-uint costs_split(int level) { return uint(6 / level_of(level - 1).every) * 4096u; }     // eight particles of the finer level
+uint costs_split(int level) { return uint(STEPS / level_of(level - 1).every) * 4096u; }     // eight particles of the finer level
 // The part of one particle in the hash of everything. It names regions by their place in the world, not by their number.
 uvec2 hash_of(int place) {
     int s = value_of(place, 0);
