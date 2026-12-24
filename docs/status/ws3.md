@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-23 22:59 UTC. Everything is committed; nothing runs in the background.
+Updated: 2026-12-24 00:18 UTC. Everything is committed; nothing runs in the background.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -29,9 +29,15 @@ Updated: 2026-12-23 22:59 UTC. Everything is committed; nothing runs in the back
   packages were run on it: 69 passed, one showed a crash of the world in the real app (a damaged world file: `far` of a world that was never opened).
   That is fixed; `world/empty` keeps it so. The APK builds (3.39 MB; not committed: landing makes it).
   `app/shell` failed once in four runs after the fix: its virtual screen (Xvfb) did not close within 10 seconds while other tests ran.
+- **What was built is saved** (`src/world/region.goose`, plan and layout of the bytes: `ws3-storage.md`). Edits lie in regions; a region is
+  written, read and compared on its own; every region and the whole world have a number that is always up to date. Removed edits keep their
+  place in the order, also through a file. 100,000 edits: 56 bytes each, written in 20 to 30 ms, read in 300 to 460 ms. `world/regions`: in one go, region by region,
+  both worlds go on, 6,000 damaged files, one picture. `world/saved`: the real session with the real world and a real file, 4 rounds with up to 396 edits:
+  no tick after opening differs. Two mistakes found on the way are gone: opening a second world kept the edits of the first, and a stroke
+  that was removed and done again would have had its points twice.
 - **Tests with assertions** for pages: `world/rays`, `world/rays_edits` (every pixel's ray against the exact one), `world/pages` and `world/pages_edits`
   (does every ready page tell the truth, 12 views), `world/live` (moving), `world/building`, `world/clear` (water and glass),
-  `world/sharp` (sharpness while moving), `world/empty` (no world is open). `scripts/test.py world`: all pass.
+  `world/sharp`, `sharp_balls`, `sharp_fly`, `sharp_high` (sharpness while moving), `world/empty` (no world is open), `world/regions`, `world/saved`.
 
 **Not good yet**
 
@@ -50,17 +56,18 @@ of pages came from slopes that asked a free page next door; all four places of a
 **Next, in this order**
 
 1. **Land.** WS4, WS6 and WS8 wait for the world. `scripts/land.py` stops at its last step on this computer: the local branch `freebuff-base` is an empty
-   start commit of this cloud project that has nothing to do with Agon ("has commits that are not in yours"). The owner was asked how to go on.
-2. What the others asked for: `world::distance` leaves out the pieces 1 to 16; a way to ask on the processor what lies at a place and whether it is a
-   liquid (WS8: nobody swims without it); `ground_at(p)` for WS4 in place of `shaders/matter/walls.glsl`; WS6 can put `shaders/render/world.glsl` onto
-   `trace.glsl` now (next *other* recipe inside clear matter: `met.next`, `met.clear`; what lies at a point: `trace_recipe`; what moves: not yet).
+   start commit of this cloud project that has nothing to do with Agon ("has commits that are not in yours"). **The owner was asked whether the world may
+   go into the common version, and has not answered yet. Until then only this branch is pushed.**
+2. What the others asked for: a way to ask on the processor what lies at a place and whether it is a liquid (WS8: nobody swims without it);
+   `ground_at(p)` for WS4 in place of `shaders/matter/walls.glsl`; WS6 can put `shaders/render/world.glsl` onto `trace.glsl` now (next *other* recipe inside
+   clear matter: `met.next`, `met.clear`; what lies at a point: `trace_recipe`; what moves: not yet).
 3. Previews of strokes (`ws3-pages.md` §7), faint steps in wide shadows.
-4. Grab, storage (step 5), pieces (4), travel (6).
+4. Pieces (step 4; then `world::distance` can leave out the bodies 1 to 16), Grab, `let_go` (regions that nobody is near leave the memory: `ws3-storage.md` §7), travel (6).
 
 **Tools** (this computer has 4 cores now, 2 before the last restart: run three or four things at a time, not more)
 
-- Build tests: `python3 tests/world/tools/build.py rays rays_edits pages pages_edits live building clear sharp view look`. Run one: `TEST=live AGON_ONLY=moves THREADS=1
-  tests/world/tools/look.sh /tmp/x.png x 280`. Parts (`AGON_ONLY`): live: moves, rise, jumps; pages: land, all; rays: ditch, land, poles; clear: tank, random, short; sharp: turn, fly, high, balls, run, space.
+- Build tests: `python3 tests/world/tools/build.py rays rays_edits pages pages_edits live building clear sharp sharp_fly regions saved view look`. Run one: `TEST=live AGON_ONLY=moves THREADS=1
+  tests/world/tools/look.sh /tmp/x.png x 280`. Parts (`AGON_ONLY`): live: moves, rise, jumps; pages: land, all; rays: ditch, land, poles; clear: tank, random, short; sharp: turn, fly, high, balls, run, space (it takes any of them); regions: saving, values, damaged, speed, picture. (`saved` takes a minute to build: the whole game is in it.)
   `KEEP=folder` before `look.sh` keeps every picture a test makes.
   `halves`, `halves_edits`, `smooth`, `ask`, `truth`, `index`, `memory`: `tests/world/tools/quick.sh world/halves`. **Read what they print: the exit code of
   both scripts is 0 even when a test fails.**

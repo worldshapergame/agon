@@ -14,6 +14,7 @@ import .land;
 import .moving;
 import .random;
 import .rays;
+import .sharp;
 import .through;
 namespace setting;
 

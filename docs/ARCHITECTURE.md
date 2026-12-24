@@ -374,7 +374,7 @@ waiting.
 ### 3.4 Regions, saves, and a world without a ceiling
 
 Unchanged terrain is never stored: a seed and a coordinate reproduce it forever. What is stored is the list
-of edits (about 75 bytes each, 8 bytes per stroke point), the pieces and the stored cells (1.8 KB per brick
+of edits (about 50 bytes each, 8 bytes per stroke point; `docs/plans/ws3-storage.md`), the pieces and the stored cells (1.8 KB per brick
 before compression).
 
 - **Stored as coarse as its surface allows.** Eight bricks that a brick of the next level describes just as
@@ -1423,7 +1423,7 @@ fn reload(w: World&, d: const data::Store&);                     // terrain/ sty
 
 // exact side: equal on every device
 fn begin_tick(w: World&, tick: i64) -> bool;                     // [session] results of tick - LATE (Smooth, folds), regions that are needed; false: still on the way
-fn add(w: World&, id: core::EditId, e: const Edit&);             // [session]
+fn add(w: World&, id: core::EditId, e: const Edit&);             // [session] a stroke begins without points; one that was removed comes back to its old place in the order
 fn set(w: World&, id: core::EditId, e: const Edit&);             // [session]
 fn remove(w: World&, id: core::EditId);                          // [session]
 fn stroke_point(w: World&, id: core::EditId, p: const StrokePoint&);   // [session] grows a stroke
@@ -1442,7 +1442,7 @@ fn connected(w: const World&, on: core::PieceId, from: core::FinePos, same_recip
 fn piece_file(w: const World&, id: core::PieceId, out: u8[>..]&);   // as .agonpiece
 fn regions(w: const World&, out: RegionState[>..]&);             // of everything that was changed
 fn write(w: const World&, only: const core::RegionKey[:], out: u8[>..]&);   // empty list: everything in memory
-fn read(w: World&, from: const u8[:]) -> bool;                   // [session]
+fn read(w: World&, from: const u8[:]) -> bool;                   // [session] replaces the regions in these bytes; false: damaged, nothing has changed
 fn wanted(w: const World&, out: core::RegionKey[>..]&);          // regions that come near and lie in the file (§3.4)
 fn let_go(w: World&, out: u8[>..]&) -> core::RegionKey, bool;    // [session] a region nobody is near, as bytes for the file
 fn hash(w: const World&) -> u64;

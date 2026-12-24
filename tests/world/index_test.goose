@@ -11,6 +11,26 @@ import binary;
 
 var failed = 0;
 
+struct Old { gone: bool = false, e: world::Edit = world::Edit { .. }, first: i64 = 0, count: i64 = 0 }      // what the undo list of a session keeps of a removed edit
+var old: Old[>..] = [];
+var old_points: world::StrokePoint[>..] = [];
+fn take_away(w: world::World&, k: i64) {       // k: its place in w.kept
+    let e, here = world::edit(w, w.kept[k].id);
+    assert(here);
+    let first = old_points.len;
+    let _ = world::stroke(w, w.kept[k].id, old_points);
+    if old.len < w.kept.len { old.resize(w.kept.len, Old { .. }); }
+    old[k] = Old { gone: true, e: e, first: first, count: old_points.len - first };
+    world::remove(w, w.kept[k].id);
+    let _, still = world::edit(w, w.kept[k].id);
+    assert(!still);
+}
+fn bring_back(w: world::World&, k: i64) {
+    world::add(w, w.kept[k].id, old[k].e);
+    for i in 0..old[k].count { world::stroke_point(w, w.kept[k].id, old_points[old[k].first + i]); }
+    old[k].gone = false;
+}
+
 fn frame_near(w: const world::World&) -> world::Frame {        // of any level, near any edit
     let k = w.kept[setting::within(w.kept.len)];
     let at = world::spot_of(k.edit.at);
@@ -93,8 +113,8 @@ fn main() {
                 let k = setting::within(w.kept.len);
                 let id = w.kept[k].id;
                 let e, here = world::edit(w, id);
-                if what < 13 { world::remove(w, id); }
-                else if what < 16 { world::add(w, id, e); }            // undo of a removal; of an edit that is there: nothing changes
+                if what < 13 { if here { take_away(w, k); } }
+                else if what < 16 { if !here { bring_back(w, k); } }   // undo of a removal
                 else if what < 18 {
                     var other = e;             // moved, and made soft or sharp
                     other.at = world::fine_of(setting::near(world::spot_of(e.at), about, about, about));
@@ -114,7 +134,8 @@ fn main() {
         let before = answers(w, n, 99);
         var was: bool[>..] = [];
         for &k in w.kept { was.push(k.here); }
-        for i in 0..w.kept.len { if was[i] { world::remove(w, w.kept[i].id); } }
+        let number = world::hash(w);
+        for i in 0..w.kept.len { if was[i] { take_away(w, i); } }
         c = Counted { .. };
         check(w, n, 50, c);
         let empty = c.found == 0 && c.wrong == 0;
@@ -122,27 +143,25 @@ fn main() {
         for i in 0..w.kept.len {
             let k = (i * 7) % w.kept.len;
             if w.kept.len % 7 == 0 || !was[k] { continue; }
-            let e, here = world::edit(w, w.kept[k].id);
-            world::add(w, w.kept[k].id, e);
+            bring_back(w, k);
         }
-        if w.kept.len % 7 == 0 { for i in 0..w.kept.len { if was[i] { let e, here = world::edit(w, w.kept[i].id); world::add(w, w.kept[i].id, e); } } }
+        if w.kept.len % 7 == 0 { for i in 0..w.kept.len { if was[i] { bring_back(w, i); } } }
         let after = answers(w, n, 99);
-        print("all removed: ", if empty { "empty" } else { "NOT empty" }, "; all back: ", if before == after { "the same bits" } else { "OTHER bits" }, ", memory grew by ", w.mem.len - words, " words");
-        if !empty || before != after || w.mem.len > words * 5 / 4 { failed += 1; }
+        print("all removed: ", if empty { "empty" } else { "NOT empty" }, "; all back: ", if before == after && number == world::hash(w) { "the same bits" } else { "OTHER bits" }, ", memory grew by ", w.mem.len - words, " words");
+        if !empty || before != after || number != world::hash(w) || w.mem.len > words * 5 / 4 { failed += 1; }
 
         // A device that comes later gets only what is left, and must have the same world.
         var late = world::World { .. };
         world::create(late, 0, 3);
         for i in 0..w.kept.len {
-            var e, here = world::edit(w, w.kept[i].id);
+            let e, here = world::edit(w, w.kept[i].id);
             var points: world::StrokePoint[>..] = [];
-            let drawn = world::stroke(w, w.kept[i].id, points);
-            if drawn { e.shape = world::EditShape.Stroke { first: 0, count: 0 }; }
+            let _ = world::stroke(w, w.kept[i].id, points);
             world::add(late, w.kept[i].id, e);
             for &p in points { world::stroke_point(late, w.kept[i].id, p); }
             if !was[i] { world::remove(late, w.kept[i].id); }
         }
-        let same = answers(late, n, 99) == before;
+        let same = answers(late, n, 99) == before && world::hash(late) == number;
         print("a world that got the same edits in one go: ", if same { "the same bits" } else { "OTHER bits" });
         if !same { failed += 1; }
     }

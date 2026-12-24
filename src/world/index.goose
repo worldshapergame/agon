@@ -8,6 +8,7 @@ import core;
 import .memory;
 import .number;
 import .pages;
+import .region;
 import .shape;
 namespace world;
 
@@ -21,12 +22,15 @@ let ONLY: u32 = 2147483648;
 let LIST: i64 = 8;                             // smallest list: how many | power of two of its size << 27, then the entries by their order:
                                                // place of the entry | which of the cells of its box this one is
 
-struct Kept {                                  // an edit, also when it was removed: it can come back to its old place in the order
+struct Kept {                                  // an edit; of a removed one the name and the order, so that it can come back to its old place
     edit: Edit = Edit { .. }, id: core::EditId = core::EditId { .. },
-    order: u32 = 0, first: i64 = 0, last: i64 = 0,             // its entries: a list from E_NEXT to E_NEXT
+    order: u32 = 0,                            // 0: nothing is kept here
+    first: i64 = 0, last: i64 = 0,             // its entries: a list from E_NEXT to E_NEXT
     points: i64 = 0, end: i64[3] = [0; 3],     // of a stroke; where the last one lies, 1/1024 cell from the place of the edit
     widest: i64 = 0,                           // largest radius of the stroke, 1/64 cell
     here: bool = false,
+    region: i32 = -1, before: i32 = -1, after: i32 = -1,       // region.goose: where it belongs, and its neighbours in the list of that region
+    sum: u64 = 0, dots: u64 = 0,               // the number of all its values; dots: the part of the points
 }
 
 // ── Which edit has this number ──────────────────────────────────────────────────────────
@@ -45,7 +49,7 @@ fn name_slot(w: World&, id: core::EditId, slot: i64) {
         let size = if w.ids.len == 0 { 1024 } else { w.ids.len * 2 };
         w.ids.clear();
         w.ids.resize(size, 0);
-        for k in 0..w.kept.len { if k != slot { enter(w, w.kept[k].id, k); } }
+        for k in 0..w.kept.len { if k != slot && w.kept[k].order != 0 { enter(w, w.kept[k].id, k); } }
     }
     enter(w, id, slot);
 }
@@ -53,6 +57,21 @@ fn enter(w: World&, id: core::EditId, slot: i64) {
     var i = (core::calm(id.id)) & (w.ids.len - 1);
     while w.ids[i] != 0 { i = (i + 1) & (w.ids.len - 1); }
     w.ids[i] = (id.id as u64 << 32) | (slot + 1) as u64;
+}
+fn unname(w: World&, id: core::EditId) {       // the ones after it move up, so that every one can still be found
+    let mask = w.ids.len - 1;
+    var hole = (core::calm(id.id)) & mask;
+    while (w.ids[hole] >> 32) as u32 != id.id || w.ids[hole] == 0 { hole = (hole + 1) & mask; }
+    var i = hole;
+    while true {
+        i = (i + 1) & mask;
+        if w.ids[i] == 0 { break; }
+        let first = (core::calm((w.ids[i] >> 32) as u32)) & mask;
+        if ((i - first) & mask) < ((i - hole) & mask) { continue; }
+        w.ids[hole] = w.ids[i];
+        hole = i;
+    }
+    w.ids[hole] = 0;
 }
 
 // ── Cells ───────────────────────────────────────────────────────────────────────────────
@@ -283,14 +302,11 @@ fn list_out(w: World&, cell: i64, v: u32) {
 
 // ── Edits come, change and go ───────────────────────────────────────────────────────────
 
-fn hold(w: World&, id: core::EditId, e: const Edit&) -> i64 {          // its slot in `kept`; new ones come to the end of the order
-    var slot = slot_of(w, id);
-    if slot < 0 {
-        slot = w.kept.len;
-        w.kept.push(Kept { id: id, order: slot as u32 + 1, .. });
-        name_slot(w, id, slot);
-    }
-    w.kept[slot].edit = e;
+fn new_slot(w: World&, id: core::EditId, order: u32) -> i64 {
+    var slot = w.kept.len;
+    let kept = Kept { id: id, order: order, .. };
+    if w.spare.len > 0 { slot = w.spare.pop(); w.kept[slot] = kept; } else { w.kept.push(kept); }
+    name_slot(w, id, slot);
     return slot;
 }
 fn is_stroke(e: const Edit&) -> bool { return match e.shape { Stroke s => true, _ => false }; }
@@ -316,25 +332,26 @@ fn drop_entries(w: World&, slot: i64) {
     w.kept[slot].last = 0;
 }
 
-fn add_edit(w: World&, id: core::EditId, e: const Edit&) {
-    // Of a stroke only the head comes here; its points follow one by one. With the count that `edit` gave, a removed stroke
-    // comes back with all the points it had.
-    let old = slot_of(w, id);
-    if old >= 0 && w.kept[old].here { set_edit(w, id, e); return; }
-    let back = old >= 0 && is_stroke(e) && is_stroke(w.kept[old].edit) && count_of(e) > 0;
-    let slot = hold(w, id, e);
-    if back { rewrite_stroke(w, slot); put_entries_in(w, slot); return; }
+fn add_edit(w: World&, id: core::EditId, e: const Edit&) {     // of a stroke only the head; its points follow one by one
+    var slot = slot_of(w, id);
+    if slot < 0 {
+        if w.orders < 4294967295 { w.orders += 1; }
+        slot = new_slot(w, id, w.orders as u32);
+    }
+    if w.kept[slot].here { take_entries_out(w, slot); }
+    w.kept[slot].edit = e;                     // one that was there before comes to its old place in the order
     begin_again(w, slot);
     put_entries_in(w, slot);
+    note(w, slot);
 }
 fn begin_again(w: World&, slot: i64) {
     drop_entries(w, slot);
     w.kept[slot].points = 0;
+    w.kept[slot].dots = 0;
     w.kept[slot].widest = 0;
     w.kept[slot].end = [0; 3];
     if !is_stroke(w.kept[slot].edit) { fresh_shape(w, slot); }
 }
-fn count_of(e: const Edit&) -> i64 { return match e.shape { Stroke s => s.count, _ => 0 }; }
 fn fresh_shape(w: World&, slot: i64) {
     let at = room(w, 32);
     let e = w.kept[slot].edit;
@@ -351,10 +368,17 @@ fn set_edit(w: World&, id: core::EditId, e: const Edit&) {     // other values, 
     w.kept[slot].edit = e;
     if stays { rewrite_stroke(w, slot); } else { begin_again(w, slot); }
     put_entries_in(w, slot);
+    note(w, slot);
 }
 fn remove_edit(w: World&, id: core::EditId) {
     let slot = slot_of(w, id);
-    if slot >= 0 && w.kept[slot].here { take_entries_out(w, slot); }
+    if slot < 0 || !w.kept[slot].here { return; }
+    take_entries_out(w, slot);
+    w.kept[slot].edit = Edit { .. };
+    drop_entries(w, slot);
+    w.kept[slot].points = 0;
+    w.kept[slot].dots = 0;
+    note(w, slot);
 }
 
 fn point_at(w: const World&, e: i64, i: i64) -> StrokePoint {
@@ -432,18 +456,51 @@ fn add_point(w: World&, id: core::EditId, p: const StrokePoint&) {
     }
     w.kept[slot].end = end;
     w.kept[slot].points = count + 1;
+    note_point(w, slot, count, p);
+}
+// All points of a stroke at once, as they come from a file: the same entries as if they had come one by one.
+fn fresh_stroke(w: World&, slot: i64, all: const StrokePoint[:]) {
+    let edit = w.kept[slot].edit;
+    let id = w.kept[slot].id;
+    for i in 0..all.len {
+        if all[i].r > w.kept[slot].widest { w.kept[slot].widest = all[i].r; }
+        w.kept[slot].dots += number_of(id, i, all[i]);
+    }
+    var next = 0;
+    var number = 0;
+    var end: i64[3] = [0; 3];                  // where the last point lies
+    while next < all.len {
+        var points: StrokePoint[..16] = [];
+        var from = end;
+        if number > 0 { var again = all[next - 1]; again.step = [0; 3]; points.push(again); }
+        else { for k in 0..3 { from[k] = all[0].step[k]; } }
+        while points.len < CHUNK && next < all.len {
+            points.push(all[next]);
+            for k in 0..3 { end[k] += all[next].step[k]; }
+            next += 1;
+        }
+        let at = room(w, 64);
+        write_chunk(w, at, edit, from, points, number, w.kept[slot].widest, w.kept[slot].order, slot);
+        put(w, at + E_NEXT, 0 as u32);
+        let last = w.kept[slot].last;
+        if last != 0 { put(w, last + E_NEXT, at as u32); } else { w.kept[slot].first = at; }
+        w.kept[slot].last = at;
+        number += 1;
+    }
+    w.kept[slot].end = end;
+    w.kept[slot].points = all.len;
 }
 
-fn edit_of(w: const World&, id: core::EditId) -> Edit, bool {  // true: it is in the world; the values are there also after `remove`
+fn edit_of(w: const World&, id: core::EditId) -> Edit, bool {  // true: it is in the world
     let slot = slot_of(w, id);
-    if slot < 0 { return Edit { .. }, false; }
+    if slot < 0 || !w.kept[slot].here { return Edit { .. }, false; }
     var e = w.kept[slot].edit;
     if is_stroke(e) { e.shape = EditShape.Stroke { first: 0, count: w.kept[slot].points as u32 }; }
-    return e, w.kept[slot].here;
+    return e, true;
 }
 fn stroke(w: const World&, id: core::EditId, out: StrokePoint[>..]&) -> bool {         // the points of a stroke
     let slot = slot_of(w, id);
-    if slot < 0 || !is_stroke(w.kept[slot].edit) { return false; }
+    if slot < 0 || !w.kept[slot].here || !is_stroke(w.kept[slot].edit) { return false; }
     var e = w.kept[slot].first;
     var first = true;
     while e != 0 {

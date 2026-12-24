@@ -3,12 +3,14 @@
 import vec;
 import core;
 import data;
+import dictionary;
 import .ask;
 import .index;
 import .memory;
 import .number;
 import .pages;
 import .question;
+import .region;
 import .shape;
 import .terrain;
 namespace world;
@@ -69,8 +71,12 @@ root struct World {
     land_at: i64 = 0, land_words: i64 = 0,       // where the records of the landscape lie
     anchor: core::CellPos = core::CellPos { .. },               // of the picture: places of the screen side count from here
     // the edits (index.goose)
-    kept: Kept[>..] = [], ids: u64[>..] = [],    // in the order in which they came; ids: number -> slot in `kept`
+    kept: Kept[>..] = [], ids: u64[>..] = [],    // ids: number -> slot in `kept`
+    spare: i64[>..] = [], orders: i64 = 0,       // slots that are free again; the number of the newest edit in the order
     cells: i64[64] = [0; 64], in_grid: i64[64] = [0; 64],      // how many cells are in every part of the table; how many entries in every grid
+    // where they belong when they are saved (region.goose)
+    regions: Region[>..] = [], region_at: dictionary<Home, i64> = dictionary<Home, i64> {},
+    sum: u64 = 0, away: i64 = 0,                 // the sum over all regions; how many lie in the file and are not here yet
     // for the picture (pages.goose)
     touched: Touched[>..] = [], quiet: bool = false,           // boxes that changed since the last frame; quiet: somebody tells it better
     clears: u32[>..] = [],                       // recipes that light goes through
@@ -87,8 +93,10 @@ struct Change { on: core::PieceId = core::PieceId { .. }, box: core::CellBox = c
 struct RegionState { key: core::RegionKey = core::RegionKey { .. }, hash: u64 = 0 }
 
 var worlds: u32 = 0;                           // so many were made since the start
-fn create(w: World&, style: u32, seed: u64) {
-    if w.number == 0 { worlds += 1; w.number = worlds; }
+fn create(w: World&, style: u32, seed: u64) {  // what was in the world before is gone
+    worlds += 1;
+    w.number = worlds;
+    forget_edits(w);
     w.style = style;
     w.seed = seed;
     build_land(w);
@@ -122,7 +130,7 @@ fn name_once(out: u8[..48][>..]&, name: u8[..48]) {
 }
 
 // exact side: equal on every device
-fn begin_tick(w: World&, tick: i64) -> bool { return true; }                     // [session] results of tick - LATE (Smooth, folds), regions that are needed; false: still on the way
+fn begin_tick(w: World&, tick: i64) -> bool { return w.away == 0; }              // [session] results of tick - LATE (Smooth, folds), regions that are needed; false: still on the way
 fn add(w: World&, id: core::EditId, e: const Edit&) { add_edit(w, id, e); }                // [session]
 fn set(w: World&, id: core::EditId, e: const Edit&) { set_edit(w, id, e); }                // [session]
 fn remove(w: World&, id: core::EditId) { remove_edit(w, id); }      // [session]
@@ -143,12 +151,12 @@ fn connected(w: const World&, on: core::PieceId, from: core::FinePos, same_recip
     fill(w, s, same_recipe, reach, out);
 }
 fn piece_file(w: const World&, id: core::PieceId, out: u8[>..]&) { }   // as .agonpiece
-fn regions(w: const World&, out: RegionState[>..]&) { }             // of everything that was changed
-fn write(w: const World&, only: const core::RegionKey[:], out: u8[>..]&) { }   // empty list: everything in memory
-fn read(w: World&, from: const u8[:]) -> bool { return true; }                   // [session]
-fn wanted(w: const World&, out: core::RegionKey[>..]&) { }          // regions that come near and lie in the file (§3.4)
+fn regions(w: const World&, out: RegionState[>..]&) { all_regions(w, out); }             // of everything that was changed
+fn write(w: const World&, only: const core::RegionKey[:], out: u8[>..]&) { write_regions(w, only, out); }   // empty list: everything in memory
+fn read(w: World&, from: const u8[:]) -> bool { return read_regions(w, from); }  // [session] replaces the regions in these bytes; false: damaged, nothing has changed
+fn wanted(w: const World&, out: core::RegionKey[>..]&) { all_wanted(w, out); }          // regions that come near and lie in the file (§3.4)
 fn let_go(w: World&, out: u8[>..]&) -> core::RegionKey, bool { return core::RegionKey { .. }, false; }    // [session] a region nobody is near, as bytes for the file
-fn hash(w: const World&) -> u64 { return 0; }
+fn hash(w: const World&) -> u64 { return world_number(w); }
 
 // screen side: decimals, relative to the anchor
 fn sdf(w: const World&, p: float3) -> f32 { let s = spot_of(core::cell_of(p, w.anchor)); return (far(w, s) * 0.0625) as! f32; }            // metres
