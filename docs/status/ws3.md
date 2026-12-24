@@ -2,13 +2,14 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 10:48 UTC. The owner said: **do not land** until they give the word. WS4 has landed (v0.0.28, `c58c7d9`, with `cc8ef49` in it), so the order is now WS6, then WS3.
+Updated: 2026-12-24 11:00 UTC. The owner said: **do not land** until they give the word. WS4 has landed (v0.0.28, `c58c7d9`, with `cc8ef49` in it), so the order is now WS6, then WS3.
 
 **State: ready to land on the word, after WS6.** The base **v0.0.28 (`c58c7d9`) is merged in** (`f6c2ced`, no conflict). **38 of 38 world tests passed** on it (10:04 to 10:13, 559 s). The tests of the other packages did not run; a landing runs them all.
 `src/world/pages.goose` now has the first look exactly as the newest WS6 has it (`62d4c2e`: 192 small pieces, spread over frames, short ones handed over together) and the repair after a crash (`renewed`). When both meet, take the file of this branch. The 38 of 38 ran before that last take-over; after it the 12 world tests that draw the land ran again (10:42 to 10:47): **12 of 12 passed** (`flush live look lost memory moved pages pages_edits regions sharp thin view`).
 **A trial merge with WS6's newest (`62d4c2e`):** only `images/INDEX.md` conflicts, and that file is generated. **Rehearsed in a copy before that:** WS6 `e6cb773` + v0.0.28 + this branch: conflicts only in `pages.goose` (solved as said) and `images/INDEX.md` (the landing makes it again); the whole game translates with 0 errors, the APK builds and draws the land on the virtual phone.
 **Before landing:** `git rm artifacts/Agon-v0.0.27-SEARCH-not-the-base-ws3.apk`. Until then it stays: its run on the real phone is still open.
 
+**Read first: WS6's newest version (`6b2cfc9`) can still lose the chip while it makes the land** ("WARNING" below). The cure is being measured.
 **What kills the Adreno 810** is not proven, but there is a strong suspect now. The first real picture went to the chip as one piece of work. On the slow virtual phone that piece takes 2.0 to 8.3 s, by world; the Adreno's driver ends a piece after 2 s. In small pieces (WS6 `e6cb773`, already in this branch for the land) it is 0.4 to 0.9 s, and the picture stays: "The same crash on the virtual phone" below. Only a run on the real phone decides.
 **All numbers of the virtual phone were measured with `e6cb773`.** WS6 has shortened the wait since (`ab4d694`: a frame may use 200 instead of 120 ms, short pieces go together up to 60 ms); on the slow virtual phone that was not measured here.
 **Next for WS3:** one more cut in `make_pages`, because the `pages` pass of a usual picture is the longest land piece left (0.4 to 0.9 s here); and the four worlds once more with WS6's newest version (with `e6cb773` the first real picture came up to 19 s later than in one piece).
@@ -190,6 +191,14 @@ In the first pictures of try 0 the pass `learn 1` takes seconds on the virtual p
 - **After a crash of the driver the land never came back.** Agon opened the chip again, but the memory of the pages was empty and counted as made: sky and flat ground, also after 40 s, in a window with a pretended loss. The new test `world/lost` shows it: before the repair 48 of 48 rays saw a hole, after it 0, when the same world goes on and when it is opened again. `LAND` is still off in the base, so nobody had seen it.
 - **The first look goes to the chip in 192 small pieces**, as WS6 built it (`look_around`, `keep_pace`, `allow` in `pages.goose`). In the game they are spread over frames (`at_leisure`); where nobody asks for that, as in tests, all are made in one frame.
   This morning this branch had 48 pieces in one frame; WS6's way is better, because the game goes on meanwhile. **38 of 38 world tests passed** with it (`b5460f4`, 559 s; `world/live` with its jumps 54.9 s).
+
+### WARNING: WS6's newest version (`6b2cfc9`) can still lose the chip while it makes the land (2026-12-24, 10:52 to 10:57)
+
+Measured with `6b2cfc9` + this branch on the slow virtual phone (one core), limit 2.0 s, first start: **world 5: the chip was lost after 35.5 s, world 6: after 61.3 s, both in the pass `pages`, before the first real picture.** The older `e6cb773` had survived world 6 with the same limit.
+**The cause** is in `keep_pace` of `src/world/pages.goose` (new since `ab4d694`): short pieces are handed over together, and how many is guessed from the time of the last ones. At the end of a round nothing is left to make, so the pieces take 0 ms. Then the number goes 1, 4, 16, 64, and 48 pieces go to the chip as **one**. In the middle of them the next round begins, with full work.
+From the log of world 5: `pieces 1 next 16 together 16 chip 0 ms`, then `next 64 together 48 chip 0 ms`, then 1174 ms, then lost. A line for world 6 reads the same.
+**The smallest cure until the better one is ready:** `let HAND_MS: f32 = 60.0;` cannot help, because the guess is wrong, not the number. In `look_around` never more than 4 together: in `keep_pace` `pages.together = fitting(HAND_MS / one, pages.together, 48);` becomes `… , 4);` (not measured yet).
+**The better one, being measured now:** the chip counts the work of a hand-over itself (`plan.comp`) and stops at a limit. It also asks again as soon as nothing is left, so no empty pieces are made. That is all in WS3's folders.
 
 ### The same crash on the virtual phone, and what keeps it away (2026-12-24, from 10:03)
 
