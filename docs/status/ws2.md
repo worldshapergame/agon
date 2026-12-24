@@ -1,10 +1,11 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-24, 08:14 UTC. In the base from WS2: the workstream itself (0.0.23, commit `31e3a28`) and the licence texts (0.0.25, commit `194cff6`).
+Updated: 2026-12-24, 08:49 UTC. In the base from WS2: the workstream itself (0.0.23, commit `31e3a28`) and the licence texts (0.0.25, commit `194cff6`).
 **Not in the base yet, waiting for the owner's word, both with the base 0.0.27 joined in:**
 
 - `freebuff/6d31ffee3ac72679abf98ae5-inside` (`9a06872`): the compiler inside the game, whole sentences on every page, the page Mods that says what does nothing yet. Its state before the base was joined in is `ab56f7d`.
-- `freebuff/6d31ffee3ac72679abf98ae5-sideways`: all of that, and the pages for a phone held sideways and for Android's keyboard. **This is the one to land.** The steps: "How landings go" below.
+- `freebuff/6d31ffee3ac72679abf98ae5-sideways`: all of that, and the pages for a phone held sideways and for Android's keyboard. The steps for landing: "How landings go" below.
+- `freebuff/6d31ffee3ac72679abf98ae5-android10`: `…-sideways` and one repair more, for the keyboard on Android 10 (see below). **This is the one to land; `…-sideways` is right without it too.**
 
 ## Start here
 
@@ -115,6 +116,7 @@ It touches phones with Android 10 only; newer ones go the same way as before. Pi
   the mod hears of it. Not checked there: starting again after that.
 - The arm64 app with the repair on Android 11: `sideways_phone_test.py` 12 of 12, as before.
 - `python3 tools/phone.py on android-10` starts such a phone (new, on that branch only).
+- **All tests of a landing on that branch: 115 of 115 in one run, 831 s** (08:31:32 to 08:45:22 UTC, commit `99138a3`, no file changed before or after).
 
 ## A build to try on a real phone
 
@@ -178,7 +180,7 @@ one of them has to stop, and each makes the tests of the other one slower. While
 
 ### The landing of this branch, step by step
 
-There are two branches. `…-inside` is the compiler inside the game with the base 0.0.27. `…-sideways` is `…-inside` and the pages for a phone held sideways and for Android's keyboard. **Land `…-sideways`: it holds everything.**
+There are three branches. `…-inside` is the compiler inside the game with the base 0.0.27. `…-sideways` is `…-inside` and the pages for a phone held sideways and for Android's keyboard. **Land `…-sideways`, or better `…-android10`: that is `…-sideways` and the repair for Android 10.**
 
 1. **Wait for the owner's word.** It comes when nothing else is landing.
 2. **Merge the newest base:** `git fetch https://github.com/worldshapergame/agon freebuff-base`, then `git merge FETCH_HEAD`. Rehearsed on 2026-12-24 with 0.0.27 (`d254057`): no clash. After WS4, WS6 and WS3 it is 0.0.30, if each lands once.
