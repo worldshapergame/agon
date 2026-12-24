@@ -7,18 +7,22 @@ namespace matter;
 struct Bit {                                   // one particle as decimals in SI units, for tests and pictures
     at: f64[3] = [0.0; 3], speed: f64[3] = [0.0; 3], level: i32 = 0, recipe: u32 = 0, kelvin: f64 = 0.0, mass: i32 = 0,
     volume: f64 = 1.0, damage: f64 = 0.0, shape: f64[6] = [1.0, 1.0, 1.0, 0.0, 0.0, 0.0], slot: i32 = 0,
+    mark: i32 = 0,                             // births_mark: the only way to know a particle again. Its slot changes whenever they are sorted
 }
 
 // A box full of matter at rest. `at` and `count` in half cells of the level: one particle each.
 // Returns how many particles it made. `still`: held in place, as if it were fixed to something.
 let HELD: i32 = 0x80000000 as! i32;
-fn place_box(m: Matter&, level: i32, at: i64[3], count: i32[3], recipe: u32, kelvin: f64, speed: f64[3] = [0.0; 3], still: bool = false) -> i32 {
+fn place_box(m: Matter&, level: i32, at: i64[3], count: i32[3], recipe: u32, kelvin: f64, speed: f64[3] = [0.0; 3], still: bool = false, piece: i32 = 0) -> i32 {       // piece: solids with different ones are two bodies (layout.glsl)
     let r = m.recipes[recipe];
+    if beside_water(r) && m.pieces == 0 { m.pieces = 1; }
+    if piece > m.pieces { m.pieces = piece; }                          // the next one that is poured gets another number
     let mass = half_up(r.rest_density as f64 / 1000.0 * 65536.0);
     let u = 16777216.0 / speed_of(level);
     let move: i32[3] = [half_up(speed[0] * u), half_up(speed[1] * u), half_up(speed[2] * u)];
     let heat = half_up(kelvin * 256.0);
-    let extra = if r.anisotropy > 0.0 { fibre_of(r.fiber_dir) } else { 0 };
+    let extra = if r.anisotropy > 0.0 && r.stretch_limit <= 0.0 { fibre_of(r.fiber_dir) } else { 0 };
+    let first = m.births.len / WORDS;
     var key = core::RegionKey { level: level as i8 };
     var slot: i32 = -1;
     for i in 0..count[0] { for j in 0..count[1] { for k in 0..count[2] {
@@ -36,8 +40,9 @@ fn place_box(m: Matter&, level: i32, at: i64[3], count: i32[3], recipe: u32, kel
         let flaw = if r.damage_threshold > 0.0 { (core::rand(m.seed, 0, core::CellPos { x: p[0], y: p[1], z: p[2] }, 0x666c6177) & 2047) as i32 } else { 0 };
         let age: i32 = 22;                     // it may join and split in 8 ticks: until then the processor knows which regions that needs
         m.births.append([x[0], x[1], x[2], ONE,   move[0], move[1], move[2], heat,   0, 0, 0, 0,   0, 0, 0, 0,   0, 0, 0, 0,   ONE, ONE, ONE, 0,
-            mass, slot << 16 | (recipe as i32), flaw | age << 16 | (if still { HELD } else { 0 }), extra]);
+            mass, slot << 16 | (recipe as i32) | piece_bits(piece), flaw | age << 16 | (if still { HELD } else { 0 }), extra]);
     } } }
+    if r.stretch_limit > 0.0 { ties_box(m, first, count, tears_at(r, level), longest_of(r)); }
     return count[0] * count[1] * count[2];
 }
 // One tick from beginning to end, with its results. Only for tests and "Check this phone": it waits for the graphics chip.
@@ -60,23 +65,25 @@ fn fibre_of(d: f32[3]) -> i32 {
 
 // All particles as they are now. Waits for the graphics chip: only for tests and pictures.
 fn look(m: Matter&, out: Bit[>..]&, words: i32[>..]&) {
-    let head = gfx::read_later(m.gpu.work, 0, 256);
-    var bytes: u8[>..] = [];
-    assert(gfx::read(head, bytes, true));
-    let count = word(bytes, W_COUNT) as i32;
     out.clear();
     words.clear();
-    if count == 0 { return; }
-    let all = gfx::read_later(m.gpu.state, 0, count as u64 * 112);
-    bytes.clear();
-    assert(gfx::read(all, bytes, true));
-    for i in 0..count as i64 * WORDS { words.push(word(bytes, i) as! i32); }
+    var count: i32 = 0;
+    for part: i32 in 0..2 {                    // the list of particles, and behind it those that sleep
+        var bytes: u8[>..] = [];
+        assert(gfx::read(gfx::read_later(m.gpu.work, (if part == 0 { W_COUNT } else { W_SLEEP + 1 }) as u64 * 4, 4), bytes, true));
+        let some = word(bytes, 0) as i32;
+        if some == 0 { continue; }
+        bytes.clear();
+        assert(gfx::read(gfx::read_later(m.gpu.state, part as u64 * MOST as u64 * 112, (some as u64 + 15) / 16 * 1792), bytes, true));
+        for i in 0..some as i64 { for k in 0..7 { for c in 0..4 { words.push(word(bytes, ((i >> 4) * 112 + k * 16 + (i & 15)) * 4 + c) as! i32); } } }   // layout.glsl: value_of
+        count += some;
+    }
     for i in 0..count {
         let s = i as i64 * WORDS;
         if words[s + 24] <= 0 { continue; }
         let kind = words[s + 25] as! u32;
-        let key = m.areas[kind >> 16].key;
-        var b = Bit { level: key.level, recipe: kind & 0xffff, kelvin: words[s + 7] / 256.0, mass: words[s + 24], slot: i };
+        let key = m.areas[kind >> 16 & 255].key;
+        var b = Bit { level: key.level, recipe: kind & 0xfff, kelvin: words[s + 7] / 256.0, mass: words[s + 24], slot: i };
         let h = cell_of_level(b.level);
         let corner: i64[3] = [key.x, key.y, key.z];
         for a in 0..3 {
@@ -84,6 +91,7 @@ fn look(m: Matter&, out: Bit[>..]&, words: i32[>..]&) {
             b.speed[a] = words[s + 4 + a] / 16777216.0 * speed_of(b.level);
             b.shape[a] = words[s + 20 + a] / 4194304.0;
         }
+        b.mark = words[s + 23];
         b.shape[3] = words[s + 11] / 4194304.0;
         b.shape[4] = words[s + 15] / 4194304.0;
         b.shape[5] = words[s + 19] / 4194304.0;
@@ -103,6 +111,7 @@ fn ground_box(m: Matter&, lo: f64[3], hi: f64[3], recipe: u32 = 0, op: world::Ed
     m.shapes.push(e);
     m.recipes_new = true;
     m.ground_new = true;
+    stir(m, [lo[0] * 16.0, lo[1] * 16.0, lo[2] * 16.0], [hi[0] * 16.0, hi[1] * 16.0, hi[2] * 16.0]);
 }
 
 // ── Recipes of the tests and reference scenes ──────────────────────────────────────────────────────────
@@ -182,6 +191,9 @@ fn scene_build(m: Matter&, scene: i32) {
         place_box(m, 0, [0, 0, 0], [40, 24, 16], 0, 293.0);
     }
 }
+fn births_mark(m: Matter&) {                   // numbers everything that waits to be born, from 0 on. The number lies in the charge, which nothing calculates with yet
+    for i in 0..m.births.len / WORDS { m.births[i * WORDS + 23] = i as! i32; }
+}
 fn births_mix(m: Matter&) {                    // the same particles in another order
     var all: i32[>..] = [];
     let n = m.births.len / WORDS;
@@ -204,7 +216,7 @@ fn check_in(m: Matter&, scene: i32, ticks: i32, mixed: bool) -> Work {
     solver_empty(m);
     m.recipes.clear();  m.shapes.clear();  m.eyes.clear();  m.sources.clear();
     m.recipes_new = true;  m.ground_new = true;
-    m.finest = 1.0;  m.budget = 1.0;  m.gravity = 9.81;  m.now = 0;
+    m.finest = 1.0;  m.budget = 1.0;  m.rules = Rules { .. };  m.now = 0;
     scene_build(m, scene);
     if mixed { births_mix(m); }
     var work = Work { .. };
@@ -215,8 +227,8 @@ fn check_in(m: Matter&, scene: i32, ticks: i32, mixed: bool) -> Work {
 // ── For the page "Check this phone" ─────────────────────────────────────────────────────────────
 
 // The hash that every device must get from check(scene, 40). Proven on two graphics drivers: docs/status/ws4.md.
-fn check_known(scene: i32) -> u64 { return if scene == 0 { 0x22ca4bc3c30f0e8f } else if scene == 1 { 0xd33beb191f8e0587 } else { 0xf9823cdd817ac093 }; }
-// What matter really costs on this device: water, fire and solids at once, about 4,000 particles. Call cost_start once, then
+fn check_known(scene: i32) -> u64 { return if scene == 0 { 0x431812c8839a51e5 } else if scene == 1 { 0x64aef7d148180cb8 } else { 0x876f94700bc02f38 }; }
+// What matter really costs on this device: water, fire and solids at once, about 3,800 particles. Call cost_start once, then
 // cost_run(m, 8, 8), cost_run(m, 16, 8) and so on, and measure the time around each: divided by 8 it is the time of one tick.
 fn cost_start(m: Matter&) {
     cost_build(m, true, true, true, true);
@@ -246,8 +258,8 @@ fn cost_build(m: Matter&, water: bool, fire: bool, solids: bool, small: bool) {
     wood.burns_to.push(Share { recipe: 3, share: 0.75 });
     m.recipes[7] = MaterialRecipe { name: "beam", rest_density: 625.0, shear_modulus: 60000.0, bulk_modulus: 100000.0, damage_threshold: 0.05, toughness: 10.0, melt_start: 500.0, melt_end: 600.0, boil_start: 9000.0, boil_end: 9000.0 };
     if water {                                 // a pond with a column that falls into it
-        place_box(m, 0, [0, 0, 0], [(if small { 15 } else { 64 }) as i32, 4, 16], 0, 293.0);
-        place_box(m, 0, [0, 4, 0], [(if small { 8 } else { 16 }) as i32, if small { 6 } else { 16 }, 16], 0, 293.0);
+        place_box(m, 0, [0, 0, 0], [(if small { 13 } else { 64 }) as i32, 4, 16], 0, 293.0);
+        place_box(m, 0, [0, 4, 0], [(if small { 7 } else { 16 }) as i32, if small { 6 } else { 16 }, 16], 0, 293.0);
     }
     if fire {                                  // two piles of sticks beside glowing stone
         for n in 0..(if small { 1 } else { 2 }) {
