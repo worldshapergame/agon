@@ -1,13 +1,16 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 03:50 UTC)
+## Handover (read this first; refreshed 2026-12-24, 04:28 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
   Before that `app/check` and `app/shell` passed on the plain base 0.0.19 (75 and 34 s), and `app/check` on 0.0.20 with my work (60 s). Three runs: the first was stopped by me at 02:54, because WS3 landed 0.0.20
   meanwhile; the second stopped at `world/clear` (a time limit, see *Requests*); the third: **88 tests, all passed, 834 s**, and the APK. The last push I made by hand, with exactly the commit of the
   script: see the request to WS1 about `land.py`
-- **Rules of the owner:** commit and push after each piece, at least every 20 minutes; after 80 minutes stop and write the report. The next landing needs the owner's yes again
+- **Rules of the owner:** commit and push after each piece, at least every 20 minutes; after 70 minutes stop and write the report
+- **Order of landings, set by the owner on 24 December (03:52):** (1) the repaired `land.py`, alone and small; (2) WS1, and nobody else during that time; (3) then this branch, after the whole suite on its newest
+  state. The yes for (3) is given. State of (1): branch `<this branch>-landpy`, three runs so far. 03:56: 53 tests passed, then WS3 landed 0.0.22 and the run was worth nothing. 04:08: stopped at `world/clear`,
+  the time limit again (131 s beside another test, nothing wrong found; 84 s alone, says WS2, whose branch raises the limit to 300 s). 04:26: running
 - **Decided by the owner on 24 December:** there is no extra server. The host's device does the meeting part, players join its address. A rented server may come later, for playing with
   strangers. And the grey land (no. 8 below) is not WS8's any more: the list of what it is not went to the Architect and to WS6
 - **For WS1: two small patches, please take them** (both need `net::to_world` and `session::settings`, which are in the base since this landing)
