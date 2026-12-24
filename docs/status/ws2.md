@@ -1,8 +1,10 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-24, 06:55 UTC. In the base from WS2: the workstream itself (0.0.23, commit `31e3a28`) and the licence texts (0.0.25, commit `194cff6`).
-**Not in the base yet: the branch `freebuff/6d31ffee3ac72679abf98ae5-inside`.** It holds the compiler inside the game, whole sentences on every page, and the page Mods that says what does nothing yet.
-The base 0.0.26 is already joined into it. It waits for the owner's word: nobody lands without it. The older waiting branch `…-land` (`c57d624`) is a part of it and can be forgotten.
+Updated: 2026-12-24, 07:50 UTC. In the base from WS2: the workstream itself (0.0.23, commit `31e3a28`) and the licence texts (0.0.25, commit `194cff6`).
+**Not in the base yet, waiting for the owner's word, both with the base 0.0.27 joined in:**
+
+- `freebuff/6d31ffee3ac72679abf98ae5-inside` (`9a06872`): the compiler inside the game, whole sentences on every page, the page Mods that says what does nothing yet. Its state before the base was joined in is `ab56f7d`.
+- `freebuff/6d31ffee3ac72679abf98ae5-sideways`: all of that, and the pages for a phone held sideways and for Android's keyboard. **This is the one to land.** The steps: "How landings go" below.
 
 ## Start here
 
@@ -16,6 +18,14 @@ on a virtual phone (20 checks). Commands and numbers are in the table below.
 when the first mod with code needs it, and it works on a thread of its own. When it crashes on the code of a mod, the game goes on and the page says so. How it works: `docs/MODDING.md` §22.
 
 Shader hooks compile on the device too (`mods/shader`, `docs/MODDING.md` §23). Four causes of lost taps are found and repaired.
+
+**New, on `-sideways`: the phone held sideways, and the keyboard.**
+
+- **Sideways** (a window that is wide and lower than 600 points) the list of the page Mods has the whole height and scrolls, and its lower buttons stand beside it. Before, one and a half rows were left.
+- **The keyboard is an edge of the screen.** Java tells how high it is (`AgonActivity.java`, `nativeKeyboard`), `native/platform/window.c` adds it to the lower edge, and `host::safe_insets()` gives that to everybody. So **every** page
+  stands above it, not only Mods. Android 10 does not say the height; there the game takes half of the screen. **Nobody has tried that.**
+- **A page without a list that does not fit scrolls** (`card` and `scroll` in `scripts/standin/ui.goose`). So "Create" on the page New world can be reached sideways with the keyboard open.
+- With both together the first mod that was found stands right under the search; "Show only", "Sort" and the notes come back when the keyboard goes.
 
 **What a player has of this now.** The base carries the compiler for mods, so code of mods runs in the normal game, on PC and in the APK. The start page has the button *Mods*.
 (Before, the base had `HAS_MODS = false`: no button at all. An earlier report of WS2 said that the page was there and ran no code. That was wrong.)
@@ -34,7 +44,7 @@ calls a hook yet**. What the page says about that: see the table below.
 
 ## What a mod can change today, and what it cannot
 
-This is about the game with this branch in it. In the base (0.0.23 to 0.0.26) the same lines hold on a PC, but on a phone the compiler of mods is still a second program there.
+This is about the game with this branch in it. In the base (0.0.23 to 0.0.27) the same lines hold on a PC, but on a phone the compiler of mods is still a second program there.
 
 **One thing stands above all others: the app does not draw the world yet** (`LAND = false` in `src/main/game.goose`). It shows a test scene. The world is there and is calculated, but nobody sees it.
 So what a mod changes in the world can be true and still not be visible.
@@ -60,7 +70,7 @@ So what a mod changes in the world can be true and still not be visible.
 | Tools and brushes: `tools/`. Things to place: `builds/` | **does nothing** | **READ**: `build` is a stand-in |
 | Other keys: `controls/`. Other languages: `text/`. Ready worlds: `worlds/` | **does nothing** | **READ**: nobody reads these folders |
 | How things look: `shaders/` | **does nothing** | **SEEN**: the code is checked and compiled. **READ**: no shader of the engine calls it. Waits for WS6 |
-| Letters in the world (`text_at`) | **works** (new with 0.0.26) | **SEEN** (06:46 UTC): a small mod wrote "Letters of a mod" 4 m in front of the camera, and the picture shows it |
+| Letters in the world (`text_at`) | **works** (since 0.0.26) | **SEEN** (06:46 UTC): a small mod wrote "Letters of a mod" 4 m in front of the camera, and the picture shows it |
 | Lines, rings and lamps in the world (`line`, `ring`, `light`) | **does nothing** | **READ**: these three functions are empty on the engine's side |
 | Change the engine itself: `patch/` | **does nothing** | **READ**: not built, the compiler answers with one sentence |
 
@@ -70,13 +80,13 @@ can burn yet (WS4). So a player sees nothing of it but its row.
 
 **On which phones code of mods runs**
 
-| Phone | Base 0.0.23 to 0.0.26 | This branch |
+| Phone | Base 0.0.23 to 0.0.27 | Our two branches |
 | --- | --- | --- |
-| Virtual, Android 11, the arm64 app of real phones through a translator | **no**: the translator crashed when the game started the compiler | **yes, SEEN** (06:30 UTC): 20 checks passed, 7.8 s from the tap to running code. That was before the base 0.0.26 was joined; not repeated since |
+| Virtual, Android 11, the arm64 app of real phones through a translator | **no**: the translator crashed when the game started the compiler | **yes, SEEN** with the base 0.0.27 (07:07 and 07:12 UTC): 20 checks passed on both branches, 4.5 s from the tap to running code |
 | Virtual, Android 16, built for a PC chip | **yes, SEEN** (04:54 UTC, 18 checks) | **yes, SEEN** (06:51 UTC, with the base 0.0.26): 20 checks passed, 1.0 s from the tap to running code, "fireworks" loaded after 1.0 s |
 | A real phone | nobody has tried | **nobody has tried.** It is the same kind of app as on Android 11, and it starts no second program any more |
 
-7.8 s is slow because the translator is slow: the compiler alone took 6.5 s there, and about 0.1 s on a PC.
+It is slow because the translator is slow: the compiler alone took 6.5 s of 7.8 s there at 06:21 UTC, and about 0.1 s on a PC.
 
 **The page Mods says all this now** (`src/mods/today.goose`, on the branch, **not in the base**): "Does nothing yet: …" for a whole mod, "A part does nothing yet: …" for a part of it, and at the top "Agon does
 not show the world yet. What mods change in it cannot be seen." `scripts/check_moddable.py` compares the two lists behind it with the code. When WS4 or WS6 land, the sentences go away by themselves or the check fails.
@@ -88,12 +98,12 @@ not show the world yet. What mods change in it cannot be seen." `scripts/check_m
 3. Only then it ends with three dots, and the log says `ends with dots: …` with all of the text (`AGON_DETAILS=1`). So nobody takes half a sentence for all of it, and tests can look for it.
 4. In a field that is being typed in, the end is shown.
 
-It is one function, `write_text` in `scripts/standin/ui.goose`, and all pages go through it: `app`, `mods`, `net` and the panels of mods. **WS7: the real `ui` has to keep this rule.** Checked at 06:41 UTC by `tests/mods/lines_test.py`: 23 pages in windows of 360 x 740 and 740 x 360 points, no text ends with dots. **Not reached** at 740 x 360: the page of one mod.
+It is one function, `write_text` in `scripts/standin/ui.goose`, and all pages go through it: `app`, `mods`, `net` and the panels of mods. **WS7: the real `ui` has to keep this rule.** Checked at 06:41 UTC by `tests/mods/lines_test.py`: 23 pages in windows of 360 x 740 and 740 x 360 points, no text ends with dots. The page of one mod was not reached at 740 x 360 then; the test wants all 24 now, and that run is going on (07:30 UTC).
 
 ## Must-do for every build: the source of TinyCC
 
 **Beside every published APK (and every PC build) lies the file `agonmod-source-v<version>.zip`.** Without it we may not publish: TinyCC, which turns the code of mods into machine code, is under the
-LGPL, and that licence asks for its source. **It is still missing for 0.0.23 to 0.0.26.**
+LGPL, and that licence asks for its source. **It is still missing for 0.0.23 to 0.0.27.**
 
 **Where it goes.** Not into the APK: **beside** it, in the main folder of the repository, in the same commit, with the same version in its name. In the APK lies what the source belongs to:
 `lib/arm64-v8a/libagonmod.so` (the only file with TinyCC in it), the licence `assets/docs/licenses/TinyCC.txt`, which the page Settings > About > Licences shows, and `assets/docs/THIRD_PARTY.md`, which names the zip.
@@ -143,7 +153,9 @@ There are two branches. `…-inside` is the compiler inside the game with the ba
 
    Tried at 07:08 UTC with the newest commits of WS4 (`1c70ddb`), WS6 (`fccb7d0`), WS3 (`a35ddbf`), one after the other, then ours: nothing of ours clashes, and the whole program type-checks. It does so only with
    `docs/status/ws4-check.patch`, which WS4 has to bring along: without it `src/main/check.goose` asks for `Matter.gravity`, which is gone.
-4. **Bring the lists up to date:** `python3 scripts/check_moddable.py --write`, look at the change, commit. When WS4 and WS6 are in, materials and the drawn world are there, so sentences like "does nothing yet" go away. @LANE@
+4. **Bring the lists up to date:** `python3 scripts/check_moddable.py --write`, look at the change, commit. When WS4 and WS6 are in, materials and the drawn world are there, so sentences like "does nothing yet" go away.
+   Tried at 07:22 UTC on everybody's joined work: "0 wrong", 2.5 minutes. It wrote three files anew: `src/mods/today.goose` (the hook `sky` is called now, so the page stops saying that it does nothing),
+   `mods/sdk/schemas/matter.json` (new) and `mods/sdk/schemas/rules.json`. **WS4 and WS6 need the same command after their own merge**, or the test `mods/moddable` can stop their landing: it compares these files with the code.
 5. **The quick tests first, so that a mistake shows in the first five minutes:**
    `python3 scripts/contracts.py check` (8 s), then `python3 scripts/test.py --stop mods/unit mods/inside mods/moddable mods/lines mods/whole mods/pages`, then `python3 tests/mods/unit_test.py windows` (it is not among the tests of the landing).
 6. **The arm64 app:** `python3 scripts/build_android.py --try`, `python3 tools/phone.py on android-11`, then with `AGON_SLOW=3`: `python3 tests/mods/whole_phone_test.py --pictures` (20 checks) and
@@ -173,14 +185,14 @@ There are two branches. `…-inside` is the compiler inside the game with the ba
 
 `whole_phone_test.py` and `whole_phone_together_test.py` say "not tested" when no virtual phone is on. `whole_test.py`, `inside_test.py` and `lines_test.py` run in `scripts/test.py`.
 
-**To go on in another chat:** check out `freebuff/6d31ffee3ac72679abf98ae5-inside` (the branches without `-inside` are older). Then:
+**To go on in another chat:** check out `freebuff/6d31ffee3ac72679abf98ae5-sideways` (it holds `…-inside`; the others are older). Then:
 
 - Set `ZIG_GLOBAL_CACHE_DIR` to a folder of your own, or compiling fails with a permission error.
 - Git has no name here. Give it one only in your shell: `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME`, `GIT_COMMITTER_EMAIL`.
 - `python3 scripts/fetch_toolchain.py build test`. Zig comes slowly from its own site (140 KB/s here); its official mirrors have the same file.
 - For Android as emulated code: `qemu-aarch64-static` from Ubuntu's package `qemu-user-static`, then `QEMU=<path> python3 tests/mods/unit_test.py android`.
 
-- **State:** running. Branch `freebuff/6d31ffee3ac72679abf98ae5-inside`
+- **State:** running. Branch `freebuff/6d31ffee3ac72679abf98ae5-sideways`
 - **Plans:** `docs/plans/ws2-data-layer-and-on-device-compile.md`, `docs/plans/ws2-manager-packs-and-bridge.md`
 
 ## Done, and checked by a run
@@ -192,7 +204,8 @@ There are two branches. `…-inside` is the compiler inside the game with the ba
 | The same as Windows code (Wine) | `python3 tests/mods/unit_test.py windows` | 11 of 11 at 06:41 UTC, with the compiler as a library, twelve jobs in one program too. Before that it could not even be built for Windows: Windows has a function `tell` of its own, and the memory of Goose grows in a handler that `inside.c` had left out. Both repaired |
 | The same as arm64 Android code (emulated processor) | `QEMU=<path>/qemu-aarch64-static python3 tests/mods/unit_test.py android` | 10 of 10 on 2026-12-23. **Not run again** since the compiler is a library |
 | **The compiler inside the game**, `native/mod/inside.c`: many jobs one after the other, stopping in the middle, crashes on purpose | `python3 tests/mods/inside_test.py` | passed at 06:22 UTC. 30 jobs of code 93 ms each and 30 of shaders 337 ms each in one program, and it does not grow. Stopped at 120 different moments: at most 72.5 ms until it stood still. 60 crashes on purpose: the program always went on; 36 times the next job was right, 12 times the compiler asked for a new start of the game |
-| **No sentence is cut off**, on all pages in narrow windows, 360 x 740 and 740 x 360 | `python3 tests/mods/lines_test.py` (`--pictures`) | passed at 06:41 UTC: 12 pages upright, 11 lying, no text ends with dots |
+| **No sentence is cut off**, on all pages in narrow windows, 360 x 740 and 740 x 360 | `python3 tests/mods/lines_test.py` (`--pictures`) | passed at 06:41 UTC: 12 pages upright, 11 lying, no text ends with dots. All 12 in both: running at 07:30 UTC |
+| **Sideways, and the keyboard**, in the arm64 app: where the lower buttons stand while the keyboard is open, whether they answer, the list, scrolling, the page New world | phone on, then `AGON_SLOW=3 python3 tests/mods/sideways_phone_test.py --pictures` | **12 checks passed** at 07:11 UTC, Android 11, arm64 app, base 0.0.27, "fireworks" on and its code loaded. Sideways the keyboard begins at 198 points from the top, and the middle of the lowest button is at 162. Android 16 (PC chip): 12 passed at 07:20 UTC |
 | What is on the device, `src/mods/library.goose`: installed mods with automatic tags, copies, sharing, importing, bin, versions | `python3 scripts/test.py mods/library` | passed, 32 s (almost all of it compiling). 229 mods: reading them 6.0 ms, hashes of all their files 10.8 ms |
 | Packs and load order, `src/mods/packs.goose`, `order.goose`: turning on with needs, circles, clashes, moving, sorting, settings and conflict choices that reach the data, two versions of one mod, update with undo, a pack as one file, labels | `python3 scripts/test.py mods/packs` | passed. A pack taken to a second device gives the same order and the same world hash. 200 mods (fast compile without optimising): load order 5 ms, the whole start 31 to 45 ms |
 | Finding mods, `src/mods/search.goose`: every filter with its opposite, sorting, chips | `python3 scripts/test.py mods/search` | passed. A search among 519 mods: 2.3 ms |
@@ -205,7 +218,7 @@ There are two branches. `…-inside` is the compiler inside the game with the ba
 | **The whole game with real mods**: the page Mods, turning on, code, rules, a material, building, a panel with a button, a saved file, a mistake, closing, starting again | `python3 tests/mods/whole_test.py` (`--pictures` saves what the window shows, `--show` the log) | 16 checks passed at 06:39 UTC with the base 0.0.26: new code runs 0.3 s after the tap. Before, in the joined copy: 21 checks passed at 02:06 and at 02:14 UTC, 47 s, with everybody's newest work. New code runs 302 and 534 ms after the tap, rules after 100 ms, a saved file after 0.9 and 1.0 s; the longest picture while a mod is turned on: 16 and 53 ms on a computer without a graphics chip; the world remembers `State` over a restart. A hook `sky` is in the picture 5.6 and 2.1 s after it was turned on (5 shaders; 1.5 s and more of it is the software driver making them ready, `agonc` needs 0.4 to 0.5 s). A mistake in it is named with file and line, and the hook is back 1.4 s after the repair |
 | **Two whole games together**, in the joined copy: Ana opens her world with two mods, Ben joins without any | `python3 tests/mods/whole_together_test.py` (`--pictures`, `--show`) | 15 checks passed at 02:11 UTC, 1 min 41 s, with everybody's newest work. Ben is asked 41 ms after "Let in", and has fetched and compiled the mods 2.0 s after his yes (1.2 s at 02:08, 0.9 to 1.0 s before). Both see the same number, his tap reaches her world, a saved file changes both after 1.5 to 1.6 s, no tick differed. He leaves, and his own world is there again at once. He switched on "Always trust", so he gets her new mod without a question when he comes again (5.8 s after "Let in", most of it the world). At 02:08 the test itself gave up too early: WS8's new page shows only "Cancel" while the world arrives. It waits for that now |
 | **The whole game with mods as an Android app**, in the joined copy: Android 16, a virtual phone with a PC processor, used with a finger | `python3 tools/phone.py on android-16`, then `python3 tests/mods/whole_phone_test.py` (`--pictures`, `--show`), at last `python3 tools/phone.py off` | 20 checks passed three times this night: 00:12, 00:55, and at 02:14 UTC with everybody's newest work, 2 min 27 s; the phone starts in 58 to 165 s. New code runs 1.3 to 1.8 s after the tap, rules after 0.4 to 0.6 s, a saved file after 2.1 to 2.3 s (every tap goes through `adb`, and the phone draws without a graphics chip). Compiled there, run there. When other machines on the same host took much processor time, single taps got lost and Android ended the game while it closed (it gives an app about two seconds); the test says so with a NOTE and checks that nothing is lost. The page Mods, searching with Android's keyboard, Back, going to the home screen and coming back, swiping away, starting again |
-| **The arm64 app of real phones with mods**, Android 11, a virtual phone with a translator | `python3 scripts/build_android.py --try`, `python3 tools/phone.py on android-11`, then `AGON_SLOW=3 python3 tests/mods/whole_phone_test.py` | **20 checks passed at 06:30 UTC**, for the first time: the game compiles the mods by itself. Code runs 7.8 s after the tap, gravity 9.81 becomes 3.7, "fireworks" is loaded after 3.3 s, a saved file after 4.0 s, a mistake is named with its line, and after a new start the mod remembers |
+| **The arm64 app of real phones with mods**, Android 11, a virtual phone with a translator | `python3 scripts/build_android.py --try`, `python3 tools/phone.py on android-11`, then `AGON_SLOW=3 python3 tests/mods/whole_phone_test.py` | **20 checks passed at 07:07 (`-inside`) and 07:12 UTC (`-sideways`), base 0.0.27**: the game compiles the mods by itself. Code runs 4.5 and 4.7 s after the tap, gravity 9.81 becomes 3.7, "fireworks" is loaded after 2.8 s, a saved file after 3.2 s, a mistake is named with its line, and after a new start the mod remembers |
 | The game of this branch alone still starts and passes WS1's tests, now with the real data layer, `mods::boot` and `mods::poll` | `python3 scripts/test.py app` (alone: see below) | 5 tests passed with the base 0.0.17. `app/check` failed at first ("the program complains"): `render` does not read `light/` while the landscape is off, so 20 fields of the base game looked like mistakes. The log leaves fields of the base game out now that nobody has read yet; `check_moddable.py` checks them |
 | Shader hooks: `native/mod/shaders.cpp`, `src/mods/hooks.goose` | `python3 tests/mods/shader_test.py` (`--picture <hook.glsl> <from.png> <to.png>` puts a `finish` hook on a picture) | passed at 01:58 UTC. All 47 shaders of the engine: 0.55 to 1.1 s, valid. One hook: 0.2 to 0.4 s. The results run on the software driver and give the right numbers: two mods in both orders, an endless loop stopped after 945 rounds, matter through the exact pass. 16 kinds of mistakes, each with file, line and a plain sentence, 0.3 s; the mod without a mistake is built all the same. Built for Windows, arm64 and the virtual phone, started only on Linux so far |
 | Contracts | `python3 scripts/contracts.py check` | passed: 14 packages, 4 stand-ins |
