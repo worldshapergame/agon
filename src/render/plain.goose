@@ -24,6 +24,7 @@ let PLAIN_SLOW: f32 = 18.0;                                     // milliseconds 
 let PLAIN_COUNTS: i64 = 40;                                     // so many pictures are looked at before it changes
 struct Plain {
     on: bool = false,
+    other: bool = false,                                       // from the next picture on it has another size
     side: i64 = 2,                                             // which of PLAIN_SIDES
     skip: i64 = 8, sum: f32 = 0.0, count: i64 = 0,             // so many pictures are not counted, those of the size before; the others
     down: i64 = -1, calm: i64 = 0,                             // this size was too much before; so many rounds of pictures ago
@@ -94,7 +95,7 @@ fn plain_takes(left: f32, of: f32) -> f32 { return -log(clamp(left / of, 1.0e-4,
 
 fn plain_frame(r: Renderer&, m: const matter::Matter&, view: const core::View&, dt: f32) -> Stats {
     let wide, high = gfx::surface_size();
-    if wide as i32 != r.window[0] || high as i32 != r.window[1] { resize(r, wide as i32, high as i32); }
+    if wide as i32 != r.window[0] || high as i32 != r.window[1] || r.plain.other { r.plain.other = false;  resize(r, wide as i32, high as i32); }
     r.seconds += dt;
     let light = early_light(r, m.now);
     let axes = axes_of(view, r.outer[0], r.outer[1]);
@@ -139,6 +140,6 @@ fn plain_frame(r: Renderer&, m: const matter::Matter&, view: const core::View&, 
     r.last_view = view;
     r.frame += 1;
     let took = own_time(r);
-    if plain_fit(r.plain, r.care.took) { resize(r, r.window[0], r.window[1]); }
+    if plain_fit(r.plain, r.care.took) { r.plain.other = true; }         // (not now: this picture is still on its way)
     return Stats { gpu_ms: took, scale: 1.0, samples: 1.0 };
 }

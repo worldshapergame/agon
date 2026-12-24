@@ -13,7 +13,19 @@ In that commit two switches in `mods/agon.base/light/weak.json` are on, `"plain"
 - **The card with the log has two buttons**: *Download* puts `agon-log <date> <time>.txt` into the phone's Downloads folder (no permission needed; on a PC into the user's Downloads folder), *Share* opens Android's share page. In a test build the card comes back 3 minutes after a download
 - **The log says how the game runs** (only if `report` is above 0): every 10 s the pictures per second, the longest wait, the size, and what each pass of the chip took
 
-@@PROOF@@
+**Seen on the virtual phone (Android 16, no graphics chip, 1080 x 2400; app data cleared before each start)**
+
+| Start | limit for a slow picture | cold: slow pictures, the slowest | warm after *Start* | what happened |
+| --- | --- | --- | --- | --- |
+| driver with a filled store | 150 ms, 5 in a row | 7 in a row, 674 ms | 23 s | the full light stayed through the cold start; the old rule would have dropped it at the 5th picture, 16 s. Then 5 slow pictures in the warm game: one step down at 27.6 s, rightly |
+| the same | 600 ms, a single one | none | 20.7 s | the full light for all 78 s; the note says `0 held` |
+| store half filled | 600 ms, 2 in a row | 5 in a row, 2,985 ms | 28 s | the full light stayed through the cold start, one step down after two pictures over 600 ms in the warm game |
+@@COLD5@@
+In these runs `"software": 1` judges the driver without a chip like a real one (else it never steps down by its speed), and a small mod on the phone set the limits and `"plain": 0`. The base game's limits are 150 ms, 30 in a row.
+
+- **Download, by hand on the same phone:** the card came, a tap on *Download*, and Android's own list of downloads has `agon-log 2026-12-24 11-54.txt`, 2,618 bytes, owner `com.brainiac.agon`, not pending. Picture: `images/*-main-phone-download-the-log.png`
+- **The plain picture** on the phone: `images/*-render-plain-virtual-phone.png`. The virtual phone draws it in @@PLAINMS@@
+- **Tests touched, each run once at the end:** @@TESTS@@. The whole suite was not run: nothing lands this turn
 
 **What I changed in files of others for this, and why** (the owner asked for the button)
 - **WS1, `platform/android/java/AgonActivity.java`** (`download`: MediaStore, the way since Android 10), **`native/platform/android.c`, `main.h`** (`android_download`), **`window.c`, `native/abi.h`, `src/host/host.goose`, the contract in `docs/ARCHITECTURE.md`** (`host::download(name, as_name, mime) -> bool`), **`src/main/game.goose`** (the card, `write_log`, `download_log`, the lines *warm* and *pace*)

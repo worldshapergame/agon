@@ -7,7 +7,7 @@ import matter from "../../src/matter"; import logic from "../../src/logic";     
 import setting from "../world/setting"; 
 import std; import os; import vec; import math; import .scene;
 
-let WIDE: i32 = 240;     let HIGH: i32 = 400;
+let WIDE: i32 = 600;     let HIGH: i32 = 1000;
 fn part(c: u32) -> f32 { return pow((c & 255) / 255.0, 2.2) as f32; }
 
 fn main() {
@@ -58,17 +58,34 @@ fn main() {
         if i == 29 { assert(gfx::read(shot, chip, true)); }
     }
     print("the plain picture: ", r.outer[0], " x ", r.outer[1], ", ", round(took.gpu_ms * 10.0) / 10.0, " ms on this driver\n");
+    // This driver is slow, so the next size is a smaller one. It changes between two pictures, and the land looks the same
+    var smaller: u8[>..] = [];
+    r.plain.side = 1;  r.plain.skip = 0;  r.plain.count = render::PLAIN_COUNTS - 1;  r.plain.sum = 100.0 * r.plain.count;
+    assert(r.outer == [WIDE, HIGH]);
+    for i in 0..4 {
+        gfx::frame_begin();
+        world::prepare_frame(w, view, core::PieceId { .. });
+        render::frame(r, w, m, circuit, view, 0.05);
+        let shot: u32 = if i == 3 { gfx::screenshot() } else { 0 };
+        gfx::frame_end();
+        if i == 3 { assert(gfx::read(shot, smaller, true)); }
+    }
+    assert(r.outer[0] == 540 && r.outer[1] == 900 && r.plain.side == 0);
+    var change: f64 = 0.0;
+    for v, i in smaller { change += abs(v as f64 - chip[i]) / chip.len; }
+    print("one size smaller: ", round(change * 100.0) / 100.0, " of 255 apart\n");
+    assert(change < 4.0);
     // The same view, drawn by the processor
     while r.early.step > 0 { render::early_work(r, r.early, w, view, 0, 50.0); }
     let e = &r.early;
     var both: u8[>..] = [];
     for y in 0..HIGH { for x in 0..WIDE { let i = (y as i64 * e.size[1] / HIGH * e.size[0] + x * e.size[0] / WIDE) * 4;  for k in 0..4 { both.push(e.pixels[i + k]); } } }
-    // Squares of 40 x 40 pixels: how far the two are apart in red, green and blue, in numbers of the screen
+    // Squares of 100 x 100 pixels: how far the two are apart in red, green and blue, in numbers of the screen
     var sum: f64 = 0.0;  var worst: f64 = 0.0;
-    for y in 0..HIGH / 40 { for x in 0..WIDE / 40 { for k in 0..3 {
+    for y in 0..HIGH / 100 { for x in 0..WIDE / 100 { for k in 0..3 {
         var one: f64 = 0.0;  var other: f64 = 0.0;
-        for i in 0..40 { for j in 0..40 { let i = ((y * 40 + i) as i64 * WIDE + x * 40 + j) * 4 + k;  one += both[i];  other += chip[i]; } }
-        let off = abs(one - other) / 1600.0;
+        for i in 0..100 { for j in 0..100 { let i = ((y * 100 + i) as i64 * WIDE + x * 100 + j) * 4 + k;  one += both[i];  other += chip[i]; } }
+        let off = abs(one - other) / 10000.0;
         sum += off;  worst = max(worst, off);
     } } }
     both.append(chip);
