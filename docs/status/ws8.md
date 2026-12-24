@@ -14,16 +14,17 @@ git fetch https://github.com/worldshapergame/agon.git freebuff/fef96017860ac1528
 - **The test that proves it:** `python3 scripts/test.py session/save` (about a minute, and the time to compile). At its end it says "a file whose part for matter is empty opens". Without the repair it fails exactly there.
 - **The pictures:** before, `images/4744184-20261224-1015-merged-0028-does-not-open-worlds-of-0027.png`; after, `images/4744176-20261224-1023-repaired-0028-opens-a-world-of-0027.png`.
 - **Without Git's cherry-pick:** the same as a file is [ws8-saves-repair.patch](ws8-saves-repair.patch), for `git am` or `git apply`.
+- **Who has it** (looked at 11:11): WS6 `6b2cfc9`, WS1 `c334c44`, WS4 `e530323`. **Not yet: WS3 `2659dcf` and WS2 `dce718b`**; it fits both without conflict.
 - **The owner's word** (24 December): WS6 takes it along first. Whoever has it already gets "The previous cherry-pick is now empty": then `git cherry-pick --skip`, and all is well.
 
-## Handover (read this first; refreshed 2026-12-24, 11:05 UTC)
+## Handover (read this first; refreshed 2026-12-24, 11:12 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
-- **Done on 24 December, 10:24 to 11:20, nothing of it landed** (on the merged 0.0.28):
+- **Done on 24 December, 10:24 to 11:12, nothing of it landed** (on the merged 0.0.28):
   1. **The keyboard no longer covers the address field** (repair 1 below). On a phone the page *Play together* stands at the top, always, so nothing jumps when the keyboard comes. Upright the field and *Join this address* stand above the
      keyboard. In a phone that lies there is room for the title and the field only, so there the button stands beside the page. On a PC everything stays where it was. `stand_high` and `flat` in `src/net/sheets.goose`; test `net/sheets`;
      on the virtual phone (Android 11) both ways of holding it: `images/4744144-20261224-1055-phone-keyboard-below-the-address-field.png`, `images/4744137-20261224-1102-phone-lying-keyboard-below-the-address-field.png`. With the final APK the phone typed the
-     address of a window on this computer, tapped *Join this address* with the keyboard still up, and was in 0.15 s after *Let in*: `images/4744135-20261224-1104-phone-types-an-address-and-joins-with-the-keyboard-up.png`
+     address of a window on this computer, tapped *Join this address* with the keyboard still up, and was in 0.15, 0.14 and 0.19 s after *Let in* (three runs of `python3 tests/net/devices.py pair`): `images/4744135-20261224-1104-phone-types-an-address-and-joins-with-the-keyboard-up.png`
   2. **The panel of a mod makes room for the question at the door** (repair 2 below). While somebody asks, the mods get only the part of the screen beside the question (`net::beside_door`). In a phone held upright a panel at the upper edge is gone for so
      long and comes back after the answer; in a wide window it stays at the left. Tests: `net/sheets`, and `python3 tests/net/windows.py --wifi`, which now answers the question in the world with the panel open: both ways over the line `home`, in after 0.53 and 0.47 s, 25 and 25 holes in both worlds, saved and opened again, exit code 0 (162 s, built from `df1cd56`).
      `images/4744141-20261224-1058-a-mod-makes-room-for-the-question-at-the-door.png`. It needs one line in WS1's `src/main/game.goose`, see *Requests*
@@ -32,6 +33,10 @@ git fetch https://github.com/worldshapergame/agon.git freebuff/fef96017860ac1528
      **It plays together only with programs built from the same state,** because the rules by which two devices recognise the same game count `src/session`. On the virtual phone (11:00): 0.0.27 installed fresh, World 1 made and saved, this APK installed over it:
      *Continue* is there and opens World 1. A second world of 0.0.27, from a PC with 50 holes, laid beside it: it opens, was saved again on the phone, and the program for Linux counts 50 of 50 holes in what came back.
      `images/4744137-20261224-1102-the-apk-with-the-save-repair-opens-a-world-of-0027.png`. Not tried on a real phone. The whole suite did not run on this state
+  4. **The computer joins the phone** with the same APK, over the bridge: in after 1.45 s, `devices.py pair` passed in 87 s (11:08). Two runs before it did not reach the end of this half: the first was cut off by my own time limit of 200 s; in the
+     second the tap on the address field **missed**, because in that moment *Join Fifty holes* appeared and on a PC the page grows upwards. The test now looks whether its typing arrived and taps again. **Still open, small:** on a PC the field
+     moves by one row in the moment in which a world nearby shows up; not on a phone, there the page grows downwards
+  5. **Tests on this state:** `net/sheets` 115 s, `session/save` 91 s, `session/file` 16 s, `session/hostile` 6 s: passed. `mods/whole_together` (WS2's, two games with mods) was started and did not finish in this turn, so it is **not tested** on this state. Not run: the rest of the suite, a real phone, Windows
 - **Landed in `freebuff-base` as 0.0.27** (`d254057`, 24 December, 07:03, with the owner's yes, nobody else in the lane): everything of WS8 up to 06:46, on top of 0.0.26 (`6981ac3`, WS1). Its parent `e222a34` is the commit that was
   tested; the landing itself changed only the APK, `version.txt`, `README.md` and `docs/STATUS.md`. **112 tests, all passed, 854 s** (41 of them compiling), 17 minutes with the APK
 - **Checked again on the landed tree** (the second folder set to `d254057` as GitHub gives it, no file changed)
@@ -105,7 +110,7 @@ git fetch https://github.com/worldshapergame/agon.git freebuff/fef96017860ac1528
      `images/4744310-20261224-0809-landed-0027-two-windows-programs-play-together.png`. Each window needs a Wine folder of its own (`WINEPREFIX`): in a common one the first window hears no taps. Building it took 9 minutes
   4. **The virtual phone joins a window on this computer** (address 10.0.2.2, typed): asked after 0.41 s, in 0.13 s after *Let in*, about 40 s together, no world was another one.
      `images/4744313-20261224-0806-landed-0027-a-phone-joins-a-computer.png`. After a start the virtual phone may be in no network: `adb root`, then `cmd wifi connect-network AndroidWifi open`
-- **Repairs for the next landing** (1 and 2 are done on this branch, `df1cd56` and `4de33bf`, not landed; see *Done on 24 December, 10:24 to 11:20* above; 3 is decided, not built)
+- **Repairs for the next landing** (1 and 2 are done on this branch, `df1cd56` and `4de33bf`, not landed; see *Done on 24 December, 10:24 to 11:12* above; 3 is decided, not built)
 
   | | What fails in 0.0.27 | Repair | Whose file |
   | --- | --- | --- | --- |

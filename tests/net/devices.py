@@ -83,7 +83,7 @@ class Side:
         self.wait(lambda: self.has('Open this world') or self.has('Stop sharing'), 'the page Play together')
         print(f'{self.name}: the page Play together {time.time() - tap:.2f} s after the tap', flush=True)
 
-    def types(self, field, text):
+    def types(self, field, text, again=True):
         self.tap(field)
         time.sleep(1.5)
         if self.phone:
@@ -93,6 +93,9 @@ class Side:
                 self.game.key('BackSpace')
             self.game.type(text)
         time.sleep(1.5)
+        if not self.has('Join this address') and again:              # on a computer the page grows upwards when a world nearby shows up: a tap in that moment misses the field
+            print(f'{self.name}: the tap missed the field, once more', flush=True)
+            self.types(field, text, False)
 
 
 def pictures(name, *sides):
