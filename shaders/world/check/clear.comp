@@ -1,0 +1,50 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// picture only
+// shaders/world/check/clear.comp (WS3): rays that go on through water, glass and ice, straight, as the renderer will follow them: every surface on
+// the way of every pixel, and a simple picture of it. For tests/world/clear_test.goose.
+#define TRACE_ALL
+#include "../trace.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+#include "shade.glsl"
+layout(push_constant) uniform Push { float thick; };           // how much of the light a metre of clear matter takes
+const int WAYS = 12;
+layout(std430, binding = AT_WORLD + 14) writeonly buffer Hits { vec2 hit[]; };         // WAYS for each pixel: metres, -1: no more; what is behind that surface, 0: air
+
+void main() {
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    if (at.x >= width || at.y >= height) return;
+    t_setup();
+    vec3 to_sun = normalize(vec3(sun[0], sun[1], sun[2])), dir = way_of(at), eye = vec3(p_f(P_EYE), p_f(P_EYE + 1u), p_f(P_EYE + 2u));
+    int me = (at.y * width + at.x) * WAYS;
+    uint inside = trace_recipe(eye, 1.0e-3);
+    if (!p_is_clear(inside)) inside = 0u;
+    float t = 0.0, before = 0.0;
+    vec3 left = vec3(1.0), light = vec3(0.0);
+    for (int i = 0; i < WAYS; i++) {
+        TraceMet met;
+        bool there = trace_find(eye, dir, t, 1.0e9, angle, inside, met);
+        float far = met.far + met.left;
+        hit[me + i] = there ? vec2(far, float(met.recipe)) : vec2(-1.0, 0.0);
+        if (i + 1 < WAYS) hit[me + i + 1] = vec2(-1.0, 0.0);
+        if (inside != 0u && there) left *= exp((unpack(colors[min(inside, 63u)]) - 1.0) * thick * (far - before));
+        if (!there) { light += left * sky(dir, to_sun); break; }
+        vec3 n = trace_normal(eye, dir, met, angle, inside);
+        if (met.recipe != 0u && met.clear == 0u) {
+            float lit = max(dot(n, to_sun), 0.0);
+            if (lit > 0.0) lit *= trace_open(eye + dir * far + n * angle * far * 2.0, to_sun, angle * far, 20000.0, 0.005, true);
+            light += left * unpack(colors[min(met.recipe, 63u)]) * (vec3(3.1, 2.75, 2.2) * lit + vec3(0.36, 0.42, 0.5));
+            break;
+        }
+        float mirrors = 0.03 + 0.5 * pow(1.0 - min(abs(dot(n, dir)), 1.0), 5.0);
+        light += left * mirrors * sky(reflect(dir, n), to_sun);
+        left *= 1.0 - mirrors;
+        inside = met.clear;
+        before = far;
+        t = met.next;
+    }
+    light *= 0.42;
+    light = clamp((light * (2.51 * light + 0.03)) / (light * (2.43 * light + 0.59) + 0.14), 0.0, 1.0);
+    uvec3 c = uvec3(pow(light, vec3(1.0 / 2.2)) * 255.0 + 0.5);
+    pixel[at.y * width + at.x] = c.x | (c.y << 8) | (c.z << 16) | 0xff000000u;
+}

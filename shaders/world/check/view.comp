@@ -1,0 +1,121 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// picture only
+// shaders/world/check/view.comp (WS3): the same picture as look.comp, but through pages, as the renderer sees the world.
+#define TRACE_COUNT
+layout(std430, binding = 10) readonly buffer Try { float try_[8]; };                   // other values for some numbers of trace.glsl
+#define T_TRY(which, usual) try_[which]
+#include "../trace.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+#include "shade.glsl"
+layout(std430, binding = AT_WORLD + 14) writeonly buffer Hits { vec4 hit[]; };         // metres to the surface or -1, recipe, level, how often it looked + 256 x samples + 65536 x both for its light
+
+// What a group of 16 rays costs that a chip like the Mali-G715 runs together: they wait for the longest one, and words that lie in the same 64
+// bytes of memory are read once for all of them. One tile in 16 is counted. Per kind of ray (0: eye, 1: light) 8 numbers: rays, looks,
+// looks when all wait for the longest, lines of memory with facts of levels, with blocks, with pages, samples, samples when all wait.
+layout(std430, binding = AT_WORLD + 11) buffer Lines { uint tally[16]; uint line[]; };
+void count(uint kind, uint group, int looks, int samples) {
+    uint me = gl_LocalInvocationIndex, from = group * 64u * 257u;
+    line[from + me * 257u] = uint(min(looks, TRACE_LINES)) | (uint(samples) << 16);
+    for (int k = 0; k < min(looks, TRACE_LINES); k++) { line[from + me * 257u + 1u + uint(k) * 2u] = t_lines[k].x; line[from + me * 257u + 2u + uint(k) * 2u] = t_lines[k].y; }
+    memoryBarrierBuffer();
+    barrier();
+    if ((me & 15u) == 0u) {
+        uint most = 0u, all = 0u, most_samples = 0u, samples_ = 0u, levels = 0u, blocks = 0u, pages = 0u;
+        for (uint i = 0u; i < 16u; i++) { uint n = line[from + (me + i) * 257u]; most = max(most, n & 65535u); all += n & 65535u; samples_ += n >> 16; most_samples = max(most_samples, n >> 16); }
+        for (uint k = 0u; k < most; k++) for (uint i = 0u; i < 16u; i++) {
+            uint at = from + (me + i) * 257u;
+            if (k >= (line[at] & 65535u)) continue;
+            uint a = line[at + 1u + k * 2u], b = line[at + 2u + k * 2u];
+            bool new_level = true, new_block = true, new_page = b != 0u;
+            for (uint j = 0u; j < i; j++) {
+                uint o = from + (me + j) * 257u;
+                if (k >= (line[o] & 65535u)) continue;
+                if ((line[o + 1u + k * 2u] >> 27) == (a >> 27)) new_level = false;
+                if (line[o + 1u + k * 2u] == a) new_block = false;
+                if (line[o + 2u + k * 2u] == b) new_page = false;
+            }
+            levels += new_level ? 1u : 0u;
+            blocks += new_block ? 1u : 0u;
+            pages += new_page ? 1u : 0u;
+        }
+        uint sum[8] = uint[8](16u, all, most * 16u, levels, blocks, pages, samples_, most_samples * 16u);
+        for (uint i = 0u; i < 8u; i++) atomicAdd(tally[kind * 8u + i], sum[i]);
+    }
+    memoryBarrierBuffer();
+    barrier();
+}
+
+shared vec4 v_seen[64];                        // what the 64 pixels see: places from the eye, 1: something
+shared vec4 v_ball;                            // a ball around them
+shared float v_from;
+
+void main() {
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+    bool mine = at.x < width && at.y < height;
+    t_setup();
+    if (first_row < 0) {                       // a quick frame: one tile in 8 is drawn, and all its rays ask. For the pages that is the same as a whole frame
+        t_notes = true;
+        if (((gl_WorkGroupID.x + gl_WorkGroupID.y * 3u + t_now) & 7u) != 0u) return;
+    }
+    uint tile = gl_WorkGroupID.x / 16u + gl_WorkGroupID.y * ((gl_NumWorkGroups.x + 15u) / 16u);
+    bool counted = ((gl_WorkGroupID.x + gl_WorkGroupID.y * 5u) & 15u) == 0u && gl_WorkGroupID.y * 8u + 8u <= uint(height) && first_row == 0;
+    vec3 to_sun = normalize(vec3(sun[0], sun[1], sun[2])), dir = way_of(at), eye = vec3(p_f(P_EYE), p_f(P_EYE + 1u), p_f(P_EYE + 2u)), n = vec3(0.0, 1.0, 0.0);
+    TraceMet met;
+    // As in the renderer: first one beam for 8 x 8 pixels, up to where it could meet something; then every pixel from there on.
+    float begin = trace_clear_way(eye, way_of((at & ~7) + 4), 0.0, 1.0e9, angle * 6.4) * 0.999;
+    int beam_looks = (at.x & 7) + (at.y & 7) > 0 ? 0 : t_looks, beam_samples = beam_looks > 0 ? t_samples : 0;                // one of the 64 pays for it
+    t_looks = 0;
+    t_samples = 0;
+    t_logged = 0;
+    bool there = mine && trace_find(eye, dir, begin, 1.0e9, angle, 0u, met);
+    int looks = t_looks, samples = t_samples;
+    if (counted) count(0u, tile, looks, samples);
+    t_looks = 0;
+    t_samples = 0;
+    vec3 n_ = vec3(0.0);
+    float lit = 0.0, shade = 0.0, open = 1.0, width_ = angle * met.far, cell = 0.0;
+    int level = -1;
+    if (there) {
+        level = t_in.level;
+        cell = t_in.cell;
+        vec3 p = eye + dir * (met.far + met.left);
+        n = trace_normal(eye, dir, met.far + met.left, width_, 0u);
+        for (int i = 0; i < 3; i++) {          // how much sky is covered nearby
+            float e = width_ * float(2 << i) * 1.6;             // in widths of a pixel, not in cells: one would see where pages of another level begin
+            open *= clamp(0.35 + 0.65 * trace_distance(p + n * e, e, 0u) / e, 0.35, 1.0);
+        }
+        lit = max(dot(n, to_sun), 0.0);
+        n_ = n * cell * 1.5;
+    }
+    // One ray to the sun for all 64, then one for each up to where the first one is free.
+    uint me = gl_LocalInvocationIndex;
+    v_seen[me] = lit > 0.0 ? vec4(dir * (met.far + met.left) + n_, 1.0) : vec4(0.0);
+    memoryBarrierShared();
+    barrier();
+    if (me == 0u) {
+        vec3 low = vec3(1.0e30), high = vec3(-1.0e30);
+        for (int i = 0; i < 64; i++) if (v_seen[i].w > 0.0) { low = min(low, v_seen[i].xyz); high = max(high, v_seen[i].xyz); }
+        t_looks = 0;
+        t_samples = 0;
+        v_from = 20000.0;
+        vec3 middle = (low + high) * 0.5;
+        float ball = low.x > high.x ? 0.0 : length(high - low) * 0.5;
+        if (low.x <= high.x && first_row != -2) v_from = trace_open_from(eye + middle, ball, to_sun, ball * 0.5 + 0.01, 20000.0, 0.005) + ball;           // the ball: a pixel's place may lie so much farther back
+        beam_looks += t_looks;
+        beam_samples += t_samples;
+    }
+    memoryBarrierShared();
+    barrier();
+    t_looks = 0;                               // the renderer has another way for the sky; only the ray to the sun counts
+    t_samples = 0;
+    if (lit > 0.0) shade = trace_open(eye + v_seen[me].xyz, to_sun, width_, v_from, 0.005, false);
+    if (counted) count(1u, tile, t_looks, t_samples);
+    if (!mine) return;
+    looks += beam_looks;
+    samples += beam_samples;
+    if (at.y * width + at.x == finest) for (int i = 0; i <= t_logged; i++) hit[width * height + i] = i == t_logged ? vec4(0.0) : t_log[i];
+    hit[at.y * width + at.x] = vec4(there ? met.far : -1.0, there ? float(met.recipe) : t_ended, float(level), float(min(looks, 255)) + 256.0 * float(min(samples, 255)) + 65536.0 * float(min(t_looks + t_samples, 255)));
+    pixel[at.y * width + at.x] = shaded(dir, to_sun, there ? met.far * 16.0 : 0.0, met.recipe, n, lit, shade, open);
+    if (finest < -100) pixel[at.y * width + at.x] = part_of(-100 - finest, lit, shade, open, n);
+}

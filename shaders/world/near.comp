@@ -1,0 +1,26 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// picture only
+// shaders/world/near.comp (WS3): a net under all rays: on every level the 4 x 4 x 4 pages around the eye are always there. Rays take coarse
+// pages only far away, so close by there would be none, and an eye that turns quickly to where nobody looked before would see a hole
+// until finer ones are made. Every place is in one of these pages whose cells are at most about a tenth as wide as it is far away.
+// One group for every level. Plan: docs/plans/ws3-pages.md §3.
+#include "pages.glsl"
+layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
+
+void main() {
+    uint level = gl_WorkGroupID.x, l = P_LEVEL + level * P_LEVEL_WORDS;
+    if (level < p_mem[P_FIRST] || 2.5 < p_f(P_BALL) * p_f(l + V_PAGES)) return;       // all of them lie where nothing is
+    uvec3 page = uvec3(ivec3(floor(vec3(p_f(l + V_RING), p_f(l + V_RING + 1u), p_f(l + V_RING + 2u)) + 0.5)) - 2 + ivec3(gl_LocalInvocationID)) & 255u, block = page >> 3u;
+    uint at = P_WINDOWS + ((((level << 5) | block.z) << 5 | block.y) << 5 | block.x), word = p_mem[at], kind = word & P_KIND;
+    if (kind == P_NOTHING) {
+        if ((word & P_ASKED) != 0u) atomicOr(p_mem[at], P_AT_ONCE);                    // a ray has asked for it: its turn comes in this frame
+        else p_ask_now(at, word, Q_BLOCKS_NOW);
+    }
+    if (kind != P_HERE) return;
+    uint list = word & P_NUMBER, p = p_page_word(list, ivec3(page & 7u));
+    p_mem[p_mem[P_AT_OWNERS] + list * 2u + 1u] = p_mem[P_NOW];                         // as if a ray had seen it: never taken away
+    word = p_mem[p];
+    if ((word & P_KIND) == P_NOTHING) p_ask_now(p, word, Q_PAGES_NOW);
+    if ((word & P_KIND) == P_HERE) p_mem[p_mem[P_AT_RECORDS] + (word & P_BRICK) * R_WORDS + R_SEEN] = p_mem[P_NOW];
+}

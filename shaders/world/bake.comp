@@ -1,0 +1,266 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// picture only
+// shaders/world/bake.comp (WS3): one group fills one page: the distance at 9 x 9 x 9 places and what is there, straight from the exact
+// world. A page that turns out to have no surface needs no brick. Plan: docs/plans/ws3-pages.md §3.
+#define WORLD_DUST 6                           // a cube is 2 cells wide: 4 in the page, and one before and after it
+const int W_CUBE = 1;
+#define WORLD_CLEAR 3                          // at most so many clear recipes in a page: there is room for three more bricks
+#define WORLD_PLACES 9
+#include "make.glsl"
+layout(local_size_x = 9, local_size_y = 9) in;                 // every invocation takes the 9 places above each other: they share the ground
+layout(push_constant) uniform Push { uint queue; };            // Q_PAGES or Q_PAGES_NOW
+layout(binding = AT_POOL, r16f) uniform writeonly image3D pool;
+
+shared uint k_at, k_word, k_block, k_brick;
+shared int k_low, k_high;                      // the least and the largest distance, 1/4096 cell
+shared uint k_names[8], k_votes[8], k_map[8];  // recipes near the surface, how often they came, which of the four they became
+shared uint k_kinds[46];                       // 2 bits for every place
+shared uint k_places[729];                     // the distance, 1/4096 cell + 32768; which of the 8 names it has << 16, 8: none
+shared float k_middle[7];                      // distances in the middle of the page and one cell to each side
+shared uint k_stuff;                           // what the middle is made of
+shared uint k_bends;                           // how much the distance leaves a straight line from place to place near the surface, 1/4096 cell
+shared uint k_seen;                            // which of the four recipes are at the surface: one bit each
+shared uint k_missed;                          // the largest stone near the surface that is too small for this level, 1/4096 cell
+shared int k_up[3];                            // the sum of all slopes near the surface: which way it looks on the whole
+shared uint k_free;                            // 1: it is free, and nobody knew; << 1 the dust in it
+shared int k_out;                              // how far dust reaches out of the plate, 1/4096 cell
+shared uint k_has;                             // which clear recipes come near this page: << 1 + n
+shared uint k_more[WORLD_CLEAR];               // their bricks
+shared int k_ends[2];                          // the plate: between which heights along that way the surface lies, 1/4096 cell from the middle
+
+void main() {
+    uint me = gl_LocalInvocationIndex;
+    uvec2 g = gl_LocalInvocationID.xy;         // x and z
+    if (me == 0u) {
+        k_at = p_waiting(queue);
+        k_word = p_mem[k_at];
+        uint list = (k_at - P_AT_LISTS) >> 10;
+        k_block = p_mem[p_mem[P_AT_OWNERS] + list * 2u];
+        if ((p_mem[k_block] & (P_KIND | P_NUMBER)) != (P_HERE | list)) k_word = 0u;            // its block left the window
+        k_low = 1 << 20;
+        k_high = -(1 << 20);
+        for (int i = 0; i < 8; i++) { k_names[i] = P_NONE; k_votes[i] = 0u; }
+        for (int i = 0; i < 46; i++) k_kinds[i] = 0u;
+        k_bends = 0u;
+        k_seen = 0u;
+        k_missed = 0u;
+        for (int i = 0; i < 3; i++) k_up[i] = 0;
+        k_ends[0] = 1 << 20;
+        k_ends[1] = -(1 << 20);
+        k_out = 0;
+        k_free = 0u;
+        k_has = 0u;
+    }
+    for (uint i = me; i < uint(w_little.length()); i += 81u) w_little[i] = 0u;
+    memoryBarrierShared();
+    barrier();
+    if ((k_word & P_ASKED) == 0u) return;
+    PBlock b = p_block_of(k_block);
+    uint page = (k_at - P_AT_LISTS) >> 1;
+    uvec2 by[3] = uvec2[3](w_left(uvec2((page & 7u) * 8u, 0u), b.level + 15), w_left(uvec2(((page >> 3) & 7u) * 8u, 0u), b.level + 15), w_left(uvec2(((page >> 6) & 7u) * 8u, 0u), b.level + 15));
+    WorldFrame frame = WorldFrame(w_moved(b.corner, by), b.level, b.level);
+    world_find(frame);
+    WMix m[9];
+    bool first = true;
+    do {
+        world_ready();
+        for (int y = 0; y < 9; y++) {
+            vec3 p = vec3(g.x, y, g.y);
+            w_here = y;
+            if (first) { w_missed = 0.0; m[y] = world_start(p); if (w_missed > 0.0 && abs(m[y].d) < 2.0) atomicMax(k_missed, uint(w_missed * 4096.0) + 1u); }
+            world_apply(m[y], p);
+        }
+        first = false;
+    } while (world_more());
+    float v[9], dull[9];                       // distances to all matter, and to what light does not go through
+    for (int y = 0; y < 9; y++) {
+        w_here = y;
+        float next = w_clears == 0 ? abs(m[y].d) : w_nearest();                // where water and stone meet there is a surface too
+        next = clamp(next, 0.0, W_REACH) / m[y].steep * (m[y].d < 0.0 ? -1.0 : 1.0);
+        atomicMin(k_low, int(next * 4096.0));
+        atomicMax(k_high, int(next * 4096.0));
+        uint skin = m[y].skin, name = 8u;
+        v[y] = clamp(m[y].d, -W_REACH, W_REACH) / m[y].steep;
+        dull[y] = v[y];
+        if (w_clears > 0) {                    // the first brick holds only what light does not go through
+            dull[y] = clamp(w_apart[y][0], -W_REACH, W_REACH) / m[y].steep;
+            skin = w_dull[y];
+            for (int j = 1; j <= w_clears; j++) if (w_apart[y][j] < 1.5) atomicOr(k_has, 1u << j);
+        }
+        if (abs(dull[y]) < 1.8) for (uint i = 0u; i < 8u; i++) {
+            uint there = atomicCompSwap(k_names[i], P_NONE, skin);         // what a ray meets lies on the outside, and that can be thinner than a cell
+            if (there == P_NONE || there == skin) { atomicAdd(k_votes[i], 1u); name = i; break; }
+        }
+        k_places[g.x + uint(y) * 9u + g.y * 81u] = uint(int(v[y] * 4096.0) + 32768) | (name << 16);
+        ivec3 off = ivec3(g.x, y, g.y) - 4;
+        int far = abs(off.x) + abs(off.y) + abs(off.z);
+        if (far == 0) { k_middle[0] = v[y]; k_stuff = m[y].recipe; }
+        else if (far == 1) k_middle[off.x != 0 ? 1 + (off.x + 1) / 2 : off.y != 0 ? 3 + (off.y + 1) / 2 : 5 + (off.z + 1) / 2] = v[y];
+    }
+    memoryBarrierShared();
+    barrier();
+    if (me == 0u) {
+        // A surface in it or so close that a slope at its border has to look in here.
+        bool near = k_low < 6144 && k_high > -6144;
+        k_brick = P_NONE;
+        if (near) k_brick = (k_word & P_KIND) == P_HERE ? k_word & P_BRICK : p_take(0u);
+        for (int j = 0; j < WORLD_CLEAR; j++) k_more[j] = P_NONE;
+        for (int j = 0, n = 0; j < w_clears && k_brick != P_NONE; j++) {       // a brick for every clear recipe: the one it had, or a new one
+            if ((k_has & (2u << j)) == 0u) continue;
+            uint had = (k_word & P_KIND) == P_HERE ? p_mem[p_mem[P_AT_RECORDS] + k_brick * R_WORDS + R_MORE + uint(n++)] : 0u;
+            k_more[j] = had != 0u ? had & P_BRICK : p_take(0u);
+            if (k_more[j] == P_NONE) k_brick = P_NONE;         // without it the page would be wrong
+        }
+        if (k_brick != P_NONE) {
+            uint r = p_mem[P_AT_RECORDS] + k_brick * R_WORDS;
+            for (int i = 0; i < 8; i++) k_map[i] = 0u;
+            for (uint n = 0u; n < 4u; n++) {   // the four that came most often
+                int best = 0;
+                for (int i = 1; i < 8; i++) if (k_votes[i] > k_votes[best]) best = i;
+                p_mem[r + R_RECIPES + n] = k_votes[best] > 0u ? k_names[best] : 0u;
+                if (k_votes[best] > 0u) k_map[best] = n;
+                k_votes[best] = 0u;
+            }
+        } else if (near) p_mem[k_at] = k_word & ~P_ASKED;      // none left: the next frame tries again
+        else if (k_low >= 6144) {              // free: nothing is known beyond its border, so a ray leaps no farther than that
+            uint says = p_free_page(k_middle[0], 4.0, vec3(k_middle[2] - k_middle[1], k_middle[4] - k_middle[3], k_middle[6] - k_middle[5]));
+            bool known = (k_word & P_KIND) == P_NOTHING && (k_word & P_REST) != 0u;            // by blocks.comp, which knows better where dust lies
+            if (known && k_middle[0] >= 3.9) says = P_FREE | (k_word & P_REST & ~(31u << 9)) | (4u << 9);
+            if (!known) k_free = 1u;
+            p_mem[k_at] = says;
+        }
+        else p_mem[k_at] = P_SOLID | (k_stuff & P_REST);
+    }
+    memoryBarrierShared();
+    barrier();
+    if (k_free != 0u && w_dust > 0) {          // where the dust lies in it
+        if (w_wide_dust) w_look_for_dust(frame, me, 81u);
+        memoryBarrierShared();
+        barrier();
+        uint found = 0u;
+        for (uint i = me; i < uint(w_little.length()); i += 81u) {
+            uvec3 at = uvec3(i, i / 6u, i / 36u) % 6u - 1u;    // 0 to 3: in the page
+            if (w_little[i] != 0u) found |= (w_little[i] >> 8) | (all(lessThan(at, uvec3(4u))) ? 65536u << ((at.x >> 1) | ((at.y >> 1) << 1) | ((at.z >> 1) << 2)) : 0u);
+        }
+        vec3 lo, hi;
+        int levels = int(me) < w_thin ? w_thin_box(frame, w_thins[min(me, 23u)], lo, hi) : 0;
+        if (levels != 0 && all(lessThan(lo, vec3(9.5))) && all(greaterThan(hi, vec3(-1.5)))) found |= (1u << (levels - 1)) | (p_parts(lo * 0.125, hi * 0.125) << 16);
+        if (w_thin > 24) found = 0xff0001u;
+        atomicOr(k_free, found << 1);
+        memoryBarrierShared();
+        barrier();
+        found = k_free >> 1;
+        if (me == 0u) {
+            uint says = (found & 0x7fffu) == 0u ? 0u : uint(findLSB(found)) + 1u | ((found >> 16) << 4);
+            p_mem[k_at + 1u] = says;
+            if (says != 0u) p_mem[k_at] |= P_DUSTY;
+        }
+    } else if (k_free != 0u && me == 0u) p_mem[k_at + 1u] = 0u;
+    if (k_brick == P_NONE) return;
+    uint wide = p_mem[P_POOL], mask = (1u << wide) - 1u;
+    ivec3 corner = ivec3(k_brick & mask, (k_brick >> wide) & mask, k_brick >> (2u * wide)) * 9;
+    for (int y = 0; y < 9; y++) {
+        imageStore(pool, corner + ivec3(g.x, y, g.y), vec4(dull[y]));
+        for (int j = 0; j < w_clears; j++) if (k_more[j] != P_NONE)
+            imageStore(pool, ivec3(k_more[j] & mask, (k_more[j] >> wide) & mask, k_more[j] >> (2u * wide)) * 9 + ivec3(g.x, y, g.y), vec4(clamp(w_apart[y][j + 1], -W_REACH, W_REACH) / m[y].steep));
+        uint i = g.x + uint(y) * 9u + g.y * 81u, name = (k_places[i] >> 16) & 15u;
+        if (name < 8u) atomicOr(k_kinds[i >> 4], k_map[name] << ((i & 15u) * 2u));
+        if (abs(v[y]) > 1.5) continue;
+        // How much would finer levels change this? Between the places the distance is taken as straight; where it bends it is not.
+        if (abs(dull[y]) < 0.9 && name < 8u) atomicOr(k_seen, 1u << k_map[name]);
+        int here = int(k_places[i] & 65535u), all = 0;
+        ivec3 at = ivec3(g.x, y, g.y), by = ivec3(1, 9, 81);
+        for (int n = 0; n < 3; n++) {
+            int before = at[n] > 0 ? int(k_places[int(i) - by[n]] & 65535u) : 2 * here - int(k_places[int(i) + by[n]] & 65535u);
+            int after = at[n] < 8 ? int(k_places[int(i) + by[n]] & 65535u) : 2 * here - before;
+            all += abs(before - 2 * here + after);
+            atomicAdd(k_up[n], after - before);
+        }
+        atomicMax(k_bends, uint(all));
+    }
+    memoryBarrierShared();
+    barrier();
+    // The plate: heights of all places where the surface passes between two neighbours, and of places so close to it that finer levels, or the
+    // page next to this one, can have it there.
+    float error = float(k_bends) / 32768.0;    // of a straight line between places that bend so much: one eighth
+    for (uint i = 0u; i < w_mem[W_LAYERS]; i++) {              // layers of the landscape that are too low for this level
+        uint l = w_mem[W_AT_LAYERS] + i * L_WORDS;
+        if (b.level > w_i(l + L_COARSEST)) error += abs(w_f(l + L_RISE)) * w_power(-b.level);
+    }
+    float loose = error, stones = float(k_missed) / 4096.0;    // they lie on the surface
+    vec3 up = vec3(k_up[0], k_up[1], k_up[2]);
+    up = up == vec3(0.0) ? vec3(0.0, 1.0, 0.0) : up / (abs(up.x) + abs(up.y) + abs(up.z));
+    up = p_plate_up(p_plate(up, 0.0, 0.0));    // as exact as it is stored
+    float up_long = length(up);
+    for (int y = 0; y < 9; y++) {
+        ivec3 at = ivec3(g.x, y, g.y), by = ivec3(1, 9, 81);
+        float high = dot(up, vec3(at) - 4.0);
+        int i = at.x + at.y * 9 + at.z * 81;
+        bool border = any(equal(at, ivec3(0))) || any(equal(at, ivec3(8)));
+        if (abs(v[y]) <= max(loose, border ? 1.5 : 0.0)) {
+            int there = int((high - (abs(v[y]) <= loose ? 0.0 : v[y] * up_long)) * 4096.0);
+            atomicMin(k_ends[0], there);
+            atomicMax(k_ends[1], there);
+        }
+        // Where clear matter is, the plate holds the surface of all of them. No place in a cell is farther than 0.87 from one of its corners.
+        for (int j = 0; j <= w_clears && w_clears > 0; j++) {
+            float next = abs(w_apart[y][j]) / m[y].steep;
+            if (next > (border ? 1.5 : 0.9) + loose) continue;
+            atomicMin(k_ends[0], int((high - next * up_long) * 4096.0));
+            atomicMax(k_ends[1], int((high + next * up_long) * 4096.0));
+        }
+        for (int n = 0; n < 3; n++) {
+            if (at[n] == 8) continue;
+            float w = (float(k_places[i + by[n]] & 65535u) - 32768.0) / 4096.0;
+            if ((v[y] < 0.0) == (w < 0.0)) continue;
+            int there = int((high + up[n] * v[y] / (v[y] - w)) * 4096.0);
+            atomicMin(k_ends[0], there);
+            atomicMax(k_ends[1], there);
+        }
+    }
+    if (w_dust > 0 && w_wide_dust) w_look_for_dust(frame, me, 81u);
+    memoryBarrierShared();
+    barrier();
+    vec2 ends = vec2(float(k_ends[0]) / 4096.0 - loose - 0.01, float(k_ends[1]) / 4096.0 + loose + stones + 0.01);
+    if (w_dust > 0) {                          // edits that are too small for this level: how far beside the plate do they lie?
+        for (uint i = me; i < uint(w_little.length()); i += 81u) for (uint n = 0u; n < 8u; n++) {
+            if ((w_little[i] & (1u << n)) == 0u) continue;
+            float high = dot(up, vec3((uvec3(i, i / 6u, i / 36u) % 6u) * 2u + ((uvec3(n) >> uvec3(0u, 1u, 2u)) & 1u)) - 5.5);           // the middle of a cube one cell wide; `up` is so long that it reaches half a cell up and down
+            atomicMax(k_out, int(max(high + 0.5 - ends.y, ends.x - high + 0.5) * 4096.0));
+        }
+        if (int(me) < w_thin) {
+            vec3 lo, hi;
+            if (w_thin_box(frame, w_thins[min(me, 23u)], lo, hi) != 0) {
+                lo = max(lo, vec3(-1.5));
+                hi = min(hi, vec3(9.5));
+                float high = dot(up, (lo + hi) * 0.5 - 4.0), wide = dot(abs(up), hi - lo) * 0.5;
+                if (all(lessThan(lo, hi))) atomicMax(k_out, int(max(high + wide - ends.y, ends.x - high + wide) * 4096.0));
+            }
+        }
+        memoryBarrierShared();
+        barrier();
+    }
+    uint r = p_mem[P_AT_RECORDS] + k_brick * R_WORDS;
+    if (me < 46u) p_mem[r + R_KINDS + me] = k_kinds[me];
+    if (me == 0u) {
+        p_mem[r + R_OWNER] = k_at;
+        if ((k_word & P_KIND) != P_HERE) p_mem[r + R_SEEN] = p_mem[P_NOW];
+        uint more = 0u;
+        for (int j = 0; j < w_clears; j++) {
+            if (k_more[j] == P_NONE) continue;
+            uint own = p_mem[P_AT_RECORDS] + k_more[j] * R_WORDS;
+            p_mem[own + R_RECIPES] = w_clear[j];
+            p_mem[own + R_OWNER] = r + R_MORE + more;
+            for (uint i = 0u; i < 3u; i++) p_mem[own + R_MORE + i] = 0u;       // it may have been the first one of a page
+            p_mem[r + R_MORE + more++] = P_HERE | k_more[j];
+        }
+        for (uint i = more; i < 3u; i++) p_mem[r + R_MORE + i] = 0u;
+        bool none = k_ends[0] > k_ends[1];
+        p_mem[k_at + 1u] = none ? P_NO_PLATE : p_plate(up, ends.x, ends.y);
+        if (k_missed != 0u || bitCount(k_seen) > 1 || more > 0u) error = 0.5;               // stones that are too small for it, or a border between two materials
+        if (w_dust > 0) error = max(error, w_power(-w_dust));
+        uint out_ = w_dust == 0 ? 0u : none || w_thin > 24 ? 3u : uint(clamp((k_out + 4095) >> 12, 0, 3));
+        p_mem[k_at] = P_HERE | k_brick | (out_ << 18) | (more << 24) | (p_error_code(error) << 20) | p_little(uint(w_dust));
+    }
+}
