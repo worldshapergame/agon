@@ -1,0 +1,6 @@
+{
+  "add": {
+    "theme": { "accent": "#FFFFFF", "corner": 12 },
+    "pie_paint": { "slices": ["paint", "eyedropper"] },
+  },
+}

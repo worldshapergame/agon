@@ -1,0 +1,6 @@
+{
+  "add": {
+    "world": { "gravity": "9.81 m/s²", "air_temperature": "20 °C", "day_length": "20 min" },
+    "player": { "jump_height": "1.2 m", "walk_speed": "5 km/h" },
+  },
+}

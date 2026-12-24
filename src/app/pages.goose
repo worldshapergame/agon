@@ -272,10 +272,10 @@ fn read_settings(a: App&, d: const data::Store&) {
     var l: data::Row<Layout>[>..] = [];
     var v: data::Row<Volume>[>..] = [];
     var p: data::Row<core::Profile>[>..] = [];
-    if data::table<Quality>(d, "light", q) { for r in q { if r.name == "quality" { a.quality = r.value; } } }
-    if data::table<Layout>(d, "ui", l) { for r in l { if r.name == "layout" { a.layout = r.value; } } }
-    if data::table<Volume>(d, "sounds", v) { for r in v { if r.name == "volume" { a.volume = r.value; } } }
-    if data::table<core::Profile>(d, "profile", p) { for r in p { if r.name == "player" { a.profile = r.value; } } }
+    if data::table<Quality>(d, "light", "quality", q) { for r in q { if r.name == "quality" { a.quality = r.value; } } }
+    if data::table<Layout>(d, "ui", "layout", l) { for r in l { if r.name == "layout" { a.layout = r.value; } } }
+    if data::table<Volume>(d, "sounds", "volume", v) { for r in v { if r.name == "volume" { a.volume = r.value; } } }
+    if data::table<core::Profile>(d, "profile", "player", p) { for r in p { if r.name == "player" { a.profile = r.value; } } }
     a.styles.clear();
     host::wish_hz(a.quality.rate);
 }

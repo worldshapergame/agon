@@ -1,0 +1,13 @@
+// Changes materials of the game. Write only what is different; everything else stays, also what other mods changed.
+{
+  "change": {
+    "water": {
+      "boil_start": "80 °C",                      // a new value
+      "boil_end": "80 °C",
+      "viscosity": { "times": 3 },                // three times as thick as before. There are also plus, at_least and at_most
+    },
+    "tag:fuel": {                                 // everything that has the tag fuel: wood, cloth, oil …
+      "ignition_temperature": { "plus": 100 },    // starts to burn 100 degrees later
+    },
+  },
+}

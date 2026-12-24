@@ -1,0 +1,6 @@
+{
+  "add": {
+    "add": { "name": "Sculpt", "icon": "plus", "color": "#4CD964", "radius": { "start": "25 cm", "min": "1 cm", "max": "50 m" }, "blend": "smooth" },
+    "heat_down": { "name": "Cool", "icon": "thermometer", "color": "#4FC3F7", "kelvin_per_second": -200, "radius": { "start": "20 cm", "min": "2 cm", "max": "5 m" } },
+  },
+}

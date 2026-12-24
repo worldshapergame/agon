@@ -1,0 +1,6 @@
+{
+  "add": {
+    "battery": { "name": "Battery", "shape": [{ "block": { "size": ["10 cm", "15 cm", "10 cm"] }, "material": "iron" }], "pins": { "plus": "out", "minus": "in" }, "knobs": { "volts": { "min": 0, "max": 24, "start": 12, "unit": "V" } } },
+    "lamp": { "name": "Lamp", "pins": { "a": "in", "b": "in" }, "draws": "10 W" },
+  },
+}
