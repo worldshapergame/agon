@@ -153,15 +153,17 @@ player (`ARCHITECTURE.md` §4.7). Regions nobody is near lie in the world file o
 
 - **A guest leaves:** its body disappears, its work stays.
 - **The next host** is always known: the connected guest in the lowest slot that has the whole world.
-  Because every guest calculates everything, it already has all but one thing: every 10 seconds the host
-  sends it the `State` of world code.
+  Because every guest calculates everything, it already has all but one thing: the `State` of world code.
+  Every 1 to 10 seconds (often if it is little) the host sends to all guests what has changed in it, if the owner has allowed one of the
+  two things below (`src/session/memory.goose`).
 - **The host leaves or its phone goes to the background:** it finishes a tick, sends the newest `State` and
   says "from tick T on, it is you" (`NewHost`). Players see "Ana is hosting now". Without a suitable guest
   the world pauses for up to 60 seconds.
 - **The host vanishes:** after 5 seconds the next host takes over from its own last tick. World code goes
   back at most 10 seconds; the world itself loses nothing that had reached a guest. At least two devices must
   have lost the host: one alone may only have lost its own line. If only one guest was there, it waits for a
-  minute and then goes on alone.
+  minute and then goes on alone. It does not have to wait if the host's device itself says that no program
+  listens there any more (the game crashed, or the system ended it): then it goes on after five seconds, too.
 - **Somebody comes back:** a device is known by its key, so it gets its old place and its old role. If it has
   missed no more than 30 seconds, it goes on in its own world and only gets what is missing.
 - **Whoever the host sends away** does not go on, not even alone, and does not learn where the others are.
@@ -171,7 +173,7 @@ player (`ARCHITECTURE.md` §4.7). Regions nobody is near lie in the world file o
   to the owner's save. Copies on other devices are removed at the end unless the owner allowed them.
 
 The owner chooses once per world: *Others may continue without me* and *Others may keep a copy*. Both start
-at no. The first one is the rule `goes_on` (0 or 1). While it is 0, no guest learns the address of another, and
+at no. They are the rules `goes_on` and `copies` (0 or 1). While `goes_on` is 0, no guest learns the address of another, and
 the world ends for everybody when the host goes.
 
 ## 10. Staying exactly equal
@@ -250,7 +252,7 @@ Details:
 
 Built with WS7's UI toolkit, one sheet, the same on phone and PC. Quick menu → **Play together**.
 
-**Open: three taps** (menu, Play together, Open this world):
+**Open: three taps** (menu, Play together, Open this world to others):
 
 ```
 ┌────────────────────────────────────────────────┐

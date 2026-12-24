@@ -20,6 +20,9 @@ typedef int Size;
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <linux/errqueue.h>
+#endif
 typedef int Socket;
 #define NONE (-1)
 #define close_socket close
@@ -27,7 +30,7 @@ typedef socklen_t Size;
 #endif
 
 enum { MOST = 32, PACKET = 2048 };
-static struct { Socket socket; bool used, six; } sockets[MOST];
+static struct { Socket socket; bool used, six; int refused; } sockets[MOST];
 
 static bool start(void) {
 #ifdef _WIN32
@@ -122,6 +125,7 @@ int32_t net_open(int32_t port, bool beacon) {
         sockets[n].socket = s;
         sockets[n].six = six;
         sockets[n].used = true;
+        sockets[n].refused = 0;
         return n;
     }
     return -1;
@@ -157,12 +161,53 @@ int32_t net_receive(int32_t n, NetAddress *from, Out out) {
         }
 #ifdef _WIN32
         int why = WSAGetLastError();
+        if (got < 0 && why == WSAECONNRESET) sockets[n].refused++;
         if (got < 0 && why != WSAECONNRESET && why != WSAEMSGSIZE && why != WSAENETRESET) return -1;
 #else
         if (got < 0 && errno != EINTR && errno != ECONNREFUSED && errno != EHOSTUNREACH && errno != ENETUNREACH) return -1;       // an answer to an older packet: look for the next one
 #endif
     }
     return -1;
+}
+
+// The program at the other end has died, but its device is still there: then that device answers our packets with "nobody listens at this port" (ICMP).
+// Some firewalls keep this answer back. So it proves that a program is gone, and its absence proves nothing.
+void net_hear_refusals(int32_t n, bool on) {
+    if (!good(n)) return;
+    sockets[n].refused = 0;
+#if defined(_WIN32)
+    BOOL yes = on;
+    DWORD bytes = 0;
+    WSAIoctl(sockets[n].socket, SIO_UDP_CONNRESET, &yes, sizeof yes, NULL, 0, &bytes, NULL, NULL);
+#elif defined(__linux__)
+    set(sockets[n].socket, IPPROTO_IP, IP_RECVERR, on);                // also for a socket of IPv6: its packets to IPv4 are answered in IPv4
+    if (sockets[n].six) set(sockets[n].socket, IPPROTO_IPV6, IPV6_RECVERR, on);
+#endif
+}
+int32_t net_refusals(int32_t n, const NetAddress *of) {
+    if (!good(n)) return 0;
+    int many = sockets[n].refused;                                     // Windows: counted in net_receive. It does not say who answered
+    sockets[n].refused = 0;
+#if defined(__linux__)
+    for (int tries = 0; tries < 64; tries++) {
+        struct sockaddr_storage a;
+        char packet[64], notes[512];
+        struct iovec part = {packet, sizeof packet};
+        struct msghdr m = {.msg_name = &a, .msg_namelen = sizeof a, .msg_iov = &part, .msg_iovlen = 1, .msg_control = notes, .msg_controllen = sizeof notes};
+        if (recvmsg(sockets[n].socket, &m, MSG_ERRQUEUE | MSG_DONTWAIT) < 0) break;
+        NetAddress to = address_of((struct sockaddr *)&a);             // where our packet was going
+        if (memcmp(&to, of, sizeof to) != 0) continue;
+        for (struct cmsghdr *c = CMSG_FIRSTHDR(&m); c; c = CMSG_NXTHDR(&m, c)) {
+            if (!(c->cmsg_level == IPPROTO_IP && c->cmsg_type == IP_RECVERR) && !(c->cmsg_level == IPPROTO_IPV6 && c->cmsg_type == IPV6_RECVERR)) continue;
+            struct sock_extended_err e;
+            memcpy(&e, CMSG_DATA(c), sizeof e);
+            if (e.ee_errno == ECONNREFUSED && (e.ee_origin == SO_EE_ORIGIN_ICMP || e.ee_origin == SO_EE_ORIGIN_ICMP6)) many++;
+        }
+    }
+#else
+    (void)of;
+#endif
+    return many;
 }
 
 // ── The networks this device is in ──────────────────────────────────────────────────────
