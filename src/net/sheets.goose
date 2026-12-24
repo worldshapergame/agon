@@ -200,12 +200,13 @@ fn frame(n: Net&, s: session::Session&, u: ui::Ui&) {                       // w
     let new = n.polls - p.drawn > 1;                                       // it was not there in the picture before
     p.drawn = n.polls;
     if new { p.person = -1;  p.copied = false;  return; }                   // opened just now: the tap that did it must not also press what stands at the same place here
-    if n.state == State.In && p.waits { p.waits = false;  p.closes = true;  return; }     // the world is there: nothing should lie in front of it
+    let sits = session::person(s, session::me(s)) != null;                  // before that the world still waits for something (a piece that was placed meanwhile), and nothing this player does counts
+    if n.state == State.In && sits && p.waits { p.waits = false;  p.closes = true;  return; }     // the world is there: nothing should lie in front of it
     match n.state {
         Off => { outside(n, s, u); },
         Lost => { outside(n, s, u); },
         Hosting => { if p.person >= 0 { one_person(n, s, u); } else { as_host(n, s, u); } },
-        In => { as_guest(n, s, u); },
+        In => { if p.waits { on_the_way(n, s, u); } else { as_guest(n, s, u); } },
         AskMods => {},                                                      // `mods` has a page of its own for this, with its own yes and no at the same place
         _ => { on_the_way(n, s, u); },
     }
@@ -315,6 +316,7 @@ fn on_the_way(n: Net&, s: session::Session&, u: ui::Ui&) {
             if n.host_slot >= 0 && s.worlds > 0 { format(t, ui::tr(u, "The host is away. Looking for who goes on.")); }
             else { format(t, ui::tr(u, "Waiting for the host to say yes. Both screens show"), " ", number_of(n.peers[0].picture)); }
         },
+        In => { format(t, ui::tr(u, "Almost there. The newest pieces are still coming.")); },
         _ => { format(t, ui::tr(u, "Loading the world"), ", ", (session::arriving(s) * 100.0) as! i32, " %"); },
     }
     let open = ui::card(u, stand(TITLE + lines_of(t) + 4.0 + ROW + END), if n.world.len > 0 { n.world[..] } else { ui::tr(u, "Join") });

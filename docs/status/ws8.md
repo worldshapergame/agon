@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 00:12 UTC)
+## Handover (read this first; refreshed 2026-12-24, 00:39 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
@@ -22,6 +22,9 @@
   5. **WS2's own test of two whole games with everybody's newest code** (their branch `eb4b740`, base 0.0.17, WS3, WS4, WS6, mine): 12 of 12 checks passed, first try, with `AGON_SLOW=4`
   6. `tests/net/wire` writes rubbish with the right key in all kinds of parcels now, and 3,000 damaged rounds of what mods remember: nothing crashed
   7. Devices with 0.0.16 and with this branch do not understand each other: `net` is version 3
+  8. **Found with `nettest.py --pieces` at 00:30: a guest that had just joined could do nothing, and nobody told it.** In 3 of 8 runs the piece of the guest on the bad line never came into the
+     world. The network was not the reason: this guest joined while somebody else placed a piece of 100 KB, waited 2.7 s for that file, and had no place in the world yet. Its own device turned
+     its order down at once ("you may not"). Now the page *Joining* stays until the guest has its place ("Almost there. The newest pieces are still coming."), and the test program waits for it, too
 - **Done and tested** (plans: `docs/plans/ws8-session-core-and-replay.md`, `docs/plans/ws8-saves.md`)
   1. Session core: all 35 commands, ticks, rights, undo and redo, rules as data, packed orders, check values, the clock of guests
   2. World files: saving, autosave, save points, going back, tidying up, damaged files, regions that lie only in the file

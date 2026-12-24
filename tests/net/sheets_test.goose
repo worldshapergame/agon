@@ -361,4 +361,13 @@ fn ::main() {
     print("news: ", lh.news, " and ", lg.news);
     print("ok");
 }
-fn net_in() -> i64 { for i in 0..1200 { if pair::g.state == net::State.In { frames(3);  return i; }  frames(1); }  fail("the guest did not get in");  return -1; }
+// In, and with a place there: before that nothing the guest does counts, so its page must still lie there.
+fn net_in() -> i64 {
+    for i in 0..1200 {
+        if pair::g.state == net::State.In && session::person(pair::s2, pair::s2.me) != null { frames(3);  return i; }
+        if pair::g.sheet.waits { must(!lg.closed, "the page stays until the guest has a place in the world"); }
+        frames(1);
+    }
+    fail("the guest did not get in");
+    return -1;
+}

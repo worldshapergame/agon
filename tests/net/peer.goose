@@ -24,7 +24,7 @@ import play from "../session/toy/play";
 var d = data::Store { .. };       var w = world::World { .. };      var m = matter::Matter { .. };    var c = logic::Circuit { .. };
 var s = session::Session { .. };  var n = net::Net { .. };          var r = rng { 1 };
 var none: u64[1] = [1];           var strokes: u32 = 0;
-var piece: u32 = 0;               var piece_since = 0.0;              var piece_ms = -1.0;    // its own saved piece: the command that placed it, when, how long until it stood there
+var piece: u32 = 0;               var piece_since = 0.0;              var piece_ms = -1.0;  var piece_no = -1;  var piece_no_ms = 0.0;    // its own saved piece: the command that placed it, when, how long until it stood there
 var log: u8[>..] = [];
 var given: f64[4096] = [0.0; 4096];                                     // when own command number i was given
 var delays: f64[>..] = [];        var delay = 0.0;                      // milliseconds from giving a command to its effect in the own world
@@ -102,6 +102,7 @@ fn frame(now: f64, how: const u8[:], i: i64, guest: bool) {
     var done: u32[>..] = [];  var refused: session::Refusal[>..] = [];
     session::finished(s, done, refused);
     if piece != 0 && piece_ms < 0.0 && contains(done, piece) { piece_ms = (clock() - piece_since) * 1000.0; }
+    for &no in refused { if piece != 0 && no.own == piece { piece_no = match no.why { Right => 0, Area => 1, Mod => 2, Gone => 3, Limit => 4 };  piece_no_ms = (clock() - piece_since) * 1000.0; } }
     for own in done { let took = clock() * 1000.0 - given[own % 4096];  if took < 60000.0 { delay = took;  delays.push(took); } }
     let e = clock();
     net::flush(n, s, now);
@@ -166,7 +167,7 @@ fn ::main() {
             if n.state == net::State.In { in_ms += 1000.0 / 60.0; }
         }
         if spoils >= 0 && since >= spoils && w.items.len > 0 && s.differed.len == 0 && s.compared > 0 { let x .= w.items[0];  x.e.recipe = x.e.recipe ^ 1;  spoils = -1; }
-        if number("piece", 0) > 0 && piece == 0 && since >= number("piece_at", 5) && s.ready && (!guest || n.state == net::State.In) { place_a_piece(number("piece", 0)); }
+        if number("piece", 0) > 0 && piece == 0 && since >= number("piece_at", 5) && session::person(s, s.me) != null && (!guest || n.state == net::State.In) { place_a_piece(number("piece", 0)); }
         frame(now * 1000.0, how, i, guest);
         i += 1;
         next += 1.0 / 60.0;
@@ -181,7 +182,7 @@ fn ::main() {
     if option("file", text) { let ok = write_file(text, log); }
     print("{\"name\": \"", n.name, "\", \"frames\": ", frames, ", \"late\": ", late, ", \"ticks\": ", ticks, ", \"last\": ", last, ", \"net_ms\": ", net_ms / frames, ", \"net_worst\": ", net_worst, ", \"run_ms\": ", run_ms / frames, ", \"run_worst\": ", run_worst,
         ", \"joins\": ", joins, ", \"join_ms\": ", took_to_join, ", \"down\": ", down, ", \"up\": ", up, ", \"in_ms\": ", in_ms, ", \"compared\": ", compared, ", \"differed\": ", differed, ", \"worlds\": ", worlds,
-        ", \"files\": ", files, ", \"piece_ms\": ", piece_ms, ", \"start_ms\": ", start_ms, ", \"slot\": ", slot, ", \"leads\": ", if leads { 1 } else { 0 }, ", \"led_at\": ", led_at, ", \"stood\": ", stood, ", \"longest\": ", longest, ", \"rtt\": ", rtt, ", \"lost\": ", lost, ", \"sent\": ", sent,
+        ", \"files\": ", files, ", \"piece_ms\": ", piece_ms, ", \"piece_no\": ", piece_no, ", \"piece_no_ms\": ", piece_no_ms, ", \"start_ms\": ", start_ms, ", \"slot\": ", slot, ", \"leads\": ", if leads { 1 } else { 0 }, ", \"led_at\": ", led_at, ", \"stood\": ", stood, ", \"longest\": ", longest, ", \"rtt\": ", rtt, ", \"lost\": ", lost, ", \"sent\": ", sent,
         ", \"delay\": ", at_part(delays, 0.5), ", \"delay95\": ", at_part(delays, 0.95), ", \"delay_worst\": ", at_part(delays, 1.0), ", \"commands\": ", delays.len, ", \"problem\": \"", problem, "\"}");
     if problem.len > 0 { exit(3); }
 }

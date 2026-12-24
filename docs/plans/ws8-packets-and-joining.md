@@ -165,6 +165,7 @@ Parcels: 11 the family (nearby and ask 1, right for new people 1, secret 16, how
 | Only the guest that places it | The host asks that guest (parcel 5), gets the file (6), checks the hash. The order waits in the host's inbox meanwhile; the guest's other orders go on |
 | The host, not all guests | The host asks every guest "do you have this?" (7). A guest says yes (8), or asks for the file and says yes afterwards. The order waits until all have it: 2 seconds for a guest that does not answer, **up to a minute for one that is just getting the file**. The piece comes later then, but nobody stands still. Measured before with 2 seconds for everybody: a guest on a bad line stood still for 53 seconds because of a piece of 2 MB |
 | A guest still lacks it when its tick comes | It waits with that tick, as for a missing list |
+| Somebody **joins** while such an order is on its way | It gets the world before that order, and then waits for the file with the tick that needs it: on a bad line 2.7 s for 100 KB. Its own place in the world comes only after that tick. Until then everything it does is turned down on its own device, so the page *Joining* stays until the place is there ("Almost there") |
 | Nobody (or it is no piece, or nothing came for 10 seconds) | The host puts the number 0 in its place. Nobody has number 0, so everybody refuses the order alike |
 
 - A file goes in parts of 32 KB, at most 16 MB; the host takes at most 4 at the same time. Only from somebody who may build.
