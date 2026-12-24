@@ -728,6 +728,7 @@ void main() {
 #endif
     // Calm for a while: what still trembles here settles. A force of 1/30 of the weight is enough to get past this and be awake again.
     if (calm_of(o.wear) >= (l.slip == 0.0 && l.drag == 0.0 ? SETTLES_LIQUID : SETTLES)) { v = (1.0 - SETTLING) * v; G = scaled(G, 1.0 - SETTLING); }
+    bool lands = false;                                 // it lies on the ground, or hits it
     vec3 shift = vec3(0.0);
     float calmer = 1.0 - 625.0 * exact_dot(v, v);
     if (held(o.wear)) v = vec3(0.0);
@@ -739,6 +740,7 @@ void main() {
         }
         float push = l.slip > 0.0 ? l.press * (exact_rcp(o.J) - 1.0) : 0.0, cling = (place.w & IS_BESIDE) != 0u && calm_of(o.wear) < SETTLES ? 0.0 : CLINGS * float(here.every), rest = l.slip == 0.0 ? GAP : l.shape > 0.0 && !is_grains(l) ? REST : 0.0, bed = l.slip > 0.0 || w.have == 0 ? 0.0 : bed_at(level, w.recipe);
         for (int k = 0; k < w.have; k++) { Wall one = wall_in(w, k); float dist = wall_far(one, f); if (dist < 1.5) wall_stop(v, G, o.v, one, dist, rest, l.slip, push, cling, slope.w, bed); }
+        for (int k = 0; k < w.have; k++) lands = lands || wall_far(wall_in(w, k), f) < 0.5;
     }
     ivec3 move = near(vec3(within(v.x, 0.9), within(v.y, 0.9), within(v.z, 0.9)) * 16777216.0);
     v = vec3(move) * P24;
@@ -761,6 +763,11 @@ void main() {
     if (held(o.wear)) { o.v = vec3(0.0); o.G.a = vec3(0.0); o.G.b = vec3(0.0); o.G.c = vec3(0.0); }     // keeps its shape
     else {
         Kept k = law_keep(G, Kept(o.b, o.J, damage_of(o.wear)), fill, fibre, l, follow);
+        if (l.split < 0.0 && l.shape > 0.0 && !tied(o.extra)) {
+            uvec4 head = rule[R_HEAD];
+            uint dice = exact_rand(head.zw, uvec2(0u), uvec2(uint(piece_of(o.kind)), 0u), uvec2(0u), uvec2(0u), 0x626c6f77u);
+            if (blow(v, o.extra, k.J, l, lands, vec3(o.pos >> 20) + part(o.pos), dice)) k.damage = 1.0;
+        }
         int wear = wear_of(k.damage, o.wear);
         if (((wear ^ o.wear) & 0xffff) != 0 && !is_grains(l)) wear = with_calm(wear, 0);                // it cracks: that is not rest
         o.b = k.b; o.J = k.J; o.G = G; o.wear = wear;

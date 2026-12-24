@@ -117,7 +117,7 @@ void join(int i, uvec4 place) {
         ga += near((w * S26) * b.G.a); gb += near((w * S26) * b.G.b); gc += near((w * S26) * b.G.c);
         d += near((w * S26) * b.b.d); o += near((w * S26) * b.b.o);
         r += ivec2(near(w * S26 * b.J), near(w * 4096.0 * b.heat));
-        if (b.extra != 0) t += near((w * S26) * fibre_of(b.extra));
+        if (b.extra != 0 && (b.extra & 0x40000000) == 0) t += near((w * S26) * fibre_of(b.extra));
         cracks += near(w * 256.0 * float(b.wear & 0xffff));                           // of all of them: that of one would depend on the order of the list
     }
     Bit b = bit_load(i);
@@ -136,6 +136,7 @@ void join(int i, uvec4 place) {
     b.b.d = P26 * vec3(d); b.b.o = P26 * vec3(o);
     b.J = P26 * float(r.x); b.heat = 0.000244140625 * float(r.y); b.charge = charge;
     b.wear = min(cracks >> 8, 65535);
+    if ((b.extra & 0x40000000) != 0) b.extra = 0;         // what it remembers of its motion is in cells of its old level (law.glsl, blow)
     if (t != ivec3(0)) b.extra = fibre_bits(exact_rsq(exact_dot(P26 * vec3(t), P26 * vec3(t)) + 1.0e-6) * (P26 * vec3(t)));
     bit_store(i, b);
     at[i] = b.mass > 0 ? uvec4(place.y, 0u, 0u, uint(level + 1) | IS_ALIVE) : uvec4(0u, 0u, 0u, IS_GONE);
@@ -154,6 +155,7 @@ void split(int i, uvec4 place) {
     atomicMax(work[W_ARGS], uint(n + 70) >> 6);
     if (a > 0.0) atomicMax(work[W_ARGS_EDGE], uint(n + 70) >> 6);
     b.G = G; b.wear = b.wear & 0xffff;
+    if ((b.extra & 0x40000000) != 0) b.extra = 0;
     for (int k = 0; k < 8; k++) {
         vec3 e = vec3(float(k >> 2) - 0.5, float(k >> 1 & 1) - 0.5, float(k & 1) - 0.5) * 0.5;
         Bit c = b;

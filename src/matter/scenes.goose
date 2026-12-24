@@ -15,6 +15,7 @@ struct Bit {                                   // one particle as decimals in SI
 let HELD: i32 = 0x80000000 as! i32;
 fn place_box(m: Matter&, level: i32, at: i64[3], count: i32[3], recipe: u32, kelvin: f64, speed: f64[3] = [0.0; 3], still: bool = false, piece: i32 = 0) -> i32 {       // piece: solids with different ones are two bodies (layout.glsl)
     let r = m.recipes[recipe];
+    if beside_water(r) && m.pieces == 0 { m.pieces = 1; }
     if piece > m.pieces { m.pieces = piece; }                          // the next one that is poured gets another number
     let mass = half_up(r.rest_density as f64 / 1000.0 * 65536.0);
     let u = 16777216.0 / speed_of(level);

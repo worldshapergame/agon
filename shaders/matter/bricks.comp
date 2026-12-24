@@ -116,9 +116,11 @@ void tell_piece(int h, int piece) {                     // a solid that is one p
 void tell_wet(int h, int level, int s, ivec4 g) {
     if (h < 0) return;
     h = W_PIECE + (side() * TABLE + h) * 2 + 1;
-    if (work[h] == 4096u) return;                       // somebody has said it already
+    if (work[h] == 4096u && work[h - 1] != 0u) return;  // somebody has said it already
     Law l = law_warm(law_load(level, recipe_of(g.y)), float(state[s + 16].w) * P8, float(g.x) * P16);
-    if (l.shape == 0.0 && l.drag == 0.0) atomicMax(work[h], 4096u);
+    if (l.shape != 0.0 || l.drag != 0.0) return;
+    atomicMax(work[h], 4096u);
+    if (abs(l.room - 1.0) > 0.03) atomicMax(work[h - 1], 1u);      // not water, but oil: two liquids that have to get past each other must not get thick when they are slow (IS_BESIDE)
 }
 int ask(int region, ivec3 pos, float reach, uint more) {
     ivec3 cell = pos >> 20;

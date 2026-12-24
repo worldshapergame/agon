@@ -29,7 +29,7 @@ ivec3 near(vec3 v) { return ivec3(near(v.x), near(v.y), near(v.z)); }
 
 // 0: seven per particle: first MOST particles that this tick calculates, then MOST that sleep (rest.glsl).
 //    One particle: place, volume | motion, heat | gradient row, shape xy | row, shape xz | row, shape yz |
-//    shape xx yy zz, charge | mass, kind, wear, fibre or links
+//    shape xx yy zz, charge | mass, kind, wear, fibre or links (or, for glass, its motion before a blow)
 //    The same value of 16 particles lies side by side: a graphics chip works on that many at once, and fetches 64 bytes at a time
 layout(std430, binding = AT_MATTER + 0) buffer States { ivec4 state[]; };
 int value_of(int i, int k) { return (i >> 4) * 112 + k * 16 + (i & 15); }              // where value k of particle i lies

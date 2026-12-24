@@ -89,6 +89,7 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
     var help = 0.0;
     var tire = 0.0;
     var tough = 0.0;
+    var blow = 0.0;                            // speed of a blow that cracks it, in cells per step; 0: the others break as the law says
     var across = 1.0 - least(r.anisotropy, 0.9);                   // its limit across the fibre, as a share of the one along it
     if r.damage_threshold > 0.0 && shape > 0.0 && !thin {
         // A crack begins where the stress is highest: at a scratch, a corner, the first point that touches. Beside a round flaw it is 3 times the mean (Kirsch), and
@@ -96,6 +97,11 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
         // (Hillerborg). Glass notices a quarter of a millimetre, granite 3 cm. Metal yields there instead.
         let stiff = 9.0 * bulk * shear / (3.0 * bulk + shear);
         let notices = r.toughness / most(stiff * r.damage_threshold * r.damage_threshold, 1.0e-9);
+        // The speed of a blow that cracks it: strength / (density x speed of sound) (law.glsl, blow). Only for what notices flaws under a millimetre, as glass: a scratch that
+        // nobody sees decides there. Granite notices 2 cm and ice 7 mm: their grains stop a crack, and the law above has their fall right already. And only for what
+        // breaks before it has stretched by a twentieth, which is what engineers call brittle: rubber is not.
+        let sound = sqrt((bulk + 4.0 / 3.0 * shear) / rho);
+        if notices < 0.001 && r.damage_threshold < 0.05 && r.yield_stress == 0.0 && r.anisotropy == 0.0 { blow = r.damage_threshold * stiff / (rho * sound) / u; }
         let peak = if r.yield_stress > 0.0 { 1.0 } else { 1.0 + 2.0 * h / (h + notices) };
         let far = r.damage_threshold / peak * sqrt(shear / shear_here);    // as far it would have to stretch here to hold as much energy as in nature
         let share = most(r.damage_threshold / peak, least(0.5, far));
@@ -158,7 +164,7 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
         yields as f32, grow as f32, (if shear == 0.0 { 1.0 } else if grains { 1.0 + r.cohesion / bulk_here } else { 3.9 }) as f32,
             (if shear == 0.0 { 0.0 } else if sine > 0.0 { least(sine / sqrt(1.0 - sine * sine), 1.0) } else { 0.5 }) as f32,     // friction on the ground: ice slides far, granite does not
         crack as f32, opens as f32, tire as f32, help as f32,
-        (if r.anisotropy > 0.0 && !thin { 1.0 / (across * across) } else { 0.0 }) as f32, tough as f32, r.melt_start, (1.0 / wide) as f32,
+        (if r.anisotropy > 0.0 && !thin { 1.0 / (across * across) } else { -blow }) as f32, tough as f32, r.melt_start, (1.0 / wide) as f32,
         r.thermal_expansion, if r.boil_start > 0.0 { r.boil_start } else { 0.0 }, mass_of_gas as f32, liquid_flow as f32,
         spread as f32, capacity as f32, (if burns { r.ignition_temperature as f64 } else { 0.0 }) as f32, gain as f32,
         burn as f32, keep as f32, whole_number(into), whole_number(gives),

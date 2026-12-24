@@ -75,6 +75,7 @@ let PIECES: i32 = 4095;                        // numbers for them; after that t
 fn stroke_piece(m: Matter&, recipe: u32, at: f64[3], r: f64, h: f64) -> i32 {
     let what = matter::recipe(m, recipe);
     let grains = what.friction_angle > 0.0 && what.yield_stress == 0.0 && what.damage_threshold == 0.0;
+    if beside_water(what) && m.pieces == 0 { m.pieces = 1; }
     if what.shear_modulus <= 0.0 || grains || what.stretch_limit > 0.0 { return 0; }     // water, sand and cloth
     var piece: i32 = 0;
     var stay: Stroke[>..] = [];
@@ -89,6 +90,9 @@ fn stroke_piece(m: Matter&, recipe: u32, at: f64[3], r: f64, h: f64) -> i32 {
     m.strokes = copy(stay);
     return piece;
 }
+// Oil and other liquids that are not as heavy as water: where they meet water, slow drops have to get past each other (IS_BESIDE in layout.glsl). The solver looks for such places as
+// soon as there is anything with a number.
+fn beside_water(r: const MaterialRecipe&) -> bool { return r.shear_modulus <= 0.0 && r.rest_density > 100.0 && (r.rest_density < 970.0 || r.rest_density > 1030.0); }
 fn piece_bits(piece: i32) -> i32 { return (piece & 15) << 12 | (piece >> 4 & 255) << 24; }
 fn pour(m: Matter&, b: const Brush&, at: f64[3], r: f64, share: i32, after: i32, earlier: const Brush[:]) {
     let recipe = matter::recipe(m, b.recipe);

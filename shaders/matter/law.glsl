@@ -23,7 +23,7 @@ struct Law {
     float crack, open;        // stretch where it begins to crack; how fast the crack opens from there
     float tire;               // what every load leaves behind
     float help;               // how much pressure helps against cracking
-    float split;              // 1: no strength across the fibre
+    float split;              // above 0: it has a fibre, and is so much weaker across it. Below 0: it is brittle, and cracks from a blow of more than this speed (see blow)
     float tough;              // damage for each bit of lasting stretch
     float melt, melt_range;   // temperature where melting begins; 1 / its width
     float expand;             // growth for every kelvin above 293.15 K
@@ -233,6 +233,48 @@ Kept law_keep(Mat G, Kept k, float fill, vec3 fibre, Law l, float follow) {
     }
     k.b = shifted(e, 1.0);
     return k;
+}
+// ---- a blow: how thick glass cracks -------------------------------------------------------------------------------------------
+// What stops at once is pressed with density x speed of sound x speed, however thick it is. A scratch in it is pulled apart by as much as presses on it (Kirsch), so
+// glass cracks from strength / (density x speed of sound) on: 44 MPa / (2500 kg/m3 x 5600 m/s) = 3.1 m/s, a fall of half a metre (matter::resolve). The law
+// above never sees that: it knows the mean stretch, and in a flat fall that is all pressure. The crack runs along the blow (axial splitting), at 1500 m/s, so
+// through the whole block in one step. That is why every bit finds out by itself, from its place alone, whether it lies on one.
+// How hard the blow was: a bit keeps its motion from before it in the word that has the fibre in other materials, three times 10 bits in 1/511 cell per step, and
+// the bit 30 as a sign that there is something. It forgets one unit per step, 16 m/s2: more than a fall brings, and next to nothing in the 3 to 5 steps that a
+// jump takes on the grid.
+// The wave that runs into the block has half of (the jump in speed + speed of sound x pressing together). In the middle these two are alike, at a free
+// surface the jump is twice as large and nothing is pressed: so the sum is the same everywhere. What only lies under a heavy load has no jump, and it does not count.
+// The grid shows a little less of it: 0.94 of the speed in the second layer of a block, 0.75 to 0.82 in those above, whatever the height (measured: falls from 0.25 to 2 m).
+// So a crack begins low in the block a little below the real height, and has run through all of it a little above it. In the lowest layer it shows 0.64, for the
+// ground takes the push there, and not the bits.
+const float SHOWN = 1.2987013, SHOWN_LOW = 1.6129032;       // 1 / 0.77, 1 / 0.62
+// How many cracks: the scratches that begin to run grow as the 7th power of the stress (Weibull; 7 for window glass, ASTM E1300). One for every 25 cm just at the limit:
+// so long are the panes between the rollers that the strength is measured with (20 cm, EN 1288-3). With every doubling of their number the next family
+// joins in: along one side, along the other, then both twice as close. No closer than 12.5 cm: a crack is one bit wide here, and the pieces between them shall stay
+// larger than the 5 cm that the recipe gives as its grain.
+const float PER = 0.25;       // one in four cells
+bool on_plane(float s, float per, float wide) { s = per * s + 1024.0; s = s - float(int(s)); return s < per * wide; }
+bool blow(vec3 v, inout int extra, float J, Law l, bool lands, vec3 at_, uint dice) {
+    vec3 now = 511.0 * vec3(v.x < -1.0 ? -1.0 : v.x > 1.0 ? 1.0 : v.x, v.y < -1.0 ? -1.0 : v.y > 1.0 ? 1.0 : v.y, v.z < -1.0 ? -1.0 : v.z > 1.0 ? 1.0 : v.z);
+    vec3 was = (extra & 0x40000000) == 0 ? now : vec3(float(extra << 22 >> 22), float(extra << 12 >> 22), float(extra << 2 >> 22)), jump = now - was;
+    vec3 goes;
+    for (int k = 0; k < 3; k++) goes[k] = jump[k] < -1.0 ? -1.0 : jump[k] > 1.0 ? 1.0 : jump[k];
+    ivec3 keeps = near(was + goes) & 1023;
+    extra = 0x40000000 | keeps.x | keeps.y << 10 | keeps.z << 20;
+    float j2 = 0.0000038296846 * exact_dot(jump, jump), least_ = l.split * l.split;                     // 1 / 511^2
+    if (j2 <= least_ * 0.25) return false;               // most of the time: at rest, or falling
+    float faster = j2 * exact_rsq(j2), c2 = 0.25 * l.press + 0.16666667 * l.shape, pressed = J < 1.0 ? (exact_rcp(J) - 1.0) * (c2 * exact_rsq(c2)) : 0.0;
+    float hard = 0.5 * (lands ? SHOWN_LOW : SHOWN) * (faster + (pressed < faster ? pressed : faster));
+    if (hard <= -l.split) return false;
+    float r = hard * exact_rcp(-l.split), r2 = r * r, many = r2 * r2 * r2 * r;
+    // Along the blow: the axis that it follows most. The planes are turned around it and moved, for each piece differently.
+    vec3 j = abs(jump);
+    int k = j.y >= j.x && j.y >= j.z ? 1 : j.x >= j.z ? 0 : 2;
+    float x = k == 0 ? at_.y : at_.x, y = k == 2 ? at_.y : at_.z;
+    float turn = float(dice & 1023u) * 0.0009765625 - 0.5, n = exact_rsq(1.0 + turn * turn), c = n, s = n * turn;           // up to 27 degrees to either side
+    float wide = 0.5 * (c + abs(s));                    // one layer of bits, so that no two bits touch across it
+    float a = c * x + s * y + float(dice >> 10 & 1023u) * 0.00390625, b = c * y - s * x + float(dice >> 20 & 1023u) * 0.00390625;
+    return on_plane(a, many < 4.0 ? PER : 2.0 * PER, wide) || (many >= 2.0 && on_plane(b, many < 8.0 ? PER : 2.0 * PER, wide));
 }
 // The fibre turns with the matter.
 vec3 law_fibre(Mat G, vec3 f) {
