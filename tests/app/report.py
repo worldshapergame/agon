@@ -19,3 +19,5 @@ def check(report):
     assert found and 0.01 < float(found[1]) < 1000 and 'FAULTS' not in report, 'Water, fire, solids'
     found = re.search(r'^What the chip can do in a second, in billions: exact products and sums ([\d.]+), the same without exactness ([\d.]+), .+ one place after the other ([\d.]+)$', report, re.M)
     assert found and 0.1 < float(found[1]) < 100000 and 0.1 < float(found[2]) < 100000, 'What the chip can do'
+    found = re.search(r'^Sound: (.+), 0 orders lost$', report, re.M)
+    assert found and (found[1] == 'no loudspeaker' or re.fullmatch(r'\w+, \d+ Hz, \d channels, \d+ samples at once, open after \d+ ms', found[1])), 'Sound'

@@ -107,6 +107,7 @@ root struct Session {
 
     // the exact state: equal on every device, part of every snapshot
     tick: i64 = 0,                                               // the newest tick that ran
+    data: u64 = 0, no_data: bool = false,                                       // of this device, not of the world: the hash of the data that `reload` read last; no_data: the world changed to other data (UseMods), and they are not here yet
     seed: u64 = 0, style: u32 = 0, mods: u64 = 0, host: core::PlayerId = core::PlayerId { .. }, run: Running = Running.On,
     next_id: u32 = 64, next_world: u32 = 0x80000000, start: core::FinePos = core::FinePos { .. },
     mix: u64 = 0,                                                // folds in every order and what became of it
@@ -131,6 +132,8 @@ root struct Session {
 
     // for this device, since the last frame
     done: u32[>..] = [], turned_down: Refusal[>..] = [], talks: Order[>..] = [], seen: matter::Event[>..] = [],
+
+    profile: core::Profile = core::Profile { .. },              // what the player calls itself, and whether it wants to be asked: for `net`
 
     // files of pieces
     pieces: Known[>..<] = [], contents: u8[>..] = [],
@@ -157,7 +160,7 @@ root struct Session {
     trouble: u8[..160] = "",
 
     // guests of a host, and a guest itself: join.goose
-    guests: Guest[16] = [Guest { .. }; 16], wish_image: bool = false, image_comes: bool = false, image: u8[>..] = [], image_trail: Trail = Trail { .. }, image_me: core::PlayerId = core::PlayerId { .. },
+    guests: Guest[16] = [Guest { .. }; 16], wish_image: bool = false, no_image: i32 = 0, image_comes: bool = false, image: u8[>..] = [], image_trail: Trail = Trail { .. }, image_me: core::PlayerId = core::PlayerId { .. },
     arriving: u8[>..] = [], arriving_size: i64 = 0, arriving_tick: i64 = 0, arrived: bool = false, says: u8 = 0,
     host_checks: Check[>..<] = [], compared: i64 = 0, differed: Verdict[>..] = [], again: bool = false, worlds: i64 = 0,     // again: has asked for the state once more; worlds: how many it has got
 
@@ -277,6 +280,16 @@ fn enter(s: Session&, name: const u8[:], right: Right) -> core::PlayerId, bool {
     }
     return core::PlayerId { slot: 255 }, false;
 }
+// Whoever leads says how it is called. A new world has only somebody without a name. Nothing happens when everybody knows it already.
+fn introduce(s: Session&, name: const u8[:]) {
+    let me = person(s, s.me);
+    if !me || s.role == Role.Guest || !s.ready { return; }
+    let new = fitted_name(name);
+    if new.len == 0 || me.name == new || is_coming(s, s.me) { return; }
+    var same = copy(me);
+    same.name = new;
+    s.inbox.push(Order { from: core::PlayerId { slot: 255 }, command: Command.Join { person: same }, .. });
+}
 fn is_coming(s: const Session&, who: core::PlayerId) -> bool {
     for &x in s.inbox { if match x.command { Join y => y.person.who.slot == who.slot, _ => false } { return true; } }
     return false;
@@ -352,10 +365,13 @@ fn between_ticks(s: const Session&) -> f32 { return if s.even { 1.0 } else { cla
 var late = matter::Late { .. };                                                 // only filled and emptied inside open_tick
 var acts = matter::Acts { .. };                                                 // only inside run_tick
 
+// Guest: the host's mods have changed, and this device has not read the new data yet. No tick runs with other data than at the host. The host itself
+// never waits, else everybody would stand still: it orders UseMods only when it has the data.
+fn waits_for_data(s: const Session&) -> bool { return s.no_data && s.role == Role.Guest; }
 // Takes in what the chips found out LATE ticks ago and closes the list. False: nothing is due, or something is still on its way.
 fn open_tick(s: Session&, w: world::World&, m: matter::Matter&) -> bool {
     if s.arrived && !s.open { return true; }                                    // a world from a host: run_tick opens it
-    if !s.ready || s.open || s.due <= 0 { return false; }
+    if !s.ready || s.open || s.due <= 0 || waits_for_data(s) { return false; }
     let t = s.tick + 1;
     if s.role == Role.Guest && (s.ahead_to < t || lacks_piece(s, t)) { return false; }
     if s.begun < t {
@@ -560,7 +576,7 @@ fn forget(s: Session&) {                                                        
     s.arrived = false;  s.says = 0;  s.again = false;  s.host_checks.clear();  s.compared = 0;  s.differed.clear();  s.worlds = 0;
 }
 fn forget_state(s: Session&) {                                                  // the exact state, and what waits for the next tick
-    s.ready = false;  s.tick = 0;  s.mods = 0;  s.host = core::PlayerId { .. };  s.run = Running.On;
+    s.ready = false;  s.tick = 0;  s.mods = 0;  s.no_data = false;  s.host = core::PlayerId { .. };  s.run = Running.On;
     s.next_id = FIRST_ID;  s.next_world = FIRST_WORLD;  s.start = core::FinePos { .. };  s.mix = 0;  s.age = 0;  s.ran = 0;
     s.crowd.clear();  for &x in s.seats { x = Seat { .. }; }
     s.entries.clear();  s.notes.clear();  s.deeds.clear();  s.dabs.clear();  s.tracks.clear();  s.picks.clear();  s.wires.clear();  s.brushes.clear();
@@ -575,7 +591,12 @@ fn forget_state(s: Session&) {                                                  
     s.trail = Trail { .. };  s.ahead_trail = Trail { .. };
     forget_past(s);
 }
-fn reload(s: Session&, d: const data::Store&) {                                 // rules/, worlds/
+fn reload(s: Session&, d: const data::Store&) {                                 // rules/, worlds/, profile/
+    s.data = data::world_hash(d);
+    if s.data == s.mods { s.no_data = false; }
+    var own: data::Row<core::Profile>[>..] = [];
+    s.profile = core::Profile { .. };
+    if data::table<core::Profile>(d, "profile", own) { for r in own { if r.name == "player" { s.profile = r.value; } } }
     var new: f64[64] = [0.0; 64];
     rules_from(d, new);
     for i in 0..rule_count() {

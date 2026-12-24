@@ -2,6 +2,7 @@
 // docs/plans/ws8-packets-and-joining.md §6b. `mods` knows what the bytes mean; nothing here does.
 import std;
 import core;
+import host;
 import session;
 import binary;
 namespace net;
@@ -31,7 +32,7 @@ fn fetch(n: Net&, hash: core::Hash) {                                       // g
     if n.hosting || n.kept.len >= 64 || blob_of(n, hash) >= 0 { return; }
     n.kept.push(Blob { hash: hash, .. });
 }
-fn arrived(n: Net&, hash: core::Hash, out: u8[>..]&) -> bool {              // guest: whole, and with the right hash; it is forgotten here then
+fn arrived(n: Net&, hash: core::Hash, out: u8[>..]&) -> bool {              // guest: whole; it is forgotten here then. `mods` checks it: the hash is that of the files inside, not of these bytes
     let i = n.kept.find_index() { it.size >= 0 && it.have == it.size && same(it.hash, hash) };
     if n.hosting || i < 0 { return false; }
     let b = n.kept[i];
@@ -47,6 +48,8 @@ fn fetched(n: const Net&) -> f64 {                                          // g
     return if all == 0.0 { 1.0 } else { have / all };
 }
 fn ready(n: Net&, world_hash: u64) { if !n.hosting && n.has_list { n.answered = true;  n.owes_ready = true;  n.set = world_hash; } }       // guest: same set, go on
+// Guest: the key of the host. Nobody can copy it: the connection only works with whoever has its secret half. For "always trust this host".
+fn host_key(n: const Net&) -> core::Hash, bool { return n.peers[0].own_key, !n.hosting && n.peers[0].stage != Stage.Free && n.has_list; }
 fn refuse(n: Net&) { n.wants_out = true; }                                  // guest: does not want these mods
 fn wanted(n: Net&, out: core::Hash[>..]&) {                                 // host: guests ask for these
     for &a in n.asks {
@@ -154,12 +157,6 @@ fn file_in(n: Net&, s: session::Session&, bytes: const u8[:]) -> bool {     // g
     if place != f.have as! u64 || size != f.size as! u64 || part.len == 0 || part.len > f.size - f.have || f.at + f.have != n.blobs.len { return false; }
     n.blobs.append(part);
     f.have += part.len;
-    if f.have < f.size { return true; }
-    let real = core::hash_of(n.blobs[f.at..f.at + f.size]);
-    if same(real, hash) { return true; }
-    n.blobs.resize(f.at);                                                   // not what the list says
-    f.size = -1;  f.have = 0;  f.asked = false;  f.tries += 1;
-    if f.tries >= 2 { give_up(n, s, "A file of the host's mods is not what its list says."); }
     return true;
 }
 fn give_up(n: Net&, s: session::Session&, why: const u8[:]) {               // guest: leaves, and says why
@@ -203,9 +200,21 @@ fn asked_in(n: Net&, i: i64, bytes: const u8[:]) -> bool {                  // h
     return true;
 }
 // A guest that needs the state again and again calculates something differently. It must not play on in another world than the others.
+// The new data of the host does not come, for example because the host has changed its mods twice meanwhile and this device has only the newest ones.
+// The missing ticks cannot run then. After twenty seconds the whole world comes once more: it already runs with the newest ones.
+fn mind_the_data(n: Net&, s: session::Session&) {
+    if !session::waits_for_data(s) || s.again { n.data_ms = -1.0;  return; }
+    if n.data_ms < 0.0 { n.data_ms = n.now; }
+    if n.now - n.data_ms < 20000.0 { return; }
+    n.data_ms = -1.0;
+    host::log(2, "the changed mods of the host are still not here after 20 s: the world comes once more");
+    session::ask_again(s);
+}
 fn count_repairs(n: Net&, s: session::Session&) {
     if s.differed.len <= n.differed { n.differed = s.differed.len;  return; }
     n.differed = s.differed.len;
+    let last = s.differed[s.differed.len - 1];
+    host::log(2, str("tick ", last.tick, " was another one here than at the host, in part ", last.part, ": the world comes once more"));
     for k in 1..5 { n.repairs[k - 1] = n.repairs[k]; }
     n.repairs[4] = n.now;
     if n.repairs[0] > 0.0 && n.now - n.repairs[0] < 120000.0 { give_up(n, s, "This device calculates the world differently than the host. Please report this."); }

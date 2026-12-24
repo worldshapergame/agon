@@ -1,7 +1,8 @@
 # WS8: the sheets Play together and Join (`src/net/sheets.goose`)
 
 Owner: WS8. What the player sees: `docs/MULTIPLAYER.md` §14. Drawn with the widgets of `ui` (`docs/ARCHITECTURE.md` §10.5), like the pages of
-the shell (`docs/plans/ws1-shell.md` §2). State: **planned, not begun.**
+the shell (`docs/plans/ws1-shell.md` §2). State: **built** (`src/net/sheets.goose`, `tests/net/sheets_test.goose`).
+Two things came out differently than planned, see §2a.
 
 ## 1. One page, five faces
 
@@ -30,8 +31,19 @@ the shell (`docs/plans/ws1-shell.md` §2). State: **planned, not begun.**
 | Own name | `core::Profile` (kind `profile`, item `player`), read in `session::reload`; without one the name of the device (`host::device_name`) | today `Net.name` is set only by tests |
 | The host's name for the others | the host's `Person` has an empty name since the world was begun. `Join` for somebody who is there already takes away the list of own actions, so undo would be gone. `Join` of the person who hosts must only change name and colour | `src/session/act.goose`, `join`; with a test that undo still works afterwards |
 | Name of the world | from the file: `worlds/Dunes.agon` is *Dunes* | today `Net.world` is set only by tests |
-| *Others may continue without me* | the rule `goes_on` follows `Profile.keep_open` when the world is opened to others | |
+| *Others may continue without me* | a switch on the page of the host, only for the owner; it changes the rule `goes_on` of this world | see §2a |
 | The rows in the menus | `HAS_NET = true` in `src/app/app.goose` | WS1 has said that whoever lands the page may set it |
+
+## 2a. What came out differently
+
+1. **`goes_on` does not follow `Profile.keep_open`.** `docs/MULTIPLAYER.md` §9 says: chosen once per world, starts at no, because with yes the guests learn each other's addresses.
+   `Profile.keep_open` starts at yes, so every shared world would have told them without anybody choosing it. Now it is a switch on the page itself. The switch in WS1's
+   settings does nothing; WS1 is asked to take it away.
+2. **Whoever was let in is not asked for again.** The test showed it: Philomena gave her world to Ana, and then Ana was asked whether Philomena may come in. `net` knows the keys of
+   those who were let in (`family`), and a key cannot be copied. *Send away* forgets the key.
+
+Found by the same test: **a host whose disk is full** let guests wait at "Loading the world, 0 %" for ever, because the world for guests goes through the save file. Now the host tries
+ten times, then the guest reads "The host cannot save its world right now, so nobody can come in."
 
 ## 3. How it is checked
 

@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdatomic.h>
 #include <stdlib.h>
+#include <time.h>
 
 int32_t audio_make(float *out, int32_t frames);
 #define CHECK(what, ...) do { if (!(what)) { printf("mixer_test.c:%d: not true: %s: ", __LINE__, #what); printf(__VA_ARGS__); printf("\n"); exit(1); } } while (0)
@@ -92,11 +93,12 @@ static void damaged(void) {
     order(0, tone(0, 100, -1)); order(3, tone(0, 0, 0)); audio_make(out, 480);                                          // endless ones too
     CHECK(audio_make(out, 480) == 0, "not all have ended");
 }
+static double worked(void) { struct timespec t; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); return (double)t.tv_sec + 1e-9 * (double)t.tv_nsec; }      // seconds of this thread, whatever else runs
 static void speed(void) {
     for (int i = 0; i < 64; i++) { Voice v = tone(1 + i, 50 + 40 * (float)i, -1); v.ring = 1 + i % 4; v.noise = 0.3f; v.colour = 1; v.sharp = 0.5f; v.low_pass = 3000; order(0, v); }
-    uint64_t start = SDL_GetTicksNS();
+    double start = worked();
     int n = audio_make(out, RATE * 2);
-    double part = (double)(SDL_GetTicksNS() - start) / 2e9;
+    double part = (worked() - start) / 2;
     printf("%d voices with four tones, noise and filter need %.1f %% of one core\n", n, part * 100);
     CHECK(n == 64 && part < 0.25, "too slow");
     for (int i = 0; i < 64; i++) order(2, tone(1 + i, 1, 1));

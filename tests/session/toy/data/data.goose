@@ -2,7 +2,7 @@
 import std;
 namespace data;
 
-root struct Store { count: i32 = 0, gravity: f64 = 0.0 }            // gravity: when set, `table` has one row "world" with it
+root struct Store { count: i32 = 0, gravity: f64 = 0.0, world: u64 = 0 }     // gravity: when set, `table` has one row "world" with it; world: the hash of all of it
 struct Row<T> { name: u8[..48], from: i32, value: T }
 enum Unit {
     None, Metre, MetrePerSecond, MetrePerSecond2, Kilogram, Density, Second, Kelvin, Pascal, PascalSecond, Volt, Ohm, Siemens, Watt, Joule,
@@ -31,3 +31,4 @@ fn number(x: f32) -> f64 { return x; }
 fn number<T>(x: const T&) -> f64 { return 0.0; }
 fn give(x: f32&, to: f64) { x = to as f32; }
 fn give<T>(x: T&, to: f64) {}
+fn world_hash(d: const Store&) -> u64 { return d.world; }           // 0: nobody uses mods here

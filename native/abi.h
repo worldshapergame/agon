@@ -158,9 +158,12 @@ typedef struct {                       // audio::Voice: one sound. docs/plans/ws
     float noise, pitch, glide, attack, hold, decay, low_pass, sharp, loud, side, wait;
     uint32_t file;
 } Voice;
-bool audio_open(void);                 // false: no loudspeaker
+bool audio_start(void);                // when Agon starts; false: no sound here
+bool audio_wake(void);                 // before an order that begins a sound; false: nobody would hear it
 bool audio_order(int32_t kind, Bytes voice);           // 0: begin, 1: change, 2: end, 3: end all; false: too many are waiting
-void audio_quiet(bool on);
+void audio_volume(float all);          // 0 to 1, of everything
+void audio_frame(void);                // with every picture, after the orders: opens the loudspeaker and lets it rest
+void audio_about(Out out);             // the loudspeaker in words
 uint32_t audio_lost(void);             // orders for which there was no room
 void audio_close(void);
 

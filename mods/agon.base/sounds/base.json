@@ -1,0 +1,23 @@
+// The sounds of the shell. Matter, fire and circuits get theirs with M3 to M5.
+{
+  "add": {
+    "tap": {                        // a button
+      "tone": 1900,                 // Hz
+      "ring": "bar",                // like a small piece of wood
+      "noise": "pink",
+      "share": 0.25,                // of it is noise
+      "pitch": [0.97, 1.03],        // never twice exactly the same
+      "attack": "2 ms",
+      "decay": "45 ms",
+      "low_pass": 5000,             // Hz: nothing sharp in the ear
+      "loud": 0.3,
+    },
+    "chime": {                      // something long is done
+      "tone": 523,
+      "ring": "bell",
+      "decay": "900 ms",
+      "low_pass": 6000,
+      "loud": 0.2,
+    },
+  },
+}
