@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 01:40 UTC. Everything is committed; nothing runs in the background.
+Updated: 2026-12-24 01:59 UTC. Everything is committed; nothing runs in the background.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -25,9 +25,14 @@ Updated: 2026-12-24 01:40 UTC. Everything is committed; nothing runs in the back
   new test found on the way are gone: a ray that nearly touched ice saw thin sheets of it, and a brick could belong to two pages when bricks ran short.
 - **Sharp while moving:** at the phone's size and limits a picture on the way is nearly the one after standing still (0.04 to 1.4 of 255 apart; the
   most at 320 m/s; turning fast, up to 7 % of the pixels are two or more levels coarser for a moment). Cells stay about two pixels wide. Lists: 2,048 instead of 4,096 (8 MB less); if they ever run short, cells get wider as with bricks.
-- **Together with the others:** the world is in the common base on GitHub: `freebuff-base` = Agon v0.0.18 (7b5dc58), landed on 2026-12-24 with `scripts/land.py`: 82 of 82 tests passed, the
-  APK was built (3.48 MB, not started on a phone). The first two tries were stopped by one test each (`world/pages_edits`, see below, and `app/shell`, which tapped too early on a busy computer).
-  Close to the limit of 120 s on a busy computer: `world/pages_edits` (110 s), `world/live` (100 s), `world/rays` (90 s). So do nothing heavy beside a landing.
+- **Together with the others:** `freebuff-base` on GitHub is Agon v0.0.18 (7b5dc58), landed on 2026-12-24 with `scripts/land.py`: 82 of 82 tests passed, the APK was built (3.48 MB, not started
+  on a phone). **The doors, the previews and the cure at soft edits are NOT in it yet**: they are on this branch only (9e455be). Three landings with them did not end:
+  1. `world/liquid` needed more than 120 s: the room in openings had no limit of work. Cured (now 8 to 22 s).
+  2. `app/check`: after a change of `edits.glsl` the driver translates two shaders anew (2.6 and 2.8 s; before 2.35 each), and the test taps after 1.5 s. The second run was right.
+  3. The computer of the chat restarted at 01:55. Until then 69 of 86 tests were right and none wrong. Afterwards `pages_edits`, `rays_edits` and `saved` were run alone: right. `room`, `preview` and `sure`
+     were right in a copy with the same code. **Not run with the newest code:** `live`, `memory`, `pages`, `rays`, `regions`, `sharp`, `sharp_balls`, `sharp_fly`, `sharp_high`, `smooth`, `truth`, and the building of the APK.
+  **So begin with `python3 scripts/land.py`** (15 to 20 minutes, nothing heavy beside it, do not change files meanwhile). After a change of `edits.glsl` start the app once before you land.
+  Close to the limit of 120 s on a busy computer: `world/pages_edits` (110 s), `world/live` (100 s), `world/rays` (90 s).
 - **Doors** (plan and how: `ws3-exact-edits-terrain-regions.md` §11): a cut exactly as thick as the wall leaves no skin: 0 of 400 rays stop (before 235), no pixel shows stone (before 2,841 of 3,200),
   the sun falls through. `distance` tells the full room up to 1 m (50 cm in a door of 1 m, before 0 to 12.5). The body of the player walks through 9 kinds of openings, 27 of 27 times.
   Tests: `world/flush`, `world/room`, `world/doors`.
@@ -67,6 +72,7 @@ of pages came from slopes that asked a free page next door; all four places of a
 
 **Next, in this order**
 
+0. **Land what is on this branch** (see "Together with the others").
 1. **Loose pieces** (step 4): `docs/plans/ws3-pieces.md` has the plan with all decisions. Begin with its steps 1 and 2 together (groups on both halves, the table, solid and seen at the same time): about one burst.
 2. What the others asked for: `ground_at(p)` for WS4 in place of `shaders/matter/walls.glsl`; WS6 can put `shaders/render/world.glsl` onto `trace.glsl` now
    (next *other* recipe inside clear matter: `met.next`, `met.clear`; what lies at a point: `trace_recipe`; what moves: not yet).
