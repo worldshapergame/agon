@@ -417,7 +417,7 @@ fn honest_about_today() {
     var rows: data::Row<Lamp>[>..] = [];
     data::table(d, "light", rows);                                // as the renderer does it, once the world is drawn
     press("Delete Smoke");
-    press("Delete");                                              // all data is read anew, and nobody has asked for light/ again yet: the page may not say the old sentence for a moment
+    press("Delete");                                              // open() finds the same data as before, so no package reads again: who read light/ before still counts
     until_shown("Mods can change what you see");
     hides("Agon does not show the world yet.");
     print("ok      what this version has no part for is told, also for a mod that is off");

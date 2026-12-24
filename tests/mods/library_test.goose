@@ -82,7 +82,7 @@ fn scanning() {
 }
 
 fn examples() {
-    assert(count(mods::Place.Example) == 12);
+    assert(count(mods::Place.Example) == 14);
     let i = mods::find_mod("philipi.honey", "");
     assert(i >= 0 && mods::installed[i].place == mods::Place.Example && mods::installed[i].name == "Honey");
     tags(mods::installed[i], "has:materials has:parts has:tools has:code for:everyone author:philipi");

@@ -54,6 +54,8 @@ fn is_choice(d: const Store&, item: i32) -> bool {
 fn open(d: Store&, sources: const Source[:], choices: const u8[:]) -> bool {
     noted.clear();
     notes.clear();
+    for &r in readers { var known_one = false; for &a in asked { if a.kind == r.kind && a.only == r.only { known_one = true; } } if !known_one { asked.push(r); } }
+    let was = d.changes;
     readers.clear();
     known.clear();
     noting = 0;
@@ -83,6 +85,7 @@ fn open(d: Store&, sources: const Source[:], choices: const u8[:]) -> bool {
     number_rows(d);
     find_conflicts(d);
     make_hashes(d);
+    if d.changes != was { asked.clear(); }                        // all packages read it again now, and are noted anew
     return d.count > 0;
 }
 

@@ -85,13 +85,17 @@ fn conflicts(d: const Store&) -> const Conflict[:] { return d.conflicts; }
 // Which items of this folder does the game read? "*": all. "layout": only those. "": no part of the game asks for the folder, so what lies in it does nothing.
 fn read_items(kind: const u8[:]) -> u8[..96] {
     var some: u8[..96] = [];
-    for &r in ever {
+    if add_read(readers, kind, some) || add_read(asked, kind, some) { some.clear(); say(some, "*"); }
+    return some;
+}
+fn add_read(list: const Reader[:], kind: const u8[:], some: u8[..96]&) -> bool {               // true: all items
+    for &r in list {
         let folder, _, _ = split_once(r.kind, '/');
         if folder != kind { continue; }
-        if r.only.len == 0 || r.only[0] == '-' { some.clear(); say(some, "*"); return some; }
+        if r.only.len == 0 || r.only[0] == '-' { return true; }
         if find(some, r.only) < 0 { say(some, if some.len > 0 { " " } else { "" }, r.only); }
     }
-    return some;
+    return false;
 }
 fn world_hash(d: const Store&) -> u64 { return d.world; }    fn screen_hash(d: const Store&) -> u64 { return d.screen; }
 fn source(d: const Store&, i: i32) -> Source { return if i >= 0 && i < d.sources.len { d.sources[i] } else { Source { .. } }; }

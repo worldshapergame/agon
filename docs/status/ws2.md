@@ -1,6 +1,6 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-24, 12:45 UTC. In the base from WS2: the workstream itself (0.0.23, commit `31e3a28`) and the licence texts (0.0.25, commit `194cff6`).
+Updated: 2026-12-24, 13:00 UTC. In the base from WS2: the workstream itself (0.0.23, commit `31e3a28`) and the licence texts (0.0.25, commit `194cff6`).
 **Not in the base yet, waiting for the owner's word. The base 0.0.29 (`dc95afe`) is joined into `-android10` only (`-sideways` has 0.0.28, `-inside` 0.0.27):**
 
 - `freebuff/6d31ffee3ac72679abf98ae5-inside` (`9a06872`): the compiler inside the game, whole sentences on every page, the page Mods that says what does nothing yet. Its state before the base was joined in is `ab56f7d`.
@@ -93,8 +93,8 @@ It is slow because the translator is slow: the compiler alone took 6.5 s of 7.8 
 **The page Mods says all this** (`src/mods/today.goose`, on the branch, **not in the base**): "Does nothing yet: …" for a whole mod, "A part does nothing yet: …" for a part of it. At the top of the list stands since 0.0.29:
 "Mods can change what you see: land, colours, light, sky, and things they build." and "What they pour cannot be seen yet." `scripts/check_moddable.py` compares it with the code: when the renderer gets a shader that looks at
 loose matter, the check fails until the second sentence is gone (`--write` does it).
-**One fault of ours is repaired with it:** switching a mod on or off reads all data anew, and until the packages had asked for theirs again the page believed that nobody reads anything. A page drawn in that moment said "Agon does not show the world yet"
-over a drawn world, for up to a second. Now `data::read_items` remembers who has asked since the game began. The test `mods/pages` has this case.
+**One fault of ours is repaired with it:** the page forgot who reads which data as soon as a mod with nothing but code was switched. `data::open` empties that list, and when no data has changed, no package reads again. From then on the page said
+"Agon does not show the world yet" over a drawn world (SEEN at 11:55 UTC), until some data changed. Now `data::open` keeps the list when it finds the same data as before (`asked` in `src/data/fill.goose`). The test `mods/pages` has this case.
 
 **Long lines: the rule, for every page.** In 0.0.23 to 0.0.25 a phone shows "Its code does not run: the compiler of mods stopped" and not the rest; the log had the whole sentence, so no test saw it. Now, in this order:
 
@@ -109,9 +109,14 @@ It is one function, `write_text` in `scripts/standin/ui.goose`, and all pages go
 
 Merged on 2026-12-24 at 11:55 UTC (`dc95afe`, WS6) into `…-android10`. One clash, in `tests/mods/whole_test.py`: WS6 and WS2 had both changed how the test opens the page Mods. WS6's way stays; it waits until the page has answered.
 
-**The whole suite on the code of `06b63c8`:** STILL RUNNING when this was written (begun 12:14:12 UTC). Its result goes here.
+**The whole suite on the code of `06b63c8`: `148 tests, 2 failed, 2401 s`** (12:14:12 to 12:54 UTC, one run, nothing cut short; 1,186 s of it compiling, the virtual phone ran beside the first six minutes). Both failures were WS2's:
+
+- `mods/library` counts the example mods that come with the game and expected 12. There are 14 now. **The number in the test was changed**, nothing else in it
+- `mods/pages` found a mistake in a repair of this turn (see "One fault of ours" above). The repair is a narrower one now; the rule of the test was not touched
+
+After it: `mods/library mods/pages mods/packs mods/search data`: **7 tests, all passed, 224 s** (12:58 UTC). **The whole suite has not run again since then, and the app has not been built again.** So "all in one run" is not met yet on this base.
 **The arm64 app on the virtual phone (Android 11), the code of `06b63c8`: `whole_phone_test.py`, 22 checks passed, 143 s** (12:17 to 12:20 UTC, while the suite was still building beside it).
-**`whole_phone_together_test.py` with WS1's repair:** NOT RUN when this was written.
+**`whole_phone_together_test.py` with WS1's repair: not run yet**, there was no time left beside the suite.
 
 **Two mods that change the world on the screen.** They come with the game (`mods/examples/`), so a player finds them in the list. Pictures of the arm64 app: `artifacts/ws2-base-0.0.29/`.
 

@@ -40,7 +40,7 @@ struct Noted { reader: i32 = 0, path: u64 = 0, item: u8[..48] = "" }            
 struct Reader { kind: u8[..24] = "", only: u8[..48] = "", form: u64 = 0 }
 struct Known { reader: i32 = 0, path: u64 = 0 }
 var readers: Reader[>..] = [];                                    // number 1 is the first
-var ever: Reader[>..] = [];                                       // the same since the game began, each once. open() leaves it alone: until the packages have asked again, `readers` is empty
+var asked: Reader[>..] = [];                                      // who read the data before open() found it unchanged, as when a mod with nothing but code is turned on: nobody is told to read again then
 var known: Known[>..] = [];                                       // every field, and every case that can stand for its field
 
 fn word_hash(a: const u8[:], b: const u8[:]) -> u64 {             // of "layers.size"; b: the last word
@@ -58,9 +58,6 @@ fn reader_of(kind: const u8[:], only: const u8[:], map: const Map&) -> i32 {
     say(new.kind, kind);
     say(new.only, only);
     readers.push(new);
-    var is_new = true;
-    for &r in ever { if r.kind == new.kind && r.only == new.only { is_new = false; } }
-    if is_new { ever.push(new); }
     let me = readers.len as! i32;
     // scripts/check_moddable.py puts a line here in its own copy, to look at every struct
     for i in 2..map.forms.len {
