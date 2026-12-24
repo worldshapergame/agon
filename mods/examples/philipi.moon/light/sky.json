@@ -1,0 +1,2 @@
+// mods/philipi.moon/light/sky.json
+{ "change": { "sky": { "haze": { "times": 0.1 }, "sun_size": "1.2 deg" }, "eye": { "exposure": 0.5 } } }

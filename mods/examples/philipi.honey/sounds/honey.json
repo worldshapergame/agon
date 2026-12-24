@@ -1,0 +1,6 @@
+// mods/philipi.honey/sounds/honey.json
+{
+  "add": {
+    "glug": { "noise": "pink", "low_pass": "900 Hz", "attack": "20 ms", "decay": "300 ms", "pitch": [0.8, 1.2] },
+  },
+}

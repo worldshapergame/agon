@@ -1,0 +1,9 @@
+// How it looks. Only your own screen changes.
+{
+  "change": {
+    "sky": {
+      "haze": 4,                      // 0: clear. 10: thin fog
+      "sun_size": "1.2 deg",          // the real sun has 0.53
+    },
+  },
+}

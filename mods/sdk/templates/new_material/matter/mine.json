@@ -1,0 +1,15 @@
+// A new material. Save this file while the game runs, and it changes at once.
+// Every field a material can have: docs/ARCHITECTURE.md §4.2. A unit may stand behind a number: "-30 °C", "5 GPa", "20 cm".
+{
+  "add": {
+    "syrup": {                          // the short name: small letters, no blanks
+      "like": "water",                  // takes everything from water; below stands only what is different
+      "name": "Syrup",                  // what players read
+      "color": "#C2571A",
+      "rest_density": 1330,             // kilogram in a cubic metre. Water has 1000, so syrup sinks in it
+      "viscosity": 2.5,                 // how thick it flows. Water has 0.001, honey 10
+      "melt_start": "-40 °C",           // below this it is solid
+      "melt_end": "-30 °C",             // above this it flows freely
+    },
+  },
+}

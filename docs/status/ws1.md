@@ -2,20 +2,39 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 04:35 UTC. **State:** the base v0.0.22 is merged, all of this is being landed; `git log freebuff-base` tells whether it is in. **The top job stays the time of a tick until it is under 16.7 ms.**
+Last update: 2026-12-24 04:50 UTC. **The only top job: a tick on the phone under 16.7 ms.** It is at 48.
 
-- **The tick, part by part, on the virtual Android 11: 110 ms before (0.0.18), 48 now; from picture to picture 244, now 141.** Not under 16.7 ms yet. What was waste: this software driver needs about 90
-  instructions to make a whole number of a decimal, one thread after the other, and that happened six times for each particle and node; sums that threads share; reading each particle three times.
-  All cuts with before and after, and what is left: `docs/plans/ws1-speed.md` §3, end. `tools/ws1/parts_test.goose` times each part again
-- **This is a gain for graphics in software only, not for a real phone.** A phone's chip has one instruction for what cost so much here, and the new way would be slower there (counted), so it is not offered to it.
-  What is slow on the Xiaomi nobody can know without its report
-- **Did the change of the first start make the tick slower? No.** Both files calculate the tick with the same shaders, byte for byte. 0.0.18 itself took 183 to 252 ms two minutes later: the computer was busy with other
-  machines. My comparison was not fair; now only numbers from the same run are compared
-- **Patches of others:** WS8's `ws8-for-ws1-rest.patch` (your name stays after a restart) and `ws8-names-over-heads.patch` are in. WS2 lands its two itself: not in the base yet at 04:33 (`325ba99`)
-- **Code of mods: my part is in, WS2's is not in the base yet.** `docs/status/ws2-for-ws1.patch` alone cannot build: it needs `native/mod/build.py`, `src/data` and `src/mods`, and the base has
-  only empty folders there. So the build looks whether they are there (`MODS` in `scripts/program.py`, `has_data` in `src/app/app.goose`) and switches everything on by itself on the day WS2 lands.
-  Tried in a joined copy of WS2's branch `cc882e4` and mine, built the normal way without any switch: `agonc` and `libagonmod.so` are made, and `tests/mods/whole_test.py` passes with 16 checks:
-  code of mods runs in the real game. Landing WS2 needs the owner's yes, WS2 asked for it
+### Report on the tick (virtual Android 11, *Check this phone*, solver scene: 25,536 particles, six steps in each tick)
+
+**What the numbers of the last run are**
+
+| Numbers | What they are |
+| --- | --- |
+| 48.44, 32.92, 54.58, 47.47 ms | One tick at full speed, in each of four seconds one after the other, in the quickest way. The page shows the last one. 0.0.18, two minutes before on the same phone: 113.96, 106.68, 118.78, 106.34 |
+| 158.94, 165.34, 145.73, 56.37 ms | The same tick, from the same moment, calculated in four ways: *nine nodes*, *three nodes*, *not sorted* (the three old ones) and *columns* (new). The game tries them and keeps the quickest, here 56.37. The other three cost nothing afterwards. All give the same world bit for bit |
+
+**Where a tick goes**
+
+| Part | 0.0.18 | now |
+| --- | --- | --- |
+| **Cells: particles are added to the grid** | 97.6 ms | **23.6 ms**, still the largest |
+| Particles: read the grid, follow the law, move | 24.6 ms | 19.3 ms |
+| Nodes: the grid is joined and divided | 11.7 ms | 5.4 ms |
+| Sort | 0.7 ms | 0.6 ms |
+
+**Cut:** conversions from decimals to whole numbers that this driver does one by one (90 instructions each), sums that threads share, reading each particle three times, short loops. Each with before and after:
+`docs/plans/ws1-speed.md` §3, end. **Not cut:** particles, steps, exactness; nothing of the law. **Not reached:** 16.7 ms.
+
+**Which of my changes made the tick slower than 0.0.18 (75 to 109 ms then, 112 to 181 later)? None.** In the two files everything that calculates or measures a tick is the same byte for byte: all 36 shader sources of the
+solver, `src/gfx/check.goose`, `src/main/check.goose`. The third run of that series was 0.0.18 again, and it took 183 to 252. So the computer had become slower during the series, not the game. My mistake was to give the first two runs
+without the third. Since then two builds are only compared in turns, or inside one run
+
+**This counts for graphics in software.** A phone's chip has one instruction for what cost 90 here, so the Xiaomi gains nothing from these cuts and keeps the older ways. Its only number is 78.9 ms, from the early APK
+
+### State
+
+- **Patches of others:** WS8's `ws8-for-ws1-rest.patch` and `ws8-names-over-heads.patch` are in my branch; WS2 landed its two itself (0.0.23, merged here): **code of mods runs in the normal game**
+- **Nothing newer than 0.0.18 of mine is in the base.** Three landings passed every test they reached; each time the base had moved into the same lines
 - **The hooks of WS8 are in** (`ws8-for-ws1.patch`): *Join*, *Play together*, the card at the door, short news, the way back into the own world
 - **Speed, before and after, on the virtual Android 11:** a first start moves after 1.6 s instead of 24.0, a second one after 2.5 instead of 5.0. Every device waited for the two largest shaders of the game, for a land
   that nobody sees yet (`LAND = false`). WS3 found the same and landed `world::warm`; both are joined. **The tick is as it was:** its arithmetic is near the floor of the law, and the virtual phone

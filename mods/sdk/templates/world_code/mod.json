@@ -1,0 +1,10 @@
+{
+  "name": "World code",
+  "about": "Rain that follows every player.",
+  "api": 1,
+  "tags": ["code", "weather"],
+  "settings": {
+    "pause": { "name": "Seconds between showers", "slider": [1, 60], "start": 5, "for": "everyone" },
+    "what": { "name": "What falls", "choice": ["water", "sand"], "start": "water", "for": "everyone" },
+  },
+}

@@ -28,8 +28,8 @@ root struct Ui {
     finger: i32 = -1, mine: bool = false, x: f32 = 0.0, y: f32 = 0.0, from_x: f32 = 0.0, from_y: f32 = 0.0, moved: f32 = 0.0,
     began: bool = false, ended: bool = false, drags: bool = false, hit: u32 = 0, mouse_x: f32 = -1.0, mouse_y: f32 = -1.0, wheel: f32 = 0.0,
     // the card that is being filled
-    cards: core::Rect[>..] = [], before: core::Rect[>..] = [], card: core::Rect = core::Rect { .. }, titled: bool = false, inset: f32 = 0.0,
-    cursor: f32 = 0.0, base: u32 = 0, count: u32 = 0, main: i64 = -1, asks: bool = false, closing: u64 = 0,
+    cards: core::Rect[>..] = [], before: core::Rect[>..] = [], number: i64 = 0, card: core::Rect = core::Rect { .. }, titled: bool = false, inset: f32 = 0.0,
+    cursor: f32 = 0.0, count: u32 = 0, main: i64 = -1, asks: bool = false, closing: u64 = 0,
     // the list that is being filled
     scrolls: Scroll[>..] = [], list: i64 = -1, in_list: bool = false, rows: i32 = 0, row: i32 = 0, row_y: f32 = 0.0, row_height: f32 = 0.0, id: u32 = 0,
     // the text field that has the keyboard
@@ -54,10 +54,13 @@ fn begin(u: Ui&, events: const host::Event[:], screen: core::Rect, insets: float
     u.cards.clear();
     if u.focus != 0 && !u.focus_seen { u.focus = 0; host::keyboard(false); }     // its page is gone
     u.focus_seen = false;
+    let again = u.unsure && u.began && u.hit == 0;               // the first picture of a page with a list had its buttons in the wrong place: a press that hit nothing there counts now
     u.unsure = false;
-    if u.ended { u.finger = -1; u.mine = false; u.hit = 0; u.drags = false; }
-    u.began = false;
-    u.ended = false;
+    if !again {
+        if u.ended { u.finger = -1; u.mine = false; u.hit = 0; u.drags = false; }
+        u.began = false;
+        u.ended = false;
+    }
     u.moved = 0.0;
     u.wheel = 0.0;
     for &e in events { match e {
@@ -120,7 +123,7 @@ fn part(u: Ui&, clip: float4) {                                  // what follows
 fn place(u: Ui&, height: f32) -> core::Rect {                    // where the next widget stands, and its number
     if u.rows > 0 {                                              // one row of the list
         let r = core::Rect { x: u.card.x + u.inset, y: u.row_y, w: u.card.w - 2.0 * u.inset, h: u.row_height - GAP };
-        u.id = u.base + (50000 + u.row % 50000) as! u32;
+        u.id = (u.number * 100000 + 50000 + u.row % 50000) as! u32;
         u.in_list = true;
         u.rows -= 1;
         u.row += 1;
@@ -131,7 +134,7 @@ fn place(u: Ui&, height: f32) -> core::Rect {                    // where the ne
     if u.list >= 0 && u.after < 0 { u.after = u.marks.len; }
     let r = core::Rect { x: u.card.x + u.inset, y: u.cursor, w: u.card.w - 2.0 * u.inset, h: height };
     u.count += 1;
-    u.id = u.base + u.count;
+    u.id = (u.number * 100000) as! u32 + u.count;
     u.cursor += height + GAP;
     return r;
 }
@@ -152,8 +155,10 @@ fn box(u: Ui&, r: core::Rect, radius: f32, colour: u32) { gfx::check_box(u.marks
 fn card(u: Ui&, rect: core::Rect, title: const u8[:]) -> bool {  // false once: the player closed it with the cross
     u.cards.push(rect);
     u.card = rect;
-    // Its widgets are numbered by its place, and not by how many cards stand before it: when a message goes away while a finger is down, the tap still counts.
-    u.base = ((round(rect.x) * 31.0 + round(rect.y) * 173.0 + round(rect.w) * 7.0 + round(rect.h) * 977.0) as i64 % 42000 + 42000) as! u32 % 42000 * 100000 + 100000;
+    if u.began && core::inside(rect, u.from_x, u.from_y) { u.mine = true; }       // also a page that is drawn for the first time: it was not among the cards of the picture before
+    u.number = 1;                                                // from its title and column, not from how many came before: those come and go while a finger is down. Its height changes too
+    for c in title { u.number = (u.number * 31 + c) % 40009; }
+    for v in [rect.x, rect.w] { u.number = (u.number * 31 + abs(v) as! i64) % 40009; }
     u.titled = title.len > 0;
     u.inset = if u.titled { PAD } else { 0.0 };
     u.count = 0;
@@ -168,7 +173,7 @@ fn card(u: Ui&, rect: core::Rect, title: const u8[:]) -> bool {  // false once: 
     box(u, rect, 20.0, PANEL);
     let high = min(rect.h, TITLE);
     let cross = core::Rect { x: rect.x + rect.w - 52.0, y: rect.y + high * 0.5 - 24.0, w: 48.0, h: 48.0 };
-    u.id = u.base + 99999;
+    u.id = (u.number * 100000 + 99999) as! u32;
     let closed = touch(u, cross, "x");
     write_text(u, rect.x + PAD + 4.0, rect.y + high * 0.5, if high < TITLE { small(u) } else { normal(u) + 1.5 }, WHITE, title, high >= TITLE, rect.w - PAD - 60.0);
     let colour = if u.hit == u.id { WHITE } else { GREY };
@@ -274,11 +279,8 @@ fn slider(u: Ui&, text: const u8[:], value: f32&, lo: f32, hi: f32) -> bool {
 fn field(u: Ui&, text: const u8[:], value: u8[..120]&) -> bool { // opens the keyboard
     let r = place(u, ROW + 14.0);
     u.asks = true;
-    if touch(u, r, text) { u.focus = u.id; host::keyboard(true, value); }
     var changed = false;
-    let writes = u.focus == u.id;
-    if writes {
-        u.focus_seen = true;
+    if u.focus == u.id {                                         // first what was typed: a tap on a field that already has the keyboard would bring the old text back
         var all: u8[>..] = [];
         if host::typed(all) {
             value.clear();
@@ -286,6 +288,9 @@ fn field(u: Ui&, text: const u8[:], value: u8[..120]&) -> bool { // opens the ke
             changed = true;
         }
     }
+    if touch(u, r, text) { u.focus = u.id; host::keyboard(true, value); }
+    let writes = u.focus == u.id;
+    if writes { u.focus_seen = true; }
     write_text(u, r.x + 4.0, r.y + 6.0, small(u) - 0.5, GREY, text, false, r.w - 8.0);
     let y = r.y + 18.0;
     if writes { gfx::check_box(u.marks, r.x - 1.5, y - 1.5, r.w + 3.0, 47.0, 13.0, BLUE); }
