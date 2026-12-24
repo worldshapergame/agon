@@ -469,73 +469,87 @@ void find_thin(int t) {
         }
     }
 }
-// The planes of one cell from the corners around it, up to three, the nearest ones. false: there is none.
+// What a corner sees: the flat face that is nearest to it. xyz: straight away from it, w: how far. w is -1 where it sees none: inside of something, around an edge, or into a corner.
+vec4 face_from(ivec3 c) {
+    float d = land_of(c);
+    if (d < 0.0 || d > 2.7) return vec4(0.0, 0.0, 0.0, -1.0);
+    vec3 n;
+    for (int k = 0; k < 3; k++) {
+        ivec3 e = ivec3(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0);
+        bool has_up = c[k] < 9, has_down = c[k] > -1;
+        float up = has_up ? land_of(c + e) - d : 0.0, down = has_down ? d - land_of(c - e) : 0.0;
+        if (!has_up) n[k] = down;
+        else if (!has_down) n[k] = up;
+        else if (abs(up) < 0.05 || abs(down) < 0.05) n[k] = 0.0;                    // flat to one side: to the other side there is an edge, or a second wall
+        else if (up > 0.0 && down > 0.0) n[k] = up;                                  // to the open side: the neighbour on the other side may lie in the board, or behind it
+        else if (up < 0.0 && down < 0.0) n[k] = down;
+        else n[k] = abs(up) >= abs(down) ? up : down;                                // on both sides of a board, or between two walls
+    }
+    // Beside a second wall the distance grows less than it should. Along one axis the direction is still right.
+    float n2 = exact_dot(n, n), one_ = n[axis_of(n)];
+    if (n2 > 1.15 || n2 < (n2 - one_ * one_ < 0.01 * n2 ? 0.01 : 0.85)) return vec4(0.0, 0.0, 0.0, -1.0);
+    n = exact_rsq(n2) * n;
+    for (int k = 0; k < 3; k++) {                       // around an edge it grows more
+        ivec3 e = ivec3(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0);
+        if (c[k] < 9 && d + n[k] >= 0.0 && land_of(c + e) > d + n[k] + 0.1) return vec4(0.0, 0.0, 0.0, -1.0);
+        if (c[k] > -1 && d - n[k] >= 0.0 && land_of(c - e) > d - n[k] + 0.1) return vec4(0.0, 0.0, 0.0, -1.0);
+    }
+    return vec4(n, d);
+}
+// The planes of one cell from the 64 corners around it, up to three. false: there is none. tools: the same in Python found every wall of open boxes that stand straight, down to half a cell;
+// where walls stand slanted to the grid, one place in a hundred close to an inner corner misses one of them.
 bool look_for_faces(int slot, int cell) {
     ivec3 at_ = cell_local(cell);
-    vec3 middle = vec3(at_) + 0.5;
-    vec4 seen[64];                                      // of each corner: the way to the open, and how far the face is; -1: it lies inside
+    vec4 seen[8];                                       // the faces: xyz as above, w: how far the middle of the cell is in front of it
+    ivec4 facts[8];                                     // how many corners of the cell it reaches under, and how many not; how many corners see it; one of them
+    int many = 0;
     for (int i = 0; i < 64; i++) {
         ivec3 c = at_ + ivec3(i >> 4, i >> 2 & 3, i & 3) - 1;
-        float d = land_of(c);
-        vec3 n;
-        for (int k = 0; k < 3; k++) {                   // to the side to which it grows more: the other neighbour may lie behind the board
-            ivec3 e = ivec3(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0);
-            float up = c[k] < 9 ? land_of(c + e) - d : 0.0, down = c[k] > -1 ? d - land_of(c - e) : 0.0;
-            n[k] = abs(up) >= abs(down) ? up : down;
+        vec4 s = face_from(c);
+        if (s.w < 0.0) continue;
+        float far = exact_dot(s.xyz, vec3(at_ - c) + 0.5) + s.w;
+        if (far > 2.2 || far < -3.0) continue;
+        bool known = false;
+        for (int j = 0; j < many; j++) if (exact_dot(seen[j].xyz, s.xyz) > 0.97 && abs(far - seen[j].w) < 0.3) { known = true; facts[j].z++; }
+        if (known || many == 8) continue;
+        int good = 0, bad = 0;                          // where a face lies under a corner, that is no farther from it than from its plane. Beyond its edge it is
+        for (int j = 0; j < 8; j++) {
+            ivec3 o = at_ + ivec3(j >> 2, j >> 1 & 1, j & 1);
+            float h = exact_dot(s.xyz, vec3(o - c)) + s.w, d = land_of(o);
+            if (d < 0.0 || h < -0.02) continue;
+            if (d <= h + 0.06) good++; else bad++;
         }
-        float n2 = exact_dot(n, n);
-        if (d < 0.0 || d > 2.7 || n2 < 0.3) { seen[i] = vec4(0.0, 0.0, 0.0, -1.0); continue; }
-        float r = exact_rsq(n2);
-        seen[i] = vec4(r * n, d * r);
+        seen[many] = vec4(s.xyz, far); facts[many] = ivec4(good, bad, 1, land_place(c)); many++;
     }
     vec3 found_[3];
     float far_[3], thick_[3], near_[3];
     int have = 0, recipe = 0;
-    for (int i = 0; i < 64; i++) {
+    uint used = 0u;
+    for (int i = 0; i < many; i++) {
+        if ((used >> i & 1u) != 0u) continue;
         vec4 s = seen[i];
-        if (s.w < 0.0) continue;
-        ivec3 c = at_ + ivec3(i >> 4, i >> 2 & 3, i & 3) - 1;
-        vec3 n = s.xyz;
-        float far = exact_dot(n, middle - vec3(c)) + s.w;
-        if (far > 2.2 || far < -2.6) continue;
-        // How thick is it? The first corner behind it, on the axis to which the face looks most, sees its back.
-        int k = axis_of(n);
-        ivec3 e = ivec3(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0) * (n[k] > 0.0 ? -1 : 1);
-        float thick = 0.0;                              // 0: thicker than anybody has to know
-        for (int l = 1; l < 4; l++) {
-            ivec3 q = c + l * e;
-            if (!on_grid(q[k])) break;
-            float d = land_of(q);
-            if (d < 0.0) continue;
-            thick = float(l) * abs(n[k]) - s.w - d;
-            if (thick < THINNEST) thick = -1.0;         // nothing is there: something was dug away up to this face, and the distance to it is still 0
-            break;
+        ivec4 f = facts[i];
+        float thick = 0.0;                              // a face and its back are one wall. 0: it has no back that is near
+        int back = -1;
+        for (int j = 0; j < many; j++) {
+            if (j == i || (used >> j & 1u) != 0u || exact_dot(seen[j].xyz, s.xyz) > -0.97) continue;
+            float between = -(s.w + seen[j].w);
+            if (between < 3.0 && between > -0.1 && (back < 0 || between < thick)) { thick = between; back = j; }
         }
-        if (thick < 0.0) continue;
-        // Does the face reach under this cell? For the corners of the cell before it, it is no farther away than its plane. Beyond its edge it is.
-        int good = 0, bad = 0;
-        for (int j = 0; j < 8; j++) {
-            ivec3 o = ivec3(j >> 2, j >> 1 & 1, j & 1);
-            vec4 u = seen[(o.x + 1) * 16 + (o.y + 1) * 4 + o.z + 1];
-            float h = exact_dot(n, vec3(at_ + o - c)) + s.w;
-            if (u.w < 0.0 || h < -0.02) continue;
-            if (u.w <= h + 0.06) good++;
-            else if (h - u.w * exact_dot(n, u.xyz) < 0.1) bad++;            // and what it sees is this face's edge, not another wall
+        if (back >= 0) {
+            used |= 1u << back;
+            if (thick < THINNEST) continue;             // nothing is there: something was dug away up to this face, and the distance to it is still 0
+            int votes = f.z + facts[back].z;
+            if (s.w < -0.5 * thick) { s = seen[back]; f = facts[back]; }
+            f.z = votes;
         }
-        if (far >= 0.0 && good < bad || good + bad == 0 && far > 0.9) continue;
-        bool known = false;
-        for (int j = 0; j < have; j++) {
-            float same = exact_dot(found_[j], n), sum_ = far + far_[j];
-            if (same > 0.95 && far - far_[j] < 0.4 && far_[j] - far < 0.4) { known = true; if (thick_[j] == 0.0) thick_[j] = thick; }
-            else if (same < -0.95 && sum_ < 0.0 && sum_ > -3.0) { known = true; if (thick_[j] == 0.0) thick_[j] = -sum_; }       // its back
-        }
-        if (known) continue;
-        float close_ = far >= 0.0 ? far : thick > 0.0 && far < -thick ? -far - thick : 0.0;
+        if (f.y > f.x || (f.x + f.y == 0 && (s.w > 0.9 || (back < 0 && s.w < -0.9)))) continue;
+        float close_ = (s.w >= 0.0 ? s.w : back >= 0 ? 0.0 : -s.w) + (f.z == 1 ? 0.5 : 0.0);       // what only one corner sees may be a mistake
         if (have == 3 && close_ >= near_[2]) continue;
         int m = have < 3 ? have : 2;
         for (; m > 0 && close_ < near_[m - 1]; m--) { found_[m] = found_[m - 1]; far_[m] = far_[m - 1]; thick_[m] = thick_[m - 1]; near_[m] = near_[m - 1]; }
-        found_[m] = n; far_[m] = far; thick_[m] = thick; near_[m] = close_;
-        if (m == 0) { int q = land_place(c); recipe = int(wall[LAND + slot * LAND_ROWS + (q >> 2)][q & 3] & 4095u); }
+        found_[m] = s.xyz; far_[m] = s.w; thick_[m] = back >= 0 ? thick : 0.0; near_[m] = close_;
+        if (m == 0) recipe = int(wall[LAND + slot * LAND_ROWS + (f.w >> 2)][f.w & 3] & 4095u);
         if (have < 3) have++;
     }
     if (have == 0) return false;
