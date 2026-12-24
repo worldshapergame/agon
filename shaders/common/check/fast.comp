@@ -122,30 +122,33 @@ int whole_of(float x) { int b = floatBitsToInt(x), sign = b >> 31; return (whole
 #define ADD(at, row, P) add(at, P##0, P##a); add(at + 1, P##1, P##b); add(at + 2, P##2, P##c); at += row; add(at, P##3, P##d); add(at + 1, P##4, P##e); \
     add(at + 2, P##5, P##f); at += row; add(at, P##6, P##g); add(at + 1, P##7, P##h); add(at + 2, P##8, P##i);
 #ifdef COLUMNS
-// Each thread has one column of four cells and all nodes around it: three planes, three rows, six along z. It keeps the sums of the 27 nodes that the
-// cell reaches where it is, and moves on by one node with each cell. Only then the columns are joined, each node by one thread: no sum is ever shared.
+// Each thread has one column of four cells, straight up, and all nodes around it: three planes, six rows, three along z. It keeps the sums of the 27 nodes that the
+// cell reaches where it is, and moves up by one row with each cell. Only then the columns are joined, each node by one thread: no sum is ever shared. Up and not
+// sideways because matter lies in layers: then threads side by side have about the same to do (of eight 4.7 work, sideways 3.9).
 const int LINE = 6, COLUMN = 9 * LINE;
 shared ivec4 column_m[16 * COLUMN];
 shared ivec2 column_r[16 * COLUMN];
-#define LET(P, plane) { int to = base + (turned ? plane : plane * 3) * LINE + l, row = (turned ? 3 : 1) * LINE; column_m[to] = P##0; column_r[to] = P##a; \
-    column_m[to + row] = P##3; column_r[to + row] = P##d; column_m[to + 2 * row] = P##6; column_r[to + 2 * row] = P##g; }
-#define NEXT(P) P##0 = P##1; P##1 = P##2; P##2 = ivec4(0); P##3 = P##4; P##4 = P##5; P##5 = ivec4(0); P##6 = P##7; P##7 = P##8; P##8 = ivec4(0); \
-    P##a = P##b; P##b = P##c; P##c = ivec2(0); P##d = P##e; P##e = P##f; P##f = ivec2(0); P##g = P##h; P##h = P##i; P##i = ivec2(0);
+#define LET(P, plane) { int to = base + plane * 3 * LINE + l; column_m[to] = P##0; column_r[to] = P##a; \
+    column_m[to + LINE] = P##1; column_r[to + LINE] = P##b; column_m[to + 2 * LINE] = P##2; column_r[to + 2 * LINE] = P##c; }
+#define NEXT(P) P##0 = P##3; P##1 = P##4; P##2 = P##5; P##3 = P##6; P##4 = P##7; P##5 = P##8; P##6 = ivec4(0); P##7 = P##6; P##8 = P##6; \
+    P##a = P##d; P##b = P##e; P##c = P##f; P##d = P##g; P##e = P##h; P##f = P##i; P##g = ivec2(0); P##h = P##g; P##i = P##g;
 void main() {
     int block = int(gl_WorkGroupID.x), t = int(gl_LocalInvocationIndex);
     if (live[IN_IT + block] == 0) { if (t == 0) live[block] = 0; return; }
-    ivec2 at = ivec2(block >> 6, block >> 3 & 7) * 4 + ivec2(t >> 2, t & 3);
-    bool turned = planes(at.y) < planes(at.x);
+    int x_ = planes((block >> 6) * 4 + (t >> 2)), low = (block >> 3 & 7) * 4;
     int base = t * COLUMN, spills = ALL * 64;
     SUMS(A) SUMS(B) SUMS(C)
     for (int l = 0; l < 6; l++) {
-        int cell = block * 64 + t * 4 + l, all = l < 4 ? count[cell] : 0, j = -1;
+        int cell = block * 64 + ((t >> 2) * 4 + l) * 4 + (t & 3), all = l < 4 ? count[cell] : 0, j = -1;
+        bool swapped = planes(low + l) < x_;                       // see `turned` above: its entries have x and y exchanged
         for (int e = 0; e < all; e++) {
             int from = cell * 16 + e;
             if (e >= 16) { j = chain[e == 16 ? cell : spills + j]; from = SPILL + j; }
             Entry e_ = entry[from];
-            vec3 f = intBitsToFloat(e_.at.xyz), v = intBitsToFloat(e_.v.xyz), wx3 = weights(f.x), wy = weights(f.y), wz = weights(f.z);
+            vec3 f = intBitsToFloat(e_.at.xyz), v = intBitsToFloat(e_.v.xyz);
             vec3 dx = intBitsToFloat(ivec3(e_.a.x, e_.b.x, e_.v.w)), dy = intBitsToFloat(ivec3(e_.a.y, e_.b.y, e_.a.w)), dz = intBitsToFloat(ivec3(e_.a.z, e_.b.z, e_.b.w));
+            if (swapped) { vec3 d = dx; dx = dy; dy = d; f = f.yxz; }
+            vec3 wx3 = weights(f.x), wy = weights(f.y), wz = weights(f.z);
             float mass = float(uint(e_.at.w) >> 23 << 8) * (P16 * 8.0), heat = float(e_.at.w & 8388607) * P20;
             vec3 pz0 = dz * (-0.5 - f.z), pz1 = dz * (0.5 - f.z), pz2 = dz * (1.5 - f.z);
             PLANE(wx3.x, -0.5, A)
@@ -162,8 +165,8 @@ void main() {
         int x = (i * 57) >> 11, yz = i - x * 36, y = (yz * 43) >> 8, z = yz - y * 6;
         ivec4 m = ivec4(0);
         ivec2 r = ivec2(0);
-        for (int cx = max(x - 2, 0); cx <= min(x, 3); cx++) for (int cy = max(y - 2, 0); cy <= min(y, 3); cy++) {
-            int from = (cx * 4 + cy) * COLUMN + ((x - cx) * 3 + y - cy) * LINE + z;
+        for (int cx = max(x - 2, 0); cx <= min(x, 3); cx++) for (int cz = max(z - 2, 0); cz <= min(z, 3); cz++) {
+            int from = (cx * 4 + cz) * COLUMN + ((x - cx) * 3 + z - cz) * LINE + y;
             m += column_m[from]; r += column_r[from];
         }
         window[to + i] = m;
