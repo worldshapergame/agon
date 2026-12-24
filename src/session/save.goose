@@ -497,7 +497,7 @@ fn load_state(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circu
     bytes.clear();
     if !part_of(s, "logic", NOWHERE, bytes) || !logic::read(c, bytes) { return false; }
     bytes.clear();
-    if !part_of(s, "matter", NOWHERE, bytes) || !matter::read(m, bytes) { return false; }
+    if !part_of(s, "matter", NOWHERE, bytes) || (bytes.len > 0 && !matter::read(m, bytes)) { return false; }      // empty: up to 0.0.27 nobody could have matter, and it wrote nothing
     for k in 0..s.sections.len {
         let x = s.sections[k];
         bytes.clear();
