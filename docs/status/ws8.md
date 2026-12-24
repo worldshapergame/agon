@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 06:05 UTC)
+## Handover (read this first; refreshed 2026-12-24, 06:21 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
@@ -18,17 +18,21 @@
   | 04:26 | **92 tests, all passed, 940 s**, the APK built; in that minute WS2 landed 0.0.23. The new script saw it and pushed nothing, as it should |
   | 04:42 | **landed at 05:12 as 0.0.24 (`f466a0e`): 110 tests, all passed, 1,670 s**, and the APK. The script did its own push from a second folder; my own folder stayed as it was |
 
-- **No landing now** (owner, 05:13): WS1 lands next, alone; then WS8, WS4, WS6. The owner sends the word. My landing is written down command by command below: *Landing WS8, step by step*
-- **The base as it is now, exactly 0.0.24, in two real windows (05:20):** no *Join* on the start page and no *Play together* in the menu, neither for Ana nor for Ben. Cause: `HAS_NET = false` in `src/app/app.goose:18`; WS1's
-  branch has no such switch any more. Picture: `images/4744478-20261224-0521-base-0024-two-windows-no-play-together.png`
-- **0.0.25 is in the base since 05:45, and it is WS2's (the page Licences), not WS1's.** It stopped WS1's landing (WS1's note of 05:48). It changes `scripts/program.py` and the version, nothing of WS8, and joins this branch
-  without a conflict; the joined copy type-checks. Not merged here yet: step 3 of the landing does it. *Play together* is still switched off in it
+- **No landing without the owner's word.** WS1 has landed: 0.0.26 (`6981ac3`, 06:08), exactly the commit `0976cae` that I had merged. After the word: *Landing WS8, step by step* below
+- **The state that is meant to land is `c96b89b`:** WS8, WS1 and the base 0.0.26 in one. Nothing of the base is missing in it, and outside of WS8's own files only `docs/MULTIPLAYER.md` differs from the base. Later commits change only this note
+  and `images/`
 - **WS1's branch is merged in here already** (owner's order, 24 December, 05:50): WS1's `0976cae` (05:49, with the base 0.0.25) and this branch are commit `421b061`; the tested state is **`174a4e8`** (one line more, in
   `tests/net/windows.py`). Only `images/INDEX.md` was in conflict; all 33 pictures of both sides are in it. Not one of WS1's files is another one than on its branch
 - **The merged game in two real windows** (`174a4e8`, 05:53): *Join* on the start page, *Play together* in the menu, for both. `python3 tests/net/windows.py` went through all 12 pages in 65 s: name kept after a restart, Ben finds
   *dunes*, Ana lets Ben in, both names on both pages, a copy kept, Ben blocked and not asked for again; both games ended with exit code 0. I looked at the pictures: `images/4744444-20261224-0555-merged-with-ws1-two-windows-play-together.png`.
-  The base alone (0.0.24, and the same switch in 0.0.25) shows none of it: only WS1's landing is missing
-- **The whole suite on the merged state** (`174a4e8`): one run of `scripts/test.py`, began at 05:54:49. **Still running at 06:05: 514 s of compiling, then 20 tests passed, none failed so far**
+  The base alone showed none of it then (0.0.24, the same switch in 0.0.25): only WS1's landing was missing. It is in since 06:08
+- **The whole suite on the merged state, two runs**
+  1. `174a4e8` (WS8 and WS1), 05:54:49 to 06:17:40, 1,370 s, 514 of them compiling: **111 of 112 passed, one failed:** `mods/whole_together`, WS2's test of two whole games. It ran for the first time with my newest page:
+     without *Play together* in the game it says "not tested" and counts as passed (so also in my 112 of 112 on `4cfba50`)
+  2. `c96b89b` (with the repair and the base 0.0.26), began at 06:19. **Still running at 06:21, no result yet**
+- **What had failed, and it was my mistake:** while somebody types an address, a world comes nearby. On my new page it stands above the field, `ui` counts the widgets above a field to know it again, so the field lost the keyboard and what
+  was typed went nowhere. The page in the base has no such fault. Now what stands above the field stays from the first touch on, and a world that comes later stands below it (`keep_top` in `src/net/sheets.goose`).
+  `net/sheets` tries both, a world that comes and one that goes, and passed at 06:19 (89 s with compiling)
 - **After the landing:** two windows on exactly the base; `python3 tests/net/windows.py --lan` in the joined copy `build/others/all` (this branch is merged in there, `4bd1747`, type-checks, not built, not run)
 - **The whole suite before the merge** (`4cfba50`, base 0.0.24 merged in; later commits change only this note and `images/`): **112 tests, all passed, none failed**. 111 of
   them in one run, 05:21:03 to 05:48:03, 27 minutes (712 s of them compiling, because the folder was new). There the runner of the chat restarted and cut off the last test, `world/view`; I ran it alone on the same
@@ -90,9 +94,9 @@
 
   | No. | What is wrong | Who can cure it |
   | --- | --- | --- |
-  | 1 | The game of the base does not show *Play together* at all (`HAS_NET = false`; seen in two windows of exactly 0.0.24, the same line in 0.0.25) | only WS1's landing is missing: merged with WS1's branch it shows and works |
-  | 2 | Name, volume and layout of the controls are lost with every start | the name is cured on WS1's branch (`65e653a`), comes with its landing; the others: WS1 and WS2 |
-  | 3 | Names over heads are not drawn: `ui::text_at` is empty in the stand-in | cured on WS1's branch (`65e653a`), comes with its landing |
+  | 1 | The base 0.0.26 has *Play together* since WS1's landing, but with WS8's older pages (not looked at in two windows yet) | WS8's landing |
+  | 2 | Name, volume and layout of the controls are lost with every start | the name is cured since 0.0.26; the others: WS1 and WS2 |
+  | 3 | Names over heads are not drawn: `ui::text_at` is empty in the stand-in | cured since 0.0.26 |
   | 4 | The host's whole **device** is gone (switched off, out of the Wi-Fi) and only one guest is left: it waits for a minute. When only the game died: 5 s | on purpose: one alone cannot know whether its own line is broken |
   | 5 | A world that differs: the matter, and what belongs to no region, come again as a whole | WS4: `matter::write` for single regions, plan `ws8-packets-and-joining.md` §6f, half 2 |
   | 6 | Gravity, air, heat and sea of a saved world do not reach the matter | patch `ws8-when-ws4-lands.patch` is ready, waits for WS4 in the base |
@@ -258,12 +262,12 @@ last turn is useless, and a landing that is still running when the next turn beg
    git log --format='%h %cd %s' -1 refs/agon/base
    git show refs/agon/base:src/app/app.goose | grep -c HAS_NET
    ```
-   → a title of WS1, `Agon v0.0.26: WS1: …` if nobody else comes first, then `0`. A `1` means that WS1 is not in: stop. (0.0.25 is WS2's, 05:45, and has the `1`)
+   → `6981ac3 … Agon v0.0.26: WS1: …`, then `0` (seen at 06:13). Another title: somebody else has landed since; go on only if the owner knows it
 3. Take the base into my branch:
    ```bash
    $G merge --no-edit refs/agon/base
    ```
-   → no conflict, because WS1's branch is in here since 05:50. If `images/INDEX.md` is in conflict all the same, a tool makes it (else leave this line out):
+   → `Already up to date.`, because 0.0.26 is merged here since 06:13. If somebody else has landed since and `images/INDEX.md` is in conflict all the same, a tool makes it (else leave this line out):
    ```bash
    python3 tools/screenshot.py --index && git add images/INDEX.md && $G commit --no-edit
    ```
@@ -291,7 +295,7 @@ last turn is useless, and a landing that is still running when the next turn beg
    ```bash
    git rev-parse HEAD;  git -C build/others/land rev-parse HEAD;  git -C build/others/land status -sb
    ```
-   → twice the same commit, then one line, `## …-land`. The base below it: `git diff --stat 174a4e8 HEAD` shows only notes, pictures, and what WS1's landing itself has made (APK, version, README, STATUS). Two different ones: stop, the wrong state would be tested (it happened in the rehearsal of 24 December)
+   → twice the same commit, then one line, `## …-land`. The base below it: `git diff --stat c96b89b HEAD` shows only `docs/status/ws8.md` and `images/`: then it is what the suite has tested. Two different ones: stop, the wrong state would be tested (it happened in the rehearsal of 24 December)
 7. Is the machine free, and is the new `land.py` there?
    ```bash
    grep -c only_made build/others/land/scripts/land.py;  uptime
@@ -305,7 +309,7 @@ last turn is useless, and a landing that is still running when the next turn beg
    ```bash
    grep "^──\|^FAILED\|tests,\|another chat\|landed" $LOG;  grep -c "^ok" $LOG;  git ls-remote $GH refs/heads/freebuff-base
    ```
-   → at the end, after about 30 minutes: `112 tests, all passed`, the APK with the next version (`Agon-v0.0.27.apk` if WS1 is 0.0.26), `landed … in freebuff-base on GitHub`.
+   → at the end, after about 30 minutes: `112 tests, all passed`, the APK with the next version (`Agon-v0.0.27.apk`), `landed … in freebuff-base on GitHub`.
    Between `── APK` and `landed` do not commit or push in my own folder: for these seconds its HEAD points to the landing.
    `FAILED`: the base is untouched; read the lines behind it. `another chat was faster`, or `ls-remote` shows another commit than step 2: somebody else landed. Stop with
    `kill -TERM -- -$(cat $LOG.pid)`, tell the owner, begin again at step 2. For a second try the landing gets a new branch, because the old one may hold a commit of the first try. In step 5 this line stands
