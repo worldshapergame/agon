@@ -100,6 +100,30 @@ not show the world yet. What mods change in it cannot be seen." `scripts/check_m
 
 It is one function, `write_text` in `scripts/standin/ui.goose`, and all pages go through it: `app`, `mods`, `net` and the panels of mods. **WS7: the real `ui` has to keep this rule.** Checked at 07:35 UTC by `tests/mods/lines_test.py`: all 12 pages in windows of 360 x 740 and 740 x 360 points, no text ends with dots.
 
+## A build to try on a real phone
+
+**`artifacts/Agon-v0.0.27-TEST-not-the-base-ws2-mods-9d99b8b.apk`**, 7,586,777 bytes, SHA-256 `005a7eba70878b8098fc12d9942c349e7a4d6822d21e090c48633d80bb4efc37`.
+It is **not the base**: it is the branch `…-sideways` at commit `9d99b8b`, on the base 0.0.27, for arm64 phones with Android 10 or newer. The source of TinyCC in it lies beside it: `agonmod-source-v0.0.27-TEST-ws2-mods-9d99b8b.zip`.
+It draws no land (`LAND = false` in `src/main/game.goose`), like the base.
+
+**It goes over an installed Agon 0.0.27** and keeps the worlds: it has the same name for Android, the same key and the same number. So Android shows it as Agon 0.0.27 too. A newer base goes over it later. Over a newer Agon it cannot be installed.
+
+**What to try, 1 minute:**
+
+1. Agon > Mods, phone held sideways. *Make a mod*, type a name, then *Start with: small game*. The page of the mod opens, and its switch is on.
+2. Close the pages with the cross. **At the left stands a panel "Small game, Points: 0". That panel is drawn by code that the phone has just compiled.** Its button "Begin here" does not come yet: the game does not tell mods where the finger is (WS7).
+3. If it does not work, the page of the mod says why, in one sentence: "Its code does not run: …". That sentence is what WS2 needs, with a picture of it.
+
+**Seen with exactly this file** on the virtual phone (Android 11, arm64 app through a translator, 08:14 to 08:24 UTC). Pictures: `artifacts/ws2-test-build/`.
+
+- Installed over `Agon-v0.0.27.apk`: a world made before is there again.
+- Sideways, with a finger only: a new mod was made, and its code was loaded 11.2 s after the tap (4.9 s in an upright run before; the computer was building something else in both). Then `its code runs, on_tick was called`, and the panel is on the picture.
+- "fireworks": loaded 4.3 s after the tap. It shows nothing, because nothing can burn yet.
+- `sideways_phone_test.py`: 12 of 12. `whole_phone_test.py`: 20 of 20, new code runs 3.4 s after the tap. No error in the log.
+- **Not seen: a real phone.** This is the first file for one.
+
+Built twice, the second time from nothing in an empty folder: all parts are the same, bit for bit, but `libagonc.so`. The compiler library carries the name of the folder it was built in (`…/build/mod/stage/agonc.goose`). To repair later: such names have to go, so that everybody gets the same file.
+
 ## Must-do for every build: the source of TinyCC
 
 **Beside every published APK (and every PC build) lies the file `agonmod-source-v<version>.zip`.** Without it we may not publish: TinyCC, which turns the code of mods into machine code, is under the
