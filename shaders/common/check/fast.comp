@@ -99,12 +99,13 @@ int planes(int p) { return min(min(p, N - 1 - p), 3); }
 // One entry on one node, on three nodes in a row, on nine nodes of a plane. Every product is rounded as in solver.comp; its factors 2^20,
 // 2^17 and 2^8 stand in the first numbers here (weight, mass, heat), because a power of two never changes how a product is rounded.
 #ifdef COLUMNS
-// int(x) without a conversion. A graphics chip has one instruction for it, but the software driver (Mesa's llvmpipe) needs about 90, one thread after the other.
-// The same number, always, however a chip rounds: a decimal from 0 to 2^23 plus 2^23 becomes a whole number beside it, which stands in the lowest bits of the sum. If
-// that is more than there was, one goes away. The largest here: weight 0.422 x 2^17 x mass 16 = 0.9 million; times a motion of the limits in `advance` 2.5 million;
-// times heat below 8 7.1 million. Allowed are 8.4.
-int whole_up(float x) { float s = x + 8388608.0; return floatBitsToInt(s) - 0x4B000000 - int(s - 8388608.0 > x); }
-int whole_of(float x) { int b = floatBitsToInt(x), sign = b >> 31; return (whole_up(intBitsToFloat(b & 0x7FFFFFFF)) ^ sign) - sign; }
+// int(x) in three instructions. The software driver (Mesa's llvmpipe) needs about 90 for int(x) alone, one thread after the other; but float(int(x)) it knows as one: cut
+// off what is behind the point. A decimal without anything behind the point, plus a large one, has its whole number in the lowest bits of the sum, exactly, however a chip
+// rounds. The bits of the large one are too many then: `main` takes them away once for all entries of a cell. The largest here: weight 0.422 x 2^17 x mass 16 = 0.9
+// million; times a motion of the limits in `advance` 2.5 million, up or down, allowed are 4.1; times heat below 8 7.1 million, never below zero, allowed are 8.3.
+const int MANY = 0x4B400000, MANY_UP = 0x4B000000;                  // the bits of 12582912.0 and 8388608.0
+int whole_of(float x) { return floatBitsToInt(float(int(x)) + 12582912.0); }
+int whole_up(float x) { return floatBitsToInt(float(int(x)) + 8388608.0); }
 #define WHOLE(x) whole_of(x)
 #define UP(x) whole_up(x)
 #else
@@ -128,8 +129,8 @@ int whole_of(float x) { int b = floatBitsToInt(x), sign = b >> 31; return (whole
 const int LINE = 6, COLUMN = 9 * LINE;
 shared ivec4 column_m[16 * COLUMN + 1];                            // the last place stays zero: for a column that is not there
 shared ivec2 column_r[16 * COLUMN + 1];
-#define LET(P, plane) { int to = base + plane * 3 * LINE + l; column_m[to] = P##0; column_r[to] = P##a; \
-    column_m[to + LINE] = P##1; column_r[to + LINE] = P##b; column_m[to + 2 * LINE] = P##2; column_r[to + 2 * LINE] = P##c; }
+#define LET(P, plane) { int to = base + plane * 3 * LINE + l; column_m[to] = P##0 - too_m; column_r[to] = P##a - too_r; \
+    column_m[to + LINE] = P##1 - too_m; column_r[to + LINE] = P##b - too_r; column_m[to + 2 * LINE] = P##2 - too_m; column_r[to + 2 * LINE] = P##c - too_r; }
 #define NEXT(P) P##0 = P##3; P##1 = P##4; P##2 = P##5; P##3 = P##6; P##4 = P##7; P##5 = P##8; P##6 = ivec4(0); P##7 = P##6; P##8 = P##6; \
     P##a = P##d; P##b = P##e; P##c = P##f; P##d = P##g; P##e = P##h; P##f = P##i; P##g = ivec2(0); P##h = P##g; P##i = P##g;
 void main() {
@@ -138,6 +139,7 @@ void main() {
     int x_ = planes((block >> 6) * 4 + (t >> 2)), low = (block >> 3 & 7) * 4;
     int base = t * COLUMN, spills = ALL * 64;
     SUMS(A) SUMS(B) SUMS(C)
+    int one = 0, two = 0;                                          // how many entries the last cell had, and the one before
     for (int l = 0; l < 6; l++) {
         int cell = block * 64 + ((t >> 2) * 4 + l) * 4 + (t & 3), all = l < 4 ? count[cell] : 0, j = -1;
         bool swapped = planes(low + l) < x_;                       // see `turned` above: its entries have x and y exchanged
@@ -156,6 +158,10 @@ void main() {
             PLANE(wx3.z, 1.5, C)
         }
         if (all > 0) count[cell] = 0;                              // the lists of this step are done
+        int all3 = all + one + two;
+        ivec4 too_m = ivec4(all3 * MANY, all3 * MANY, all3 * MANY, all3 * MANY_UP);
+        ivec2 too_r = ivec2(all3 * MANY_UP);
+        two = one; one = all;
         LET(A, 0) LET(B, 1) LET(C, 2)
         NEXT(A) NEXT(B) NEXT(C)
     }
