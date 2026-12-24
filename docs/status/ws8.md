@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 05:51 UTC)
+## Handover (read this first; refreshed 2026-12-24, 05:58 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
@@ -23,12 +23,17 @@
   branch has no such switch any more. Picture: `images/4744478-20261224-0521-base-0024-two-windows-no-play-together.png`
 - **0.0.25 is in the base since 05:45, and it is WS2's (the page Licences), not WS1's.** It stopped WS1's landing (WS1's note of 05:48). It changes `scripts/program.py` and the version, nothing of WS8, and joins this branch
   without a conflict; the joined copy type-checks. Not merged here yet: step 3 of the landing does it. *Play together* is still switched off in it
-- **WS1's newest (`ab3841f`, 05:48) and this branch** join with one conflict, `images/INDEX.md`, which a tool makes; the joined copy type-checks. Not run in this form
+- **WS1's branch is merged in here already** (owner's order, 24 December, 05:50): WS1's `0976cae` (05:49, with the base 0.0.25) and this branch are commit `421b061`; the tested state is **`174a4e8`** (one line more, in
+  `tests/net/windows.py`). Only `images/INDEX.md` was in conflict; all 33 pictures of both sides are in it. Not one of WS1's files is another one than on its branch
+- **The merged game in two real windows** (`174a4e8`, 05:53): *Join* on the start page, *Play together* in the menu, for both. `python3 tests/net/windows.py` went through all 12 pages in 65 s: name kept after a restart, Ben finds
+  *dunes*, Ana lets Ben in, both names on both pages, a copy kept, Ben blocked and not asked for again; both games ended with exit code 0. I looked at the pictures: `images/4744444-20261224-0555-merged-with-ws1-two-windows-play-together.png`.
+  The base alone (0.0.24, and the same switch in 0.0.25) shows none of it: only WS1's landing is missing
+- **The whole suite on the merged state** (`174a4e8`): one run of `scripts/test.py`, began at 05:54:49. **Still running at 05:58, no result yet**
 - **After the landing:** two windows on exactly the base; `python3 tests/net/windows.py --lan` in the joined copy `build/others/all` (this branch is merged in there, `4bd1747`, type-checks, not built, not run)
-- **The whole suite on WS8's newest code** (`4cfba50`, base 0.0.24 merged in; later commits change only this note and `images/`): **112 tests, all passed, none failed**. 111 of
+- **The whole suite before the merge** (`4cfba50`, base 0.0.24 merged in; later commits change only this note and `images/`): **112 tests, all passed, none failed**. 111 of
   them in one run, 05:21:03 to 05:48:03, 27 minutes (712 s of them compiling, because the folder was new). There the runner of the chat restarted and cut off the last test, `world/view`; I ran it alone on the same
   state at 05:49: passed, 13.9 s. So the run has no summary line of its own. Slowest: `world/building` 94 s, `session/replay_tool` 79 s; the limit is 300 s
-- **Not run on it:** the joined program with WS1's newest, `windows.py --lan` with the four kinds of lines, a real Wi-Fi card, real phones
+- **Not run:** `windows.py --lan` with the four kinds of lines, a real Wi-Fi card, real phones
 - **Is anything in the base a copy of work that its owner had not landed?** Looked at every file and every long line of the base 0.0.23 (04:43): no. `native/platform/compile.c` is the same as on WS1's branch, but WS2 wrote
   it (its patch of 23 December, 22:44), and WS1 had taken this patch early. In the game two comment lines in `rules/world.json` were written first by WS4; WS8 took them over on 23 December, 22:09
 - **Decided by the owner on 24 December:** there is no extra server. The host's device does the meeting part, players join its address. A rented server may come later, for playing with
@@ -85,7 +90,7 @@
 
   | No. | What is wrong | Who can cure it |
   | --- | --- | --- |
-  | 1 | The game of the base does not show *Play together* at all (`HAS_NET = false`; seen in two windows of exactly 0.0.24) | only WS1's landing is missing: its branch `f1d26aa` has the pages always there |
+  | 1 | The game of the base does not show *Play together* at all (`HAS_NET = false`; seen in two windows of exactly 0.0.24, the same line in 0.0.25) | only WS1's landing is missing: merged with WS1's branch it shows and works |
   | 2 | Name, volume and layout of the controls are lost with every start | the name is cured on WS1's branch (`65e653a`), comes with its landing; the others: WS1 and WS2 |
   | 3 | Names over heads are not drawn: `ui::text_at` is empty in the stand-in | cured on WS1's branch (`65e653a`), comes with its landing |
   | 4 | The host's whole **device** is gone (switched off, out of the Wi-Fi) and only one guest is left: it waits for a minute. When only the game died: 5 s | on purpose: one alone cannot know whether its own line is broken |
@@ -233,7 +238,7 @@ If something else comes out, stop there: until step 8 nothing has left this comp
 **Do all of it in one turn.** When a turn begins, the system takes over git's data of every second folder, and git then refuses to work there (*dubious ownership*, seen on 24 December, 05:14). So a landing folder of the
 last turn is useless, and a landing that is still running when the next turn begins would stop with the same words (not tried).
 
-**Rehearsed on 24 December, 05:20 to 05:22, with these lines:** steps 1, 2, 5, 6, 7 here; steps 3 and 4 in a clone, with WS1's newest (`f1d26aa`, 05:19) in the place of the base; step 8 with `scripts/test.py` instead of
+**Rehearsed on 24 December, 05:20 to 05:22, with these lines:** steps 1, 2, 5, 6, 7 here; steps 3 and 4 in a clone, with WS1's newest (`f1d26aa`, 05:19) in the place of the base, and again for real at 05:50; step 8 with `scripts/test.py` instead of
 `scripts/land.py`; step 10 on the landing of 0.0.24. The rehearsal found one wrong line in step 5, it is repaired. Not rehearsed: the push itself, which is what landed 0.0.24.
 
 0. In every new terminal first:
@@ -258,9 +263,12 @@ last turn is useless, and a landing that is still running when the next turn beg
    ```bash
    $G merge --no-edit refs/agon/base
    ```
-   → `CONFLICT … images/INDEX.md` and no other file. This list is made by a tool:
+   → no conflict, because WS1's branch is in here since 05:50. If `images/INDEX.md` is in conflict all the same, a tool makes it (else leave this line out):
    ```bash
    python3 tools/screenshot.py --index && git add images/INDEX.md && $G commit --no-edit
+   ```
+   Then always:
+   ```bash
    python3 scripts/contracts.py check;  python3 scripts/check_docs.py
    ```
    → `whole program type-checks, every package matches its block` and `documents: … are right`. Another file in conflict: solve it, and run its tests before going on
@@ -283,7 +291,7 @@ last turn is useless, and a landing that is still running when the next turn beg
    ```bash
    git rev-parse HEAD;  git -C build/others/land rev-parse HEAD;  git -C build/others/land status -sb
    ```
-   → twice the same commit, then one line, `## …-land`. Two different ones: stop, the wrong state would be tested (it happened in the rehearsal of 24 December)
+   → twice the same commit, then one line, `## …-land`. The base below it: `git diff --stat 174a4e8 HEAD` shows only notes, pictures, and what WS1's landing itself has made (APK, version, README, STATUS). Two different ones: stop, the wrong state would be tested (it happened in the rehearsal of 24 December)
 7. Is the machine free, and is the new `land.py` there?
    ```bash
    grep -c only_made build/others/land/scripts/land.py;  uptime

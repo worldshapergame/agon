@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744444-20261224-0555-merged-with-ws1-two-windows-play-together.png`](4744444-20261224-0555-merged-with-ws1-two-windows-play-together.png): WS8 merged with WS1's branch (174a4e8, on the base 0.0.25), two real windows: Join on the start page, Play together in the menu, Ben finds dunes, Ana is asked, Ana's page with Ben, Ben's page with both. The base alone shows none of it: only WS1's landing is missing
 - [`4744467-20261224-0532-android11-check-done-three-cuts-same-world.png`](4744467-20261224-0532-android11-check-done-three-cuts-same-world.png): no text
 - [`4744478-20261224-0521-base-0024-two-windows-no-play-together.png`](4744478-20261224-0521-base-0024-two-windows-no-play-together.png): Exactly the base 0.0.24 (f466a0e) in two real windows (WS8): Ana's start page and menu, Ben's start page and menu. No Join and no Play together anywhere: the switch HAS_NET is still false, WS1 brings the last piece
 - [`4744526-20261224-0433-android11-tick-48-ms-after-110-check-done.png`](4744526-20261224-0433-android11-tick-48-ms-after-110-check-done.png): Virtual Android 11, trial build on the base 0.0.22: Check this phone at its end, everything right; a tick takes 47.5 ms at full speed, with 0.0.18 minutes before 106.3
