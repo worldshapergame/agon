@@ -36,6 +36,7 @@ root struct Ui {
     focus: u32 = 0, focus_seen: bool = false, start: bool = false,
     after: i64 = -1, main_end: i64 = -1, unsure: bool = false,                    // first mark below the list; end of the main button; first frame of a page
     said: u64 = 0, saying: u8[>..] = [],                                         // the widgets of this frame as text, for tools
+    view: core::View = core::View { .. }, screen: core::Rect = core::Rect { .. },     // for names over heads
 }
 struct Slice { icon: u8[..24] = "", text: u8[..32] = "", color: u32 = 0, on: bool = true }
 
@@ -43,6 +44,7 @@ fn create(u: Ui&) -> bool { gfx::check_letters_open(u.letters); return true; }
 fn reload(u: Ui&, d: const data::Store&) { }                     // ui/, text/
 fn begin(u: Ui&, events: const host::Event[:], screen: core::Rect, insets: float4, scale: f32) {
     u.scale = scale;
+    u.screen = screen;
     u.marks.clear();
     u.parts.clear();
     u.begun = 0;
@@ -336,10 +338,24 @@ fn list(u: Ui&, id: const u8[:], rows: i32, row_height: f32) -> i32, i32 {   // 
 }
 fn pie(u: Ui&, center: float2, radius: f32, items: const Slice[:]) -> i32, bool { return 0, false; }
 fn image(u: Ui&, picture: gfx::Handle, rect: core::Rect) { }
-fn camera(u: Ui&, view: const core::View&) { }                   // for the marks below, which lie in the world
+fn camera(u: Ui&, view: const core::View&) { u.view = view; }                   // for the marks below, which lie in the world
 fn line(u: Ui&, a: float3, b: float3, color: u32) { }
 fn ring(u: Ui&, at: float3, normal: float3, radius: f32, color: u32) { }
-fn text_at(u: Ui&, at: float3, text: const u8[:]) { }
+fn text_at(u: Ui&, at: float3, text: const u8[:]) {              // a name over a head: always readable, never on top of a card
+    let v .= u.view;
+    let d = at - v.position;
+    let right = normalize(cross(v.forward, v.up));
+    let deep = dot(d, v.forward);
+    if deep < 0.2 { return; }
+    let k = u.screen.h * 0.5 / tan(v.fov_y_rad * 0.5) / deep;
+    let wide = gfx::check_width(normal(u), text);
+    let x = u.screen.x + u.screen.w * 0.5 + dot(d, right) * k - wide * 0.5;
+    let y = u.screen.y + u.screen.h * 0.5 - dot(d, cross(right, v.forward)) * k;
+    if x < u.screen.x || y < u.screen.y + 14.0 || x + wide > u.screen.x + u.screen.w || y > u.screen.y + u.screen.h - 14.0 { return; }
+    for c in u.cards { if x < c.x + c.w && x + wide > c.x && y + 14.0 > c.y && y - 14.0 < c.y + c.h { return; } }
+    gfx::check_box(u.marks, x - 10.0, y - 14.0, wide + 20.0, 28.0, 14.0, DARK);
+    write_text(u, x, y, normal(u), WHITE, text, true, wide + 1.0);
+}
 fn tr(u: const Ui&, key: const u8[:]) -> const u8[:] { return key; }         // text in the player's language; without one: the key itself
 fn draw(u: Ui&) {                                                // into the screen pass, at native resolution
     part(u, float4 { -FAR, -FAR, FAR, FAR });

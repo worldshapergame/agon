@@ -1,0 +1,7 @@
+// The player. What it chooses on the page Playing together lies in me/profile/chosen.json as a change to this item. Without the item every choice
+// was lost with the next start: there was no "player" to change. An empty name: the device is called by its own.
+{
+  "add": {
+    "player": { "name": "" },
+  },
+}

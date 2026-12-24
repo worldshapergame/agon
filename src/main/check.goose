@@ -56,8 +56,8 @@ var last: f64 = 0.0;                           // host::now_ms of the picture be
 var age: f32 = 0.0;
 var owed: f32 = 0.0;                           // steps of 1/360 s that the scene is behind the clock
 var saved: f32 = 0.0;                          // milliseconds that the pictures before this one left over for the next step
-var way_ms: f32[3] = [0.0; 3];                 // what one step costs in each way to calculate it (gfx.check), on this chip
-var way_seen: i64[3] = [0; 3];                 // how often that was measured
+var way_ms: f32[gfx::CHECK_WAYS] = [0.0; gfx::CHECK_WAYS];                 // what one step costs in each way to calculate it (gfx.check), on this chip
+var way_seen: i64[gfx::CHECK_WAYS] = [0; gfx::CHECK_WAYS];                 // how often that was measured
 var look_ms: f32 = 0.0;                        // what the picture of the scene costs
 var look_seen = 0;
 var trial: i64 = 0;                            // full speed: the way that is measured; CHECK_WAYS: the first arrangement, for comparison; then the best one
@@ -201,8 +201,8 @@ fn matter(steps: i64) {                        // the name of the pass says what
 }
 fn best_way() -> i64 {                         // each one a few times, then the fastest
     var best = 0;
-    for w in 0..gfx::CHECK_WAYS {
-        if !gfx::check_ready([scene.cells[w]]) { continue; }
+    for w in 0..gfx::check_ways() {
+        if !gfx::check_way_ready(scene, w) { continue; }
         if way_seen[w] < 12 { return w; }
         if way_ms[w] < way_ms[best] { best = w; }
     }
@@ -216,7 +216,7 @@ fn learn() {                                   // from the times of a picture be
             let way = (p.name[7] - '0') as i64;
             var steps: i64 = 0;
             for c in p.name[9..] { steps = steps * 10 + (c - '0') as i64; }
-            if way >= gfx::CHECK_WAYS || steps == 0 { continue; }
+            if way >= gfx::check_ways() || steps == 0 { continue; }
             let one = p.ms / steps;
             way_ms[way] = if way_seen[way] == 0 || one < way_ms[way] { one } else { way_ms[way] + (one - way_ms[way]) * 0.1 };      // the first time may hold a wait
             way_seen[way] += 1;
@@ -361,7 +361,7 @@ fn same_world() {
     last = now;
     learn();
     if scene.tick < TICKS {
-        scene.way = if scene.tick < 60 { scene.tick as i64 % gfx::CHECK_WAYS } else { best_way() };
+        scene.way = if scene.tick < 60 { scene.tick as i64 % gfx::check_ways() } else { best_way() };
         if scene.tick < TICKS - 8 { matter(6); } else { gfx::check_scene_tick(scene, true); }        // the last ones: each pass on its own
         if gfx::check_scene_known(scene.tick) != 0 { asked.push(Asked { ticket: gfx::check_scene_ask(scene), tick: scene.tick }); }
     }
@@ -444,13 +444,13 @@ fn measure(name: const u8[:], enough: f32, long: f64 = 1000.0) -> bool, f32 {   
 fn full_speed() {
     if trials.len == 0 { scene.way = 0; }
     let done, one = measure("matter", 35.0);
-    if done && trial <= gfx::CHECK_WAYS {
+    if done && trial <= gfx::check_ways() {
         trials.push(one);
         trial += 1;
         repeat = 1;
         frames = 2;                            // `measure` begins again
-        if trial < gfx::CHECK_WAYS { scene.way = trial; }
-        else if trial == gfx::CHECK_WAYS {     // from where the scene is now: the same work for both
+        if trial < gfx::check_ways() { scene.way = trial; }
+        else if trial == gfx::check_ways() {     // from where the scene is now: the same work for both
             var state: u8[>..] = [];
             gfx::read(gfx::check_scene_ask(scene), state, true);
             gfx::check_old_open(old, state);
@@ -458,12 +458,12 @@ fn full_speed() {
         else {
             gfx::check_old_close(old);
             scene.way = 0;
-            for w in 0..gfx::CHECK_WAYS { if trials[w] < trials[scene.way] { scene.way = w; } }
-            for w in 0..gfx::CHECK_WAYS { way_ms[w] = trials[w] / 6.0; way_seen[w] = 12; }
+            for w in 0..gfx::check_ways() { if trials[w] < trials[scene.way] { scene.way = w; } }
+            for w in 0..gfx::check_ways() { way_ms[w] = trials[w] / 6.0; way_seen[w] = 12; }
             format(details, "Ways to calculate it, milliseconds per tick:");
-            for w in 0..gfx::CHECK_WAYS { format(details, " ", gfx::CHECK_WAY_NAMES[w], " "); format_flt(details, trials[w], 2); format(details, ","); }
+            for w in 0..gfx::check_ways() { format(details, " ", gfx::CHECK_WAY_NAMES[w], " "); format_flt(details, trials[w], 2); format(details, ","); }
             format(details, " first arrangement ");
-            format_flt(details, trials[gfx::CHECK_WAYS], 2);
+            format_flt(details, trials[gfx::check_ways()], 2);
             format(details, "; best: ", gfx::CHECK_WAY_NAMES[scene.way], "\n");
         }
     } else if done { seconds.push(one); }
@@ -471,10 +471,10 @@ fn full_speed() {
     let slow = seconds.len >= 4 && seconds[seconds.len - 1] > 40.0;
     if seconds.len < SPEED_SECONDS && !slow {
         gfx::pass("matter");
-        if trial == gfx::CHECK_WAYS { gfx::check_old_use(old); for i in 0..repeat { gfx::check_old_tick(old); } }
+        if trial == gfx::check_ways() { gfx::check_old_use(old); for i in 0..repeat { gfx::check_old_tick(old); } }
         else { for i in 0..repeat { gfx::check_scene_tick(scene); } }
         rows[SPEED].text.clear();
-        if trial <= gfx::CHECK_WAYS { format(rows[SPEED].text, "way ", trial + 1, " of ", gfx::CHECK_WAYS + 1); }
+        if trial <= gfx::check_ways() { format(rows[SPEED].text, "way ", trial + 1, " of ", gfx::check_ways() + 1); }
         else { format(rows[SPEED].text, seconds.len, " of ", SPEED_SECONDS, " s"); }
         return;
     }
