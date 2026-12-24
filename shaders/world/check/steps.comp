@@ -1,0 +1,35 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// shaders/world/check/steps.comp (WS3): one place, and what every item of its frame does there, one after the other. When
+// tests/world/halves finds a difference, this shows at which item it begins.
+#include "../edits.glsl"
+layout(local_size_x = 1) in;
+layout(std430, binding = AT_WORLD + 12) readonly buffer Question { uint lo[3]; int hi[3]; int sub[3]; int level; int detail; uint seed; float at[3]; };
+layout(std430, binding = AT_WORLD + 13) writeonly buffer Answers { uint answer[]; };
+
+void main() {
+    WorldFrame f = w_frame_of(Spot(uvec3(lo[0], lo[1], lo[2]), ivec3(hi[0], hi[1], hi[2]), ivec3(sub[0], sub[1], sub[2])), level, detail);
+    world_find(f);
+    world_ready();
+    vec3 p = vec3(at[0], at[1], at[2]);
+    WMix m = world_start(p);
+    WCursor c = WCursor(0, 0, 0u, 0u, ivec4(0));
+    w_seen_at = 0;
+    uint n = 0u;
+    for (; n < 250u; n++) {
+        WItem o;
+        if (!w_next(f, c, o)) break;
+        float alone = int(o.kind & 15u) < W_PLANE ? w_shape_distance(o, p) : 0.0;
+        w_mix_in(m, o, p);
+        answer[8u + n * 8u] = o.kind & 4095u;
+        answer[9u + n * 8u] = floatBitsToUint(alone);
+        answer[10u + n * 8u] = floatBitsToUint(m.part);
+        answer[11u + n * 8u] = floatBitsToUint(m.d);
+        answer[12u + n * 8u] = m.recipe;
+        answer[13u + n * 8u] = floatBitsToUint(o.g[0]);
+        answer[14u + n * 8u] = floatBitsToUint(o.g[9]);
+        answer[15u + n * 8u] = floatBitsToUint(o.g[16]);
+    }
+    answer[0] = n;
+    answer[1] = uint(w_count);
+}

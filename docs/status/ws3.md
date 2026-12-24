@@ -1,17 +1,98 @@
 # WS3 — World & Infinite Distance ("Architect") — status
 
-Updated: 2026-12-23 (planning, third version of the plan)
+## Handover (read this first)
 
-- **State:** not started. Planning is complete; the chat is not launched yet
-- **Launch:** number 4 of 8, wave 2; model Opus 5.6 max; work description in `docs/WORKSTREAMS.md` §6
-- **Done:** nothing yet
-- **Next:** Read all docs; write the plan; exact distance in Goose and GLSL on all size levels with tests;
-  then pages calculated on the GPU
-- **First plan file:** `docs/plans/ws3-exact-edits-terrain-regions.md`
-- **Needs:** WS1's contract commit
-- **Gives to others:** `world`, `edits.glsl`, `trace.glsl`, page buffers, region bytes and hashes, the kind
-  `terrain`
-- **Requests to other workstreams:** none yet
+Updated: 2026-12-24 00:40 UTC. Everything is committed; nothing runs in the background.
+
+- **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
+  `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
+
+**Done**
+
+- **The exact world (steps 1 and 2, without Grab)** on both halves: landscape, all shapes, Add, Remove, Paint, Flatten, strokes, levels, any
+  number of edits in one place. The index (100,000 edits: 4.3 µs for a new one, 6.3 µs for a question, 44 MB). Processor and chip give the
+  same: `halves` and `halves_edits` 0 of 93,000 places differ. `distance`, `raycast`, `ray_from`, `sdf`, `connected`, `at_level` on the processor.
+- **The far view (step 3, pages)** from 1.7 m to 20 km above the ground, looked at beside exact pictures: shapes and materials match.
+- **Rays are cheap enough by count.** At the phone's size (1200 x 540), by Arm's compiler for the Mali-G715 with 7 cores, eye and sun together:
+  1.7 m **2.8 ms**, 60 m **3.3 ms**, 300 m 3.1, 2 km 3.1, 20 km 2.1. docs/PLAN.md §5 allows 2.3 to 3.4 ms, 4.5 with cache misses. How: plates (a
+  page says between which two planes its surface lies), coarse pages first, one ray to the sun for 8 x 8 pixels, dust that says where and how
+  small the small edits are, nothing is looked for above the highest place. **Counts, not measurements: no phone has been tried.**
+- **Building:** what is added or removed is right in the very next frame, from 40 cm to 900 m away. Before, small things in open air came 2 to 3
+  frames late, and one small ball made thousands of pages that nobody needed (now 65 to 200).
+- **No holes** while running, turning fast, flying at 320 m/s, rising to 200 km in 25 frames, or in the first frame after a jump of up to 1,000,000 km.
+- **Clear matter (water, glass, ice):** rays go through it and find what is in it and behind it, from things of 2 cm to lakes of 2 km: 0 of 34,560
+  rays wrong. It costs nothing where there is none. How to use it: `ws3-pages.md` §4; an example: `shaders/world/check/clear.comp`. Two flaws the
+  new test found on the way are gone: a ray that nearly touched ice saw thin sheets of it, and a brick could belong to two pages when bricks ran short.
+- **Sharp while moving:** at the phone's size and limits a picture on the way is nearly the one after standing still (0.04 to 1.4 of 255 apart; the
+  most at 320 m/s; turning fast, up to 7 % of the pixels are two or more levels coarser for a moment). Cells stay about two pixels wide. Lists: 2,048 instead of 4,096 (8 MB less); if they ever run short, cells get wider as with bricks.
+- **Together with the others:** the common base on GitHub (`freebuff-base`, Agon v0.0.17, 141e64b) is merged into this branch, without conflicts. All 80 tests of all packages
+  were run on it (commit 3bf244a) and passed. After that came solid or liquid: 11 tests that it touches were run again and passed. The APK builds (3.48 MB; not
+  committed: landing makes it; not started on a phone). Close to the limit of 120 s on a busy computer: `world/live` (100 s), `world/pages_edits` (96 s), `world/rays` (90 s).
+- **What was built is saved** (`src/world/region.goose`, plan and layout of the bytes: `ws3-storage.md`). Edits lie in regions; a region is
+  written, read and compared on its own; every region and the whole world have a number that is always up to date. Removed edits keep their
+  place in the order, also through a file. 100,000 edits: 56 bytes each, written in 20 to 30 ms, read in 300 to 460 ms. `world/regions`: in one go, region by region,
+  both worlds go on, 6,000 damaged files, one picture. `world/saved`: the real session with the real world and a real file, 4 rounds with up to 396 edits:
+  no tick after opening differs. Two mistakes found on the way are gone: opening a second world kept the edits of the first, and a stroke
+  that was removed and done again would have had its points twice.
+- **Solid or liquid:** `distance` goes through liquids to what is solid, `liquid(w, at)` says which liquid is at a place, `liquid_recipes(w, which)` says which recipes
+  flow. A pool calculated by hand (18 places) and 16,000 random places: none wrong. Without liquids nearby no answer changes. **Nobody calls
+  `liquid_recipes` yet, so in the game water is still solid.**
+- **Tests with assertions** for pages: `world/rays`, `world/rays_edits` (every pixel's ray against the exact one), `world/pages` and `world/pages_edits`
+  (does every ready page tell the truth, 12 views), `world/live` (moving), `world/building`, `world/clear` (water and glass),
+  `world/sharp`, `sharp_balls`, `sharp_fly`, `sharp_high` (sharpness while moving), `world/empty` (no world is open), `world/regions`, `world/saved`.
+
+**Not good yet**
+
+- **Openings (found on 2026-12-24, plan: `ws3-exact-edits-terrain-regions.md` §11).** A door cut out of a wall with a block exactly as thick as the wall keeps a skin
+  of stone: seen in the picture, and 235 of 400 rays stop there. And in every doorway `distance` says much less than it really is, so a body does not fit through.
+  `world/flush` measures both and only prints them.
+
+- **Far away:** white gravel is missing, borders of materials are jagged by 1 or 2 pixels, rims of ditches 200 m away have teeth of 1 to 3 pixels, thin
+  overhangs are cut off. Cells are about as wide as a pixel there.
+- Very wide soft shadows (a ball 10 m up) have faint steps where a page ends: how near a ray to the sun passes something is known only in pages it enters.
+- 2 km: in the first frames after a jump about 1,300 to 1,900 pages find no brick, so they are one level coarser until the sharpness has adapted (10 frames).
+- **Not run in this chat:** any phone.
+
+**Found out: the "straight creases" were not in the ground.** They came from my test pictures: `view.comp` measured how much sky is open in cells, so
+one saw where pages of another level begin. It counts in widths of a pixel now, and the steps are gone. Smooth steps (3t² - 2t³) between the
+corners of the wide cells in `even_out` were tried and thrown away: the corners lie so close together that straight lines are better. With smooth steps the ground
+became a fine staircase and the pictures got less like the exact ones (3.2 to 4.3 of 255). Do not try that again. Fine dashes along the borders
+of pages came from slopes that asked a free page next door; all four places of a slope now lie in one page (also cheaper: 2.65 instead of 3.89 cycles).
+
+**Next, in this order**
+
+1. **Land.** WS4, WS6 and WS8 wait for the world. `scripts/land.py` stops at its last step on this computer: the local branch `freebuff-base` is an empty
+   start commit of this cloud project that has nothing to do with Agon ("has commits that are not in yours"). **The owner was asked whether the world may
+   go into the common version, and has not answered yet. Until then only this branch is pushed.**
+2. **Openings** (see "Not good yet"): first the skin (`march` in `question.goose`, `trace_find` in `trace.glsl`: stop only in real matter; count the steps with
+   `cost.py`), then `distance` (nearest real place on the shapes nearby). Then turn the two printed flaws of `world/flush` into assertions.
+   What the others asked for: `ground_at(p)` for WS4 in place of `shaders/matter/walls.glsl`; WS6 can put `shaders/render/world.glsl` onto `trace.glsl` now
+   (next *other* recipe inside clear matter: `met.next`, `met.clear`; what lies at a point: `trace_recipe`; what moves: not yet).
+3. Previews of strokes (`ws3-pages.md` §7), faint steps in wide shadows.
+4. Pieces (step 4; then `world::distance` can leave out the bodies 1 to 16), Grab, `let_go` (regions that nobody is near leave the memory: `ws3-storage.md` §7), travel (6).
+
+**Tools** (this computer has 4 cores now, 2 before the last restart: run three or four things at a time, not more)
+
+- Build tests: `python3 tests/world/tools/build.py rays rays_edits pages pages_edits live building clear sharp sharp_fly regions saved liquid flush view look`. Run one: `TEST=live AGON_ONLY=moves THREADS=1
+  tests/world/tools/look.sh /tmp/x.png x 280`. Parts (`AGON_ONLY`): live: moves, rise, jumps; pages: land, all; rays: ditch, land, poles; clear: tank, random, short; sharp: turn, fly, high, balls, run, space (it takes any of them); regions: saving, values, damaged, speed, picture. (`saved` takes a minute to build: the whole game is in it.)
+  `KEEP=folder` before `look.sh` keeps every picture a test makes.
+  `halves`, `halves_edits`, `smooth`, `ask`, `truth`, `index`, `memory`: `tests/world/tools/quick.sh world/halves`. **Read what they print: the exit code of
+  both scripts is 0 even when a test fails.**
+- Pictures: `tests/world/tools/look.sh out.png "hills 1 0 0 60 40 -6 60 1200 540"` (exact) and
+  `TEST=view tests/world/tools/look.sh out.png "hills 1 0 0 60 40 -6 60 1200 540 8" 580 > out.txt` (pages, 8 frames); `compare.py exact.png pages.png`,
+  `zoom.py out.png a.png b.png x y w h times`, `cost.py out.txt` (milliseconds by Arm's compiler). `AGON_PART=2..5`: one part of the light;
+  `AGON_RAY="x y"`: the steps of one ray; `AGON_DEAR=1` with rays: the dearest one to the sun; `AGON_STEPS=1` with building: the ray that has to meet the ball.
+- Arm's compiler lies in /tmp and is gone after a restore: `curl -L https://artifacts.tools.arm.com/arm-performance-studio/2026.7/Arm_Performance_Studio_2026.7_linux_x86-64.tgz`
+  (862 MB, free), unpack only its folder `mali_offline_compiler` below `/tmp/agon-tools/arm/`.
+- **Known limits** and the plan against them: `docs/plans/ws3-exact-edits-terrain-regions.md` §10.
+
+## State
+
+- **Steps 1 and 2 of `docs/WORKSTREAMS.md` §6 run, without `Grab`. Step 3 (pages) works.** Plans:
+  `docs/plans/ws3-exact-edits-terrain-regions.md`, `docs/plans/ws3-pages.md`
+- **Gives to others:** `world`, `edits.glsl`, `trace.glsl`, page buffers, region bytes and hashes, the kind `terrain`
+- **Requests to other workstreams:** WS8: swimming can begin: `world::liquid` at the feet and at the eyes. WS4 or WS6, whoever loads the recipes: call `world::liquid_recipes`
+  and `world::clear_recipes` with the numbers of the recipes that flow and that light goes through. WS1: `tools/screenshot.py` line 263: Xvfb sometimes needs longer than 10 s to close on a busy computer, then `app/shell` fails;
+  `scripts/land.py` cannot land where the local `freebuff-base` is the empty start commit of a new cloud project
 - **Blockers:** none
-- **Last verification:** none (no code yet)
-- **Screenshots:** none yet
+- **Tools of this workstream:** `tests/world/tools/`: `quick.sh` (one test), `look.sh` (one picture), `push.py` (GitHub)
