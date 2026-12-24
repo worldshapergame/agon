@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 02:57 UTC. Everything is committed; nothing runs in the background.
+Updated: 2026-12-24 03:10 UTC. Everything is committed; nothing runs in the background.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -26,8 +26,9 @@ Updated: 2026-12-24 02:57 UTC. Everything is committed; nothing runs in the back
 - **Sharp while moving:** at the phone's size and limits a picture on the way is nearly the one after standing still (0.04 to 1.4 of 255 apart; the
   most at 320 m/s; turning fast, up to 7 % of the pixels are two or more levels coarser for a moment). Cells stay about two pixels wide. Lists: 2,048 instead of 4,096 (8 MB less); if they ever run short, cells get wider as with bricks.
 - **Together with the others:** the world is in the common base on GitHub. `freebuff-base` = Agon v0.0.20 (8389a6f), landed on 2026-12-24 at 02:54 with `scripts/land.py`: 87 of 87 tests passed in 430 s, the APK
-  was built (not started on a phone). In it: doors, previews, own strokes before the host answers, the cure at soft edits, the fast first start and the patch of WS2. Loose pieces and the cure for slits in doors came
-  after it: `git log refs/agon/base` says whether they are landed. Close to the limit of 120 s on a busy computer: `world/pages_edits`, `world/live`, `world/rays`. So do nothing heavy beside a landing.
+  was built (not started on a phone). In it: doors, previews, own strokes before the host answers, the cure at soft edits, the fast first start and the patch of WS2. **Loose pieces and the cure for slits in doors are
+  only on the branch (e66b0f5), not in the base:** their landing was stopped at 03:07 after 46 of 90 tests, none failed. The host took a third to a half of the computing time (`vmstat`, last column), tests ran 3.5 times
+  as long as an hour before, and it would not have ended in time. Land them first: `python3 scripts/land.py -m "…"`. Close to the limit of 120 s on a busy computer: `world/pages_edits`, `world/live`, `world/rays`. So do nothing heavy beside a landing.
 - **Loose pieces, steps 1 and 2** (`src/world/piece.goose`, plan and numbers: `ws3-pieces.md` §5): `add_piece`, `set_piece`, `remove_piece`, `piece` work, edits with `on` are solid and seen, a hole in a door is no
   hole in the wall. `world/pieces`, `world/moved`, `halves_edits` with three pieces: nothing wrong. **Not yet: the place of a piece is in no file** (after opening a world its edits are there, but not seen
   until somebody calls `add_piece` again), `.agonpiece`, `detach`, falling and rolling.
@@ -77,7 +78,7 @@ of pages came from slopes that asked a free page next door; all four places of a
 
 **Next, in this order**
 
-1. **Loose pieces**: `docs/plans/ws3-pieces.md`, step 3: save them (the place of a piece in its region and in the number of the world), then `.agonpiece`.
+1. **Land what is on the branch** (see above). Then **loose pieces**: `docs/plans/ws3-pieces.md`, step 3: save them (the place of a piece in its region and in the number of the world), then `.agonpiece`.
 2. What the others asked for: `ground_at(p)` for WS4 in place of `shaders/matter/walls.glsl`; WS6 can put `shaders/render/world.glsl` onto `trace.glsl` now
    (next *other* recipe inside clear matter: `met.next`, `met.clear`; what lies at a point: `trace_recipe`; what moves: not yet).
 3. Grab, faint steps in wide shadows, `let_go` (regions that nobody is near leave the memory: `ws3-storage.md` §7), travel (6).
