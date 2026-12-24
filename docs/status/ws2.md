@@ -69,7 +69,8 @@ starts another. This translator does that with every program. A real phone has n
 not show the world yet. What mods change in it cannot be seen." `scripts/check_moddable.py` compares the two lists behind it with the code. When WS4 or WS6 land, the sentences go away by themselves or the check fails.
 
 **Found by looking at the picture: long sentences were cut off.** A row of a list draws one line. So in 0.0.23 to 0.0.25 a phone shows "Its code does not run: the compiler of mods stopped" and not the rest. The log and all
-tests saw the whole sentence. Repaired on the branch: 34 letters in a row, then the next row (44 were still too many for a window of 393 points).
+tests saw the whole sentence. Repaired on the branch: 34 letters in a row, then the next row (44 were still too many for a window of 393 points). `pages_test.py` passed at 05:59 UTC (16 checks). Not run
+again after this change: `moddable_test.py`, `whole_test.py`, and the app on the virtual phone.
 
 ## For WS1: how you land, step by step
 

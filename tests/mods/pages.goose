@@ -37,15 +37,18 @@ fn use_it(text: const u8[:]) {
 fn press(text: const u8[:]) { use_it(text); print("- ", text); page(); }
 fn enter(field: const u8[:], text: const u8[:]) { ui::enter.clear(); data::say(ui::enter, text); use_it(field); print("- ", field, " = ", text); }
 fn slide(name: const u8[:], to: f32) { ui::number = to; use_it(name); print("- ", name, " = ", to); }
-fn is_there(text: const u8[:]) -> bool {                          // a long sentence stands in several rows, each broken at a space
+fn tight(text: const u8[:], out: u8[>..]&) { for c in text { if c != ' ' { out.push(c); } } }
+fn is_there(text: const u8[:]) -> bool {                          // a long sentence stands in several rows, broken at a space or inside a long word
+    var wanted: u8[>..] = [];
+    tight(text, wanted);
     for i in 0..ui::drawn.len {
         if ui::drawn[i].text.starts_with(text) { return true; }
         var whole: u8[>..] = [];
         for j in i..ui::drawn.len {
-            if ui::drawn[j].what != "label" || whole.len >= text.len { break; }
-            for word in split(ui::drawn[j].text, ' ') { if word.len > 0 { if whole.len > 0 { whole.append(" "); } whole.append(word); } }
+            if ui::drawn[j].what != "label" || whole.len >= wanted.len { break; }
+            tight(ui::drawn[j].text, whole);
         }
-        if whole.len > 0 && whole.starts_with(text) { return true; }
+        if whole.len > 0 && whole.starts_with(wanted) { return true; }
     }
     return false;
 }
@@ -381,7 +384,7 @@ fn honest_about_code() {
     print("ok      a mod whose code does not run says so, in the list and on its own page, with the reason");
 }
 
-// What the game has no part for yet is told before a mod is turned on. This program reads matter/ (boils()), and no other folder.
+// What the game has no part for yet is told before a mod is turned on. Nobody reads matter/, parts/ and tools/ in this program.
 fn honest_about_today() {
     shows("Agon does not show the world yet.");
     put("mods/ana.ice/mod.json", "{ 'name': 'Ice', 'version': '1.0.0', 'author': 'Ana' }");
@@ -392,9 +395,7 @@ fn honest_about_today() {
     mods::scan();
     until_shown("Ice 1.0.0");
     shows("Does nothing yet: parts, shaders/finish.glsl");
-    shows("A part does nothing yet: parts");       // its code; there are materials here
-    let begun = data::read_items("matter");
-    assert(begun == "*" && data::read_items("tools").len == 0);
+    assert(data::read_items("matter").len == 0 && data::read_items("tools").len == 0);        // nobody asks for them in this program
     press("More about Ice");
     titled("Ice");
     shows("Does nothing yet: parts, shaders/finish.glsl");
@@ -402,7 +403,7 @@ fn honest_about_today() {
     press("Delete Ice");
     press("Delete");
     press("More about Smoke");
-    shows("A part does nothing yet: parts");
+    shows("A part does nothing yet: materials, parts");
     press("Delete Smoke");
     press("Delete");
     print("ok      what this version has no part for is told, also for a mod that is off");
