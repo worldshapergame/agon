@@ -1,15 +1,15 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 09:48 UTC)
+## Handover (read this first; refreshed 2026-12-24, 10:37 UTC)
 
-**Small steps for everybody, and an app for the real phone (2026-12-24, 09:26 to 10:25 UTC).** Still on the base **v0.0.27** (`d254057`), as ordered; nothing of mine is landed.
+**Small steps for everybody, and an app for the real phone (2026-12-24, 09:26 to 10:37 UTC).** Still on the base **v0.0.27** (`d254057`), as ordered; nothing of mine is landed.
 **WS4 has landed meanwhile:** the base is now v0.0.28 (`c58c7d9`, 09:29 UTC). A trial merge (`git merge-tree`) shows no conflict; only `docs/ARCHITECTURE.md` was changed on both sides. **Next: merge it, run the whole suite again, `git rm artifacts/*-ws6.apk`, and land when the owner says so**
 
 - **The first look at the land goes to the chip in 192 small pieces** (12 rounds of 16, `look_around` in `src/world/pages.goose`), each at most a quarter of what a usual picture makes, each handed over by itself.
   They are spread over frames while the coarse land and the loading line are seen: one piece in the first frame, then as many as the chip can do in about 0.2 s, and short ones are handed over together, at most 0.06 s. No chip gets a big piece before it is known what it can do
 - **Every pass of the light goes by itself** in the first 90 pictures. Later short passes go together until they take 8 ms (`hand_over` in `src/render/weak.goose`, `piece_ms` in `weak.json`)
 - **The log is a file on Android too**: `log.txt`, and `log-before.txt` from the start before. The phone's own Files app shows them under *Agon*. A card *Send the log?* joins both and opens Android's share page. It comes when a chip gave up, and in the TEST app also 25 s after the first real picture (`report` in `weak.json`, 0 in the trunk)
-- **A healthy slow chip is no longer taken for a bad one.** Before, "this chip can do it" was noted after 60 pictures. Whoever closed Agon earlier got the low light next time. Now 6 pictures and 1.5 s of the chip's work are enough (`good_ms`), and closing or leaving Agon is no longer read as a crash (`left_in_peace` in `src/main/game.goose`)
+- **A healthy slow chip is no longer taken for a bad one.** Before, "this chip can do it" was noted after 60 pictures. Whoever closed Agon earlier got the low light next time. Now 6 pictures and 1.5 s of the chip's work are enough (`good_ms`). `left_in_peace` in `src/main/game.goose` should do the same for whoever leaves Agon earlier, but **it does not work on Android yet**
 
 **What the small pieces cost** (seconds from *Start* until a real picture begins; when picture 2 begins, the first one is on the screen)
 
@@ -23,14 +23,31 @@
 | PC, software driver, 412 x 915, a saved world | everything in one piece (before 24 December, 09:00) | 3.5 | 7.3 | 9.5 | 3.80 |
 | the same | 12 rounds (`f27c492`) | 3.2 | 7.0 | 9.6 | 0.44 |
 | the same | 192 pieces, each by itself (`c81faef`) | 7.3 | 7.7 | 10.1 | 0.08 |
+| the same, 10:33 | 12 rounds (`f27c492`) | 3.6 | 7.7 | 10.4 | 0.64 |
+| the same, 10:33 | **192 pieces, short ones together** (`ab4d694`) | **7.5** | **7.9** | **10.1** | **0.71** |
 
 - Measured with `phcost.py`, without screenshots (each stops the virtual phone for 1 to 2 s), with the driver's cache already filled. The numbers of `ab4d694` come from its code with one other number (`good_ms`)
 - **Where the time went:** on the virtual phone every hand-over and every frame is dear by itself. So pieces that are measured as short now go together
 - Picture 1 begins later than before, because it now waits for the land. The first picture on the screen is what counts: **1.4 s later on a first start, 0.6 s with low light.** The coarse land stands there after 0.3 to 1 s, as before
+- **To do: hand over at most 8 pieces together** (`fitting(HAND_MS / one, pages.together, 48)` in `keep_pace`). On the PC one hand-over took 0.71 s, where 0.06 s was meant: the pieces before it had less to make, so the guess was too low. It is below the 2 s of the drivers, but nearer than it should be. The TEST app has this too
 - About 5 of these seconds are two shaders of the land (`world/blocks.comp`, `world/bake.comp`), made one after the other on 2 cores. That is the next place to cut
 
 **The app for the real phone:** `artifacts/Agon-v0.0.27-TEST-ab4d694-ws6.apk` on this branch, from commit `ab4d694`, 8,329,054 bytes, sha256 `a5b6bd575067e601510773a21017812b0a0b8a1739ccaffd94cd21f37ab1a0d1`. Only arm64. It goes away before a landing (`git rm`).
 Downloaded without any login from outside the project: the same size, the same sha256. It has the signature of `Agon-v0.0.27.apk`, so it installs over it and the worlds stay. Card for the log 25 s after the first real picture
+
+**The whole suite, once, nothing killed** (10:03:48 to 10:32:52, code of `ab4d694` with `report` at 0, base v0.0.27 inside): **`119 tests, 1 failed, 1744 s`**
+
+- **Failed: `render/light`**, and the fault was in the test: it did not compile, because I had handed over a value without a name. Repaired in `5a2cc71`; alone it passes (`1 tests, all passed, 34 s`). So the demand "both in the same run" is **not met yet**
+- `render/store` (4.3 s) and `render/weak` (29.9 s) passed in the whole run
+- The next whole run has to be on v0.0.28 anyway
+
+**Seen on the virtual phone with the app of `ab4d694`:** the card *Send the log?* came 41 s after *Start*; its button opened Android's share page with `agon-report.txt`. After a first start of 41 s the note said `0 held`, and the start after it had the whole light. **Not right yet:** the home button 5.8 s after *Start*, while the land still loaded, left `0 begun`, and the next start took the low light (see the open fault below)
+
+**Open fault: LEAVING WHILE LOADING COUNTS AS A CRASH** (seen at 10:36 on the virtual phone, `ab4d694`)
+
+- The home button while the land loads, then the app is ended: the next start says "The last start ended in the middle of the first picture" and takes the low light. That stays so in all later starts, until the app's data are cleared
+- The game does not get to `left_in_peace` before Android stops it. Look first whether `Event.Focus` arrives at all while the app goes away; the same event saves the world (`Wish.Save` in `src/app/app.goose`)
+- Also to do: try the whole light again after some good starts with the low one
 
 **Open fault: SLOW STARTS** (for the next turn)
 
@@ -85,7 +102,6 @@ The simplest step is 17.8 of 255 beside the whole light: no shadows, flat light,
 
 - Tests, on the code of `f27c492` (the game itself was compiled with `-O1` there): `render`, `gfx`, `host`: 24 tests, 23 passed, 475 s. `render/light` failed, because it did not know the new file; repaired, passes alone. `render/weak` took 133 s beside others
 - **Not seen in a run, only type-checked** (`d685286`): the note about a begun picture is written before its land is made; the loading line stands lower under a long note
-- **Not run: the whole suite.** The new base was not there. The other packages did not run with these changes
 - Pictures: `images/4744250-20261224-0909-render-weak-…` (five, the last one from the phone)
 
 **What I changed in files of others, and why**

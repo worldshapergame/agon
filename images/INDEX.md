@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744163-20261224-1036-render-weak-virtual-phone-send-the-log.png`](4744163-20261224-1036-render-weak-virtual-phone-send-the-log.png): Virtual phone, TEST app (ab4d694): the card Send the log was tapped, Android's share page offers agon-report.txt
 - [`4744193-20261224-1006-render-weak-virtual-phone-small-steps.png`](4744193-20261224-1006-render-weak-virtual-phone-small-steps.png): Virtual phone, first start, the land in small pieces (c81faef): the coarse land while the light loads, the first real picture (seen 22 s after Start: every piece was still handed over by itself, and each screenshot stops the phone for a second or two), the calm picture, the card that offers to send the log
 - [`4744235-20261224-0924-render-weak-virtual-phone-whole-light-and-low.png`](4744235-20261224-0924-render-weak-virtual-phone-whole-light-and-low.png): Virtual phone, Android 16, software driver: the whole light, then a start that begins one step lower because the start before ended in its first picture: the coarse land after 1 s, the low step after 24 s. Two different worlds
 - [`4744250-20261224-0909-render-weak-memory-128-and-256-mb.png`](4744250-20261224-0909-render-weak-memory-128-and-256-mb.png): PC, software driver, 128 MB (left two) and 256 MB (right two) of graphics memory: after 6 s and at the end. 128 MB: light of the low step. 256 MB: not enough room, the simplest picture, and the game goes on
