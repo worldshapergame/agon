@@ -2,7 +2,25 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 13:48 UTC. **Landed in the base right after v0.0.29, as v0.0.30** (on the owner's word). The next landing again only on their word.
+Updated: 2026-12-24 14:58 UTC. **In the base as v0.0.30, commit `79fefe0`, landed at 14:11 on the owner's word: 151 tests, all passed, 1129 s.** The next landing again only on their word.
+**The APK, checked from outside without a login:** [Agon-v0.0.30.apk](https://github.com/worldshapergame/agon/raw/79fefe06414fa22ec8ef1b37727afd4ff0ee40e2/Agon-v0.0.30.apk), 10,977,562 bytes, sha256 `c4e07e18f6df0341e56d356544d0938a389f43fa10f9229a26881eed0f7a9b8d`, 53 documents inside.
+
+**The landed files on the virtual phone** (Android 11, 1280 x 2772, one processor core, the chip is a program; a new player each time, a random world each time; four starts each after warming up; no time limit set, so nothing could be "lost" here; the longest piece is what counts):
+
+| Seconds after *Start* | v0.0.29 | v0.0.30 |
+| --- | --- | --- |
+| first real picture begins | 72.1, 60.6, 65.8, 67.8 | 42.9, 35.2, 64.5, 45.7 |
+| of it: wait after the rough view | 41.8, 40.3, 41.8, 45.4 | 21.1, 17.0, 26.4, 28.9 |
+| longest piece of work, by then or soon after | 1.07, **3.57**, 0.88, 1.25 (all `pages`) | 0.94 (`pages`), 0.76 (`primary`), 0.97 (`bounce`), 0.41 (`pages`) |
+
+- **The promise "0.66 s or less" was too good.** It came from four fixed worlds with a test copy. In random worlds the landed file reached 0.97 s, and 1.02 s in two more starts (one of them sideways). The pieces named before picture 1 were 0.49 s or less; the longer ones came with the pictures after it.
+  The log names a new longest piece only when it is a quarter and 50 ms longer than the last one named, so the true longest can be up to about 1.3 s for v0.0.30 (and 4.5 s for v0.0.29). Still under the 2 s of the Adreno's driver.
+- **The very first starts on a new virtual phone do not count:** 13.5 s and 2.67 s were seen there. Its driver makes its own code when a shader is used for the first time. A real phone's driver does that differently; whether a first start there has such a piece is not known.
+- The times are longer than in older tables, because the landed app is made for ARM and this phone has to translate it.
+- **Held sideways** (one start): picture 1 after 56.5 s, longest piece 1.02 s, the land is complete up to both edges (`images/79fefe0-20261224-1439-v0.0.30-phone-android11-sideways.png`).
+- **Updating** over v0.0.29 works: *Continue* opens the same world at the same place (looked at before and after).
+- **A quick turn is still untested.** Tried three times; in the last try a picture before and one after showed that the view had not turned, because the phone had gone back to upright and the finger was outside of its screen. The two tries before had no picture from before, so they prove nothing.
+
 A first try at 11:49 stopped at `mods/whole`, which fails by chance ("For WS2" below). The whole suite, run afterwards, found one fault of ours, `render/door`, now repaired: the bare ground of a world without a landscape was grey instead of dark, because a material name without a number gets 4094 on this branch, not 0. Now only real landscapes do that; in the game every material has its number.
 `render/door` now: light 0.991, 95 of 100 squares under 12.1 % off (v0.0.29: 0.991 and 12.05; before the repair 1.043 and 24.0; allowed 0.98 to 1.02 and 13). **Lesson: the world tests alone are not enough before a landing, `render` draws our world too.**
 
@@ -11,15 +29,16 @@ Measured with v0.0.29 and with this branch, the same lines from both: world 9275
 The cure, line 38: `fn place() -> agon::Pos {{ return agon::pos(100.0, 2000.0, 100.0); }}`. Tried in a copy of v0.0.29: "distance to the surface 1537.9231 -2.0 1537.9231", all 21 checks passed.
 A second, smaller thing: in a new folder, where the software driver has not stored any shaders yet, the same test stopped 2 of 2 times later on, "waited in vain" (lines 271 and 264), because one picture took up to 16.6 s while a shader was made. The third run passed. That was v0.0.29 without this branch.
 
-**For the owner, still untested:** a phone held sideways, and a quick turn in the first moment after the start (the first look is narrower now, so the land at the sides can be coarse for a moment). Neither has been run on the phone, virtual or real.
-**For WS6, still open after the landing:** `primary` is the longest piece of work now (0.4 to 0.7 s on the slow virtual phone). Not urgent; how to cut it is in "For WS6: exact lines".
+**For the owner, still untested:** a quick turn in the first moment after the start (the first look is narrower now, so the land at the sides can be coarse for a moment), and all of this on a real phone. Sideways is tested now, on the virtual phone.
+**For WS8, not urgent:** a new game always looks to -z. Of 1,000 random worlds 93 have rock nearer than 5 m straight ahead (12 nearer than 2 m), and the picture then shows nothing but rock; 67 of the 93 are free for more than 30 m to the back or to a side. `ground` in `src/session/session.goose` could also choose the way to look. Seen on the phone: the fourth picture in `images/79fefe0-20261224-1422-v0.0.30-phone-android11-five-random-worlds.png`.
+**For WS6, still open:** the longest pieces are `primary` (up to 1.02 s) and `bounce` (0.97 s) now, on the slow virtual phone. Not urgent; how to cut it is in "For WS6: exact lines".
 
-**What comes with it:** the first look at the land counts its work on the chip and makes only what the picture needs (v0.0.29 could still lose the chip there: "The newest version of WS6 in four worlds"); the land comes back after a crash of the driver; pieces are saved; falling, carrying and copying of pieces, which wait for WS8.
+**What came with it:** the first look at the land counts its work on the chip and makes only what the picture needs (v0.0.29 could still lose the chip there: "The newest version of WS6 in four worlds"); the land comes back after a crash of the driver; pieces are saved; falling, carrying and copying of pieces, which wait for WS8.
 **Tests before the landing:** the whole suite without landing, on `2440898` with v0.0.29 in it, 12:45 to 13:15: **151 tests, all passed**, 1754 s (669 s of them compiling; `render/door` and `mods/whole` too).
 **The search app for the real phone** has left the branch; it can still be had at the link in "One APK that searches by itself".
 
 **What kills the Adreno 810** is still not proven. The first real picture went to the chip as one piece of work; on the slow virtual phone that takes 2.0 to 8.3 s, by world, and the Adreno's driver ends a piece after 2 s. Only a run on the real phone decides.
-**Next for WS3:** a look at what somebody sees who turns quickly in the first moment (the first look is narrower now), and the same numbers with the screen held sideways. **For WS6:** `primary` in strips.
+**Next for WS3:** the usual work after the first look in pieces that hold in every world (`pages` reached 0.94 and 1.01 s there), and a quick turn in the first moment (`input swipe` from x > 45 % of the *current* width; check with a picture before). **For WS6:** `primary` in strips.
 `LAND = true` alone in the base does not draw the land: dropped ("The phone", point 8).
 Still open on WS6's branch (step 4 of the material list): water stays as hard as stone for a body, because nobody calls `world::liquid_recipes`. That stops no test.
 

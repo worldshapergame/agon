@@ -112,3 +112,5 @@ Rules:
 - [`4745449-20261223-1310-android16-check-this-phone-done.png`](4745449-20261223-1310-android16-check-this-phone-done.png): Android 16: the page Check this phone after its minute. All tests are ok, the world is the same as on the PC after 180 ticks. The speeds are those of software graphics.
 - [`4745449-20261223-1310-android16-start-under-camera-hole.png`](4745449-20261223-1310-android16-start-under-camera-hole.png): Android 16 (virtual phone, 1080 x 2400, software graphics): the first page of the APK. The title stays below the camera hole.
 - [`4745449-20261223-1310-android16-turned-beside-camera-hole.png`](4745449-20261223-1310-android16-turned-beside-camera-hole.png): The same page on the phone turned by 90 degrees: the wide layout stays right of the camera hole.
+- [`79fefe0-20261224-1422-v0.0.30-phone-android11-five-random-worlds.png`](79fefe0-20261224-1422-v0.0.30-phone-android11-five-random-worlds.png): no text
+- [`79fefe0-20261224-1439-v0.0.30-phone-android11-sideways.png`](79fefe0-20261224-1439-v0.0.30-phone-android11-sideways.png): no text
