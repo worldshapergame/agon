@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 00:44 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
+Updated: 2026-12-24 01:20 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
 **Not in `freebuff-base` yet: the owner asked to wait until the sea is finished.**
 
 **The exact numbers.** "Before rest" is commit `c45d0f4`; since then matter that stands still falls asleep, and that changes the sea a little.
@@ -12,13 +12,13 @@ Updated: 2026-12-24 00:44 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
 | waves run up the beach to | x = 30.0 m | x = 29.8 m | not known; 26.6 m was too short |
 | water left after the storm | 19,924 of 19,958 particles | 19,929 of 19,958 | 19,958 |
 | a ditch of 25 m³ is full after | 3.0 s | 3.0 s | less than 2 s |
-| full run of all matter tests | 12 of 12 green | **20 of 20 green, 230 s**; the 14 older tests alone took 228 s before the image cut and 135 s after it | |
+| full run of all matter tests | 12 of 12 green | **23 of 23 green, 622 s** while three other programs ran beside it; 20 tests alone took 230 s | |
 | `cost`, worst tick, limit 1.5 ms (calculated for a phone) | 1.503 ms, 0.003 too much; so the scene was cut on purpose to 3,812 particles: 1.476 ms | **1.012 ms**, same 3,812 particles, passes in every full run. **Since the image cut and with the new sand 0.908 ms** | |
-| 15,580 particles at once, limit 1.5 ms (calculated for a phone) | 1.6 to 3.9 ms, calculated the old way | **1.57 to 1.90 ms, worst tick 1.75 to 2.16: does not fit yet** (before the image cut 2.04 to 2.30, worst about 2.55) | |
+| 15,580 particles at once, limit 1.5 ms (calculated for a phone) | 1.6 to 3.9 ms, calculated the old way | **1.57 to 1.91 ms, worst tick 1.76 to 2.17: does not fit yet** (before the image cut 2.04 to 2.30, worst about 2.55) | |
 
 Two flaws are known: squashed bottom drops in deep water, and a channel over a step that runs at half speed. Which one shows: next table but one.
 
-- **Done:** the whole solver, the sea (piece a), rest (piece b), 21 base materials, twenty tests, all green in one full run (table below). The nine known numbers are new
+- **Done:** the whole solver, the sea (piece a), rest (piece b), 21 base materials, 23 tests, all green in one full run (table below). The nine known numbers are new
   and equal on lavapipe and SwiftShader. Heat 60 times faster is `heat_speed` in WS8's `mods/agon.base/rules/world.json`; there is only one
   `world` item now. `matter::reload` reads it, and the materials, as soon as WS2's data layer is in the base; until then the same values stand in `matter::Rules`
 - **Rest: matter that does not move costs nothing** (`shaders/matter/rest.glsl`, `rest.comp`; how it works: `docs/plans/ws4-sea-and-rest.md` §2).
@@ -133,7 +133,7 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   "held"; a sum of heat that ran over where a wave hits a wall, so that cold water boiled there (`docs/plans/ws4-sea-and-rest.md`, "Learned")
 - **Changed in tests:** `wet` measures how much the wood cools after the water came (253 K in 5 s), no longer the temperature at the end: without false walls
   the fire burns hotter before (849 instead of 761 K). The scene "as much as surely fits on a phone" has 3,800 particles instead of 4,000
-- **All twenty tests pass in one full run** (`python3 scripts/test.py --show matter`), no special cases. `cost` passes in it too: the scene was cut
+- **All 23 tests pass in one full run** (`python3 scripts/test.py --show matter`), no special cases. `cost` passes in it too: the scene was cut
   on purpose from 4,000 to 3,812 particles; its worst tick is 0.908 ms, limit 1.5. This number is counted work, not a stopwatch: a busy machine cannot change it
 - **`water` measured wrongly:** it took the mean of the highest drop of every column, so a few drops that lay on the rim, 40 cm higher, lifted "the surface". Now the
   column in the middle counts, and the right height follows from the water that is really left in the basin (31.6 cm; it stands at 33.7). The limit is 2.5 cm now, it was 2:
@@ -146,7 +146,7 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
 | Flaw | Will it show? |
 | --- | --- |
 | **Squashed bottom drops in deep water.** Once deep water has moved, 400 of the 512 drops of the lowest 50 cm lie in the lowest 12 cm, with an almost empty strip above them (bay, x = 10 to 18 m). Amount, level and pressure are right | **Yes, clearly, wherever deep water is seen from the side or from below the surface:** a glass wall, a dug bank, a diver. A dark or empty band would run along the ground. From above it does not show. Whoever draws water first must know this. **Tried again on 2026-12-23, not solved:** next row |
-| **After a storm the bay does not come to rest.** Along the sloping ground a current runs up at 0.2 to 0.4 m/s, and back on top, for ever. **New:** it is the cause of the crowded drops, not their result. A calm bay that is forbidden to rest builds it by itself within 8 s | **Hardly to see, but it costs:** the bay goes on costing its 20 to 24 ms here, as in the storm. A bay that never had a storm rests and costs nothing |
+| **After a storm the bay does not come to rest.** Along the sloping ground a current runs up at 0.2 to 0.4 m/s, and back on top, for ever. **The cause is known since 2026-12-24:** nodes of the grid that lie in the ground push the drops off the bed, and at the kink no cell knows both walls. Two mends are measured, both keep the water's level, neither is good enough yet (`docs/plans/ws4-sea-and-rest.md` §3, `docs/status/ws4-bay.patch`) | **Hardly to see, but it costs:** the bay goes on costing its 20 to 24 ms here, as in the storm. A bay that never had a storm rests and costs nothing |
 | **A narrow channel behind a step fills too slowly.** With cells of 50 cm water runs over the step at 52 % of nature's speed, with 25 cm at 64 %. Without a step it is right | **A little:** a ditch takes 3 s where nature needs less than 2. It looks lazy, not wrong. Near the player cells are finer, and there it is better |
 | The bay sinks up to 30 cm for some seconds while a large ditch fills | **Yes, for some seconds,** as a dip near the ditch. In nature there is one too, but smaller |
 
@@ -194,10 +194,10 @@ python3 scripts/build_android.py --try       # build/Agon-try.apk
 **Next, in this order**
 
 1. **Next cut for speed: slow memory.** A step of a particle keeps 208 bytes there. Calculated gain up to 0.24 ms; then about 1.5 to 1.7 ms in the mean are left
-2. **The false push at a sloping ground under water** (then the drops lie evenly, and the bay rests after a storm). Six ways were measured, table and next try in `docs/plans/ws4-sea-and-rest.md` §3.
-   Two of them bring the bay to rest and spread the drops, but the water then stands 5 to 10 cm too low. That breaks the rule that a level keeps its water, so none is in the code
-3. Cloth that hangs right in larger sizes, and rests. Then iron that does not crack from 6 cm
-4. `probe`; what threads and events cost, into the `cost` test; the other new tests on SwiftShader
+2. **The bay at rest after a storm.** The cause is found and measured (`docs/plans/ws4-sea-and-rest.md` §3). With `git apply docs/status/ws4-bay.patch` the water stands still after a storm and keeps its level, but
+   waves then run up the whole beach (40.0 m instead of 29.8) and only half of the drops rest. Next: friction for fast, thin water on the ground, measured by the run-up alone
+3. What threads and events cost, into the `cost` test
+4. Granite, glass, ice and wood still crack a little when they fall 6 cm (100, 36, 63 and 44 of 512). Look whether they gain motion with each landing, as iron did
 
 **Commands**
 

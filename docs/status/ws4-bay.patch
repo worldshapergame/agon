@@ -1,0 +1,405 @@
+--- a/shaders/matter/bricks.comp
++++ b/shaders/matter/bricks.comp
+@@ -312,42 +312,57 @@
+     return !((ground_at(foot + t, first, count).d > most && ground_at(foot - t, first, count).d > most)
+           || (ground_at(foot + u, first, count).d > most && ground_at(foot - u, first, count).d > most));
+ }
+-// Three planes around the middle of one cell. The first comes from the distance and its slope. The second and third are
+-// found by stepping away from the walls already known and looking again: that finds both sides of a corner.
++// Up to three planes around the middle of one cell, the nearest ones. Every place knows only its nearest wall. So the search looks from the middle
++// and from one and two cells beside it, in all six directions: that finds both sides of a corner, however blunt it is, and the bed of a narrow
++// channel whose side walls are nearer.
+ void look_for_walls(int slot, int region, ivec3 b, int cell, int first, int count, float size) {
+     vec3 middle = region_origin(region) + size * (vec3(b * 8 + cell_local(cell)) + 0.5);
+-    vec3 from = middle + size * vec3(0.0, 0.12, 0.24);      // a little beside the middle: there two walls of a corner are never equally far
+-    uvec4 lo = uvec4(0u, 32767u, 0u, 32767u), hi = uvec4(0u, 32767u, 0u, 0u);
+     vec3 found_[3];
++    float far_[3];
+     int have = 0, recipe = 0;
+-    for (int look = 0; look < 9 && have < 3; look++) {
++    for (int look = 0; look < 13; look++) {
++        int axis = (look - 1) % 3;
++        float by = look == 0 ? 0.0 : (look > 6 ? 2.0 : 1.0) * ((look - 1) / 3 % 2 == 0 ? -1.0 : 1.0);
++        // A little beside the middle: there two walls of a corner are never equally far.
++        vec3 from = middle + size * (vec3(0.0, 0.12, 0.24) + (look == 0 ? vec3(0.0) : axis == 0 ? vec3(0.0, by, 0.0) : axis == 1 ? vec3(by, 0.0, 0.0) : vec3(0.0, 0.0, by)));
+         Ground g = ground_at(from, first, count);
+         float d = g.d, e = 0.05 * size;
+-        if (d > 4.0 * size) break;
++        if (d > 4.0 * size) { if (look == 0) break; continue; }
+         vec3 n = vec3(ground_at(from + vec3(e, 0.0, 0.0), first, count).d - ground_at(from - vec3(e, 0.0, 0.0), first, count).d,
+                       ground_at(from + vec3(0.0, e, 0.0), first, count).d - ground_at(from - vec3(0.0, e, 0.0), first, count).d,
+                       ground_at(from + vec3(0.0, 0.0, e), first, count).d - ground_at(from - vec3(0.0, 0.0, e), first, count).d);
+         float n2 = exact_dot(n, n);
+-        if (n2 < 1.0e-9) break;
+-        // Shorter than for one flat wall: from here two walls are equally far, and this would be neither of them. Look from beside it.
+-        if (n2 < 3.98 * e * e) { from = from + size * vec3(0.24, 0.12, 0.0); continue; }
++        if (n2 < 3.98 * e * e) continue;                // shorter than for one flat wall: from here two walls are equally far, and this would be neither
+         n = exact_rsq(n2) * n;
+         float at_middle = (d + exact_dot(n, middle - from)) * exact_rcp(size);
+-        bool known = false;
+-        for (int k = 0; k < have; k++) if (exact_dot(found_[k], n) > 0.995) known = true;
+-        if (!known && at_middle < 2.6 && faces(middle - (at_middle * size) * n, n, first, count, size)) {
+-            uvec2 plane;
+-            plane.x = uint(near(n.x * 16384.0)) << 16 | (uint(near(n.y * 16384.0)) & 0xffffu);
+-            plane.y = uint(near(n.z * 16384.0)) << 16 | (uint(near((at_middle < -7.9 ? -7.9 : at_middle) * 4096.0)) & 0xffffu);
+-            if (have == 0) { lo.xy = plane; recipe = g.recipe; } else if (have == 1) lo.zw = plane; else hi.xy = plane;
+-            found_[have] = n;
+-            have++;
++        if (at_middle >= 2.6) continue;
++        vec3 foot = middle - (at_middle * size) * n;
++        // Matter is in front of all of them. In a corner the foot of the farther wall lies buried behind the nearer one. If it lies there and yet at the
++        // open, this is the far side of something that stands out, and not a wall for this cell.
++        bool fits = have < 3 || at_middle < far_[2];
++        for (int k = 0; k < have && fits; k++) {
++            float same = exact_dot(found_[k], n);
++            if (same > 0.995) fits = false;             // known
++            else if (far_[k] - at_middle * same < -0.02 && ground_at(foot, first, count).d > -0.02 * size) fits = false;
++            else if (at_middle - far_[k] * same < -0.02 && ground_at(middle - (far_[k] * size) * found_[k], first, count).d > -0.02 * size) fits = false;
+         }
+-        from = from + (1.25 * size) * n;                // away from this one, to see the next
++        if (!fits || !faces(foot, n, first, count, size)) continue;
++        int k = have < 3 ? have : 2;                    // the nearest first
++        for (; k > 0 && at_middle < far_[k - 1]; k--) { found_[k] = found_[k - 1]; far_[k] = far_[k - 1]; }
++        found_[k] = n; far_[k] = at_middle;
++        if (k == 0) recipe = g.recipe;
++        if (have < 3) have++;
++    }
++    uvec2 plane[3];
++    for (int k = 0; k < 3; k++) {
++        plane[k] = uvec2(0u, 32767u);
++        if (k >= have) continue;
++        vec3 n = found_[k];
++        plane[k].x = uint(near(n.x * 16384.0)) << 16 | (uint(near(n.y * 16384.0)) & 0xffffu);
++        plane[k].y = uint(near(n.z * 16384.0)) << 16 | (uint(near((far_[k] < -7.9 ? -7.9 : far_[k]) * 4096.0)) & 0xffffu);
+     }
+-    hi.z = uint(recipe); hi.w = uint(have);
+     if (have > 0) atomicMax(brick[slot * BRICK].w, 1u);
+-    wall[(slot * 512 + cell) * 2] = lo; wall[(slot * 512 + cell) * 2 + 1] = hi;
++    wall[(slot * 512 + cell) * 2] = uvec4(plane[0], plane[1]); wall[(slot * 512 + cell) * 2 + 1] = uvec4(plane[2], uint(recipe), uint(have));
+ }
+ // One group per brick.
+ void main() {
+--- a/shaders/matter/step.comp
++++ b/shaders/matter/step.comp
+@@ -101,7 +101,7 @@
+     ivec4 s0 = ivec4(0), s1 = ivec4(0), s2 = ivec4(0), s3 = ivec4(0), s4 = ivec4(0), s5 = ivec4(0), s6 = ivec4(0), s7 = ivec4(0), s8 = ivec4(0);
+     ivec3 r0 = ivec3(0), r1 = ivec3(0), r2 = ivec3(0);
+     int held_ = 0, quicks = 0;
+-    uint readers = 0u;                                  // is there anybody who will read from the grid?
++    uint readers = 0u, firm = 0u;                       // is there anybody who will read from the grid? Is there anything with a shape?
+     uint j = list[cell] & INDEX;
+     for (int n = 0; j != INDEX && n < 8192; n++) {
+         int e = entry_of(int(j), 0);
+@@ -109,7 +109,7 @@
+         uvec4 row = entry[e + 32];
+         vec3 da = uintBitsToFloat(row.xyz), db = uintBitsToFloat(entry[e + 48].xyz), dc = uintBitsToFloat(entry[e + 64].xyz);
+         j = row.w & INDEX;
+-        readers |= ~row.w & IS_IMAGE;
++        readers |= ~row.w & IS_IMAGE; firm |= row.w & IS_FIRM;
+         float x = ox - p.x, y = -0.5 - p.y, z = -0.5 - p.z, wx = pick(weights(p.x), a) * unit;
+         vec3 wy = weights(p.y), wz = weights(p.z), dz = vec3(da.z, db.z, dc.z), dy = vec3(da.y, db.y, dc.y), my = (wx * p.w) * wy, ry = (wx * v.w) * wy;
+         vec3 line = vec3(v.x + da.x * x + da.y * y + da.z * z, v.y + db.x * x + db.y * y + db.z * z, v.z + dc.x * x + dc.y * y + dc.z * z);
+@@ -126,7 +126,8 @@
+     int bias = quicks * BIAS, s = sum_of(q, a * 9), r = sum_of(q, 27 + a * 9);
+     sum[s] = s0 - bias; sum[s + 16] = s1 - bias; sum[s + 32] = s2 - bias; sum[s + 48] = s3 - bias; sum[s + 64] = s4 - bias;
+     sum[s + 80] = s5 - bias; sum[s + 96] = s6 - bias; sum[s + 112] = s7 - bias; sum[s + 128] = s8 - bias;
+-    sum[r] = ivec4(r0 - bias, held_ & 7); sum[r + 48] = ivec4(r1 - bias, held_ >> 3 & 7); sum[r + 96] = ivec4(r2 - bias, held_ >> 6);
++    int shape_ = firm != 0u ? 8 : 0;
++    sum[r] = ivec4(r0 - bias, held_ & 7 | shape_); sum[r + 48] = ivec4(r1 - bias, held_ >> 3 & 7 | shape_); sum[r + 96] = ivec4(r2 - bias, held_ >> 6 | shape_);
+     if (readers == 0u) return;                          // only images: their nodes count only where somebody else reads them
+     ivec3 l = cell_local(cell) + ivec3(a - 1, 0, 0);
+     Corner c = corner_of(cell >> 9, cell_local(cell));
+@@ -166,7 +167,7 @@
+ #if PASS == 2
+ ivec4 m = ivec4(0);
+ ivec3 r = ivec3(0);
+-bool still_ = false;
++bool still_ = false, firm_ = false;
+ // All 27 cells lie in the eight bricks around this corner. at_: which of these bricks (upper half), and the cell in it, added up from three axes
+ void take(uvec4 near_, int at_, uint now, int k) {      // what this cell counts for its node k
+     int b = at_ >> 16;
+@@ -177,7 +178,7 @@
+     int q = int(used & INDEX), line = sum_of(q, 27 + k / 3 * 3), z = k % 3;
+     m += sum[sum_of(q, k)];
+     ivec4 full = sum[line];
+-    r.x += full[z]; still_ = still_ || (full.w >> z & 1) != 0;
++    r.x += full[z]; still_ = still_ || (full.w >> z & 1) != 0; firm_ = firm_ || full.w > 7;
+ #if HEAT == 1
+     r.y += sum[line + 16][z]; r.z += sum[line + 32][z];
+ #endif
+@@ -220,7 +221,26 @@
+     float fill = float(r.x) * per;
+     if (still_) node[n] = vec4(0.0, 0.0, 0.0, 1.0);
+     else if (m.w <= 0) node[n] = vec4(0.0, 0.0, 0.0, fill);
+-    else { float v = exact_rcp(float(m.w)); node[n] = vec4(float(m.x) * v, float(m.y) * v, float(m.z) * v, fill); }
++    else {
++        float per_ = exact_rcp(float(m.w));
++        vec3 v = vec3(float(m.x) * per_, float(m.y) * per_, float(m.z) * per_);
++        // A node in the ground (it lies in the middle of its cell, from there the walls are measured) hardly moves to the wall or away from it. Where drops left
++        // a gap at the wall, it would else push those above it away, and not pull them in as its mirror image in front of the wall does: but there the
++        // grid has no node. The gap would stay, and the water would be driven up every slope. A quarter of what the weight does in a step is left alone: so
++        // much moves when water is pressed together evenly, and without it a column of water would swing for ever. Only liquids, and only slow ones: nothing
++        // may stick to a wall.
++        if (!firm_ && brick_has_walls(n)) {
++            Planes w = walls_of(n);
++            float some = 0.25 * level_of(region_level(int(brick[slot * BRICK].x >> 15))).weight;
++            for (int k = 0; k < w.have; k++) {
++                Wall one = wall_in(w, k);
++                if (one.at >= 0.0) continue;
++                float vn = exact_dot(v, one.n), over = vn > some ? vn - some : vn < -some ? vn + some : 0.0, part_ = 2.0 - 50.0 * abs(vn);
++                if (part_ > 0.0) v = v - ((part_ > 1.0 ? 1.0 : part_) * over) * one.n;
++            }
++        }
++        node[n] = vec4(v, fill);
++    }
+ #if HEAT == 1
+     node[BRICKS * 512 + (n >> 2)][n & 3] = r.z > 0 ? float(r.y) * exact_rcp(float(r.z)) * HEAT_BACK : 0.0;
+ #endif
+@@ -229,8 +249,9 @@
+ 
+ #if PASS == 3
+ // What the grid says around a place: motion, how it changes, how full it is there, and how warm.
++const float FULLER = 2.0;     // 4 x weight for each cell of depth, one and a half cells deep, over the 3 of a liquid's push
+ struct Near { vec3 v; Mat G; float fill, warm, low; vec4 slope; };    // slope: where it gets fuller; w: how full, as measured; low: emptiest node
+-Near gather(int cell, vec3 f, Corner c) {
++Near gather(int cell, vec3 f, Corner c, float full) {
+     ivec3 l = cell_local(cell);
+     vec3 wx = weights(f.x), wy = weights(f.y), wz = weights(f.z), oz = vec3(-0.5 - f.z, 0.5 - f.z, 1.5 - f.z), wo = wz * oz;
+     vec4 all = vec4(0.0), gx = vec4(0.0), gy = vec4(0.0), gz = vec4(0.0);
+@@ -257,9 +278,10 @@
+     // Near a free surface part of what is measured lies outside. The slope says how much (lab: worst error 0.006).
+     vec3 slope = 4.0 * vec3(gx.w, gy.w, gz.w);
+     float s2 = exact_dot(slope, slope), s = s2 > 1.0e-12 ? s2 * exact_rsq(s2) : 0.0;
+-    // Only up to full: deep inside, where matter lies unevenly, it would make it look too full, and there water would rise for ever.
++    // Only up to full: deep inside, where matter lies unevenly, it would make it look too full, and there water would rise for ever. And a little more: as much as
++    // the uppermost cell and a half of water is pressed together by its own weight. Else those layers would never push back, and still water would sink together.
+     o.fill = all.w;
+-    if (o.fill < 1.0) { o.fill = o.fill + 0.3 * s + 1.3 * (s2 * s); if (o.fill > 1.0) o.fill = 1.0; }
++    if (o.fill < 1.0) { o.fill = o.fill + 0.3 * s + 1.3 * (s2 * s); if (o.fill > full) o.fill = full; }
+     o.warm = warm; o.low = low; o.slope = vec4(slope, all.w);
+     return o;
+ }
+@@ -425,13 +447,13 @@
+     ivec3 from = state[value_of(i, 0)].xyz, half_ = ivec3(0);
+     vec3 f = part(from);
+     Near g, g2;
+-    if (a < 1.0) g = gather(cell, f, corner_of(cell >> 9, cell_local(cell)));
++    if (a < 1.0) g = gather(cell, f, corner_of(cell >> 9, cell_local(cell)), 1.0 + FULLER * here.weight);
+     if (shared_) {
+         half_ = region_half(region_of(state[value_of(i, 6)].y)) * 268435456;
+         if (up_acts) {
+             ivec3 p = from + half_;
+             vec3 f2 = vec3(float(p.x & 2097151), float(p.y & 2097151), float(p.z & 2097151)) * 0.000000476837158203125;
+-            g2 = gather(int(place.y), f2, corner_of(int(place.y) >> 9, cell_local(int(place.y))));
++            g2 = gather(int(place.y), f2, corner_of(int(place.y) >> 9, cell_local(int(place.y))), 1.0 + FULLER * level_of(level + 1).weight);
+         }
+     }
+     Bit o = bit_load(i);
+--- a/shaders/matter/particle.glsl
++++ b/shaders/matter/particle.glsl
+@@ -224,7 +224,7 @@
+         Seen q = entry_load(j, first);
+         for (int k = 0; k < w.have; k++) if ((m >> k & 1) != 0) { Wall a = wall_in(w, k); q = mirrored(q, a, wall_far(a, f), weight); }
+         int e = extra_entry(target);
+-        if (e >= 0) put(e, q, c, target, IS_IMAGE);
++        if (e >= 0) put(e, q, c, target, mark | IS_IMAGE);
+     }
+ }
+ // Tells the grid about a particle for the step `target`: on its own grid and, near a coarser level, also on that one.
+@@ -236,6 +236,7 @@
+     const bool shared_ = EDGE == 1;
+     bool still = held(o.wear);
+     float lets = l.shape > 0.0 ? 0.0 : 0.01;
++    uint firm = l.shape > 0.0 ? IS_FIRM : 0u;
+     if (still && !tied(o.extra)) room = HOLDS;          // a nail in a cloth is no wall: beside it the cloth would seem to lie on something
+     else if (room > 4.0) room = 4.0;                    // a gas that was let in much too dense: sums must not run over
+ #if HEAT == 1 && PASS == 0
+@@ -253,7 +254,7 @@
+         q.shape = shape; q.press = press;
+         ivec3 local = cell_local(int(place.x));
+         Seen s = Seen(vec3(local) + part(o.pos), o.v, law_ask(o.G, o.b, o.J, damage, q, slow), (1.0 - a) * mass, room, o.heat, conduct);
+-        put_with_images(i, s, o.G, int(place.x), target, weight, lets, 0u);
++        put_with_images(i, s, o.G, int(place.x), target, weight, lets, firm);
+     }
+     if (shared_ && target % level_of(level + 1).every == 0) {
+         up.shape = shape * here.to_up * here.to_up; up.press = press * here.to_up * here.to_up;
+@@ -263,7 +264,7 @@
+         vec3 v = here.to_up * o.v;
+         Seen s = Seen(vec3(local) + f, v, law_ask(G, o.b, o.J, damage, up, exact_dot(v, v)), a * mass * 0.125, room * 0.125, o.heat, conduct);
+         int e = extra_entry(target);
+-        if (e >= 0) put_with_images(e, s, G, int(place.y), target, l.shape > 0.0 ? 0.0 : level_of(level + 1).weight * law_weight(l, o.J), lets, 0u);
++        if (e >= 0) put_with_images(e, s, G, int(place.y), target, l.shape > 0.0 ? 0.0 : level_of(level + 1).weight * law_weight(l, o.J), lets, firm);
+     }
+ }
+ #endif
+--- a/shaders/matter/layout.glsl
++++ b/shaders/matter/layout.glsl
+@@ -205,6 +205,7 @@
+ // per tick: 0 to 5 for the steps, one for the lists of what joins, one that is never used and means "emptied".
+ const uint INDEX = 0x3ffffu;  // 18 bits: MOST + 3 POOL entries
+ const uint IS_BIG = INDEX + 1u;                         // marks beside the number of the next entry: big() in particle.glsl;
++const uint IS_FIRM = INDEX * 4u + 4u;                    // it has a shape: no liquid and no gas
+ const uint IS_IMAGE = INDEX * 2u + 2u;                   // nobody who reads from the grid: an image, or water of the sea outside of a window
+ const int JOINING = 6, EMPTIED = 7;
+ uint stamp_of(int run, int which) { return uint((run * 8 + which) & 0x3fff) << 18; }
+--- a/src/matter/solver.goose
++++ b/src/matter/solver.goose
+@@ -374,7 +374,8 @@
+     let r .= m.rules;
+     let rules: f64[8] = [r.gravity, r.air_temperature, r.heat_speed, r.sea_level, r.sea_waves, r.sea_wave_length, r.sea_wave_direction, r.sea_temperature];
+     if rules != m.rules_were { m.rules_were = rules;  stir_all(m); }                  // that is everybody
+-    for w in m.windows { if w.doing != Doing.Open { let h = cell_of_level(w.level) * 16.0;  stir(m, [w.lo[0] * h, w.lo[1] * h, w.lo[2] * h], [(w.lo[0] + w.size[0]) * h, 1.0e12, (w.lo[2] + w.size[2]) * h]); } }
++    let rough = m.rules.sea_waves > 0.0 || m.swell > 0.02;                           // a swell grows so slowly that water at rest would not notice it
++    for w in m.windows { if rough || w.doing != Doing.Open { let h = cell_of_level(w.level) * 16.0;  stir(m, [w.lo[0] * h, w.lo[1] * h, w.lo[2] * h], [(w.lo[0] + w.size[0]) * h, 1.0e12, (w.lo[2] + w.size[2]) * h]); } }
+     var looks: f64[>..] = [m.budget, m.finest];
+     for e in m.eyes { looks.append([e.at.x, e.at.y, e.at.z, e.look[0], e.look[1], e.look[2]]); }
+     for s in m.sources { looks.append([s.at.x, s.at.y, s.at.z, s.size]); }
+--- a/tests/matter/sealong_test.goose	1970-01-01 00:00:00.000000000 +0000
++++ b/tests/matter/sealong_test.goose	2026-12-24 01:08:21.892473584 +0000
+@@ -0,0 +1,61 @@
++// tests/matter/sea_test.goose (WS4): a bay on the endless sea (bay.goose). It is still, then a swell of 1.2 m runs in for nine
++// seconds, then it calms down again. Waves have to run up the beach, throw water up the cliff and run back; afterwards the bay has to
++// hold the water it began with, at the level it began with. And in every look the sum has to be right to the last unit: what is
++// here = what the sea gave - what it took back.
++import core from "../../src/core";
++import host from "../../src/host";
++import gfx from "../../src/gfx";
++import world from "../../src/world";
++import data from "../../src/data";
++import solid from "../../src/solid";
++import matter from "../../src/matter";
++import bay;
++import std;
++extern fn c_close() = "gfx_close";
++
++fn show(t: i64, s: const bay::State&, work: const matter::Work&, ms: f64) {
++    print("tick ", t, ": ", s.count, " particles, surface ", (s.level * 1000.0) as! i64, " mm, uneven ", (s.uneven * 1000.0) as! i64, " mm, speed ", (s.speed * 100.0) as! i64, " cm/s, on the beach ", (s.land * 1000.0) as! i64, " l up to x ", (s.shore * 100.0) as! i64, " cm, cliff up to ", (s.high * 100.0) as! i64, " cm, sea gave ", s.gave / 65536, " took ", s.took / 65536, ", off by ", s.mass + s.air - s.gave + s.took, " units; awake ", work.awake, ", held ", work.held, ", asleep ", work.asleep, ", ", ms, " ms per tick");
++}
++fn main() {
++    assert(gfx::init(true));
++    var m = matter::Matter { .. };
++    matter::create(m, 10000);
++    bay::build(m);
++    m.rules.sea_wave_length = 20.0;
++    var bits: matter::Bit[>..] = [];
++    let start = host::now_ms();
++    let storm: i64 = 60;  let calm: i64 = 600;  let ticks: i64 = 1861;
++    var still = bay::State { .. };  var last = bay::State { .. };
++    var ms: f64 = 0.0;  var skipped: f64 = 0.0;
++    var beyond: f64[7] = [0.0; 7];
++    var land: f64 = 0.0;  var shore: f64 = 0.0;  var high: f64 = 0.0;  var back: f64 = 100.0;
++    for t: i64 in 0..ticks {
++        if t == storm { m.rules.sea_waves = 1.2; }
++        if t == calm { m.rules.sea_waves = 0.0; }
++        let began = host::now_ms();
++        let work = matter::tick_whole(m, t, false);
++        ms += (host::now_ms() - began) / 60.0;
++        if t >= storm && t < calm { skipped += work.asleep as f64 / work.particles / (calm - storm); }
++        if work.faults != 0 { print("FAULT ", work.faults); }
++        if t % 12 != 11 { continue; }
++        last = bay::look(m, bits);
++        assert(last.mass + last.air == last.gave - last.took);                        // no water is lost, and none appears
++        var past: f64[7] = [0.0; 7];
++        for b in bits { if b.at[2] < 2.0 && b.at[0] > 28.0 { for k in 0..7 { if b.at[0] > 28.0 + k * 2.0 { past[k] += b.mass / 65536.0 * 15.625; } } } }
++        for k in 0..7 { beyond[k] = matter::most(beyond[k], past[k]); }
++        if t % 60 == 59 { show(t + 1, last, work, ms);  ms = 0.0; }
++        if t == storm - 1 { still = last; }
++        if t > storm && t < calm + 180 {       // the last waves are still on their way when the wind has gone
++            land = matter::most(land, last.land);  high = matter::most(high, last.high);
++            shore = matter::most(shore, last.shore);
++        }
++        if t > calm + 180 { back = matter::least(back, last.shore); }
++    }
++    print("waves ran up to x = ", shore, " m and back to ", back, " m, at most ", land * 1000.0, " l on the beach, drops at the cliff up to ", high, " m");
++    print("most litres beyond x = 28: ", beyond[0], ", 30: ", beyond[1], ", 32: ", beyond[2], ", 34: ", beyond[3], ", 36: ", beyond[4], ", 38: ", beyond[5]);
++    print("before ", still.mass / 65536, " particles of water at ", still.level * 100.0, " cm, now ", last.mass / 65536, " at ", last.level * 100.0, " cm");
++    print("in the storm ", skipped * 100.0, " % of the particles sleep");
++    print(ticks, " ticks in ", host::now_ms() - start, " ms");
++    matter::solver_close(m);
++    c_close();                                 // or a shader that is still being built in the background is cut off
++}
+--- a/tests/matter/slope_test.goose	1970-01-01 00:00:00.000000000 +0000
++++ b/tests/matter/slope_test.goose	2026-12-24 01:08:21.892386163 +0000
+@@ -0,0 +1,82 @@
++// tests/matter/slope_test.goose (WS4): still water over a flat bed that turns into a slope, as in the bay, but with no sea and nothing else. Nothing may rest.
++import core from "../../src/core";
++import host from "../../src/host";
++import gfx from "../../src/gfx";
++import world from "../../src/world";
++import data from "../../src/data";
++import solid from "../../src/solid";
++import matter from "../../src/matter";
++import std;
++extern fn c_close() = "gfx_close";
++let SLOPE: f64 = 0.2;
++let KINK: f64 = 8.0;
++let TICKS: i64 = 481;
++let STEEP: i32[4] = [0, 0, 1615, 16304];
++fn mm(x: f64) -> i64 { return (x * 1000.0) as! i64; }
++fn bed(x: f64) -> f64 { return -4.0 + matter::most(x - KINK, 0.0) * SLOPE; }
++fn main() {
++    assert(gfx::init(true));
++    var m = matter::Matter { .. };
++    matter::create(m, 10000);
++    m.recipes.push(matter::test_recipe("water"));
++    m.budget = 9.6;
++    m.rests = false;
++    matter::ground_box(m, [-20.0, -10.0, -10.0], [60.0, -4.0, 14.0]);
++    matter::ground_box(m, [-20.0, -10.0, -10.0], [60.0, 8.0, 0.0]);
++    matter::ground_box(m, [-20.0, -10.0, 2.0], [60.0, 8.0, 14.0]);
++    matter::ground_box(m, [-20.0, -10.0, -10.0], [0.0, 8.0, 14.0]);
++    matter::ground_box(m, [4.98, -10.703, -10.0], [44.98, -0.703, 4.0]);
++    m.shapes[m.shapes.len - 1].turn = core::Turn { q: [STEEP[0] as! i16, STEEP[1] as! i16, STEEP[2] as! i16, STEEP[3] as! i16] };
++    let w = matter::weight_of(3, 9.81);
++    for i: i64 in 0..112 { for j: i64 in -16..0 { for k: i64 in 0..8 {
++        let x = i * 0.25 + 0.125;  let y = j * 0.25 + 0.125;
++        let far = (y - bed(x)) * (if x > KINK { 0.98058 } else { 1.0 }) * 2.0;        // cells from the bed
++        var share = far * 2.0 + 0.5;
++        if share < 0.2 { continue; }
++        if share > 1.0 { share = 1.0; }
++        let dense = 1.0 + 4.0 * w * (-y * 2.0) / 3.0;
++        let n = m.births.len;
++        matter::place_box(m, 3, [i, j, k], [1, 1, 1], 0, 288.15);
++        m.births[n + 1] += (0.25 * (1.0 - share) * 1048576.0) as! i32;
++        m.births[n + 3] = (4194304.0 / dense) as! i32;
++        m.births[n + 5] = (-w / dense * 16777216.0) as! i32;
++        m.births[n + 24] = (share * dense * 65536.0) as! i32;
++    } } }
++    let start = host::now_ms();
++    var sums: f64[14 * 6] = [0.0; 84];  var many: f64[14 * 6] = [0.0; 84];
++    var words: i32[>..] = [];
++    for t: i64 in 0..TICKS {
++        let work = matter::tick_whole(m, t, false);
++        assert(work.faults == 0);
++        if t != 0 && t != 30 && t != 60 && t != 120 && t != 240 && t != 480 && !(t > TICKS - 60 && t % 6 == 0) { continue; }
++        var bits: matter::Bit[>..] = [];
++        matter::look(m, bits, words);
++        var up = 0.0;  var k = 0.0;  var q = 0.0;  var top = 0.0;  var a = 0.0;  var b = 0.0;  var low = 0.0;  var all = 0.0;  var deep = 0.0;  var flat = 0.0;  var o = 0.0;
++        var tops: f64[112 * 4] = [-9.0; 448];
++        for p in bits {
++            let x = p.at[0];  let h = p.at[1] - bed(x);
++            let vy = p.speed[1] + 9.81 / 60.0 * p.volume;
++            q += p.speed[0] * p.speed[0] + vy * vy + p.speed[2] * p.speed[2];
++            if x > KINK + 1.0 && x < 24.0 && h < 0.5 { up += p.speed[0];  k += 1.0; }
++            if x < KINK - 1.0 && x > 1.0 && h < 0.5 { flat += p.speed[0];  o += 1.0; }
++            let c = clamp((x * 2.0) as! i32, 0, 111) * 4 + clamp((p.at[2] * 2.0) as! i32, 0, 3);
++            if p.at[1] + 0.125 > tops[c] { tops[c] = p.at[1] + 0.125; }
++            if x > KINK + 1.0 && x < 24.0 && h < 0.25 { all += 1.0;  if h < 0.125 { low += 1.0; } }
++            if t > TICKS - 60 {
++                let r = clamp((x * 0.5) as! i32, 0, 13) * 6 + clamp((h * 4.0) as! i32, 0, 5);
++                sums[r] += p.speed[0];  many[r] += 1.0;
++            }
++        }
++        for c in 0..16 * 4 { a += tops[c] / 64.0; }
++        for c in 36 * 4..48 * 4 { b += tops[c] / 48.0; }
++        if t <= 480 && (t == 480 || t % 6 != 0 || t <= 240) { print("t ", t, ": rms ", mm(sqrt(q / bits.len)), " mm/s | up the slope ", mm(up / k), ", on the flat ", mm(flat / matter::most(o, 1.0)), " | surface where deep ", mm(a), ", over 18-24 m ", mm(b), " mm | lowest eighth ", ((low / all) * 100.0) as! i64, " % | ", bits.len); }
++    }
++    print("mm/s along x, last second. Rows: 0 to 25 cm above the bed, 25 to 50, ..., columns: every 2 m from x = 0");
++    for r: i32 in 0..6 {
++        var line: u8[>..] = [];
++        print(mm(sums[r] / matter::most(many[r], 1.0)), " ", mm(sums[6 + r] / matter::most(many[6 + r], 1.0)), " ", mm(sums[12 + r] / matter::most(many[12 + r], 1.0)), " ", mm(sums[18 + r] / matter::most(many[18 + r], 1.0)), " | ", mm(sums[24 + r] / matter::most(many[24 + r], 1.0)), " ", mm(sums[30 + r] / matter::most(many[30 + r], 1.0)), " ", mm(sums[36 + r] / matter::most(many[36 + r], 1.0)), " ", mm(sums[42 + r] / matter::most(many[42 + r], 1.0)), " ", mm(sums[48 + r] / matter::most(many[48 + r], 1.0)), " ", mm(sums[54 + r] / matter::most(many[54 + r], 1.0)), " ", mm(sums[60 + r] / matter::most(many[60 + r], 1.0)), " ", mm(sums[66 + r] / matter::most(many[66 + r], 1.0)), " ", mm(sums[72 + r] / matter::most(many[72 + r], 1.0)), " ", mm(sums[78 + r] / matter::most(many[78 + r], 1.0)));
++    }
++    print(TICKS, " ticks in ", host::now_ms() - start, " ms");
++    matter::solver_close(m);
++    c_close();
++}
