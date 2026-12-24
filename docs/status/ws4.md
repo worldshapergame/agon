@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 02:22 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
+Updated: 2026-12-24 02:29 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
 **Not in `freebuff-base` yet: the owner asked to wait until the sea is finished.** Since this turn the bay rests after a storm and keeps its level; what is left of it stands under "What will show".
 
 **The exact numbers.** All from real runs.
@@ -158,7 +158,7 @@ Updated: 2026-12-24 02:22 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
   - A place on a piece counts as a place in the world until WS5's pieces are there
   - Cloth weighs 15 kg/m2, as a carpet does. There are 16,384 numbers for threads and they are not used again. What a brush pours has no threads. What threads and events cost on a phone is not in the
     calculated figure; events by hand about 0.03 to 0.05 ms for 10,000 particles, and `m.listens = false` turns them off
-  - Second graphics driver (SwiftShader), 2026-12-24: `brush` gives the same 10 lines as lavapipe, to the last digit. `cloth` did too, but with the older threads; the new ones have not run to the end there yet. `feel`, `state` and `materials` ran on lavapipe only
+  - Second graphics driver (SwiftShader), 2026-12-24: `brush` gives the same 10 lines as lavapipe, to the last digit. `cloth` with the new threads gives the same 50 lines, hashes and thread lengths to the last digit (run to its end in 350 s). `feel`, `state` and `materials` ran on lavapipe only
   - **A fault that is mended now:** what a tick found out took effect as soon as somebody asked for it (`hash`, `write`). Two devices could have drifted apart that way. Now it takes effect four ticks later on every device
 - **What was cut before that; no result changed** (every number of every test is the same as before, to the last digit):
   - every 16th tick the particles are sorted by cell. So neighbours stand together, and a graphics chip fetches what they share only once
@@ -198,7 +198,7 @@ Updated: 2026-12-24 02:22 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
 The phone figures above are calculated. One real phone from 2023 settles it. The page *Check this phone* (WS1 made it) already runs the matter test. The app in `freebuff-base` holds an
 **old** solver, though. So use the trial app of this branch: `artifacts/Agon-try-ws4.apk` (3.4 MB, sha256 `1dccc4a3…`). A phone gets it from this page, without signing in:
 <https://github.com/worldshapergame/agon/blob/freebuff/c1ef8826e8a8e14ed3423a11/artifacts/Agon-try-ws4.apk> (the arrow for download is at the top right of the file).
-It holds the solver of 2026-12-23, before the mended metals; the speed is the same within 0.01 ms. It has never run on a phone. "How to build it" is below.
+It holds the solver of 2026-12-23, before the mended metals, bay and light; by calculation the newer one is about 0.03 ms faster, so its numbers still count. It has never run on a phone. "How to build it" is below.
 
 1. Charge the phone above 50 %. Then unplug it. Switch battery saver off. Let the phone lie for ten minutes, so that it is cool. Take off a thick case
 2. Open the page above in the phone's browser and download the file. Tap the file. Android asks whether the browser may install apps: allow it, then tap *Install*.
@@ -238,7 +238,6 @@ python3 scripts/build_android.py --try       # build/Agon-try.apk
 2. **Next cut for speed: slow memory.** A step of a particle keeps 208 bytes there. Calculated gain up to 0.24 ms; then about 1.5 to 1.7 ms in the mean are left
 3. Water over an edge and through a narrow channel: the rule for nodes in the ground holds it back at upright walls (`docs/plans/ws4-sea-and-rest.md` section 3)
 4. What threads, events and light sensors cost, into the `cost` test
-5. The run of `cloth` on SwiftShader with the new threads
 
 **Commands**
 
