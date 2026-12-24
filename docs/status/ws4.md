@@ -2,14 +2,55 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 05:58 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
-**Not in `freebuff-base` yet. The owner's order: WS1, then WS8, then WS4, then WS6. WS4 lands only when the owner sends the word.** What has to be done then: "Landing", below.
+Updated: 2026-12-24 @TIME UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
+**Not in `freebuff-base` yet. The owner's order: WS1, then WS8, then WS4, then WS6. WS4 lands only when the owner sends the word.** What has to be done then: "Landing", below; looked at again at 06:22 with the base of version 0.0.26.
 
-**All 31 matter tests are green**, on the code of this commit: 19 in one run, then the machine was restarted, then the other 12 (`sand` to `wet`) in a second run. Not one run in one piece. The nine known numbers are new for scenes 0 and 1 (solids),
-the same for scene 2 (water), and equal on lavapipe and SwiftShader. Phone, **calculated**, 15,585 particles: 1.59 to 1.95 ms, 9,794 fit; the turn before 1.60 to 1.96 and 9,803. Nobody chased it in this turn. Slowest tests: `state` 104 s, `cloth` 104 s, `brush` 102 s
-beside another heavy build; this branch stops a test after 120 s, the base after 300.
+@TESTS
 
-**New in this turn (2026-12-24, 05:03 to 06:00), first what WS6 asked for**
+**This turn (2026-12-24, 05:58 to 06:58): five things that Philipi found wrong when he played.** All numbers are from real runs with blocks of 25 cm, unless it says "calculated".
+
+| What he said | What was so in the solver | Now | Test |
+| --- | --- | --- | --- |
+| 1. Pieces do not push each other | they did, but no test showed it | a block that comes with 2 m/s pushes the other one: wood moves wood 18.4 cm, granite moves granite 3.5 cm; none goes through | `push` |
+| 2. Pieces do not float | **wrong.** Wood stuck 7 cm too high, ice and rubber sank with 2 cm/s. Water and block had one motion where they touch, so the water could not get out of the way | **mended.** Under water of 25 cm: cork 7.9 (right 6.0), wood 16.0 (15.0), ice 23.8 (22.9). Granite and iron are on the ground after 0.5 s. Oil poured on water stays on top, and oil that begins beside water goes up. **Rubber is not right yet**, see below | `float` |
+| 3. All weigh the same | they did not: every bit has the weight of its material. No test showed it | wood 9.38 kg, cork 3.75, ice 14.33, rubber 17.19, soil 23.4, sand 25.0, glass 39.1, granite 41.4, iron 123.0, copper 140.0. Granite with 2 m/s throws wood 34.5 cm and goes on 13.2; wood moves granite 0.17 cm | `push` |
+| 4. The held piece falls out of the hand | nothing in the solver could hold one | wood, granite and iron stay within 0.12 mm of the hand for 3 s; carried 0.5 m in 1 s they are at most 0.1, 1.6 and 12.1 mm behind; let go, they fall 44.06 to 44.14 cm in 0.3 s (right: 44.15). A held granite block pushes wood ahead of it | `hold` |
+| 5. Glass that falls flat stays whole | so it was, up to 1 m | **it cracks from about 0.36 m and falls into pieces from 0.625 m on, always from 1 m.** From 0.75 m: 179 to 221 of 512 bits cracked, 2 to 4 pieces. From 0.25 m it stays whole. Table and reasons below | `strength` |
+
+**What the game still has to connect, or he will see no difference.** In the base and in all 18 branches `src/solid` (WS5), `src/build` and `src/ui` (WS7) are empty: the pieces of the game are fixed parts of the world, and no code there makes them of matter. So 1 to 5 work in the matter solver
+and in its tests, not yet in the game's own building. What it takes:
+- A piece that is loose has to be made of matter: `BrushKind.Fill` (poured solids get a piece number of their own) or `matter::place_box(.., piece)`.
+- The hand: the command `Hold` of the session has to become, in every tick of the hold, one entry in `acts.joints`: `solid::Joint { kind: Hand, b: number of the piece, at: place of the hand, to: where it is gripped, counted from the middle of the piece, force: newtons beside its
+  weight, 0 means 1000 }`. Leave the entry out, and the piece falls; if the hand was moving, it flies on. At most 32 hands per tick.
+- Nobody can ask yet which piece is at a place and where its middle is: `probe` does not say it. The hand of the game needs it. Open, WS4.
+
+**How water and a block meet now** (`shaders/matter/step.comp`, PASS 5). Beside a solid in one piece a liquid has a motion of its own, as another block has. It cannot go into the block, it is not held back along it, and a single drop that lies a little too near does not lift the block any more.
+Two more things were changed for sinking: water beside a block that still moves is not made thicker any more (slow water is, on purpose, so that ponds come to rest; ice came from 20.6 to 23.7 cm deep with that), and water between a block and the ground can leave along the ground. Granite lay 8 cm above
+the ground before; after that, and in a basin with more room beside it, it reaches the ground. Which of the two did more was not measured. Scenes without pieces calculate what they did: all nine known numbers are the same.
+**Not right yet in floating:** (a) all three blocks that float lie 1 to 2 cm too deep, a third of a cell. (b) **Rubber (1100 kg/m³), only a tenth heavier than water, goes under and then hangs there** instead of going to the ground: the water does not close over a block that lies less than one bit under the
+surface, and one cell of water above the ground carries what weighs only a little too much. Tried in a lab run with a block of 25 cm in 31 cm of water: 2500 kg/m³ lies on the ground after 0.6 s, 1500 after 2.7 s, 1350 is still on its way then, 1200 hangs 8 cm above the ground. **(c) Loose grains do not sink either:** a heap of sand, 12.5 cm wide, that is poured on water goes down by only 1 cm in 2 s (lab run). Grains have no number of their own and share the motion of the water. Old, and the next thing to mend here. Snow floats, as it should. (d) Oil that lies exactly even below water stays there; in nature the smallest wave turns the two over.
+(e) A pool that is only one cell (6 cm) wider than the block: the water cannot get past it, and the block sinks very slowly. Tried and thrown away: letting water pass freely at the edges of a block (then ice sinks), and taking only how full a node is as the limit (then water runs into the wood).
+
+**Thick glass** (`law.glsl`, function `blow`; no bumps in the floor). A block that stops at once is pressed with density x speed of sound x speed, however thick it is, and a scratch in it is pulled apart by as much as presses on it (Kirsch). So glass of 44 MPa cracks from
+44 MPa / (2500 kg/m³ x 5600 m/s) = 3.1 m/s, a fall of half a metre. `matter::resolve` calculates that speed from the numbers of the recipe; of the materials of the game only glass is brittle enough to get one. Every bit compares its motion with that of the step before, so a heavy load at rest does not
+crack it (1 m of iron on it: 0). The cracks run along the blow, and there are more of them the harder it was (7th power of the stress, Weibull, ASTM E1300). Real runs, glass block of 25 cm, flat, 512 bits:
+
+| Fall | 0.25 to 0.34 m | 0.375 | 0.5 | 0.625 | 0.75 | 1.0 | 1.5 | 2.0 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| bits cracked | 0 | 17 to 19 | 50 to 57 | 139 to 159 | 179 to 221 | 296 to 322 | 421 | 439 to 450 |
+| pieces of 8 bits or more | 1 | 1 | 1 | 2 | 2 to 4; one drop of seven stayed in 1 | 4 to 6 | 6 | rubble |
+
+Still not right: the first crack comes at 0.36 m and not at 0.50, because the lowest layers feel a little too much; between 0.36 and 0.6 m a crack does not run through the whole block; and the pieces stay beside each other, 1 to 3 cm apart, they do not jump.
+Limits that are **tighter** now in `strength`, none is looser: glass flat from 0.75 m 128 to 384 cracked (before 0 to 512), from 2 m 256 to 512 (before 128 to 512); new: 0.5 m 16 to 128, 1 m 192 to 448 and at least 3 pieces.
+
+**Found, not mended (old):** a block that lands on the top of a wall 6 cm wide sinks through it, down to the ground, without a crack: wood from 1 m lies with its middle at 13 cm, the 25 cm high wall inside it. So the rows "on an edge" of `strength` test a blow on a narrow top, but not that the block stays up there.
+
+**Five steps in a tick instead of six: tried again, no.** This time with the right length of a step. Five of seven tests fail: rubber slides 0.20 m (textbook 0.24), a beam sags 10.7 cm instead of 8.6, iron on granite is not at rest after 4.5 s, glass on an edge from 0.75 m cracks too little,
+and a pane of glass from 2 m stays whole. The calculated phone would need 1.39 to 1.69 ms (six steps, same code: 1.59 to 1.95; with this turn's changes 1.60 to 1.97, 9,664 bits fit). And five is odd: larger cells that take part in every second step would not fit in. So it stays at six, and **the phone stays above the 1.5 ms.**
+
+**New material: `cork`** (240 kg/m³; Gibson and Ashby, Cellular Solids): 25 materials now, number 0 stays empty.
+
+**The turn before (2026-12-24, 05:03 to 06:00), first what WS6 asked for**
 
 | What | How to use it | Real run |
 | --- | --- | --- |
@@ -42,15 +83,15 @@ Why: at 3.8 m/s a block moves 1.06 cm in one step. Real bumps, below a millimetr
 **A pane does break now:** glass of 50 x 50 x 3 cm that falls flat holds from 0.75 m and breaks from 1 m (256 of 256 bits), granite from 1 m, ice from 0.75 m; a wood board holds from 3 m. That is where a flat fall breaks glass in a house.
 Whether a solid cube of 39 kg that lands perfectly flat on perfectly flat stone must break from 0.75 m is open: by hand the blow is 26 to 52 MPa of pressure and about a quarter of that as pull to the sides, below the 45 MPa that glass bears.
 
-**Landing.** Tried in a scratch folder with `freebuff-base` of 05:32 (`f466a0e`, version 0.0.24), not in any branch. With the base of 05:57 (`194cff6`, 0.0.25) the conflict and both patches are still the same; nothing was run on that one:
+**Landing.** Tried in a scratch folder with `freebuff-base` of 05:32 (`f466a0e`, version 0.0.24), not in any branch. With the base of 06:22 (`6981ac3`, version 0.0.26, WS1 is in it) the conflict and both patches are still the same; nothing was run on that one:
 1. One conflict, `docs/MODDING.md`, the row `rules/`: take the row of the base, it says everything ours says and `goes_on` too.
 2. `git apply docs/status/ws4-check.patch`. Without it the game does not build: `struct Matter has no field gravity` (`src/main/check.goose`, line 515). With it the whole merged game passes the language check, 0 errors.
 3. `git apply docs/status/ws4-data-test.patch`. Without it WS2's test `data/merge` fails: its speed test makes up materials of up to 200 g/cm³, and `rest_density` now has a range, up to 30 g/cm³ (the densest metal has 22.6). With it: green.
 4. `python3 scripts/check_moddable.py --write`: `mods/sdk/schemas/matter.json` and `rules.json` are made from the code, and `check_moddable.py` fails until they are new. After it: 0 wrong.
 5. What ran on the merged state: `materials`, `clear`, `land`, `thin`, `reference`, green, with WS2's real data layer (it reads all rows of our files without a complaint); `data/numbers`, `data/parse`, `mods/library`, `mods/packs`, `mods/search`, `check_docs.py`. **Not run there:** the other matter tests, all other tests of the base, the game in a window, the APK.
-6. Tell the others: the number of saved matter is 5, number 0 of the materials is empty.
+6. Tell the others: the number of saved matter is 5, number 0 of the materials is empty, there are 25 materials (`cork` is new), and `acts.joints` with `JointKind.Hand` holds a piece.
 
-**The number of saved matter is now 5** (`SAVE_VERSION` in `src/matter/saves.goose`; 4 before; unchanged in this turn: a save brings its own materials along): it also holds which bits belong to one piece. Older saves of matter do not load: `read` refuses them. The other workstreams have to know this.
+**The number of saved matter is now 5** (`SAVE_VERSION` in `src/matter/saves.goose`; 4 before; unchanged since: a save brings its own materials along, and the hand needs no new values): it also holds which bits belong to one piece. Older saves of matter do not load: `read` refuses them. The other workstreams have to know this.
 
 **The exact numbers of the turn before** (03:00 to 05:02). All from real runs, unless it says "calculated".
 
@@ -96,7 +137,7 @@ So neither is worth its price as it is. **Five steps is the one that gains.** It
 | `materials`, the number `flow` | 0 to 1 | the same for liquids; -2.6 to 4 for solids | no limit of nature: the number got a second meaning, how a solid springs |
 | `sea`, run-up | 31.5 to 34.7 m | the same | the test now names the real figure, 33 m, where it comes from, and the owner's decision |
 
-- **Done:** the whole solver, the sea (piece a), rest (piece b), 24 base materials, 31 tests, all in one full run (table below). The nine known numbers are new
+- **Done:** the whole solver, the sea (piece a), rest (piece b), 25 base materials, 34 tests (table below). The nine known numbers are new
   and equal on lavapipe and SwiftShader (run again after the last change of a result). Heat 60 times faster is `heat_speed` in WS8's `mods/agon.base/rules/world.json`; there is only one
   `world` item now. `matter::reload` reads it, and the materials, as soon as WS2's data layer is in the base; until then the same values stand in `matter::Rules`
 - **Rest: matter that does not move costs nothing** (`shaders/matter/rest.glsl`, `rest.comp`; how it works: `docs/plans/ws4-sea-and-rest.md` §2).
@@ -356,7 +397,7 @@ python3 scripts/build_android.py --try       # build/Agon-try.apk
 ```
 git fetch https://github.com/worldshapergame/agon freebuff/c1ef8826e8a8e14ed3423a11 && git merge FETCH_HEAD
 python3 scripts/test.py --show matter/rest matter/sea matter/water                      # 40 to 60 s each
-python3 scripts/test.py --show matter                                                   # all of matter: 31 tests, 5 to 9 minutes
+python3 scripts/test.py --show matter                                                   # all of matter: 34 tests, 7 to 12 minutes
 python3 scripts/land.py                                                                 # only when the owner wants it in freebuff-base
 ```
 
@@ -385,7 +426,7 @@ Software graphics chip (lavapipe); the milliseconds are real, but of this machin
 | `water` | basin of 25 cm; + half; low edge; block built in | surface 24.6 cm; 37.3 (right: 37.5), drops up to 101 cm; spills, 35.1 cm stay behind an edge of 31; 33.7 (right: 31.6) | 67 |
 | `rest` | still life and calm bay, before and after; water behind a wall that is taken away, a stone that falls beside sand, three times | everything skipped, table above; the same hashes in every tenth tick, whether asleep, only held, or in another order; the stone wakes only the water, 2,752 particles beside it sleep on | 0.1 |
 | `wake` | an eye that moves along two sizes of cells; a wave into a sleeping bay | cells change their size and sleep again, 0 units of mass lost; the wave needs 89 ticks to the cliff, 94 if nothing may rest, 0.59 and 0.62 m high | 44 |
-| `materials` | the 24 materials; number 0 is empty; reload; one block of each | see piece 4 | |
+| `materials` | the 25 materials; number 0 is empty; reload; one block of each | see piece 4 | |
 | `cloth` | cloth on two corners, ropes with 4 and 527 kg, iron thrown at a cloth; cloth and rope come to rest, iron wakes them, a twin world that may not rest | hangs, holds, tears; everything rests from 4 s on; no hash differs | 12.8, at rest 0.38 |
 | `probe` | what `probe` says about falling sand, deep water, a warm stone, ground, matter at rest; again in another order and from a saved world | −4.406 m/s (right −4.4145), 8,132 Pa at 90 cm, 398.2 K; 25,704 cells the same | |
 | `light` | sensors in the open, below a plate, in a pit, in a cave with a glowing stone; morning, noon, night; lamps in the open and in closed rooms, walls in the sun; saved and read; another order; 1, 8 and 32 sensors by the clock | noon 115,395 lux, night 0; glow 236 and 246 lux by hand 230 to 370; the same to the last bit; each sensor gets its turn | one sensor 0.20, 32 sensors 2.1 |
@@ -393,7 +434,10 @@ Software graphics chip (lavapipe); the milliseconds are real, but of this machin
 | `hop` | blocks of eight solids fall 6 cm, iron also on ground at three other heights | no hop higher than the last; lowest bit at 1.57 to 1.61 cm (right 1.56); all still from tick 21 to 36; 0 cracked | |
 | `stack` | a block falls on a block, four pairs; one pair that starts in contact | 3.08 to 3.16 cm between the layers (right 3.125); still after 0.4 to 1.1 s, iron on granite 2.2 s; 0 cracked | |
 | `slide` | six solids pushed along the ground at 2 m/s | iron 35.2 cm (textbook 35.3), ice 2.34 m (2.33); granite tips | |
-| `strength` (new) | glass, wood, granite, ice, iron from 0.25 to 15 m, flat and on an edge | table above | |
+| `strength` | glass, wood, granite, ice, iron from 0.25 to 15 m, flat and on an edge; into how many pieces glass falls | table above | |
+| `push` (new) | seven pairs of blocks side by side, the first comes with 2 m/s; what a block of ten solids weighs | table at the top | |
+| `float` (new) | cork, wood, ice, rubber, granite, iron let go on water; oil on water and beside it | table at the top | |
+| `hold` (new) | wood, granite, iron in a hand for 3 s, carried, let go; a held block pushes another; saved while held | table at the top | |
 | `thin` (new) | boards one bit thick of seven materials, a second in the air; glass, wood, granite, ice, iron flat from 5 cm to 3 m | nothing happens in the air; glass and granite whole from 0.25 m, in pieces from 2 m; wood whole from 3 m | |
 | `land` (new) | snow in a basin gets heat from a brush; turf on a glowing stone; heaps of gravel and sand | all 512 bits of snow are water, mass exact, 279.4 K (by hand 279.2), 8.0 cm deep (right 7.5); 59 bits of turf are soil after 15 s; gravel steeper than sand | |
 | `clear` (new) | the sun of WS6; see-through granite, iron, wood, rubber, snow; a lamp behind a block before and after | see the first table | |
@@ -436,15 +480,15 @@ Not proven yet: an ARM processor, a real phone chip.
 
 | Scene | particles | ms per tick, calculated | worst tick |
 | --- | --- | --- | --- |
-| water alone | 8,192 | 1.04 to 1.21 | 1.05 to 1.22 |
-| fire alone | 2,034 | 0.47 to 0.53 | 0.55 to 0.64 |
-| solids alone | 4,304 | 0.61 to 0.71 | 0.62 to 0.72 |
-| all at once | 15,585 | 1.60 to 1.96 | 1.77 to 2.21 |
-| all at once, smaller | 3,818 | 0.69 to 0.80 | 0.78 to 0.929 |
+| water alone | 8,192 | 1.04 to 1.22 | 1.06 to 1.24 |
+| fire alone | 2,034 | 0.47 to 0.53 | 0.54 to 0.64 |
+| solids alone | 4,304 | 0.61 to 0.71 | 0.62 to 0.73 |
+| all at once | 15,585 | 1.60 to 1.97 | 1.77 to 2.23 |
+| all at once, smaller | 3,818 | 0.69 to 0.80 | 0.77 to 0.932 |
 
-So this many surely fit into 1.5 ms: 9,803 of all kinds at once, 10,643 of water, 12,170 of solids, 7,134 with fire (the turn before: 10,082, 10,845, 12,572, 7,368). Constants for each step of a particle, from Arm's compiler:
-28.1 to 47.6 cycles, with 204 bytes in slow memory; the first step of a tick, with heat, 36.8 to 62.9 (280 bytes). Compared with the shaders of the turn before in the same compiler: 5 % more arithmetic in a step (how a solid springs), 2 % more
-in a cell and 6 % more in a node (which piece is where). The nodes where two solids touch are not in it: the scene has no solids with numbers.
+So this many surely fit into 1.5 ms: 9,664 of all kinds at once, 10,507 of water, 11,978 of solids, 7,089 with fire (the turn before: 9,794 of all kinds). Constants for each step of a particle, from Arm's compiler:
+28.4 to 49.1 cycles, with 216 bytes in slow memory; the first step of a tick, with heat, 37.7 to 64.5 (284 bytes). That is 1 % more than the turn before: every bit now looks whether it lies beside a piece and whether it is brittle. A bit of glass needs up to 2.8 cycles more
+(4.4 in the first step), because it looks for blows; there is no glass in the scene. The nodes where two solids, or a solid and water, touch are not in it: the scene has no solids with numbers. How much they cost on a phone is not calculated.
 
 The older figure "1.6 to 3.9 ms" was too wide and rested on wrong guesses: it left out arithmetic, slow memory and waits, and its upper end let nine threads
 of a cell each fetch the same entries again. The new way still cannot replace a measurement. `limits.awake_matter` has to come from a time that the phone itself measures.

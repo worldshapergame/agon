@@ -382,7 +382,7 @@ void main() {
         if (la <= 1.0e-10) na = nb;
         if (lb <= 1.0e-10) nb = na;
         if (!solid_b) {
-            // Only water or oil against a solid. A liquid has no surface of its own: the solid says where the line is, and the drops may come as near as its outer bits. How
+            // Only water or oil against a solid, or wet sand. A liquid has no surface of its own: the solid says where the line is, and the drops may come as near as its outer bits. How
             // full it is there keeps the rest out (law_keep). It is not held back along the line, and nothing pushes it away from there: a drop that lies a little
             // too near would lift the block (measured: wood floated 7 cm too high).
             way = na;
@@ -398,7 +398,7 @@ void main() {
                     uint mark = entry[i + 32].w;
                     float s = exact_dot(uintBitsToFloat(entry[i].xyz) + 0.5 - vec3(e), way);
                     j = mark & INDEX;
-                    if ((mark & IS_WHOLE) != 0u) { if (s > top) top = s; } else if ((mark & IS_WET) != 0u && s < low) low = s;
+                    if ((mark & IS_WHOLE) != 0u) { if (s > top) top = s; } else if ((mark & (IS_WET | IS_FIRM)) != 0u && s < low) low = s;
                 }
             }
             room = low - top;
