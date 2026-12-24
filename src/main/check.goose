@@ -509,7 +509,7 @@ let WORK_PARTS: const u8[:][3] = ["matter: ready", "matter: steps", "matter: end
 fn stuff_there() -> bool {                     // false: its shaders are still being compiled
     matter::create(stuff, 10000);
     let g .= stuff.gpu;
-    return gfx::check_ready(g.begin) && gfx::check_ready(g.brick) && gfx::check_ready(g.change) && gfx::check_ready(g.step[1..]) && gfx::check_ready([g.finish])
+    return gfx::check_ready(g.begin) && gfx::check_ready(g.brick) && gfx::check_ready(g.change) && gfx::check_ready(g.step[1..16]) && gfx::check_ready([g.finish])
         && gfx::check_ready(g.rest) && gfx::check_ready(g.sea) && gfx::check_ready(g.tie) && gfx::check_ready(g.brush) && gfx::check_ready(g.feel);      // also what these tests do not use: compiling it would take time away from them
 }
 fn stuff_new() {                               // as matter::check_in begins
