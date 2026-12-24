@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 04:45 UTC. The owner said: **do not land** until they give the word.
+Updated: 2026-12-24 04:57 UTC. The owner said: **do not land** until they give the word.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -76,7 +76,7 @@ Updated: 2026-12-24 04:45 UTC. The owner said: **do not land** until they give t
 - The room in openings costs about 0.1 ms for a question on this computer, up to 0.4 ms in a tangle of 40 round cuts; there it can say up to 5 cm too little. A frame of the walking body: 1 to 3 ms on average
   in a door on a busy computer, 17 ms at worst. How long it takes on a phone is not known.
 - Outlines: with the new rule for rays 0.5 % of the pixels of a test scene changed, all at edges, less than a pixel wide. Which of both is nearer to the exact picture was not measured.
-- **Far away:** white gravel is missing, borders of materials are jagged by 1 or 2 pixels, rims of ditches 200 m away have teeth of 1 to 3 pixels, thin
+- **Far away:** white gravel is missing, borders of materials are jagged by 1 to 3 pixels (cured as soon as WS6 takes `TRACE_LUCK`, see "The real game window"), rims of ditches 200 m away have teeth of 1 to 3 pixels, thin
   overhangs are cut off. Cells are about as wide as a pixel there.
 - Very wide soft shadows (a ball 10 m up) have faint steps where a page ends: how near a ray to the sun passes something is known only in pages it enters.
 - 2 km: in the first frames after a jump about 1,300 to 1,900 pages find no brick, so they are one level coarser until the sharpness has adapted (10 frames).
@@ -87,6 +87,8 @@ one saw where pages of another level begin. It counts in widths of a pixel now, 
 corners of the wide cells in `even_out` were tried and thrown away: the corners lie so close together that straight lines are better. With smooth steps the ground
 became a fine staircase and the pictures got less like the exact ones (3.2 to 4.3 of 255). Do not try that again. Fine dashes along the borders
 of pages came from slopes that asked a free page next door; all four places of a slope now lie in one page (also cheaper: 2.65 instead of 3.89 cycles).
+
+**Tried and thrown away on 2026-12-24:** letting the noise that frays the borders of materials fade out with the distance. It looks calmer, but against an exact picture of twice the size it is no better (off by 9.5 instead of 9.1, and 5.4 as before, of 255), and it makes brown bands that are not there.
 
 **Next, in this order**
 
@@ -133,7 +135,7 @@ that would be air. Put this line right after `var changed = false;`:
     if m.recipes.len == 0 { m.recipes.push(MaterialRecipe { .. });  m.names.push(""); }             // number 0 stays empty: to the world 0 is air
 ```
 
-Then granite is 1, soil 2, water 6 (seen in the run). In `tests/matter/materials_test.goose` the numbers grow by one: line 91 `honey == 22 && m.recipes.len == 23`, line 121 `m.recipes.len == 22 && m.names.len == 22`, line 168 `var mass: i64[22] = [0; 22];`. (Being tried now: `matter/materials` with these lines.)
+Then granite is 1, soil 2, water 6 (seen in the run). In `tests/matter/materials_test.goose` the numbers grow by one: line 91 `honey == 22 && m.recipes.len == 23`, line 121 `m.recipes.len == 22 && m.names.len == 22`, line 168 `var mass: i64[22] = [0; 22];`. `matter/materials` passes with these lines (the 21 real materials, 24.9 s).
 
 **2. WS4, `mods/agon.base/matter/ground.json`: `grass`, `snow` and `gravel` are missing.** The land shows them, with the looks of WS6, but nobody can dig them out as matter. Three rows with exactly these names are enough; the values are up to WS4.
 
@@ -166,6 +168,17 @@ and after `world::clear_recipes(w, clear);`:
 
 The real game (PC build) with WS6's newest renderer (`3861a28`) and this branch, 640 x 360, software graphics, started, "Start" tapped, pictures after 5, 15, 30, 60 and 90 s, all opened: **the hills are there**: green land, stones, snow on far mountains, blue sky.
 Before that the window is **black**: 8 to 10 s after the tap when it was started before, 15 to 30 s the very first time (a busy computer that draws without a graphics chip; no phone tried). Nothing tells the player that something is coming.
+The same with WS4's branch in it as well (with the steps 1, 3 and 4 from above): the hills are there too, granite is 1.
+
+**One thing for WS6, two lines, no cost: soft borders far away.** On mountains 1 to 3 km away the borders between grass, soil and rock are made of small squares, 1 to 3 pixels wide: every cell has one material. Your picture takes the mean of many frames, so let every pixel
+take one of the cells around it by luck, the near ones more often: the mean is the exact blend. In `shaders/render/world.glsl`, right before `#include "../world/trace.glsl"` (which has to be the one of this branch: `TRACE_LUCK` is new):
+
+```
+#include "random.glsl"
+#define TRACE_LUCK random3(uvec3(gl_GlobalInvocationID.xy, frame.count.x))
+```
+
+Tried in the real game, same world, same place, both pictures opened: the squares are gone, the colours blend.
 
 ## Request to WS8: let pieces fall
 
