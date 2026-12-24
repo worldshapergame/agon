@@ -53,25 +53,6 @@ fn plain_fit(p: Plain&, ms: f32) -> bool {
 }
 struct PlainLight { sun: f32[4], sky: f32[4], ground: f32[4], zenith: f32[4], horizon: f32[4] }
 
-// `ms`: what the chip needed for a picture. True: the pictures get another size from now on
-fn plain_fit(p: Plain&, ms: f32) -> bool {
-    if ms <= 0.0 { return false; }
-    if p.skip > 0 { p.skip -= 1;  return false; }
-    p.sum += ms;  p.count += 1;
-    if p.count < PLAIN_COUNTS { return false; }
-    let mean = p.sum / p.count;
-    p.sum = 0.0;  p.count = 0;  p.calm += 1;
-    let was = p.side;
-    if mean > PLAIN_SLOW { if p.side > 0 { p.down = p.side;  p.calm = 0;  p.side -= 1; } }
-    else if p.side < PLAIN_SIDES.len - 1 {
-        let more = PLAIN_SIDES[p.side + 1] as f32 / PLAIN_SIDES[p.side];
-        if mean * more * more < 0.8 * PLAIN_SLOW && (p.down != p.side + 1 || p.calm > 30) { p.side += 1; }          // (what was too much is tried again only after a long while)
-    }
-    if p.side == was { return false; }
-    p.skip = 8;
-    return true;
-}
-
 fn plain_create(r: Renderer&) {
     add_ray(r, "start", "render/start.comp PASS=0");
     add_ray(r, "closer", "render/start.comp PASS=1");
