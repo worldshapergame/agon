@@ -7,6 +7,12 @@
       "heat_capacity": 1700, "conductivity": 0.15, "emissivity": 0.9, "melt_start": 6000, "melt_end": 6100, "boil_start": 9000, "boil_end": 9000,
       "ignition_temperature": "300 °C", "burn_heat": 15000000, "burns_to": [["ember", 0.25], ["smoke", 0.75]],
     },
+    "cork": {                             // bark full of air: a quarter as heavy as water, soft, and it springs back. Gibson and Ashby, Cellular Solids, chapter 12
+      "name": "Cork", "color": "#C49A6C", "tags": "fuel elastic", "rest_density": 240, "shear_modulus": "5.9 MPa", "bulk_modulus": "6.7 MPa",
+      "damage_threshold": 0.05, "toughness": 200, "friction_angle": 30, "heat_capacity": 1900, "conductivity": 0.045, "emissivity": 0.9,
+      "melt_start": 6000, "melt_end": 6100, "boil_start": 9000, "boil_end": 9000,
+      "ignition_temperature": "350 °C", "burn_heat": 28000000, "burns_to": [["ember", 0.2], ["smoke", 0.8]],
+    },
     "ember": {                            // charcoal: glows on, and burns to ash
       "name": "Ember", "color": "#2A2624", "tags": "fuel brittle", "rest_density": 150, "shear_modulus": "100 MPa", "bulk_modulus": "100 MPa",
       "damage_threshold": 0.01, "toughness": 50, "friction_angle": 35, "heat_capacity": 1000, "conductivity": 0.08, "emissivity": 0.95,

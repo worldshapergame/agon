@@ -265,6 +265,6 @@ vec3 part(ivec3 pos) { return vec3(float(pos.x & 1048575), float(pos.y & 1048575
 const int COSTS_AT = 11;
 const uint SPLITS_SOON = 1u << 26;
 const uint IS_LEVEL = 31u;    // the level, counted from 0
-const uint IS_ALIVE = 32u, IS_SHARED = 64u, IS_UP = 128u, IS_DOWN = 256u, IS_STILL = 512u, IS_GONE = 1024u, IS_PAIR = 1u << 27;      // IS_PAIR: a piece, with another one near
+const uint IS_ALIVE = 32u, IS_SHARED = 64u, IS_UP = 128u, IS_DOWN = 256u, IS_STILL = 512u, IS_GONE = 1024u, IS_PAIR = 1u << 27, IS_BESIDE = 1u << 28;      // IS_PAIR: a piece, with another one or a liquid near; IS_BESIDE: a liquid with a piece near
 
 #endif

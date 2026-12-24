@@ -279,6 +279,8 @@ float alone_ = 1.0;
 float thinned(float fill) { float k = 0.6 + 2.0 * (fill - 0.35); return k < 0.6 ? 0.6 : k > 1.0 ? 1.0 : k; }
 void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int target) {
     float mass = float(o.mass) * P16, slow = exact_dot(o.v, o.v), damage = damage_of(o.wear);
+    // Slow water is thicker, so that a pond comes to rest (CALM). Not where a piece still moves in it: a stone would sink through it as through honey.
+    if ((place.w & IS_BESIDE) != 0u && calm_of(o.wear) < SETTLES) slow = 1.0;
     float room = mass * l.room, weight = here.weight * law_weight(l, o.J), conduct = 0.0;
     if (l.shape > 0.0) weight = 0.0;                    // only a liquid gets heavier toward the wall; a solid would be lifted by it
     bool shared_ = EDGE == 1 && (place.w & IS_SHARED) != 0u;
@@ -313,7 +315,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
         ivec3 p = o.pos + region_half(region_of(o.kind)) * 268435456, local = cell_local(int(place.y));
         vec3 f = vec3(float(p.x & 2097151), float(p.y & 2097151), float(p.z & 2097151)) * 0.000000476837158203125;
         vec3 v = here.to_up * o.v;
-        Seen s = Seen(vec3(local) + f, v, law_ask(G, o.b, o.J, damage, up, exact_dot(v, v)), a * mass * 0.125, room * 0.125, heat, conduct);
+        Seen s = Seen(vec3(local) + f, v, law_ask(G, o.b, o.J, damage, up, slow == 1.0 ? 1.0 : exact_dot(v, v)), a * mass * 0.125, room * 0.125, heat, conduct);
         int e = extra_entry(target);
         if (e >= 0) put_with_images(e, s, G, int(place.y), target, l.shape > 0.0 ? 0.0 : level_of(level + 1).weight * law_weight(l, o.J), lets, firm);
     }

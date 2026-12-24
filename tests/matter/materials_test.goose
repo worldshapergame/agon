@@ -16,7 +16,7 @@ struct One {
     mass: i64 = 0, wide: f64 = 0.0, top: f64 = 0.0, middle: f64 = 0.0, cracked: i32 = 0, left: i32 = 0,
 }
 fn all_of(out: One[>..]&) {
-    for n in ["granite", "glass", "ice", "wood", "ember", "rubber", "iron", "copper"] { out.push(One { name: n }); }
+    for n in ["granite", "glass", "ice", "wood", "ember", "rubber", "iron", "copper", "cork"] { out.push(One { name: n }); }
     for n in ["cloth", "rope", "wire"] { out.push(One { name: n, kind: Kind.Thin }); }
     for n in ["soil", "sand", "ash", "gravel", "grass", "snow"] { out.push(One { name: n, kind: Kind.Grains }); }
     for n in ["water", "oil", "lava"] { out.push(One { name: n, kind: Kind.Liquid }); }
@@ -106,7 +106,7 @@ fn reload_right(rows: const data::Row<matter::MaterialRecipe>[:]) {
     }
     matter::materials_take(m, other);
     let honey, there = matter::find(m, "honey");
-    assert(there && honey == 25 && m.recipes.len == 26);                                 // the new one is the last
+    assert(there && honey == 26 && m.recipes.len == 27);                                 // the new one is the last
     let a, _ = matter::find(m, "granite");
     let b, _ = matter::find(m, "wood");
     let c, still = matter::find(m, "air");
@@ -136,7 +136,7 @@ fn main() {
     var m = matter::Matter { .. };
     if real { matter::reload(m, d); } else { matter::materials_take(m, rows); }
     print(if real { "read by the data layer: " } else { "the data layer is only a stand-in here, so the reader of the tests read: " }, m.recipes.len, " materials");
-    assert(rows.len == 24 && m.recipes.len == 25 && m.names.len == 25);              // 24 materials; number 0 is nobody's
+    assert(rows.len == 25 && m.recipes.len == 26 && m.names.len == 26);              // 25 materials; number 0 is nobody's
     values_right(m);
     numbers_right(m);
     if real {                                                      // both readers say the same
@@ -157,7 +157,7 @@ fn main() {
     // 2. A block of each, 25 cm wide, falls 6 cm. What does it do in a second?
     var all: One[>..] = [];
     all_of(all);
-    assert(all.len == 24 && gfx::init(true));
+    assert(all.len == 25 && gfx::init(true));
     reload_right(rows);
     matter::create(m, 20000);
     matter::ground_box(m, [-2.0, -1.0, -2.0], [16.0, 0.0, 10.0]);
@@ -183,7 +183,7 @@ fn main() {
     }
     print(ticks, " ticks with ", all.len * 512, " particles in ", host::now_ms() - start, " ms");
     matter::look(m, bits, words);
-    var mass: i64[25] = [0; 25];
+    var mass: i64[26] = [0; 26];
     for b in bits { mass[b.recipe] += b.mass; }
     for &o in all {
         for b in bits { if b.mark >= o.first && b.mark < o.first + o.count {

@@ -63,7 +63,10 @@ void main() {
             state[s + 16].xyz = v; state[s + 32].xyz = ivec3(0); state[s + 48].xyz = ivec3(0); state[s + 64].xyz = ivec3(0);
         }
     }
-    if ((around & AROUND_PIECES) != 0u && piece_of(o.kind) != 0 && l.shape > 0.0 && !is_grains(l)) { place.w |= IS_PAIR; at[i].w = place.w; }
+    if ((around & AROUND_PIECES) != 0u) {
+        if (piece_of(o.kind) != 0 && l.shape > 0.0 && !is_grains(l)) { place.w |= IS_PAIR; at[i].w = place.w; }
+        else if (l.shape == 0.0 && l.drag == 0.0) { place.w |= IS_BESIDE; at[i].w = place.w; }
+    }
     if ((place.w & (IS_SHARED | IS_PAIR)) != 0u) atomicMax(work[W_ARGS_BOTH], uint(i >> 6) + 1u);
     announce(i, o, place, l, level, here, 0);
 }
@@ -196,6 +199,14 @@ void ground_stops(inout vec3 v, inout float fill, Wall one, int marks, uint roug
     }
     if (below > 0.0 && fill < 1.0) { fill = fill + below; if (fill > 1.0) fill = 1.0; }
 }
+// Liquid: a node in the ground hardly moves to the wall or away from it. Where drops left a gap at the wall, it would else push those above
+// it away, and not pull them in as its mirror image in front of the wall does: but there the grid has no node. The gap would stay, and the water
+// would be driven up every slope. A quarter of what the weight does in a step is left alone (some): so much moves when water is pressed together
+// evenly, and without it a column of water would swing for ever. Only while it is slow: nothing may stick to a wall.
+float wet_stops(float vn, float some) {
+    float over = vn > some ? vn - some : vn < -some ? vn + some : 0.0, takes = 2.0 - 50.0 * abs(vn);
+    return takes > 0.0 ? (takes > 1.0 ? 1.0 : takes) * over : 0.0;
+}
 #endif
 
 #if PASS == 2
@@ -276,15 +287,7 @@ void main() {
                 float vn = exact_dot(v, one.n);
                 if (rough_ >= 1u << 25) {
                     ground_stops(v, fill, one, marks_, rough_);
-                } else if (one.at < 0.0) {
-                    // Only liquid here: a node in the ground hardly moves to the wall or away from it. Where drops left a gap at the wall, it would else push those above
-                    // it away, and not pull them in as its mirror image in front of the wall does: but there the grid has no node. The gap would stay, and the water
-                    // would be driven up every slope. A quarter of what the weight does in a step is left alone: so much moves when water is pressed together
-                    // evenly, and without it a column of water would swing for ever. Only while it is slow: nothing may stick to a wall.
-                    float over = vn > some ? vn - some : vn < -some ? vn + some : 0.0;
-                    float takes = 2.0 - 50.0 * abs(vn);
-                    if (takes > 0.0) v = v - ((takes > 1.0 ? 1.0 : takes) * over) * one.n;
-                }
+                } else if (one.at < 0.0) v = v - wet_stops(vn, some) * one.n;                 // only liquid here
             }
         }
         node[n] = vec4(v, fill);
@@ -445,6 +448,8 @@ void main() {
             Wall g = wall_in(w, k);
             if (slip_a > 0u && !still_a) ground_stops(va, fill, g, near_a, slip_a << 25);
             if (slip_b > 0u && !still_b) ground_stops(vb, fill, g, near_b, slip_b << 25);
+            // Water between a block and the ground: it has to get out to the sides, and presses against the block until it has.
+            if (!solid_b && !still_b && g.at < 0.0) vb = vb - wet_stops(exact_dot(vb, g.n), 0.25 * level_of(region_level(int(brick[(n >> 9) * BRICK].x >> 15))).weight) * g.n;
         }
     }
     node[ALONE + q] = ma.w > 0 ? vec4(va, float(one)) : vec4(0.0);
@@ -732,7 +737,7 @@ void main() {
             Wall one = wall_in(w, k); float dist = wall_far(one, f);
             if (dist < 1.5 && dist > 0.2) { float gap = exact_dot(slope.xyz, one.n); if (gap > 0.0) shift = shift - (CLOSES * calmer * (gap > 1.0 ? 1.0 : gap)) * one.n; }
         }
-        float push = l.slip > 0.0 ? l.press * (exact_rcp(o.J) - 1.0) : 0.0, cling = CLINGS * float(here.every), rest = l.slip == 0.0 ? GAP : l.shape > 0.0 && !is_grains(l) ? REST : 0.0, bed = l.slip > 0.0 || w.have == 0 ? 0.0 : bed_at(level, w.recipe);
+        float push = l.slip > 0.0 ? l.press * (exact_rcp(o.J) - 1.0) : 0.0, cling = (place.w & IS_BESIDE) != 0u && calm_of(o.wear) < SETTLES ? 0.0 : CLINGS * float(here.every), rest = l.slip == 0.0 ? GAP : l.shape > 0.0 && !is_grains(l) ? REST : 0.0, bed = l.slip > 0.0 || w.have == 0 ? 0.0 : bed_at(level, w.recipe);
         for (int k = 0; k < w.have; k++) { Wall one = wall_in(w, k); float dist = wall_far(one, f); if (dist < 1.5) wall_stop(v, G, o.v, one, dist, rest, l.slip, push, cling, slope.w, bed); }
     }
     ivec3 move = near(vec3(within(v.x, 0.9), within(v.y, 0.9), within(v.z, 0.9)) * 16777216.0);
