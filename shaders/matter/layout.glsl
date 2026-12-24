@@ -77,6 +77,7 @@ const int W_BEGAN = 9;        // W_COUNT at the beginning of this tick
 const int W_FIRST = 10;       // where the matter that comes in this tick begins
 const int W_BORN = 11;        // gas that fires and boiling gave off in this tick; it becomes particles at the end of the tick
 const int W_SORTED = 12;      // particles that have their new place already
+const int W_ASKED = 13;       // bricks for which the world was asked in this tick
 const int W_USED = 16;        // per step: used cells
 const int W_POOL = 24;        // per step: images and shares
 const int W_BLOCK = 32;       // per step: blocks of nodes
@@ -166,7 +167,8 @@ const int R_LEVELS = 160;     // LEVELS x 4
 const int R_REGIONS = 256;    // REGIONS x 12
 const int R_SEA = R_REGIONS + REGIONS * 12;           // windows of the sea, 8 x 8: sea.glsl
 const int R_STIRS = R_SEA + 64;                       // up to eight boxes in which something was changed: everything in there wakes. Lowest corner, highest corner
-const int R_RECIPES = R_STIRS + 16;                     // LEVELS x recipes x LAW
+const int R_ASKS = R_STIRS + 16;                      // up to eight boxes in which the ground of the world changed: land.comp asks it again there. How many: R_HEAD + 2, z
+const int R_RECIPES = R_ASKS + 16;                      // LEVELS x recipes x LAW
 const int LAW = 9;
 float real(uint bits) { return uintBitsToFloat(bits); }
 vec4 real(uvec4 bits) { return uintBitsToFloat(bits); }
@@ -193,6 +195,15 @@ struct Level {
 Level level_of(int l) {
     uvec4 a = rule[R_LEVELS + l * 4], b = rule[R_LEVELS + l * 4 + 1];
     return Level(int(a.x), real(a.y), real(a.z), real(a.w), real(b.x), real(b.y), real(b.z));
+}
+
+// Did the ground of the world change near this brick? What lies within 4 cells of it counts, a thing is never thinner than half a cell, and a little more for rounding.
+bool asks_again(int region, ivec3 b) {
+    float cell = level_of(region_level(region)).cell * 16.0;
+    vec3 lo = region_origin(region) + cell * (vec3(b * 8) - 5.5), hi = lo + 19.0 * cell;
+    int boxes = int(rule[R_HEAD + 2].z);
+    for (int k = 0; k < boxes; k++) if (all(lessThan(lo, real(rule[R_ASKS + k * 2]).xyz + real(rule[R_ASKS + k * 2 + 1]).xyz)) && all(greaterThan(hi, real(rule[R_ASKS + k * 2]).xyz))) return true;
+    return false;
 }
 
 // ---- bricks ------------------------------------------------------------------------------------------------------------
@@ -256,7 +267,7 @@ int cell_in(int h, ivec3 cell) {
 // run_: number of the tick, counting only those that were calculated: when nothing is awake there is nothing to do.
 // flag_: 1 the ground changed, 4 the hash is wanted, 8 there are windows of the sea, 16 something may wake sleepers from outside, 32 who may, falls
 // asleep in this tick, 64 second round for those that were just called back, 128 matter may rest; from 256 on: number of the window that a pass is for
-const int HAS_SEA = 8, HAS_STIRS = 16, TO_BED = 32, CALLED = 64, RESTS_ON = 128, HAS_PIECES = 256, HAS_LAND = 512;
+const int HAS_SEA = 8, HAS_STIRS = 16, TO_BED = 32, CALLED = 64, RESTS_ON = 128, HAS_PIECES = 256, HAS_LAND = 512, ASKS_NEAR = 1024;
 
 // ---- particles ----------------------------------------------------------------------------------------------------------
 // The kind of a particle: recipe (12 bits), region (8 bits, from 16 on), and between and above them the piece it belongs to (12 bits). Two solids with different numbers

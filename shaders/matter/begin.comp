@@ -17,6 +17,7 @@ void main() {
     work[W_BEGAN] = n;
     work[W_WISH] = 0u;
     work[W_BORN] = 0u;
+    work[W_ASKED] = 0u;
     work[W_ROOM] = n < uint(MOST - 16384) ? 1u : 0u;    // gas for all or for none: who comes first must not matter
     work[W_LIVE + side()] = 0u;
     for (int s = 0; s < 6; s++) {

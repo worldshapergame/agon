@@ -21,9 +21,10 @@ void main() {
     int i = int(gl_WorkGroupID.x), t = int(gl_LocalInvocationIndex);
     if (i >= BRICKS || i >= int(work[W_LIVE + side()])) return;
     int slot = int(work[W_LIVES + side() * BRICKS + i]);
-    if (slot == 0 || ((brick[slot * BRICK + 1].w & 1u) == 0u && (flag_ & 1) == 0)) return;
+    if (slot == 0) return;
     uint key = brick[slot * BRICK].x;
     int region = int(key >> 15), level = region_level(region) + LOWEST;
+    if ((brick[slot * BRICK + 1].w & 1u) == 0u && (flag_ & 1) == 0 && !((flag_ & ASKS_NEAR) != 0 && asks_again(region, ivec3(key >> 10 & 31u, key >> 5 & 31u, key & 31u)))) return;
     // The corner of the brick: whole cells of level 0, and 1/32768 of one
     uvec3 lo; ivec3 hi, sub;
     for (int a = 0; a < 3; a++) {

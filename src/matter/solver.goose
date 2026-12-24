@@ -17,7 +17,7 @@ let WORDS: i32 = 28;                           // of one particle on the graphic
 let ONE: i32 = 4194304;                        // a shape or volume of 1
 let CELL_UNITS: i32 = 1048576;
 
-let W_COUNT: i32 = 0;   let W_FAULT: i32 = 2;   let W_BORN: i32 = 11;   let W_FREE: i32 = 6;   let W_WISH: i32 = 8;   let W_USED: i32 = 16;   let W_POOL: i32 = 24;   let W_BLOCK: i32 = 32;   let W_NODES: i32 = 40;
+let W_COUNT: i32 = 0;   let W_FAULT: i32 = 2;   let W_BORN: i32 = 11;   let W_FREE: i32 = 6;   let W_WISH: i32 = 8;   let W_ASKED: i32 = 13;   let W_USED: i32 = 16;   let W_POOL: i32 = 24;   let W_BLOCK: i32 = 32;   let W_NODES: i32 = 40;
 let W_ARGS: u64 = 48;   let W_ARGS_SPREAD: u64 = 51;   let W_ARGS_READY: u64 = 54;   let W_ARGS_BORN: u64 = 57;   let W_ARGS_EDGE: u64 = 60;   let W_ARGS_CELLS: u64 = 64;   let W_ARGS_NODES: u64 = 84;
 let W_BLOCKS: i32 = 128 + 3 * 32768;
 let W_LIVES: i32 = W_BLOCKS + 32 * 2048;
@@ -48,7 +48,8 @@ let F_WANT: i32 = 4;  let F_LESS: i32 = 5;  let F_LEVELS: i32 = 8;  let F_FAST: 
 let R_REGIONS: i32 = 256;
 let R_SEA: i32 = 3328;                         // 256 + 12 for each region
 let R_STIRS: i32 = 3392;                       // eight windows of the sea, 8 each
-let R_RECIPES: i32 = 3408;                     // eight boxes in which everything wakes, 2 each
+let R_ASKS: i32 = 3408;                        // eight boxes in which everything wakes, 2 each
+let R_RECIPES: i32 = 3424;                     // eight boxes in which the ground of the world changed, 2 each
 
 let GOING_ON: i32 = 16;                        // ticks whose results may still be on their way
 
@@ -305,7 +306,7 @@ fn rules_write(m: Matter&, tick: i64) {
     push_long(w, tick);
     push_long(w, m.seed as! i64);
     push_real(w, 0.0);  push_real(w, -m.rules.gravity as f32);  push_real(w, 0.0);  push_real(w, 4194304.0);
-    push_real(w, 0.0000002384185791015625);  push_real(w, m.budget);  w.push(0);  w.push(0);
+    push_real(w, 0.0000002384185791015625);  push_real(w, m.budget);  w.push(m.asks.len as u32);  w.push(0);
     w.push(count as u32);  w.push(m.eyes.len as u32);  w.push(m.sources.len as u32);  w.push(m.stirs.len as u32);
     w.push(m.shapes.len as u32);  w.push((R_RECIPES + LEVELS * count * (LAW / 4)) as u32);  push_real(w, m.rules.air_temperature as f32);  w.push(m.windows.len as u32);
     while w.len < 64 { w.push(0); }
@@ -334,8 +335,19 @@ fn rules_write(m: Matter&, tick: i64) {
         }
         gfx::write_buffer(g.rules, R_STIRS as u64 * 16, bytes_of(boxes));
     }
+    if m.asks.len > 0 {
+        var boxes: u32[>..] = [];
+        for b in m.asks {
+            for a in 0..3 { push_real(boxes, (b.lo[a] - far_of(m, a)) as f32); }
+            boxes.push(0);
+            for a in 0..3 { push_real(boxes, (b.hi[a] - b.lo[a]) as f32); }
+            boxes.push(0);
+        }
+        gfx::write_buffer(g.rules, R_ASKS as u64 * 16, bytes_of(boxes));
+    }
     if m.windows.len > 0 { sea_write(m, tick); }
 }
+fn far_of(m: const Matter&, a: i64) -> i64 { return if a == 0 { m.origin.x } else if a == 1 { m.origin.y } else { m.origin.z }; }
 fn shape_words(m: const Matter&, e: world::Edit, out: u32[>..]&) {          // shaders/matter/walls.glsl
     let size = cell_of_level(e.level) * 16.0;  // of its cell, in cells of level 0
     let unit = size / 65536.0;
@@ -398,7 +410,7 @@ fn rest_follow(m: Matter&, tick: i64) -> bool {
     for s in m.sources { looks.append([s.at.x, s.at.y, s.at.z, s.size]); }
     let other = looks != m.looked;
     if other { m.looked = copy(looks); }
-    if m.stirs.len > 0 || m.births.len > 0 || other || m.recipes_new || m.ground_new { m.changed = tick; }
+    if m.stirs.len > 0 || m.births.len > 0 || other || m.recipes_new || m.ground_new || m.ground_near { m.changed = tick; }
     return m.stirs.len > 0 || other;
 }
 // Nothing was awake in a whole tick that is known, and nothing came since: then this tick changes nothing, and nothing has to be calculated.
@@ -436,10 +448,10 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     if m.brushes > 0 { brushes_send(m, came); }
     if m.hands.len > 0 { gfx::write_buffer(g.work, W_HAND as u64 * 4, bytes_of(m.hands)); }
     let flag: i32 = (if m.ground_new { 1 } else { 0 }) + (if hash { 4 } else { 0 }) + (if m.windows.len > 0 { 8 } else { 0 }) + (if m.pieces > 0 { 256 } else { 0 })
-        + (if looks { 16 } else { 0 }) + (if m.rests && m.sleeps && tick % BED_TIME == BED_TIME - 1 { 32 } else { 0 }) + (if m.rests { 128 } else { 0 }) + (if m.land { 512 } else { 0 });
+        + (if looks { 16 } else { 0 }) + (if m.rests && m.sleeps && tick % BED_TIME == BED_TIME - 1 { 32 } else { 0 }) + (if m.rests { 128 } else { 0 }) + (if m.land { 512 } else { 0 }) + (if m.ground_near { 1024 } else { 0 });
     let sleepers = rest_any(m, tick);
-    m.stirs.clear();
-    m.ground_new = false;
+    m.stirs.clear();  m.asks.clear();
+    m.ground_new = false;  m.ground_near = false;
     m.runs += 1;
     var push = Push { tick: tick as i32, step: came, run: m.runs, flag: flag };
     gfx::pass("matter: ready");
@@ -585,6 +597,7 @@ fn tick_read(m: Matter&, tick: i64, wait: bool, out: Work&) -> bool {
     loose_read(m, tick, found);
     m.going_on[tick % GOING_ON].tick = -1;
     out = Work { tick: tick, slots: word(work, W_COUNT) as i32, bricks: BRICKS - 1 - word(work, W_FREE) as i32, born: word(work, W_BORN) as i32, faults: word(work, W_FAULT) };
+    m.ground_asked = word(work, W_ASKED) as i32;
     var full: i64 = out.bricks as i64 * 1024 / (BRICKS * 7 / 8);       // the fullest of all lists counts, not only the work
     for s in 0..6 {
         let cells = word(work, W_USED + s) as i32;

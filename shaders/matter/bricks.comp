@@ -621,7 +621,8 @@ void main() {
     }
     uint is_new = brick[slot * BRICK + 1].w & 1u;
     uint sweep = uint(run_ + slot * 7) & 1023u;
-    bool ground = (flag_ & 1) != 0;                     // the ground changed: look again everywhere
+    bool ground = (flag_ & 1) != 0 || ((flag_ & ASKS_NEAR) != 0 && asks_again(region, b));       // the ground changed, everywhere or near this brick: look again
+    if (t == 0 && (is_new != 0u || ground)) atomicAdd(work[W_ASKED], 1u);
     int shapes = int(rule[R_HEAD + 4].x), first = int(rule[R_HEAD + 4].y);
     float size = level_of(region_level(region)).cell * 16.0;
     land_there = (flag_ & HAS_LAND) != 0 && (is_new != 0u || ground);

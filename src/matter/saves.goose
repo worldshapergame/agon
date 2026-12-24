@@ -390,7 +390,7 @@ fn save_read(m: Matter&, from: const u8[:]) -> bool {
     // The same as in save_more. Here and not in a function of its own: there the language could not tell that n is not m
     m.ties = copy(n.ties);  m.ties_sent = n.ties_sent;  m.names = copy(n.names);
     m.tells = n.tells;  m.mirror_tick = n.mirror_tick;  m.mirror_rows = copy(n.mirror_rows);  m.mirror_keys = copy(n.mirror_keys);  mirror_index(m);  m.told = copy(n.told);  m.told_later = copy(n.told_later);  m.lamps = copy(n.lamps);  m.lit = copy(n.lit);  m.shone = copy(n.shone);  m.lit_by.clear();  m.strokes = copy(n.strokes);  m.pieces = n.pieces;  m.loose = copy(n.loose);  m.heard = copy(n.heard);  m.shapes_near = n.shapes_near;
-    m.recipes_new = true;  m.areas_new = true;  m.save_open = false;
+    m.recipes_new = true;  m.areas_new = true;  m.save_open = false;  m.knows = false;
     return true;
 }
 fn save_bit_ok(m: const Matter&, bytes: const u8[:], i: i64) -> bool {                  // its recipe and region exist, and it lies in or near the region
