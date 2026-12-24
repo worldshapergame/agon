@@ -4,6 +4,7 @@ import vec;
 import core;
 import data;
 import dictionary;
+import gfx;
 import .ask;
 import .index;
 import .memory;
@@ -64,6 +65,7 @@ root struct World {
     table_from: f32 = 0.0, table_by: f32 = 0.0,  // heights of the tables
     rag: Lattice = Lattice { .. },               // makes borders between materials uneven
     version: u32 = 0,                            // grows with every new style
+    read: u32 = 0, renewed: u32 = 0,             // which state of terrain/ and of the graphics chip the land was made for
     // the memory that both halves read (memory.goose)
     number: u32 = 0,                             // which world this is: 1, 2, ...
     mem: u32[>..] = [], stamps: i64[>..] = [],   // stamps: the last change in every part of it
@@ -106,6 +108,9 @@ fn create(w: World&, style: u32, seed: u64) {  // what was in the world before i
     w.ready = true;
 }
 fn reload(w: World&, d: const data::Store&) {                       // terrain/ styles
+    let now = data::version(d, "terrain");
+    if w.ready && now == w.read && gfx::renewals() == w.renewed { return; }     // another folder changed: the land stays, nothing is baked again
+    w.read = now;  w.renewed = gfx::renewals();
     data::table(d, "terrain", w.styles);
     if w.ready { build_land(w); }
 }
@@ -173,6 +178,7 @@ fn preview(w: World&, stroke: u32, e: const Edit&) { show_preview(w, stroke, e);
 fn preview_point(w: World&, stroke: u32, p: const StrokePoint&) { longer_preview(w, stroke, p); }          // the stroke under the finger grows
 fn preview_piece(w: World&, id: core::PieceId, to: const Piece&) { }   // a piece under the finger, drawn here
 fn preview_end(w: World&, stroke: u32) { end_preview(w, stroke); }
+fn warm() -> bool { return gfx::device_info().name.len == 0 || shaders_done(); }            // the shaders of the land are made, so prepare_frame waits for nothing; the first call begins them
 fn prepare_frame(w: World&, view: const core::View&, hidden: core::PieceId) {              // windows and pages (§6); hidden: the own body
     if !w.ready { create(w, w.style, w.seed); }                        // none was opened yet, or its file is damaged: endless flat ground until there is one
     w.anchor = view.anchor;

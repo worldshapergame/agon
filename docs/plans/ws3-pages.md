@@ -88,6 +88,12 @@ pixel. It is at least 1.4; 2.0 looks nearly like the exact picture and needs 27,
 **What far cells look like.** Every cell takes the material that lies on the ground there, and the noise that makes borders uneven is never
 switched off. So the share of grass, soil and rock stays right however large the cells are, and no line runs through the picture where a level ends.
 
+**The first start waits for nothing.** A device that starts this version for the first time has to translate the shaders of the land, on this computer `blocks.comp` and `bake.comp` alone take
+2.6 s each. Until 2026-12-24 the start page stood still meanwhile, and a tap in that time was lost: that stopped three landings (`app/shell`, `app/check`). Now `world::warm` begins them beside
+the game and says when they are done, and the root program shows the land only then. Measured with an empty cache of the driver, a window of 450 x 900: the buttons are there after 2.3 to 3.0 s
+(before 8.0), the first tap is answered after 0.2 to 0.7 s (before 19.7). As long as `LAND` in `src/main/game.goose` is false, nothing of the land is calculated at all: nobody would see it.
+Whoever draws the land (`render`) has shaders of its own that can wait in the same way.
+
 ## 4. Rays: `shaders/world/trace.glsl`
 
 Places are metres from the anchor of `core::View`, as everywhere in the picture. What the renderer calls (its wishes:

@@ -1406,6 +1406,7 @@ How to read them:
 | 2026-12-23 | `core`, `world`, `matter`, `session`; new `solid` (version 4) | matter at any size and solids that break (requirement 13): levels for edits, bricks, regions, picks and brushes; `solid` with blocks, bonds and cracks; `Joint` and `Moved` moved there; three new recipe values; far regions stay in the file | no chat had started yet |
 | 2026-12-24 | `world` | added: `liquid` (which liquid is at a place), `liquid_recipes` (which recipes flow); `distance` goes through liquids; `read` replaces regions and changes nothing when the bytes are damaged; `add` of a stroke begins without points, as the session already expected | WS8 (swimming), WS4 and WS6 (who loads the recipes calls `liquid_recipes` and `clear_recipes`) in `docs/status/ws3.md` |
 | 2026-12-24 | `world` | added: `preview_point` (the points of a stroke that is only shown yet); `preview` and `preview_end` work | who draws with the finger (WS7, WS8) in `docs/status/ws3.md` |
+| 2026-12-24 | `world` | added: `warm` (the shaders of the land are made: until then the root program shows what it showed before, so no tap waits for them); `reload` leaves the land alone when `terrain/` did not change | WS1, whose `src/main/game.goose` asks it |
 
 ### 10.1 `world` (WS3)
 
@@ -1461,6 +1462,7 @@ fn preview(w: World&, stroke: u32, e: const Edit&);              // only in the 
 fn preview_point(w: World&, stroke: u32, p: const StrokePoint&);  // the stroke under the finger grows, as with `stroke_point`
 fn preview_piece(w: World&, id: core::PieceId, to: const Piece&);   // a piece under the finger, drawn here
 fn preview_end(w: World&, stroke: u32);
+fn warm() -> bool;                                               // the shaders of the land are made, so prepare_frame waits for nothing; the first call begins them
 fn prepare_frame(w: World&, view: const core::View&, hidden: core::PieceId);   // windows and pages (§6); hidden: the own body
 fn statistics(w: const World&) -> Statistics;
 struct Statistics { pages: i32 = 0, asked: i32 = 0, baked: i32 = 0 }
