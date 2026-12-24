@@ -1,27 +1,40 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-24, 01:04 UTC. Branch `freebuff/6d31ffee3ac72679abf98ae5`, with `freebuff-base` 0.0.17 merged in.
+Updated: 2026-12-24, 02:30 UTC. If you read this in `freebuff-base`, WS2 has landed on top of 0.0.19: its own folders only, no work of others.
 
 ## Start here
 
 **Done and checked:** the data layer, compiling mods on the device, the library, packs and load order, search, mods that arrive and
 change while the game runs, the bridge between running mods and the game, the pages (manager, packs, settings, sharing), playing together (a guest gets the mods
 of the host, and may always trust this host), the checker with JSON schemas and eight templates. And with everybody's newest work of the night, no doubles:
-**the whole game with real mods** (18 checks), **two whole games playing together with mods** (15 checks), **the whole game with mods as an Android app**
+**the whole game with real mods** (21 checks), **two whole games playing together with mods** (15 checks), **the whole game with mods as an Android app**
 on a virtual phone (20 checks). Commands and numbers are in the table below.
 
-**New since 23:26 UTC:** the base 0.0.17 is merged. The tests with doubles do not care any more which packages exist already. "Always trust mods from this host".
-A mod that somebody puts into the folder `mods/` while the game runs is in the list 0.2 s later (before: only after a new start). The test of two games follows WS8's own page.
+**New:** shader hooks compile on the device (`mods/shader`, `docs/MODDING.md` §23). One cause of lost taps and one of lost letters are found, both in the stand-in `ui`.
+
+**The start of the game.** The base 0.0.18 stood still for 8 to 11 seconds after the start on a computer without a graphics chip, so `app/check` and `app/shell` failed there for everyone.
+WS3 repaired it in 0.0.19 (`world::warm`), minutes before WS2 wanted to land a repair of its own. WS2's patch is gone.
+
+**What a player has of this now.** The landed game shows the page Mods, installs mods, sorts them and takes their data. **It runs no code of mods before WS1 takes `ws2-for-ws1.patch`**,
+because the build has to carry the compiler (`scripts/`, `native/`, `src/main/` belong to WS1).
 
 **Next, in this order:**
 
-1. **Landing.** WS2 has never landed in `freebuff-base`. `scripts/land.py` is the way (rule 12 of `docs/WORKSTREAMS.md`). The owner has to say yes first: asked on 2026-12-24.
-   Without `ws2-for-ws1.patch` the landed game shows the page Mods, but runs no code of mods.
-2. The newest work of WS3 (`f423326`), WS4 (`12a3f0d`), WS6 (`f82f005`) and WS8 (`2c4c909`) is not in the joined copy yet. Merge it, run the three whole tests again.
-3. What stands under "Half done" and "Not built". The largest piece there: shader hooks. Nothing of it is begun.
+1. WS1 takes `ws2-for-ws1.patch`. Then `whole_test.py`, `whole_together_test.py` and `whole_phone_test.py` run on the base itself.
+2. Shader hooks: the places where the engine calls them (`ws2-for-ws6.patch` has the sky; the rest is listed in `docs/MODDING.md` §23), the numbers `MAT_…` in the job
+   (`src/mods/hooks.goose`), passes of mods.
+3. What stands under "Half done" and "Not built": engine patches, the editor.
 
-**The whole game runs mods only in the joined copy** ("The joined copy" below), until the owners take two small patches: `ws2-for-ws1.patch` (the build, starting
-the compiler on Android, closing the page Mods) and `ws2-for-ws3.patch` (a mod no longer makes the land new). WS4 and WS8 have taken theirs, thank you; those files are gone.
+**The patches of WS2 for others.** The three for WS1 fit on the base 0.0.19, one after the other in this order (tried 2026-12-24 02:28 UTC). The one for WS6 fits on WS6's own
+newest work (`dec7fa8`), not on the base. WS3 has taken its patch.
+
+| Patch | For | What it does |
+| --- | --- | --- |
+| `ws2-for-ws1.patch` | WS1 | the build with `agonc` and `libagonmod`, starting the compiler on Android, closing the page Mods |
+| `ws2-for-ws1-taps.patch` | WS1 | the stand-in `ui`: a button is known by the title of its panel, not by how many panels came before; a tap on a field does not bring the old text back |
+| `ws2-for-ws1-licences.patch` | WS1 | the page Licences shows TinyCC and glslang, which come with `ws2-for-ws1.patch`. Their licences ask for that text wherever they are given on |
+| `ws2-for-ws6.patch` | WS6 | the renderer calls the hook `sky`, and finds a pass by the name of its shader |
+
 On this branch alone `whole_test.py`, `whole_together_test.py` and `whole_phone_test.py` say "not tested".
 
 **To go on in another chat:** check out `freebuff/6d31ffee3ac72679abf98ae5`. Then:
@@ -51,12 +64,13 @@ On this branch alone `whole_test.py`, `whole_together_test.py` and `whole_phone_
 | Playing together, `src/mods/together.goose`: the list of the host, the question to the guest, files by hash, changes in one tick, `Shared` for guests, a guest takes over, a world remembers its pack | `python3 tests/mods/together_test.py` (`--show` prints both sides) | 5 checks passed; about 3 minutes with compiling. Two programs with a real socket; `session` and `net` are doubles. The host changed its mods four times, and every tick ran with the same data on both sides. 10 harmful lists refused. A trusted host is not asked about: only this very key, never for graphics or engine code, also after a restart, and it can be taken back. `Shared` took 2.0 to 2.7 KB a second; the budget is 2 KB, new code on a guest asks for everything again |
 | The checker, `scripts/check_moddable.py`, the schemas in `mods/sdk/schemas/`, the templates in `mods/sdk/templates/` | `python3 tests/mods/moddable_test.py` | passed, 3.4 s; in the joined copy with the real packages too, 24 s. The 52 functions and 26 structs are the same in all places. 12 files of the base game, 8 templates and 12 examples have no mistake with the real structs. 11 kinds of mistakes, made in a copy, are all found |
 | What mods cost in the running game | `python3 tests/mods/bridge_test.py --time` | 20 mods: 0.015 to 0.023 ms per frame on average, 0.063 to 0.096 ms in a tick with 29 orders. Without mods 0.0003 ms |
-| **The whole game with real mods**, in the joined copy: the page Mods, turning on, code, rules, a material, building, a panel with a button, a saved file, a mistake, closing, starting again | `python3 tests/mods/whole_test.py` (`--pictures` saves what the window shows, `--show` the log) | 18 checks passed at 00:18 UTC, 49 s. New code runs 338 ms after the tap, rules after 100 ms; the longest picture while a mod is turned on: 37 to 98 ms in six runs on a computer without a graphics chip (4,584 ms before the patch for WS3); the world remembers `State` over a restart |
-| **Two whole games together**, in the joined copy: Ana opens her world with two mods, Ben joins without any | `python3 tests/mods/whole_together_test.py` (`--pictures`, `--show`) | 15 checks passed at 00:50 UTC, 1 min 24 s. Ben is asked 25 to 50 ms after "Let in", and has fetched and compiled the mods 0.9 to 1.0 s after his yes. Both see the same number, his tap reaches her world, a saved file changes both after 1.5 to 2.1 s, no tick differed. He leaves, and his own world is there again at once. He switched on "Always trust", so he gets her new mod without a question when he comes again (5.6 s after "Let in", most of it the world) |
-| **The whole game with mods as an Android app**, in the joined copy: Android 16, a virtual phone with a PC processor, used with a finger | `python3 tools/phone.py on android-16`, then `python3 tests/mods/whole_phone_test.py` (`--pictures`, `--show`), at last `python3 tools/phone.py off` | 20 checks passed, twice this night: 00:12 and 00:55 UTC, 2 min 50 s and 2 min 24 s; the phone starts in 58 to 103 s. New code runs 1.3 to 1.8 s after the tap, rules after 0.4 to 0.6 s, a saved file after 2.1 to 2.2 s (every tap goes through `adb`, and the phone draws without a graphics chip). Compiled there, run there. When other machines on the same host took much processor time, single taps got lost and Android ended the game while it closed (it gives an app about two seconds); the test says so with a NOTE and checks that nothing is lost. The page Mods, searching with Android's keyboard, Back, going to the home screen and coming back, swiping away, starting again |
+| **The whole game with real mods**, in the joined copy: the page Mods, turning on, code, rules, a material, building, a panel with a button, a saved file, a mistake, closing, starting again | `python3 tests/mods/whole_test.py` (`--pictures` saves what the window shows, `--show` the log) | 21 checks passed at 02:06 and at 02:14 UTC, 47 s, with everybody's newest work. New code runs 302 and 534 ms after the tap, rules after 100 ms, a saved file after 0.9 and 1.0 s; the longest picture while a mod is turned on: 16 and 53 ms on a computer without a graphics chip; the world remembers `State` over a restart. A hook `sky` is in the picture 5.6 and 2.1 s after it was turned on (5 shaders; 1.5 s and more of it is the software driver making them ready, `agonc` needs 0.4 to 0.5 s). A mistake in it is named with file and line, and the hook is back 1.4 s after the repair |
+| **Two whole games together**, in the joined copy: Ana opens her world with two mods, Ben joins without any | `python3 tests/mods/whole_together_test.py` (`--pictures`, `--show`) | 15 checks passed at 02:11 UTC, 1 min 41 s, with everybody's newest work. Ben is asked 41 ms after "Let in", and has fetched and compiled the mods 2.0 s after his yes (1.2 s at 02:08, 0.9 to 1.0 s before). Both see the same number, his tap reaches her world, a saved file changes both after 1.5 to 1.6 s, no tick differed. He leaves, and his own world is there again at once. He switched on "Always trust", so he gets her new mod without a question when he comes again (5.8 s after "Let in", most of it the world). At 02:08 the test itself gave up too early: WS8's new page shows only "Cancel" while the world arrives. It waits for that now |
+| **The whole game with mods as an Android app**, in the joined copy: Android 16, a virtual phone with a PC processor, used with a finger | `python3 tools/phone.py on android-16`, then `python3 tests/mods/whole_phone_test.py` (`--pictures`, `--show`), at last `python3 tools/phone.py off` | 20 checks passed three times this night: 00:12, 00:55, and at 02:14 UTC with everybody's newest work, 2 min 27 s; the phone starts in 58 to 165 s. New code runs 1.3 to 1.8 s after the tap, rules after 0.4 to 0.6 s, a saved file after 2.1 to 2.3 s (every tap goes through `adb`, and the phone draws without a graphics chip). Compiled there, run there. When other machines on the same host took much processor time, single taps got lost and Android ended the game while it closed (it gives an app about two seconds); the test says so with a NOTE and checks that nothing is lost. The page Mods, searching with Android's keyboard, Back, going to the home screen and coming back, swiping away, starting again |
 | **Code of mods as arm64 in the real APK** (`build_android.py --try`), Android 11, virtual phone with a translator, once by hand | not a test in the repository | The mod ran: gravity 9.81, a ball built and taken away, its button, `on_stop`, clean end. The compiler itself had to be started by hand: in this translator no program can start another one, even `fork` alone crashes. **So nobody has seen `agonc` being started by the game on an arm64 phone** |
 | The game of this branch alone still starts and passes WS1's tests, now with the real data layer, `mods::boot` and `mods::poll` | `python3 scripts/test.py app` (alone: see below) | 5 tests passed with the base 0.0.17. `app/check` failed at first ("the program complains"): `render` does not read `light/` while the landscape is off, so 20 fields of the base game looked like mistakes. The log leaves fields of the base game out now that nobody has read yet; `check_moddable.py` checks them |
-| Contracts | `python3 scripts/contracts.py check` | passed: 13 packages, 5 stand-ins |
+| Shader hooks: `native/mod/shaders.cpp`, `src/mods/hooks.goose` | `python3 tests/mods/shader_test.py` (`--picture <hook.glsl> <from.png> <to.png>` puts a `finish` hook on a picture) | passed at 01:58 UTC. All 47 shaders of the engine: 0.55 to 1.1 s, valid. One hook: 0.2 to 0.4 s. The results run on the software driver and give the right numbers: two mods in both orders, an endless loop stopped after 945 rounds, matter through the exact pass. 16 kinds of mistakes, each with file, line and a plain sentence, 0.3 s; the mod without a mistake is built all the same. Built for Windows, arm64 and the virtual phone, started only on Linux so far |
+| Contracts | `python3 scripts/contracts.py check` | passed: 14 packages, 4 stand-ins |
 
 `python3 scripts/test.py data mods` runs the contracts and all of these tests together. With the base 0.0.17 it takes more than 8 minutes here, because every test compiles a larger program.
 So give it time, or run it in parts, as on 2026-12-24 between 00:31 and 00:55 UTC: contracts, data (3), library, packs, search, together, live, bridge, pages, moddable, unit. All passed in the end. `mods/moddable` failed once: since 0.0.17 the game reads `sounds/`, and the example Honey used two fields that nobody reads (`file`, `on_pour`). They are out of the example, and `data/merge` brings its own sound file and event now.
@@ -64,9 +78,14 @@ So give it time, or run it in parts, as on 2026-12-24 between 00:31 and 00:55 UT
 `scripts/test.py app` failed once ("the window stays empty after it was hidden") while two other heavy tests ran on the same four
 processors, and passed alone, with and without my change. It waits a fixed 1.5 s for the window. Run it alone.
 
-Sizes: `libagonc.so` 4,089,512 bytes, `libagonmod.so` (arm64) 512,368, `agonc.exe` 4,146,688, `agonmod.dll` 610,304.
+Sizes: `libagonc.so` 6,240,760 bytes (2.2 MB of it glslang and the text of the shaders), `libagonmod.so` (arm64) 512,368, `agonc.exe` 6,257,664, `agonmod.dll` 610,304.
 
 The first run builds the Goose compiler and TinyCC and takes one to two minutes.
+
+**In a copy with the newest work of WS1, WS3, WS4, WS6 and WS8, 2026-12-24:** `unit`, `bridge`, `pages`, `moddable`, `together` pass (02:17 to 02:23 UTC). `moddable` failed first, and rightly: WS3 and WS6 had new
+fields (`copies`, `sea_…`, `waves_frames`) that the schemas did not know; `check_moddable.py --write` made them new. In the joined copy with all patches `whole_test.py` passed once more at 02:23 UTC; the two-game and the phone test ran before the change in `native/vk/vk_pipeline.c`.
+`live` and `shader` passed at 01:58 UTC, before the join. The tests of the other workstreams were not run after the join.
+Do not start several of the Python tests side by side by hand: two of them build the same file, and one fails. `scripts/test.py` takes care of that.
 
 ## Half done
 
@@ -74,10 +93,15 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 - In the whole game nobody says yet which place is under the mouse (`build`, WS7, is a stand-in). So a mod cannot follow the pointer there, and the small game
   shows its points but not its button "Begin here". With doubles both work.
 - `src/mods/mods.goose`: everything of the contract is real now.
+- A mistake in a shader hook: the hook of this mod goes out of the picture until it is repaired. Code of mods keeps its last good version, hooks do not yet.
 - World code that calls `note`, `tell` or `sound` too often is not slowed down yet (`MULTIPLAYER.md` §12).
 - "Always trust" covers mods with code, but never mods with graphics or engine code. `docs/MULTIPLAYER.md` §12, 3 says how.
-- Now and then a tap is not heard: right after the start, and right after the world of a host has arrived. In a settled game 14 of 14 taps were heard. The whole tests tap again
-  and say so with a NOTE. The cause is not found; it is not in `src/mods` (the start page belongs to WS1).
+- Lost taps. Three causes are found, all in the stand-in `ui` (`scripts/standin/ui.goose`), each shown by a small program or a picture:
+    1. A button is known by a number that counts the panels before it. When a panel comes or goes between press and release, the tap is lost. The start page does this itself: a message
+       takes the place of its first small panel (`src/app/pages.goose`, `start_page`). Panels of mods do it when a world arrives. Repaired in `ws2-for-ws1-taps.patch`.
+    2. Letters typed in the same picture as a tap on a field that already has the keyboard are replaced by the old text (1 of 16 searches here). Repaired in the same patch.
+    3. A press in the very first picture of a new page is not taken by it. Not repaired.
+  Whether 1 is what happened on the virtual phone is likely, but nobody has seen it there.
 - The pages were seen drawn by WS1's small stand-in for `ui`, in a window of 900 x 700 and on a virtual phone (411 x 914 points). There the search field reaches 6 points
   into the button below it, because the stand-in gives a field with its name 70 points and my rows have 56. The real `ui` (WS7) does not exist yet.
 - Whether a panel of a mod is folded is forgotten when the game ends.
@@ -90,15 +114,15 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 ## The joined copy
 
     git clone https://github.com/worldshapergame/agon build/others/all, there: git checkout -B whole origin/<this branch>
-    git merge origin/freebuff/<branch> for each other workstream (list: git branch -r)
-    git apply docs/status/ws2-for-ws1.patch docs/status/ws2-for-ws3.patch
+    git merge origin/freebuff/<branch> for each other workstream with newer work (list: git branch -r)
+    git apply docs/status/ws2-for-*.patch (leave out what the base has already)
     python3 scripts/build_pc.py linux, then: python3 tests/mods/whole_test.py --pictures and python3 tests/mods/whole_together_test.py --pictures
     python3 tools/phone.py on android-16 (it builds the APK), then: python3 tests/mods/whole_phone_test.py --pictures, then: python3 tools/phone.py off
 
-The build takes two and a half minutes. The joined copy of 2026-12-24 holds: WS1 `322043a`, WS3 `263c963`, WS4 `bd24a5c`, WS6 `7637336`, WS8 `2934c37`, `freebuff-base` `141e64b` (0.0.17),
-and this branch. In conflicts WS8's side was right (blobs, net, act, session). The hooks of `ws8-for-ws1.patch` stand beside mine in `src/main/game.goose`. 14 packages are real; `logic`, `ui`,
-`build` and `solid` are still stand-ins. `ws2-for-ws1.patch` fits WS1's newest `8370ea9`; `ws2-for-ws3.patch` is made for WS3's newest `f423326`, and type-checks there (for `263c963` take
-the older one: `git show eb4b740:docs/status/ws2-for-ws3.patch`). The program for Windows built with the patch before the base 0.0.17; nobody has started it.
+The build takes two and a half minutes. The joined copy of the numbers above is branch `freebuff/6d31ffee3ac72679abf98ae5` at `f518693`: WS1 `8370ea9`, WS3 `9e455be`, WS4 `a479567`,
+WS6 `dec7fa8`, WS8 `9ee7fb4`, the base 0.0.18, and the patches of WS2 as they lie in that commit. WS4's `ws4-check.patch` is applied there to `src/main/check.goose` (WS1's file),
+because the program does not type-check without it. 14 packages are real; `logic`, `ui`, `build` and `solid` are still stand-ins.
+The program for Windows was built with the patch before the base 0.0.17; nobody has started it.
 
 ## What the checker says is missing (joined copy, 2026-12-23)
 
@@ -110,7 +134,7 @@ the older one: `git show eb4b740:docs/status/ws2-for-ws3.patch`). The program fo
 
 ## Not built
 
-Shader hooks, engine patches, the editor. `agonc shader` and `agonc patch` answer with one sentence.
+Engine patches, the editor, passes of mods (`shaders/passes/`). `agonc patch` answers with one sentence.
 
 ## Never checked
 
@@ -141,7 +165,7 @@ A real phone (above all: that the game starts `agonc` there), a real Windows PC.
    ending in `.agonmod` and `.agonpack` belong to `mods`, worlds to `app`.
    **WS7:** `sends` of a page holds `<mod>:<name>`. A function of `mods` will take it; it is not defined yet.
 7. **WS8, WS1:** mods must hear before a world closes (`on_stop`). `mod_detach` only runs at the end of the app.
-   **WS3, please take `docs/status/ws2-for-ws3.patch`:** `world::reload` made the whole land new whenever any data changed. A mod that only changes gravity then stopped the
+   **Done by WS3 in 0.0.19:** `world::reload` made the whole land new whenever any data changed. A mod that only changes gravity then stopped the
    picture for 4.6 s here; with the patch 57 ms. The land stays when `terrain/` did not change.
    **WS4:** `matter::reload` reads `matter/` now, thank you. Still open: a row's number may be another one when mods change, so a world has to keep the names of its recipes.
 8. **Everyone:** `const for` may make 100,000 nodes in the whole game.
@@ -171,10 +195,12 @@ A real phone (above all: that the game starts `agonc` there), a real Windows PC.
     - `net::wanted` names each hash once.
     - After a guest left, `kept` must not answer with sections of the host's world any more.
     - `net::host_key` is used now. Please name it in the block of `net` in `docs/ARCHITECTURE.md`.
-14. **WS1 with WS4:** `src/main/check.goose` sets `stuff.gravity`, which `matter::Matter` does not have any more. It is `stuff.rules = matter::Rules { .. };` now.
+14. **WS1 with WS4:** `src/main/check.goose` sets `stuff.gravity`, which `matter::Matter` does not have any more. `docs/status/ws4-check.patch` of WS4 repairs it.
+    **WS1, graphics:** `gfx::graphics_from_spirv`, like `compute_from_spirv`. The hook `finish` belongs into `final.frag`, which is no compute shader.
+    **WS6, WS4, WS7:** the other hooks: include `../mod/<hook>.glsl`, call `hook_<name>`, see `ws2-for-ws6.patch`. The file in `shaders/mod/` is the empty function.
 15. **Everyone who owns a data folder:** ask for one item by its name with `data::item(d, "light", "sky", sky)`. With `data::table` and a comparison of names a field
     in the wrong item stays unseen. After changing a struct: `python3 scripts/check_moddable.py --write`.
 16. **WS1, sounds:** `docs/MODDING.md` promised `"file": "jar.ogg"` for a sound and tables like `on_pour` (which matter makes which sound). `src/audio` knows neither. The manual says "later" now.
-    And taps on the start page and right after a world arrived get lost now and then (see "Half done").
+    About lost taps see "Half done".
 17. **WS1, texts:** names in `text/` have room for 48 bytes. Whole sentences as keys (`ui::tr(u, "For now they last until Agon ends: …")`) are cut there. Short keys,
     like `mods.<key>`, are safe.

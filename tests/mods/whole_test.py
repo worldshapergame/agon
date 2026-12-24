@@ -6,6 +6,7 @@ It needs the program with the mod compiler beside it (docs/status/ws2-build.patc
 
   whole_test.py --show      also prints the log of the game
   whole_test.py --pictures  also saves what the window showed, in build/mod/test/whole"""
+import os
 import re
 import shutil
 import sys
@@ -69,6 +70,7 @@ SKY = '''void mod_sky(inout Bands b, vec3 dir) {{
 '''
 done = 0
 notes = []
+SLOW = float(os.environ.get('AGON_SLOW', 1))            # on a slow computer: so many times longer waits
 
 
 def well(what, right, *more):
@@ -115,7 +117,7 @@ class Play:
             (OUT / f'{name}.png').write_bytes(screenshot.png(w, h, rgb))
 
     def until(self, what, text, seconds=15):
-        end = time.time() + seconds
+        end = time.time() + seconds * SLOW
         while not (got := what()):
             assert time.time() < end and not self.game.over(), f'waited in vain for {text}; there are {list(self.game.buttons())}'
             time.sleep(0.01)
@@ -134,7 +136,7 @@ class Play:
         """From the start page into the world. Its answer: when it was tapped."""
         self.until(lambda: self.has('Start') or self.has('Continue'), 'the start page', 60)
         self.until(lambda: list(self.files.glob('worlds/*.agon')), 'the first world', 30)
-        self.until(lambda: any('ask.comp' in line for line in self.game.lines) or time.time() > self.born + 6, 'the shaders', 30)       # taps get lost meanwhile
+        self.until(lambda: any('ask.comp' in line for line in self.game.lines) or time.time() > self.born + 6 * SLOW, 'the shaders', 30)       # taps get lost meanwhile
         gone = lambda: not (self.has('Start') or self.has('Continue'))
         for turn in range(4):                                     # on a computer without a graphics chip one picture can take seconds, and a tap in it gets lost
             begun = time.time()
@@ -274,8 +276,8 @@ def main():
         if (ROOT / 'shaders/mod/sky.glsl').exists():
             (sky := FILES / 'mods/me.aurora/shaders').mkdir(parents=True)
             (sky / 'sky.glsl').write_text(SKY.format('light'))
-            p.until(lambda: p.has('aurora') or p.has('Aurora'), 'the new mod in the list')
-            p.turn_on('aurora' if p.has('aurora') else 'Aurora', 'aurora')
+            time.sleep(0.5)                                        # it is noticed after 0.2 s
+            p.turn_on('aurora', 'aurora')
             at = p.until(lambda: p.has('Turn on'), 'the question before graphics code runs')
             p.picture('graphics-question')
             line, begun = len(game.lines), time.time()
@@ -288,7 +290,7 @@ def main():
             well('a mistake in a hook is named:', 'there is no lihgt here' in said, said.split('agon: ', 1)[-1])
             line, begun = len(game.lines), time.time()
             (sky / 'sky.glsl').write_text(SKY.format('light * 2.0'))
-            p.says('graphics code of mods', 30, line)
+            p.until(lambda: any(re.search(r'graphics code of mods: [1-9]', x) for x in game.lines[line:]), 'the repaired hook', 30)       # "0 shaders" may still come from the mistake
             well('repaired: the hook is in the picture again after', True, f'{(time.time() - begun) * 1000:.0f} ms')
         else:
             notes.append('no shader of the engine has a hook yet (docs/status/ws2-for-ws6.patch)')

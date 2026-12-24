@@ -198,5 +198,5 @@ sent. New screen code on a guest asks for everything once (`#shared?`).
 
 ## 5. Not in this step
 
-Shader hooks and engine patches (`MODDING.md` §6, §23, §24) need the shaders and the engine code they change; `agonc` answers those jobs with a clear sentence
-until then. *Edit from computer* needs `tools/mod.py`.
+Engine patches (`MODDING.md` §6, §24) need the engine code they change; `agonc` answers those jobs with a clear sentence until then. Shader hooks came
+later (`docs/plans/ws2-data-layer-and-on-device-compile.md`). *Edit from computer* needs `tools/mod.py`.
