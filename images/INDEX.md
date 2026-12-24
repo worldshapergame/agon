@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744467-20261224-0532-android11-check-done-three-cuts-same-world.png`](4744467-20261224-0532-android11-check-done-three-cuts-same-world.png): no text
 - [`4744526-20261224-0433-android11-tick-48-ms-after-110-check-done.png`](4744526-20261224-0433-android11-tick-48-ms-after-110-check-done.png): Virtual Android 11, trial build on the base 0.0.22: Check this phone at its end, everything right; a tick takes 47.5 ms at full speed, with 0.0.18 minutes before 106.3
 - [`4744633-20261224-0246-android11-first-start-moves-after-2-seconds.png`](4744633-20261224-0246-android11-first-start-moves-after-2-seconds.png): Virtual Android 11, trial build of the sources joined with 0.0.19: the start page of a first start. It moves after 1.6 s, with 0.0.18 after 24.0 s
 - [`4744633-20261224-0246-android11-join-opens-play-together.png`](4744633-20261224-0246-android11-join-opens-play-together.png): Virtual Android 11, trial build of the sources joined with 0.0.19: a tap on Join opens the page Play together

@@ -2,39 +2,68 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 04:50 UTC. **The only top job: a tick on the phone under 16.7 ms.** It is at 48.
+Last update: 2026-12-24 05:40 UTC. **The only top job: a tick on the phone under 16.7 ms.** It is at about 50, best second 32.
 
-### Report on the tick (virtual Android 11, *Check this phone*, solver scene: 25,536 particles, six steps in each tick)
+### Report on the tick (solver scene: 25,536 particles, six steps in each tick)
 
-**What the numbers of the last run are**
+**In short:** this turn cut the largest part, the cells, by 30 %, and with it the whole tick by 16 to 19 %. **16.7 ms is not reached:** the best second on the virtual Android 11 is 32 ms, the middle about 50. The world stayed the
+same, bit for bit
 
-| Numbers | What they are |
-| --- | --- |
-| 48.44, 32.92, 54.58, 47.47 ms | One tick at full speed, in each of four seconds one after the other, in the quickest way. The page shows the last one. 0.0.18, two minutes before on the same phone: 113.96, 106.68, 118.78, 106.34 |
-| 158.94, 165.34, 145.73, 56.37 ms | The same tick, from the same moment, calculated in four ways: *nine nodes*, *three nodes*, *not sorted* (the three old ones) and *columns* (new). The game tries them and keeps the quickest, here 56.37. The other three cost nothing afterwards. All give the same world bit for bit |
+**1. The parts** (on this computer without the phone: the same shaders, two versions in turns, 6 rounds; quickest tick / half of the ticks)
 
-**Where a tick goes**
-
-| Part | 0.0.18 | now |
+| Part of a tick | before this turn | now |
 | --- | --- | --- |
-| **Cells: particles are added to the grid** | 97.6 ms | **23.6 ms**, still the largest |
-| Particles: read the grid, follow the law, move | 24.6 ms | 19.3 ms |
-| Nodes: the grid is joined and divided | 11.7 ms | 5.4 ms |
-| Sort | 0.7 ms | 0.6 ms |
+| **Cells: particles are added to the grid** | 23.6 / 41.6 ms | **16.5 / 30.1 ms** |
+| Particles: read the grid, follow the law, move | 11.8 / 23.8 ms | 12.6 / 21.7 ms |
+| Nodes: the grid is joined and divided | 3.9 / 8.8 ms | 3.8 / 8.2 ms |
+| Sort | 0.2 / 0.8 ms | 0.2 / 0.7 ms |
+| **Together** | 39.6 / 75.0 ms | **33.1 / 60.7 ms** |
 
-**Cut:** conversions from decimals to whole numbers that this driver does one by one (90 instructions each), sums that threads share, reading each particle three times, short loops. Each with before and after:
-`docs/plans/ws1-speed.md` §3, end. **Not cut:** particles, steps, exactness; nothing of the law. **Not reached:** 16.7 ms.
+**2. The virtual Android 11** (*Check this phone*, one tick in each of four seconds, in the order in which they ran, 05:17 to 05:33 UTC). Others on the same machine took up to half of this computer, so the numbers jump by three times
+even with the same file; small steps cannot be seen here
 
-**Which of my changes made the tick slower than 0.0.18 (75 to 109 ms then, 112 to 181 later)? None.** In the two files everything that calculates or measures a tick is the same byte for byte: all 36 shader sources of the
-solver, `src/gfx/check.goose`, `src/main/check.goose`. The third run of that series was 0.0.18 again, and it took 183 to 252. So the computer had become slower during the series, not the game. My mistake was to give the first two runs
-without the third. Since then two builds are only compared in turns, or inside one run
+| File | ticks, ms | middle | sums |
+| --- | --- | --- | --- |
+| 0.0.18 | 242.7, 227.2, 210.6, 185.1 | 218.9 | nine right |
+| last turn (04:27) | 121.3, 166.5, 164.7, 314.3 | 165.6 | nine right |
+| with the first cut of this turn | 48.4, 39.5, 70.7, 43.6 | 46.0 | nine right |
+| last turn (04:27), again | 56.2, 58.8, 49.2, 56.9 | 56.6 | nine right |
+| **now, all three cuts** | **32.2**, 160.2, 38.9, 63.3 | **51.1** | nine right |
 
-**This counts for graphics in software.** A phone's chip has one instruction for what cost 90 here, so the Xiaomi gains nothing from these cuts and keeps the older ways. Its only number is 78.9 ms, from the early APK
+A further round broke off: the check did not end within 150 s. The quieter comparison is the one of 04:33: 0.0.18 110.3 ms, last turn 48.0
+
+
+**3. What I cut, one after the other** (cells, quickest tick, in turns)
+
+| Cut | before | after |
+| --- | --- | --- |
+| Whole numbers in three instructions instead of nine (the plain way costs this driver 90) | 19.5 ms | **15.6 ms** |
+| Columns joined without reading empty places | 15.7 ms, again 14.1 | 14.4 ms, again 13.9 |
+| The fullest columns side by side, so fewer threads wait | 15.7 ms | 14.9 ms |
+
+Tried without gain and **not taken**: memory in words of 8 bytes, whole numbers by way of `uint`, two particles in one round, two other ways to join, fewer instructions for the particles' own numbers. All numbers:
+`docs/plans/ws1-speed.md` §3, end. **Not cut:** particles, steps, exactness, picture; nothing of the law
+
+**4. Which of my changes made the tick slower than 0.0.18? None.** In both files everything that calculates or measures a tick was the same byte for byte (36 shader sources, `src/gfx/check.goose`, `src/main/check.goose`). The
+computer had become slower: 0.0.18 itself showed 75 to 109 ms, then 183 to 252, then 106 to 119, and today 185 to 243
+
+**5. What is left until 16.7 ms**
+
+- **The Xiaomi decides, not this phone.** All this is graphics in software. A real chip has one instruction for what costs 90 here, so the Xiaomi gains nothing from these cuts and keeps the older ways. Its only number is
+  78.9 ms, from the early APK, before all the work for its chip. **Needed from the owner: *Check this phone* on the Xiaomi with 0.0.17 or newer, and its report**
+- **The law itself.** Each particle needs 162 whole numbers in each step, cut off behind the point, and a third of all entries are mirror images at walls. Both can only become less when the law changes, and that is WS4's
+  (request below)
+- **No large waste is left that I know of.** The cells are 9,051 rounds in a step; with threads that never wait it would be 5,706, but every way I know to get there costs more for joining than it saves (counted, not built)
 
 ### State
 
+- **Architect's note** (their branch `freebuff/9ccea6b51ed630d667724fb5`, `docs/status/ws3.md`, "The numbers of the materials"; not in the base yet). My part is step 5: `let LAND = true;` and
+  `if LAND { render::reload(r, d); render::dress(r, w, m, d); }` in `reload_all` of `src/main/game.goose`. **Not in yet, because it does not compile yet:** `render::dress` comes with the renderer of WS6 (branch
+  `freebuff/d4565e630e4e1c82f33b4191`, which has both lines already). `LAND` stays `false` until that has landed, then WS4 with number 0 kept for air. After WS4: `stuff.rules = matter::Rules { .. };` in `src/main/check.goose`
 - **Patches of others:** WS8's `ws8-for-ws1-rest.patch` and `ws8-names-over-heads.patch` are in my branch; WS2 landed its two itself (0.0.23, merged here): **code of mods runs in the normal game**
-- **Nothing newer than 0.0.18 of mine is in the base.** Three landings passed every test they reached; each time the base had moved into the same lines
+- **Nothing newer than 0.0.18 of mine is in the base,** so `Agon-v0.0.24.apk` does not have these cuts. Three landings passed every test they reached; each time the base had moved into the same lines. 0.0.24 is merged here
+  without a conflict, and its `land.py` lands exactly what it has tested. **Next step: land** (about 20 minutes, nobody else landing meanwhile). Of the merged state only `contracts`, `check_docs`, `gfx/check` and the check on
+  the virtual Android 11 have run, not all tests
 - **The hooks of WS8 are in** (`ws8-for-ws1.patch`): *Join*, *Play together*, the card at the door, short news, the way back into the own world
 - **Speed, before and after, on the virtual Android 11:** a first start moves after 1.6 s instead of 24.0, a second one after 2.5 instead of 5.0. Every device waited for the two largest shaders of the game, for a land
   that nobody sees yet (`LAND = false`). WS3 found the same and landed `world::warm`; both are joined. **The tick is as it was:** its arithmetic is near the floor of the law, and the virtual phone
@@ -43,8 +72,9 @@ without the third. Since then two builds are only compared in turns, or inside o
 
 | Number (solver scene, 25,536 particles) | One tick | One picture | Where it was measured |
 | --- | --- | --- | --- |
-| Virtual Android 11, trial build of this state | 48.0 ms (quickest second 32.9) | 141.2 ms | 2 cores of this computer, graphics in software |
-| the same phone, 0.0.18, minutes before | 110.3 ms (106.3) | 244.1 ms | the same |
+| Virtual Android 11, trial build of this state, 05:32 | 51.1 ms (quickest second 32.2) | 196.2 ms | 2 cores of this computer, half of it taken by others; graphics in software |
+| the same phone, build of 04:27, a quieter hour | 48.0 ms (32.9) | 141.2 ms | the same |
+| the same phone, 0.0.18, minutes before that | 110.3 ms (106.3) | 244.1 ms | the same |
 | the same phone, 0.0.17, the day before | 87.8 ms | 190.8 ms | the same, a quieter computer |
 | Virtual Android 16, 0.0.17 | 130.4 ms | 213.9 ms | the same |
 | Windows package in Wine, 0.0.17 | 96.1 ms | 101.4 ms | 3 cores, graphics in software |
@@ -155,6 +185,8 @@ Updated: 2026-12-23 (milestone M0 reached: phone, Windows and Linux start; the s
   - **WS8, `session`:** a function that goes on from the last snapshot and the orders since then. Until it exists, the root
     program opens the last saved state after a lost device (`again()` in `src/main/game.goose`). A new world needs its seed
     and landscape (`app::fresh`). The list of worlds needs name, number of edits and picture of a file without opening it
+  - **WS4, two changes of the law that the tick needs** (only you can decide, both change the known hashes and the mirror): 1. in the sums for the nodes (`int(…)` in `solver.comp`, and the same in yours) round to the nearest whole number and do not cut off behind the point: 162 times per
+    particle and step one instruction of three less. 2. The exact mirror image at a wall, next line: without images the cells have a third less to add
   - **WS4, the law at a wall:** two roundings keep a mirror image from being the exact mirror of its particle: the middle weight `1.0 - a - c` (in `weights`; exact would be
     `1.0 - (a + c)`), and the place of an image at a high wall, which goes through a decimal (exact: whole numbers, `2 * wall - pos`). With both changed, walls along an
     axis need no images at all: a node at the wall takes the sums of the node on the other side with turned signs. In the solver scene images are 36 % of all entries
