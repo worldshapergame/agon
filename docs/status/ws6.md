@@ -1,6 +1,6 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 04:55 UTC)
+## Handover (read this first; refreshed 2026-12-24, 05:12 UTC)
 
 **The game draws the world since 04:03 UTC** (`LAND = true` in `src/main/game.goose`): hills from `terrain/hills.json`, grass, soil, gravel, granite and snow in
 their colours, sky, sun by the day, and the bodies of the other players. Pictures: `images/4744556-…-render-game-first-world-pc.png`, `images/4744552-…-render-players-bodies-with-shadows.png`.
@@ -19,16 +19,34 @@ their colours, sky, sun by the day, and the bodies of the other players. Picture
 - **The first picture takes long without a graphics chip:** the software driver makes each shader when it is first used, about 40 s after *Start* the first time. The picture is black in that time. On a real phone nobody has measured it
 - **Building takes longer:** with WS2's data layer `game.c` has 393,000 lines, and the compiler needs about 2.5 minutes for it
 
-**Open after this turn, in this order**
+**The phone (virtual, Android 16, 1080 x 2400, everything drawn by the processor), measured 2026-12-24, 05:00 to 05:08 UTC**
 
-1. **No picture from the virtual phone.** The app with the land installs on it and shows its start page (04:38 UTC). After *Start* no picture could be taken for 4 minutes: the phone's software driver
-   makes the shaders then, or it hangs; not known which. Trap: the guard of an older virtual phone deletes the folder of the next one (`tools/phone.py`, `guard`), so run `off` first and
-   check with `ps` that no `--guard` is left. Then `python3 tools/phone.py on android-16`, tap *Start*, and wait at least 5 minutes
-2. **The start page was black** with the land switched on (seen in the program of 04:32). Repaired in `game.goose` (only draws when a world is open), type-checked, **not looked at yet**
-3. **Tests on this state:** only `render/people` ran and passed. `render/door` and `render/land` stopped at their limit of 120 s at 03:54, while all shaders were compiled anew; they and
-   the other 8 render tests were not run again. `app/check`, `app/shell` and WS2's tests were not run with `LAND = true`
-4. The bodies were seen in the test only, not yet in two real games that play together
-5. The green of the grass is still too strong for my eyes, and the ground has no texture
+| | From the tap on *Start* to a drawn world | What it waits for |
+| --- | --- | --- |
+| Very first start, no shader stored anywhere | **about 95 s**, then Android itself restarted | the software driver makes machine code of each shader when it is first used. All programs of the virtual phone share this driver, so Android's screen stood still too, and Android gave up (`SYSTEM_RESTART`, 05:02:04). The game did not hang and did not crash |
+| Shaders stored in the driver, app new | **11 to 14 s** | 7.3 to 9.5 s until all shaders are handed over, then 2 to 6 s for the first picture |
+| Second day of a player (app keeps its store) | the land lies behind the start page: 6.0 s after the world was opened its first picture begins, 8.2 s the second | |
+
+- So that the driver keeps its shaders: `MESA_SHADER_CACHE_DIR=$PWD/build/mesa-cache-phone python3 tools/phone.py on android-16`. Without it every virtual phone starts at 95 s. **WS1:** good as the default in `tools/phone.py`
+- A picture takes 1.1 to 1.4 s there. That says nothing about a real phone
+- **A real phone makes its shaders before the first picture, in the background.** Arm's own compiler (malioc, Mali-G715, on one core here while other work ran) needs **4.7 s for all 21 shaders of
+  the renderer, and 30 s for the 10 of the world: `world/blocks.comp` 17 s, `world/bake.comp` 15 s.** So on the first start a real phone would show no land for half a minute or more. **WS3:** these two are
+  what a player waits for. Measure with `ws6-tools/mali_time.py`
+- After *Start* the phone shows **black** until the land is there, no word and no picture
+- The log says it by itself now: `land: picture 1 begins 7.3 s after the world was asked for`
+- **The first picture was white**, 11 times too bright: the eye began with a wrong sign. Repaired and seen
+
+**What stands on which branch**
+
+- `freebuff/d4565e630e4e1c82f33b4191-land`: **my work alone on the base v0.0.21.** It passes the type check there. The land is flat there, because the base has no data layer yet. This is what may land
+- `freebuff/d4565e630e4e1c82f33b4191`: the same and WS2's `3177bcb`, only for looking. All pictures with hills come from here. Never land it: `ws6-tools/ownbranch.sh "message"` makes the clean one from it
+
+**Open, in this order**
+
+1. When most of the ground in a view lies in shade, the eye takes the blue light of the sky as white: the sky looks teal, sunlit stones yellow (`images/…-ground-in-shade.png`). The rule is `see` in
+   `src/render/display.goose`
+2. The bodies were seen in the test only, not yet in two real games that play together
+3. The green of the grass is still too strong for my eyes, and the ground has no texture
 
 | Number (all run on 2026-12-23 and 24) | Before | Now |
 | --- | --- | --- |

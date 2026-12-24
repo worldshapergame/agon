@@ -79,10 +79,12 @@ export fn agon_frame_end() {
     if check::is_open() { check::frame(dt); gfx::frame_end(); hear(true); return; }
     ui::camera(u, view); player::draw(p, s, view, u);
     // Nothing of the land is calculated while nobody sees it, and the pages of `app` never wait for its shaders: a tap in that time was lost.
-    let ready = LAND && world::warm() && render::warm(r);     // asked on the start page too: it begins to make them
-    if app::in_world(g) { how_long(ready); }
-    if ready && app::in_world(g) { session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people(); picture = render::frame(r, w, m, c, view, dt); }
-    else { check::behind(dt, app::room(g)); }
+    let ready = LAND && world::warm() && render::warm(r) && app::in_world(g);          // (asked on the start page too: it begins to make them)
+    // Without a graphics chip the first picture of the land holds everything up for seconds. So there a page keeps what was behind it before.
+    let covered = app::shown(g) != app::Page.None && render::by_processor();
+    if app::in_world(g) { how_long(ready && !covered); }
+    if ready && !covered { session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people(); picture = render::frame(r, w, m, c, view, dt); }
+    else if !ready || !render::again(r) { check::behind(dt, app::room(g)); }
     ui::draw(u); gfx::frame_end();
     hear(false); lists.signals.clear();
     net::flush(n, s, host::now_ms());

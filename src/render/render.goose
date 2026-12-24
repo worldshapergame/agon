@@ -281,6 +281,22 @@ fn take_recipes(r: Renderer&, m: const matter::Matter&) {
     for &one in m.recipes { if r.recipes.len < MOST_LOOKS { r.recipes.push(one); r.look_list.push(look_of(one)); } }
     r.looks_changed = true;
 }
+fn show(r: Renderer&, which: i64) {
+    let nothing: u8[] = [];
+    gfx::screen_begin();
+    put_images([r.picture[which], r.cube]);
+    gfx::draw(begin_pass(r, "final"), nothing, 3);
+}
+// The last picture once more, without calculating anything. false: there is none for this window
+fn again(r: Renderer&) -> bool {
+    let wide, high = gfx::surface_size();
+    if r.frame == r.began || wide as i32 != r.window[0] || high as i32 != r.window[1] { return false; }
+    show(r, (r.frame - 1) & 1);
+    return true;
+}
+// A driver without a graphics chip makes the machine code of a shader when it is first used, and everything stands still that long
+fn by_processor() -> bool { let chip = gfx::device_info().name; return chip.len >= 8 && chip[..8] == "llvmpipe"; }
+
 fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: const logic::Circuit&, view: const core::View&, dt: f32) -> Stats {
     let wide, high = gfx::surface_size();
     if wide as i32 != r.window[0] || high as i32 != r.window[1] { resize(r, wide as i32, high as i32); }     // the window has another shape now
@@ -306,8 +322,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     let searches = clamp(q.searches, 1, 24576) as u32;
     let paths = max(q.paths, 0) as u32;
     let across = normalize(cross(if abs(sun_to.y) < 0.9 { float3 { 0.0, 1.0, 0.0 } } else { float3 { 1.0, 0.0, 0.0 } }, sun_to));
-    let chip = gfx::device_info().name;
-    let software = chip.len >= 8 && chip[..8] == "llvmpipe";
+    let software = by_processor();
     var facts: FrameFacts[1] = [FrameFacts {
         eye: four(view.position, 2.0 * tan(view.fov_y_rad / 2.0) / r.inner[1]), right: four(now.right, fract(r.seconds / 3600.0) as f32 * 3600.0),
         down: four(now.down, exposed), ahead: four(now.ahead, r.last_exposure),
@@ -416,9 +431,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
         run_pass(r, "tone", 4, 4, 32);
         r.cube_for = [exposed, taken.x, taken.y, taken.z];
     }
-    gfx::screen_begin();
-    put_images([r.picture[new], r.cube]);
-    gfx::draw(begin_pass(r, "final"), nothing, 3);
+    show(r, new);
 
     r.last_view = view;
     r.last_exposure = exposed;

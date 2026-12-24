@@ -38,7 +38,9 @@ import steps
 ROOT = steps.ROOT
 OUT = steps.BUILD / 'test'
 LIMIT = 120
-LONGER = {'app/check': 270}      # seconds; it measures for one minute when it is alone, and up to twice as long beside another test on a slow computer
+LONGER = {'app/check': 270,      # seconds; it measures for one minute when it is alone, and up to twice as long beside another test on a slow computer
+          # These draw WS3's land. With an empty build/mesa-cache the software driver first makes machine code of 30 shaders, 95 s and more; afterwards they take a minute
+          'render/door': 300, 'render/land': 300, 'render/people': 300}
 
 
 def find(wanted):
