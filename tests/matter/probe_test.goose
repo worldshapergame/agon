@@ -1,4 +1,4 @@
-// tests/matter/probe_test.goose (WS4): what is at a place (probe), a few ticks old, the same on every device; and how bright it is there (Light).
+// tests/matter/probe_test.goose (WS4): what is at a place (probe), a few ticks old, the same on every device.
 import core from "../../src/core";
 import host from "../../src/host";
 import gfx from "../../src/gfx";
@@ -84,7 +84,7 @@ fn probes() {
             let s = look(m, 2.125, y, 1.125);
             say("falling sand", s);
             print("    right: ", right, " m/s");
-            assert(s.recipe == 2 && abs(s.speed.y - right) < 0.25 && abs(s.speed.x) < 0.1);
+            assert(s.recipe == 2 && abs(s.speed.y - right) < 0.02 && abs(s.speed.x) < 0.1);
         }
         if t % 30 == 14 || (from >= 0 && t < from + 10) {
             let h = all_of(m);
@@ -110,98 +110,35 @@ fn probes() {
     }
     print("compared in ", compared, " ticks, 25,704 cells each: another order of the particles and a world read from ", saved.len, " bytes say the same");
     let deep = look(m, 0.25, 0.1, 0.25);  let high = look(m, 0.25, 0.85, 0.25);  let air = look(m, 0.25, 1.5, 0.25);  let stone = look(m, 2.125, 0.125, 0.125);
-    let coarse = look(m, 3.25, 0.25, 0.25);  let fine = look(m, 2.53, 0.03, 0.03);  let ground = look(m, 5.0, -0.5, 5.0);  let heap = look(m, 2.125, 0.03, 1.125);
+    let coarse = look(m, 3.1, 0.1, 0.1);  let fine = look(m, 2.53, 0.03, 0.03);  let ground = look(m, 5.0, -0.5, 5.0);  let heap = look(m, 2.125, 0.03, 1.125);
     say("water, 90 cm deep", deep);  say("water, 15 cm deep", high);  say("air above it", air);  say("stone", stone);  say("stone, cells of 12 cm", coarse);  say("stone, cells of 1.5 cm", fine);  say("ground", ground);  say("heap of sand", heap);
     assert(deep.recipe == 0 && !deep.solid && abs(deep.temperature - 300.0) < 3.0 && deep.fill > 0.6 && abs(deep.pressure - 8800.0) < 1500.0 && abs(high.pressure - 1470.0) < 1200.0);
     assert(air.fill == 0.0 && !air.solid && air.temperature == 293.15 as f32 && air.pressure == 0.0);
-    assert(stone.recipe == 1 && stone.solid && abs(stone.temperature - 400.0) < 8.0 && stone.fill > 0.6 && abs(stone.speed.y) < 0.01);
+    assert(stone.recipe == 1 && stone.solid && abs(stone.temperature - 400.0) < 8.0 && stone.fill > 0.6 && abs(stone.speed.y) < 0.004 && abs(deep.speed.y) < 0.02);
     assert(coarse.recipe == 1 && coarse.solid && abs(coarse.temperature - 350.0) < 8.0 && coarse.fill > 0.6 && fine.recipe == 1 && fine.solid && fine.fill > 0.6);
     assert(ground.solid && ground.fill == 1.0 && ground.recipe == 1 && heap.recipe == 2);
-    // at rest nothing is calculated, and it still answers
-    for t: i64 in 150..400 { go(m, t, none, acts, out); }
-    let ran = m.runs;
-    for t: i64 in 400..430 { go(m, t, none, acts, out); }
-    let s = look(m, 2.125, 0.125, 0.125);
-    print("at rest: ", m.awake, " awake, ", m.runs - ran, " of 30 ticks calculated; the stone: ", s.temperature, " K, full ", s.fill);
-    assert(m.runs == ran && s.recipe == 1 && s.fill > 0.6);
+    // where everything rests nothing is calculated, and it still answers
+    var q = matter::Matter { .. };
+    matter::create(q, 10000);
+    q.recipes.push(matter::test_recipe("stone"));
+    matter::ground_box(q, [-4.0, -1.0, -4.0], [8.0, 0.0, 8.0], 0);
+    matter::place_box(q, 0, [64, 0, 0], [8, 8, 8], 0, 293.15);
+    for t: i64 in 0..150 { go(q, t, none, acts, out); }
+    let ran = q.runs;
+    for t: i64 in 150..180 { go(q, t, none, acts, out); }
+    let s = look(q, 2.125, 0.125, 0.125);
+    print("at rest: ", q.awake, " awake, ", q.runs - ran, " of 30 ticks calculated; the stone: ", s.temperature, " K, full ", s.fill);
+    assert(q.runs == ran && s.recipe == 0 && s.solid && s.fill > 0.6);
+    matter::solver_close(q);
     var i = 0;
     var x: f64 = 0.0;
     let start = host::now_ms();
     while i < 100000 { x += look(m, 2.125, 0.125 + (i % 7) * 0.0625, 0.125).fill;  i += 1; }
-    print("one probe takes ", (host::now_ms() - start) * 1000000.0 / 100000.0, " millionths of a second here (", x, ")");
+    print("one probe takes ", (host::now_ms() - start) * 1000.0 / 100000.0, " millionths of a second here (", x, ")");
     matter::solver_close(m);  matter::solver_close(o);  matter::solver_close(c);
-}
-fn lights() {
-    let acts = matter::Acts { .. };
-    var out: i32[>..] = [];
-    var first: i32[>..] = [];
-    for mixed in [false, true] {
-        var m = matter::Matter { .. };
-        matter::create(m, 10000);
-        for name in ["stone", "water", "glass"] { m.recipes.push(matter::test_recipe(name)); }
-        m.recipes[2].tags = "brittle clear";
-        var r = m.rules;
-        r.day_start = 0.5;  r.day_length = 0.0;  r.heat_speed = 1.0;                 // noon stays; hot things stay hot
-        matter::set_rules(m, r);
-        matter::ground_box(m, [-20.0, -1.0, -20.0], [60.0, 0.0, 20.0]);
-        matter::ground_box(m, [10.0, 0.0, -2.0], [14.0, 0.2, 2.0]);  matter::ground_box(m, [10.0, 2.0, -2.0], [14.0, 2.2, 2.0]);         // a cave: floor, roof
-        matter::ground_box(m, [10.0, 0.0, -2.0], [10.2, 2.2, 2.0]);  matter::ground_box(m, [13.8, 0.0, -2.0], [14.0, 2.2, 2.0]);         // and four walls
-        matter::ground_box(m, [10.0, 0.0, -2.0], [14.0, 2.2, -1.8]);  matter::ground_box(m, [10.0, 0.0, 1.8], [14.0, 2.2, 2.0]);
-        matter::place_box(m, 0, [384, 8, 0], [8, 8, 8], 0, 1500.0);                   // in it a stone of 25 cm at 1500 K, at x 12 m
-        matter::place_box(m, 0, [416, 8, 32], [4, 24, 4], 0, 293.0);                  // a cold pillar beside it, behind which it is darker
-        matter::place_box(m, 0, [0, 0, 0], [32, 4, 32], 0, 293.0);                    // a plate of stone on the ground in the open, at x 0, 12 cm thick,
-        matter::place_box(m, 0, [128, 0, 0], [32, 4, 32], 2, 293.0);                  // and one of glass, at x 4 m
-        if mixed { matter::births_mix(m); }
-        let L = matter::Sensing.Light;
-        let all: matter::Sense[8] = [
-            matter::Sense { id: 1, at: place(-3.0, 0.5, -3.0), what: L, reach: cells(0.05) },                       // open ground
-            matter::Sense { id: 2, at: place(0.5, 0.4, 0.2), what: L, reach: cells(0.05) },                         // above the stone plate
-            matter::Sense { id: 3, at: place(0.5, -0.5, 0.5), what: L, reach: cells(0.05) },                        // in the ground
-            matter::Sense { id: 4, at: place(11.0, 1.0, -1.0), what: L, reach: cells(0.05) },                       // in the cave, the hot stone in sight
-            matter::Sense { id: 5, at: place(11.0, 1.0, 1.0), what: L, reach: cells(0.05) },                        // the same distance, on the other side
-            matter::Sense { id: 6, at: place(13.03, 0.5, 2.0 - 0.6), what: L, reach: cells(0.05) },                 // behind the pillar
-            matter::Sense { id: 7, at: place(11.0, 1.0, -1.0), what: matter::Sensing.Fill, reach: cells(0.3) },     // another kind between them
-            matter::Sense { id: 8, at: place(12.6, 0.6, 1.4), what: L, reach: cells(0.05) },                        // beside the pillar
-        ];
-        for t: i64 in 0..12 { go(m, t, all, acts, out); }
-        if !mixed {
-            for x in out { first.push(x); }
-            print("light, noon, in lux: open ground ", out[0] / 256.0, ", above a plate ", out[1] / 256.0, ", in the ground ", out[2] / 256.0);
-            print("  in a closed cave with a stone of 25 cm at 1500 K: ", out[3] / 256.0, " at 1.5 m, the other side ", out[4] / 256.0, "; behind a pillar ", out[5] / 256.0, ", beside it ", out[7] / 256.0);
-            // A black block of 25 cm at 1500 K glows with 7,773 cd/m2, times 0.95. From 1.51 m away it shows 0.03 to 0.05 sr, as it is turned: 230 to 370 lux
-            let sun, sky = matter::daylight(matter::sun_way(m, 8)[1]);
-            assert(abs(out[0] / 256.0 - (sun + sky)) < 0.05 * (sun + sky) && abs(out[1] / 256.0 - (sun + sky)) < 0.08 * (sun + sky) && out[2] == 0);
-            assert(out[3] / 256.0 > 150.0 && out[3] / 256.0 < 500.0 && abs(out[3] - out[4]) < 0.3 * out[3] && out[5] < out[7] / 3 && out[7] > 0);
-        } else { for i in 0..8 { assert(out[i] == first[i]); }  print("  in another order of the particles: the same to the last bit"); }
-        // under glass, and under stone: a ceiling is built over the open ground sensor by moving it below the plates? No: dig the ground away below them
-        if !mixed {
-            matter::ground_box(m, [0.1, -0.4, 0.1], [0.9, 0.0, 0.9], 0, world::EditOp.Remove);  matter::ground_box(m, [4.1, -0.4, 0.1], [4.9, 0.0, 0.9], 0, world::EditOp.Remove);
-            let under: matter::Sense[2] = [matter::Sense { id: 1, at: place(0.5, -0.2, 0.3), what: L, reach: cells(0.05) }, matter::Sense { id: 2, at: place(4.5, -0.2, 0.3), what: L, reach: cells(0.05) }];
-            for t: i64 in 12..20 { go(m, t, under, acts, out); }
-            print("  in a pit below the plate of stone ", out[0] / 256.0, " lux, below the one of glass ", out[1] / 256.0);
-            assert(out[0] / 256.0 < 0.03 * out[1] / 256.0 && out[1] / 256.0 > 50000.0);
-            // The day goes on. Here it lasts five seconds
-            var q = m.rules;
-            q.day_length = 5.0;  q.day_start = 0.0;
-            matter::set_rules(m, q);
-            let sensor: matter::Sense[1] = [matter::Sense { id: 1, at: place(-3.0, 0.5, -3.0), what: L, reach: cells(0.05) }];
-            var most_light: f64 = 0.0;  var at_most: i64 = 0;  var night: i32 = 0;
-            for t: i64 in 20..320 {
-                go(m, t, sensor, acts, out);
-                if t < 25 { continue; }
-                let of = (t - 4) % 300;        // 300 ticks are a day, tick 0 is midnight
-                if out[0] / 256.0 > most_light { most_light = out[0] / 256.0;  at_most = of; }
-                if of == 0 { night = out[0]; }
-                if of % 25 == 0 { print("    ", of * 24.0 / 300.0, " o'clock: ", out[0] / 256.0, " lux"); }
-            }
-            assert(night == 0 && abs(at_most - 150.0) < 3.0 && most_light > 90000.0 && most_light < 140000.0);
-        }
-        matter::solver_close(m);
-    }
 }
 fn main() {
     assert(gfx::init(true));
     probes();
-    lights();
     c_close();                                 // or a shader that is still being built in the background is cut off
 }

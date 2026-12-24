@@ -76,9 +76,11 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
     var tire = 0.0;
     var tough = 0.0;
     if r.damage_threshold > 0.0 && shape > 0.0 && !thin {
-        let share = most(r.damage_threshold, least(0.5, r.damage_threshold * sqrt(shear / shear_here)));
+        let far = r.damage_threshold * sqrt(shear / shear_here);           // as far it would have to stretch here to hold as much energy as in nature
+        let share = most(r.damage_threshold, least(0.5, far));
         crack = shape_of_stretch(share, poisson);
         help = 7.3 * sine;                     // pressure closes cracks: stone carries far more than it can be pulled
+        if yields < crack && far > share { help = help * share / far; }              // metal: being pulled apart counts as much less as the limit is too low
         crack = crack * (1.0 + help * (1.0 - 2.0 * poisson) / (1.6329931618554521 * (1.0 + poisson)));
         let young = 9.0 * bulk_here * shear_here / (3.0 * bulk_here + shear_here);
         // The energy to open a crack belongs to its area, not to the cells: small cells may stretch further.

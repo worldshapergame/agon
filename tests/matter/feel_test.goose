@@ -80,13 +80,13 @@ fn feelings(mixed: bool, others: bool) -> u64 {
         if others && t >= 4 { assert(out.len == 10); }
         if t == 149 {
             asleep = m.last.asleep;
-            if others && !mixed { print("  tick ", t, ", ", asleep, " of ", m.last.particles, " asleep: heat ", out[0] / 256.0, " K, of the air ", out[1] / 256.0, " K; fill ", out[2] / 65536.0, ", at the surface ", out[3] / 65536.0, "; pressure ", out[4], " Pa 90 cm deep, ", out[9], " Pa 15 cm deep; near ", out[5] / 65536.0, "; whole ", out[6] / 65536, ", with a gap ", out[7] / 65536, "; light ", out[8]); }
+            if others && !mixed { print("  tick ", t, ", ", asleep, " of ", m.last.particles, " asleep: heat ", out[0] / 256.0, " K, of the air ", out[1] / 256.0, " K; fill ", out[2] / 65536.0, ", at the surface ", out[3] / 65536.0, "; pressure ", out[4], " Pa 90 cm deep, ", out[9], " Pa 15 cm deep; near ", out[5] / 65536.0, "; whole ", out[6] / 65536, ", with a gap ", out[7] / 65536, "; light in the water, which has no tag that says it is clear, ", out[8] / 256.0, " lux"); }
         }
     }
     if others {
         assert(abs(out[0] / 256.0 - 400.0) < 6.0 && out[1] == (293.15 * 256.0 + 0.5) as! i32 && abs(out[2] / 65536.0 - 1.0) < 0.12 && abs(out[3] / 65536.0 - 0.5) < 0.12);
         assert(abs(out[4] - 1000.0 * 9.81 * 0.88) < 1500.0 && abs(out[9] - 1000.0 * 9.81 * 0.13) < 1200.0);
-        assert(abs(out[5] / 65536.0 - 0.5) < 0.05 && out[6] == 65536 && out[7] == 0 && out[8] == 0);
+        assert(abs(out[5] / 65536.0 - 0.5) < 0.05 && out[6] == 65536 && out[7] == 0 && out[8] >= 0 && out[8] < 256);           // light: tests/matter/light_test.goose
     }
     let h, ok = matter::hash(m, 145);
     assert(ok);

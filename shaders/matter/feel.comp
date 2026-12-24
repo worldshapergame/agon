@@ -152,6 +152,7 @@ void main() {
     if (n >= link[L_TOLD].y) return;                    // too many: the processor sees that from the number, and keeps the copy it has
     float speed = level_of(level).speed, mass = float(o.mass) * P16;
     Law cold = law_load(level, recipe), l = law_warm(cold, o.heat, mass);
+    o.v.y = o.v.y + level_of(level).weight * law_weight(l, o.J);                     // step.comp has added the weight of the next step already
     ivec3 cell = o.pos >> 20 & 255, v = near(within(speed, 4096.0) * 1024.0 * o.v);
     int fills = near(mass * l.room * 2048.0), big_ = max(abs(v.x), max(abs(v.y), abs(v.z)));
     int press = near(within(0.25 * l.press * (125.0 * exact_rcp(cold.room)) * speed * speed * (exact_rcp(o.J) - 1.0), 1.0e9)), a = abs(press), e = bits_over(a, 1023);

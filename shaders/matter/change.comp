@@ -108,6 +108,7 @@ void join(int i, uvec4 place) {
     float per = exact_rcp(float(total));
     ivec3 f = ivec3(0), v = ivec3(0), ga = ivec3(0), gb = ivec3(0), gc = ivec3(0), d = ivec3(0), o = ivec3(0), t = ivec3(0);
     ivec2 r = ivec2(0);
+    int cracks = 0;
     for (uint j = first; j != INDEX; j = entry[entry_of(int(j), 2)].w) {
         Bit b = bit_load(int(j));
         if (recipe_of(b.kind) != recipe) continue;
@@ -117,6 +118,7 @@ void join(int i, uvec4 place) {
         d += near((w * S26) * b.b.d); o += near((w * S26) * b.b.o);
         r += ivec2(near(w * S26 * b.J), near(w * 4096.0 * b.heat));
         if (b.extra != 0) t += near((w * S26) * fibre_of(b.extra));
+        cracks += near(w * 256.0 * float(b.wear & 0xffff));                           // of all of them: that of one would depend on the order of the list
     }
     Bit b = bit_load(i);
     int level = int(place.w & IS_LEVEL), region = region_of(b.kind), to = region_up(region);
@@ -133,7 +135,7 @@ void join(int i, uvec4 place) {
     b.G.a = here.to_up_grad * (P26 * vec3(ga)); b.G.b = here.to_up_grad * (P26 * vec3(gb)); b.G.c = here.to_up_grad * (P26 * vec3(gc));
     b.b.d = P26 * vec3(d); b.b.o = P26 * vec3(o);
     b.J = P26 * float(r.x); b.heat = 0.000244140625 * float(r.y); b.charge = charge;
-    b.wear = b.wear & 0xffff;
+    b.wear = min(cracks >> 8, 65535);
     if (t != ivec3(0)) b.extra = fibre_bits(exact_rsq(exact_dot(P26 * vec3(t), P26 * vec3(t)) + 1.0e-6) * (P26 * vec3(t)));
     bit_store(i, b);
     at[i] = b.mass > 0 ? uvec4(place.y, 0u, 0u, uint(level + 1) | IS_ALIVE) : uvec4(0u, 0u, 0u, IS_GONE);

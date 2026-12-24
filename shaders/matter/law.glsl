@@ -33,6 +33,7 @@ struct Law {
 
 const float THIRD = 0.33333334;
 const float FOLLOW = 0.05;    // how fast the remembered volume of loose matter follows the measured one
+const float STRETCHED = 0.1; // share of volume by which a whole solid may be larger than the grid sees it
 const float DAMP = 0.33333334;// takes ringing out of the volume
 const float AIR = 0.0096;     // 8 x density of air, relative to water: what everything is lighter by
 const float TINY = 0.00390625;// mass below which hot matter is a gas. More than that boils away little by little: it would fill a room at once
@@ -144,6 +145,11 @@ Kept law_keep(Mat G, Kept k, float fill, vec3 fibre, Law l) {
             if (l.shape == 0.0 || off < 0.0) k.J = k.J + FOLLOW * off;
         }
         if (k.J > 1.0 && !grains) k.J = 1.0;
+    } else if (fill > 0.0 && k.J > 1.0 + STRETCHED) {
+        // A solid that rings after a blow: a few of its particles add up small errors of the grid until they believe that they are twice as large,
+        // though they lie where they always lay. That would crack iron. What nobody can see around it is forgotten again.
+        float off = grown * exact_rcp(fill < 0.0625 ? 0.0625 : fill) + STRETCHED - k.J;
+        if (off < 0.0) k.J = k.J + 0.5 * off;
     }
     if (k.J > l.pull) {
         if (grains) { k.damage = k.damage + (k.J - l.pull); if (k.damage > 0.9) k.damage = 0.9; }
