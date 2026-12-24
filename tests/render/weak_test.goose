@@ -84,6 +84,37 @@ fn main() {
     }
     assert(known_after(10.0) == 60 && known_after(100.0) == 15 && known_after(1250.0) == 6 && known_after(0.0) == 60);
 
+    // Whoever leaves before the chip could show anything changes nothing: the next start tries the same light again. After some pictures, or after a real loss, there is a result
+    fn left_after(d: const data::Store&, head: const u8[:], pictures: i64, lost: bool) -> u8[>..], bool {
+        var r = render::Renderer { .. };
+        render::care_begin(r, d, "");
+        var notes: u8[>..] = [];
+        if head.len > 0 { format(notes, head, "\n", r.care.driver); }
+        var now = render::Renderer { .. };
+        render::care_begin(now, d, notes);
+        render::care_notes(now, true);
+        for i in 0..pictures { render::care_picture(now, 10.0); }
+        if lost { render::care_lost(now);  render::care_notes(now, false); }
+        let left = render::care_left(now);
+        let first, rest, more = split_once(left, '\n');
+        assert(left.len == 0 || more && rest == now.care.driver);
+        var out: u8[>..] = [];
+        out.append(first);
+        return out, now.care.crashed;
+    }
+    fn is_left(d: const data::Store&, head: const u8[:], pictures: i64, lost: bool, want: const u8[:], crashed: bool) {
+        let note, had = left_after(d, head, pictures, lost);
+        if note != want || had != crashed { print("left after ", pictures, " pictures with '", head, "': '", note, "'\n"); assert(false); }
+    }
+    is_left(d, "", 0, false, "", false);                     // a new phone, left while the land loads: nothing is known, the whole light again
+    is_left(d, "", 5, false, "", false);
+    is_left(d, "", 6, false, "0 held", false);
+    is_left(d, "0 held", 0, false, "0 held", false);
+    is_left(d, "", 2, true, "1 held", false);                // the chip really gave up
+    is_left(d, "0 begun", 0, false, "0 begun", true);        // the start before crashed, and this one was too short to know better
+    is_left(d, "0 begun", 9, false, "1 held", true);
+    is_left(d, "1 begun", 0, false, "1 begun", true);        // two crashes one after the other: the card with the log comes
+
     // The whole light
     var styles: setting::Named[>..] = [];
     setting::read_styles("../../../../mods/agon.base/terrain/hills.json", styles);

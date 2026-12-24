@@ -3,6 +3,7 @@
 // the game goes on. The numbers are in mods/agon.base/light/weak.json.
 import std;
 import data;
+import core;
 import gfx;
 import world;
 import .light;
@@ -46,7 +47,9 @@ struct Care {
     pictures: i64 = 0, slow: i64 = 0,                  // real pictures at this step, and how many of the last ones were slow
     worked: f32 = 0.0,                                 // milliseconds of the chip for them
     held: bool = false,                                // this chip has drawn enough of them
-    driver: u8[..200] = "",                            // whose notes these are: another driver begins anew
+    crashed: bool = false,                             // the last start of Agon ended in the middle of its first real picture
+    driver: u8[..200] = "",                            // whose notes these are: another driver begins anew, and another Agon too
+    before: u8[..240] = "",                            // the note as it was before this start, or the last one with a result: what is left when somebody leaves too early to know more
 }
 
 fn quality_of(r: const Renderer&) -> Quality { return if r.care.level > 0 { r.low } else { r.quality }; }
@@ -72,8 +75,9 @@ fn care_begin(r: Renderer&, d: const data::Store&, notes: const u8[:]) {
     read_light(d, "weak", r.weak);
     read_light(d, "low", r.low);
     let chip = gfx::device_info();
-    var driver: u8[>..] = [];
-    format(driver, chip.name, "; ");
+    var driver: u8[>..] = "Agon ";
+    core::version(driver);
+    format(driver, "; ", chip.name, "; ");
     gfx::driver(driver);
     r.care.driver.clear();
     for c in driver { if r.care.driver.len < 200 { r.care.driver.push(c); } }
@@ -85,13 +89,23 @@ fn care_begin(r: Renderer&, d: const data::Store&, notes: const u8[:]) {
     if !more || whose != r.care.driver || head.len < 3 { return; }
     let level = (head[0] - '0') as i64;
     if level < 0 || level > 2 { return; }
+    for c in notes { if r.care.before.len < 240 { r.care.before.push(c); } }
     // A first real picture was begun and nothing after it was noted: it took the whole program with it
-    if head[2..] == "begun" { step_down(r, min(level + 1, 2), "The last start ended in the middle of the first picture."); }
+    if head[2..] == "begun" { step_down(r, min(level + 1, 2), "The last start ended in the middle of the first picture.");  r.care.crashed = true; }
     else if level > 0 { step_down(r, level, "This graphics chip gave up on more light before.");  r.care.held = true; }
 }
-fn care_notes(r: const Renderer&, begun: bool) -> u8[>..] {
+fn care_notes(r: Renderer&, begun: bool) -> u8[>..] {
     var out: u8[>..] = [];
     format(out, r.care.level, if begun { " begun\n" } else { " held\n" }, r.care.driver);
+    if !begun { r.care.before.clear(); for c in out { if r.care.before.len < 240 { r.care.before.push(c); } } }
+    return out;
+}
+// Somebody leaves Agon, and Android may end it now: no crash. After some real pictures this chip is known to be good. Before that there is no result, and the note is what it
+// was before: the next start tries the same light again
+fn care_left(r: Renderer&) -> u8[>..] {
+    if r.care.held || r.care.pictures > 5 { return care_notes(r, false); }
+    var out: u8[>..] = [];
+    out.append(r.care.before);
     return out;
 }
 

@@ -28,7 +28,7 @@ export fn agon_boot() -> bool {
     check::prepare(false);                                    // shaders are made one after the other: those behind the pages first, or the page Check this phone waits for all of the land's
     began_at = host::now_ms();  r.lean = true;  world::pages.at_leisure = true;                                        // the first picture waits only for what it needs
     if LAND && r.care.level < 2 && !render::create(r, wide, high) { return false; }
-    if LAND { said = r.care.level; say_step(); }
+    if LAND { said = r.care.level; if said == 2 && r.care.crashed { note_step(false); } say_step(); }
     audio::create(a); build::create(b); reload_all();
     var chip: u8[>..] = []; format(chip, gfx::device_info().name, "; "); gfx::driver(chip); app::chip(g, chip);
     wish = app::open(g);
@@ -37,7 +37,7 @@ export fn agon_boot() -> bool {
 export fn agon_frame_begin() -> bool {
     gfx::frame_begin();                                       // waits for a free slot first, so that the input is fresh
     if gfx::renewals() != renewals { renewals = gfx::renewals(); again(); }
-    lists.events.clear(); host::poll(lists.events); dt = host::frame_time();
+    lists.events.clear(); host::poll(lists.events); dt = host::frame_time();  leaves();
     mods::steps(lists.events, app::shown(g) == app::Page.Mods);                // Back and Esc go through its own pages first
     let asked = app::events(g, lists.events);  if asked != app::Wish.Stay { wish = asked; }
     keys();
@@ -45,7 +45,7 @@ export fn agon_frame_begin() -> bool {
     if app::wants_check(g) != check::is_open() { if check::is_open() { check::close(); } else { check::open(); } }
     if wish == app::Wish.Quit { return false; }
     if app::untested(g) { app::tested(g, gfx::check_self()); }                  // first start, or another driver (§11 rule 9); takes seconds, so before a world begins
-    if wish != app::Wish.Stay { if wish == app::Wish.Save { left_in_peace(); }  follow(); wish = app::Wish.Stay; }
+    if wish != app::Wish.Stay { follow(); wish = app::Wish.Stay; }
     if check::is_open() { return true; }                      // the page Check this phone stands in place of everything else
     net::poll(n, s, host::now_ms());
     ui::begin(u, lists.events, host::screen(), host::safe_insets(), host::scale());
@@ -98,14 +98,15 @@ export fn agon_frame_end() {
     if LAND && render::care_broken(r) { other_step(false); }                  // a shader or an image that this driver cannot make
     let ready = LAND && r.care.level < 2 && made() && app::in_world(g);           // (asked on the start page too: it begins to make them)
     // Without a graphics chip the first picture of the land holds everything up for seconds. So there a page keeps what was behind it before.
-    let covered = app::shown(g) != app::Page.None && render::by_processor();
+    let covered = away || app::shown(g) != app::Page.None && render::by_processor();
     if !w.ready { world::create(w, w.style, w.seed); }        // as prepare_frame does it: whoever asks for places in the world gets an answer, also before the first picture
     w.anchor = view.anchor;
     if LAND && asked && render::make_more(r) { var line: u8[>..] = []; format(line, "land: the last shaders are made, ", round((host::now_ms() - began_at) / 100.0) / 10.0, " s after the program began"); host::log(1, line); }
+    if asks_at == 0.0 && r.care.crashed && app::in_world(g) { asks_at = host::now_ms() + 9000.0; }          // the start before was cut off in its first picture: its log is still here
     if early() {
         let had = r.early.whole;
         if render::early_work(r, r.early, w, view, m.now, if had { 8.0 } else { 60.0 }) && !had { var line: u8[>..] = []; format(line, "land: first drawn by the processor, ", round(host::now_ms() - opened_at), " ms after Start, ", r.early.rays, " rays"); host::log(1, line); }
-        if ready && shows_enough() { begun(); world::prepare_frame(w, view, player::hidden(p, s)); }           // the land near the eye is made, in small pieces, while the coarse one is seen
+        if ready && shows_enough() && !away { begun(); world::prepare_frame(w, view, player::hidden(p, s)); }           // the land near the eye is made, in small pieces, while the coarse one is seen
         render::early_show(r.early, if r.care.level == 2 { 0.0 } else { (line_at() + 70.0) / max(host::screen().h, 1.0) });
     }
     else if ready && !covered && !rests() {
@@ -123,7 +124,7 @@ export fn agon_frame_end() {
     keep();
     if mods::poll() { reload_all(); }                         // files saved, switches used, builds finished
 }
-export fn agon_close() { left_in_peace(); net::leave(n, s); if app::in_world(g) { session::save(s, w, m, c); } app::close(g, filled); host::close_app(); }
+export fn agon_close() { in_peace(); net::leave(n, s); if app::in_world(g) { session::save(s, w, m, c); } app::close(g, filled); host::close_app(); }
 
 fn reload_all() {
     matter::reload(m, d); logic::reload(c, d); world::reload(w, d); session::reload(s, d); player::reload(p, d);
@@ -237,7 +238,7 @@ var asks_at = 0.0;                                            // when; 0: nothin
 fn say_report() {
     if asks_at <= 0.0 || host::now_ms() < asks_at || app::shown(g) != app::Page.None || early() && r.care.level < 2 { return; }
     let all = host::screen();  let wide = min(400.0, all.w - 24.0);
-    if !ui::card(u, core::Rect { x: (all.w - wide) * 0.5, y: line_at(), w: wide, h: 190.0 }, "Send the log?") { asks_at = -1.0; return; }
+    if !ui::card(u, core::Rect { x: (all.w - wide) * 0.5, y: line_at(), w: wide, h: 160.0 }, "Send the log?") { asks_at = -1.0; return; }
     ui::label(u, "It says what your graphics chip can do\nand what it was busy with when something failed.");
     if ui::button(u, "Send it") {
         var both: u8[>..] = [];  var now: u8[>..] = [];
@@ -251,11 +252,16 @@ fn say_report() {
 fn say_step() { var line: u8[>..] = []; render::care_say(r, line); host::log(1, line); }
 var noted: i64 = -1;                                          // if a first picture takes the whole game with it, the next start knows
 fn begun() { if noted != r.care.level && !r.care.held { noted = r.care.level;  note_step(true); } }
-// Somebody closes Agon or looks at another app: if Android ends it now, that was no picture that took the game with it
-fn left_in_peace() {
-    if !LAND || noted < 0 || r.care.held { return; }
-    if r.care.pictures > 5 { note_step(false); } else { host::storage_write("cache/light.txt", ""); }
-    noted = -1;                                               // and the next picture notes its beginning again
+// A phone shows another app. The game runs on, so that nobody loses the host, but nothing of the land is drawn: nobody sees it, and a picture begun now would stand in the notes
+// as one that took the game with it, because Android may end Agon at any moment without a word.
+var away = false;
+fn leaves() {
+    for &e in lists.events { match e { Focus f => if !host::is_pc() { away = !f.focused; if away { in_peace(); } }, _ => {}, } }
+}
+fn in_peace() {                                               // Agon is left or closed: what is noted about a begun picture is no crash
+    if !LAND || noted < 0 { return; }
+    host::storage_write("cache/light.txt", render::care_left(r));
+    noted = -1;                                               // the next picture notes its beginning again
 }
 fn note_step(begun: bool) { host::storage_write("cache/light.txt", render::care_notes(r, begun)); }
 fn other_step(lost: bool) {
