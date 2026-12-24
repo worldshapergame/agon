@@ -31,12 +31,26 @@ struct Sky {                                           // light/: `sky`
     sun_size: f32 = 0.5331,                            // degrees across
 }
 struct Sun {                                           // light/: `sun`
-    up: f32 = 38.0,                                    // degrees above the horizon, where no day runs
+    up: f32 = 38.0,                                    // degrees above the horizon, in pictures without a world's day
     around: f32 = 215.0,                               // degrees around, from +x towards +z
     strength: f32 = 1.0,                               // times the real sun
     color: f32[3] = [1.0; 3],                          // times the real sun's, red, green and blue
 }
 
+// Where the sun of a world stands in a tick, by the world's rules (rules/world.json): it rises in +x, is highest, 60 degrees, towards +z, and sets
+// in -x. This is matter::sun_way of WS4 word for word, whose sensors of light ask there: shadow and sensor have to agree. That function is on WS4's branch and
+// not in the base yet. As soon as it is, frame() asks it, and this one goes. (spectral_test.goose holds numbers that WS4's own code gave.)
+let DAY_LENGTH: f64 = 1200.0;                          // seconds from noon to noon; 0: the sun stands still
+let DAY_START: f64 = 0.35;                             // time of day at tick 0: 0 midnight, 0.5 noon
+fn sun_of_day(length: f64, start: f64, tick: i64) -> f64[3] {
+    var day = start;
+    if length > 0.0 { day += tick / 60.0 / length; }
+    day = day - floor(day);
+    let turn = 6.283185307179586 * (day - 0.25);
+    let high = 0.017453292519943295 * 60.0;
+    let up = core::exact_sin(turn);
+    return [core::exact_cos(turn), up * core::exact_sin(high), up * core::exact_cos(high)];
+}
 fn sun_way(s: const Sun&) -> float3 {
     let up = radians(s.up);
     let turn = radians(s.around);

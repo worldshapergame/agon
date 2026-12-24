@@ -27,6 +27,7 @@ fn main() {
         let rows = sky::SKY[s * 42..(s + 1) * 42];
         r.sun.up = rows[0][0];
         r.sun.around = 25.0;
+        r.follows_day = false;
         r.sky_made = false;
         let view = core::View { .. };
         var ways: float4[>..] = [];

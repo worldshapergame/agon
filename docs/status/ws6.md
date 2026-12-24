@@ -1,6 +1,6 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 01:53 UTC)
+## Handover (read this first; refreshed 2026-12-24, 02:03 UTC)
 
 | Number (all run on 2026-12-23 and 24) | Before this chat's work of the evening | Now |
 | --- | --- | --- |
@@ -49,6 +49,11 @@
       the view from 60 m comes to about 8.3 at most (reckoned: 8.1 and 0.2), just over the limit too.
       The repair is in the door `ws6-tools/land/world.glsl`; nothing in the repository can hold it before `trace.glsl` is there
     - Rays to a low sun run much farther. So **8.2 ms are kept with a high sun only**
+  - **The sun goes as the world's day does** (`render::sun_of_day`): the rule of WS4's `matter::sun_way` word for word, checked against 33 numbers their
+    own code gave (0.0 off). It is a copy for now, because their function is not in the base. When it is: in `render::frame` ask `matter::sun_way(m, m.now)`,
+    and `sun_of_day`, `DAY_LENGTH`, `DAY_START` go. Test pictures keep a fixed sun (`follows_day = false`).
+    A sun that moves does no harm: beside one that stands where it ends, 95 of 100 squares are less than 0.4 to 1.2 % off by day, 2.9 % just before sunset
+    (`picture.py … day <tick> <ticks a frame>`, `ws6-tools/day.py`)
   - Remembered light was broken in large landscapes: only the first 4,096 of 33,000 waiting patches ever got their look. Repaired
   - **Lines of light under water are sharp** (earlier today): 0.980 of them in the right places in still water, 0.912 in moving water (1 is perfect)
 - **Not in these milliseconds:** waiting for memory outside the chip; a view full of water. That one costs 0.5 to 0.9 ms more, so it may go over 8.2

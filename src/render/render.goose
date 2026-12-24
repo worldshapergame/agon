@@ -60,6 +60,7 @@ root struct Renderer {
     began: i64 = 0,                                    // the frame since which pictures are gathered
     last_view: core::View = core::View { .. }, last_exposure: f32 = 0.0, last_jitter: f32[2] = [0.0; 2],
     air_made: bool = false, sky_made: bool = false,    // the tables of the sky are up to date
+    follows_day: bool = true, sun_was: float3 = float3 { 0.0, 0.0, 0.0 },       // the sun goes as the world's day does; where it was when the sky was made
     seconds: f64 = 0.0,
     eye: Eye = Eye { .. },
     metered: u32[..8] = [], unseen: f32 = 0.0,         // readings of the meter that are on their way; seconds since the eye last saw one
@@ -256,7 +257,10 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
     let wide, high = gfx::surface_size();
     if wide as i32 != r.window[0] || high as i32 != r.window[1] { resize(r, wide as i32, high as i32); }     // the window has another shape now
     r.seconds += dt;
-    let sun_to = sun_way(r.sun);
+    // In a world the sun follows the day, as the sensors of light do; pictures of a test have it where they want it
+    let day = sun_of_day(DAY_LENGTH, DAY_START, m.now);
+    let sun_to = if r.follows_day { normalize(float3 { day[0] as f32, day[1] as f32, day[2] as f32 }) } else { sun_way(r.sun) };
+    if dot(sun_to - r.sun_was, sun_to - r.sun_was) > 1.0e-8 { r.sky_made = false; r.sun_was = sun_to; }           // it has moved by more than 0.006 degrees: another sky
     let light = sunlight(r.sky, r.sun, sun_to.y);
     look_around(r, dt);
     // Exposure: what light is multiplied by; in the shaders 1 is 1,000 candela per square metre

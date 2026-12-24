@@ -1,8 +1,9 @@
 // tests/render/picture.goose (WS6): draws one scene with the game's renderer, without a window, and keeps the picture:
-//     picture <file.scene> <width> <height> <frames> <exposure per cd/m2, or 0> <name> [pass <pass> <file.spv>] [walk] [moves] [last <n>]
+//     picture <file.scene> <width> <height> <frames> <exposure per cd/m2, or 0> <name> [pass <pass> <file.spv>] [walk] [moves] [day <tick> <ticks a frame>] [last <n>]
 // <name>.pfm holds the light (XYZ in candela per square metre), <name>.rgba what the screen shows. picture.py builds and runs it.
 // pass: this compiled shader takes the pass's place, as a mod's would. walk: 1.5 m/s ahead, turning by 20 degrees per second,
 // and ending where the scene begins. moves: time goes on, 60 frames a second. last: of the last n frames the light is kept, as <name>-0.pfm and so on.
+// day: the sun goes as in a world and is in the last frame where it stands in that tick; the game has 60 ticks a second.
 // count: says what the paths of sunlight did in the last frame, as caustics_test.goose does for a small picture.
 import core from "../../src/core";     import host from "../../src/host";       import gfx from "../../src/gfx";
 import data from "../../src/data";     import world from "../../src/world";     import solid from "../../src/solid";
@@ -34,10 +35,13 @@ fn main() {
     var step: f32 = 0.0;
     var counts = gfx::Handle { .. };
     var counting = false;
+    var day: f64[2] = [0.0; 2];
+    var by_day = false;
     var counted: u32 = 0;
     for i in 7..a.len {
         if a[i] == "walk" { walks = true; }
         if a[i] == "moves" { step = 1.0 / 60.0; }
+        if a[i] == "day" { by_day = true; day = [number(a[i + 1]), number(a[i + 2])]; }
         if a[i] == "count" { counting = true; counts = gfx::buffer(128); render::use_pipeline(r, "caustics 1", gfx::compute("render/caustics.comp PASS=3")); }
         if a[i] == "last" { last = number(a[i + 1]) as i64; }
         if a[i] == "pass" {
@@ -50,7 +54,8 @@ fn main() {
     }
     let view = scene::load(r, a[1]);
     let w = world::World { .. };
-    let m = matter::Matter { .. };
+    var m = matter::Matter { .. };
+    if by_day { r.follows_day = true; }
     let c = logic::Circuit { .. };
     let reader = numbers::reader(r.outer[0], r.outer[1]);
     var shot: u32 = 0;
@@ -62,6 +67,7 @@ fn main() {
         if i == 3 { made = clock(); }
         if counting { let nothing: u32[32] = [0; 32]; gfx::write_buffer(counts, 0, bytes_of(nothing)); gfx::put(56, counts); }
         let from = if walks { walked(view, i - frames + 1) } else { view };
+        if by_day { m.now = (day[0] - day[1] * (frames - 1 - i)) as! i64; }
         render::frame(r, w, m, c, from, step);
         let keep = i >= frames - last;
         if keep { numbers::ask(reader, r.picture[1 - (r.frame & 1)]); }
