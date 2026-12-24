@@ -1,7 +1,7 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-24, 08:49 UTC. In the base from WS2: the workstream itself (0.0.23, commit `31e3a28`) and the licence texts (0.0.25, commit `194cff6`).
-**Not in the base yet, waiting for the owner's word, both with the base 0.0.27 joined in:**
+Updated: 2026-12-24, 10:15 UTC. In the base from WS2: the workstream itself (0.0.23, commit `31e3a28`) and the licence texts (0.0.25, commit `194cff6`).
+**Not in the base yet, waiting for the owner's word, with the base 0.0.28 joined in (`-inside` still has 0.0.27):**
 
 - `freebuff/6d31ffee3ac72679abf98ae5-inside` (`9a06872`): the compiler inside the game, whole sentences on every page, the page Mods that says what does nothing yet. Its state before the base was joined in is `ab56f7d`.
 - `freebuff/6d31ffee3ac72679abf98ae5-sideways`: all of that, and the pages for a phone held sideways and for Android's keyboard. The steps for landing: "How landings go" below.
@@ -65,8 +65,9 @@ So what a mod changes in the world can be true and still not be visible.
 | Your name and colour: `profile/` | should work | **READ**: `session` and `app` read it |
 | The colours of the sky and the light: `light/` | **only the quality setting** | **READ**: the renderer is not in the app yet (WS6) |
 | Where buttons stand: `ui/` | **only `layout`** | **READ**: the real `ui` is not there yet |
-| New materials, and changing water or iron: `matter/` | **does nothing** | **SEEN**: "there is no material called iron". Nobody reads the folder (WS4) |
-| Pour, heat or build with a material (`pour`, `turn`, `build`) | **does nothing** | **SEEN**: `build` gives the number 0 and nothing stands there; after `pour` the place is empty |
+| New materials, and changing water or iron: `matter/` | **works** (since the base 0.0.28), not visible | **SEEN** (09:59 UTC, on a PC): a mod added "syrup", it got the number 26 and 1,330 kg/m³; a mod made water boil at 353.15 K and not at 373.15; `set_value` made iron 5,000 kg/m³ |
+| Build with a material (`build`), pour (`pour`) | **works** (since the base 0.0.28), not visible | **SEEN** (09:56 and 09:59 UTC, on a PC): a ball of iron of 2 m stood there, the surface was 2.0 m away from its middle, and it was gone after `remove`. Poured water was there a moment later: `look` said water, 293 K, full. **The first `pour` on a device stops the world until the shaders of matter are ready: see "What the base 0.0.28 changes"** |
+| Heat, turn, take, push, charge matter (`heat`, `turn`, `take`, `push`, `charge`) | should work | **READ**: the solver of WS4 has them. Nobody has tried them from a mod |
 | Machines: `parts/`, `place`, `wire`, `on_part` | **does nothing** | **SEEN**: "there is no part called lamp". `logic` is a stand-in |
 | Tools and brushes: `tools/`. Things to place: `builds/` | **does nothing** | **READ**: `build` is a stand-in |
 | Other keys: `controls/`. Other languages: `text/`. Ready worlds: `worlds/` | **does nothing** | **READ**: nobody reads these folders |
@@ -100,6 +101,25 @@ not show the world yet. What mods change in it cannot be seen." `scripts/check_m
 4. In a field that is being typed in, the end is shown.
 
 It is one function, `write_text` in `scripts/standin/ui.goose`, and all pages go through it: `app`, `mods`, `net` and the panels of mods. **WS7: the real `ui` has to keep this rule.** Checked at 07:35 UTC by `tests/mods/lines_test.py`: all 12 pages in windows of 360 x 740 and 740 x 360 points, no text ends with dots.
+
+## What the base 0.0.28 changes
+
+Merged on 2026-12-24 at 09:53 UTC (`c58c7d9`, WS4) into `…-sideways` (`35b1191`) and `…-android10` (`456c2f9`). **No clash at all**, the whole program type-checks, `check_moddable.py --write`: 0 wrong, nothing to renew.
+Tests after it: `python3 scripts/test.py data mods app`: 27 of 27, 346 s (10:06 to 10:12 UTC, on `456c2f9`, no file changed). **Not run again after this merge:** the tests of matter, world, net and session, and the app on a phone.
+
+**What mods can do now, SEEN in the whole game on a PC (09:56 to 10:07 UTC):**
+
+- **Materials have names, 25 of them.** `material("iron")` is a real one, and `value(…, "boil_start")` of water says 373.15 K.
+- **A mod builds with them:** a ball of iron of 2 m stands there (its surface is 2.0 m from its middle), and is gone after `remove`. The note "materials have no names yet" in our test is gone, and 18 checks pass, not 16.
+- **A mod adds its own and changes others:** "syrup" from a file (1,330 kg/m³), water that boils at 80 °C from a file, iron of 5,000 kg/m³ from `set_value`.
+- **A mod pours:** water was there a moment later (`look`: water, 293 K, full).
+- The page Mods no longer says "Does nothing yet: materials", for example in the rows of "hot-springs" and "Geyser". That went by itself.
+
+**What stays as it was:** nobody sees any of it, because the game does not draw the world yet. `look` does not name the material of a shape that `build` made, only of loose matter. WS4 has read in its own code that poured matter finds no ground yet and would fall through the land; nobody has tried it.
+
+**New, for WS4 and WS1: the first pour can stop the game.** The shaders of matter are made in the background from the moment a world opens. A pass whose shader is not ready makes the whole game wait (`pipeline_bind`, `native/vk/vk_pipeline.c`). SEEN on a PC
+without a graphics chip, with the shaders not made before: a mod poured soon after the start, and no tick came for almost 20 s, until the test gave up. That the shaders were the reason is READ, not measured. With the shaders ready it is 0.1 to 0.9 s. How long a real phone needs: nobody knows.
+`world` has `warm()` for this; `matter` needs the same, so that a brush waits and not the game. "Geyser", "Honey" and the template "World code" pour. Mods that only build are not concerned.
 
 ## The keyboard on Android 10
 
@@ -176,14 +196,14 @@ goes with the old APK) and lets `scripts/land.py` take it into the commit (one m
 **The rule: one landing at a time, and only on the owner's word.** The owner looks first that nothing else is landing. A landing takes about 25 minutes (0.0.23: 109 tests in 1,308 s, then the APK). When two run side by side,
 one of them has to stop, and each makes the tests of the other one slower. While one runs, nobody lands and nobody measures on the same computer.
 
-**In the base:** WS3 (0.0.22), WS2 (0.0.23), the new `land.py` (0.0.24), the licence texts (0.0.25), WS1 (0.0.26), WS8 (0.0.27). **The lane now:** WS4, WS6, WS3, then this branch.
+**In the base:** WS3 (0.0.22), WS2 (0.0.23), the new `land.py` (0.0.24), the licence texts (0.0.25), WS1 (0.0.26), WS8 (0.0.27), WS4 (0.0.28). **The lane now:** WS6, WS3, then this branch.
 
 ### The landing of this branch, step by step
 
 There are three branches. `…-inside` is the compiler inside the game with the base 0.0.27. `…-sideways` is `…-inside` and the pages for a phone held sideways and for Android's keyboard. **Land `…-sideways`, or better `…-android10`: that is `…-sideways` and the repair for Android 10.**
 
 1. **Wait for the owner's word.** It comes when nothing else is landing.
-2. **Merge the newest base:** `git fetch https://github.com/worldshapergame/agon freebuff-base`, then `git merge FETCH_HEAD`. Rehearsed on 2026-12-24 with 0.0.27 (`d254057`): no clash. After WS4, WS6 and WS3 it is 0.0.30, if each lands once.
+2. **Merge the newest base:** `git fetch https://github.com/worldshapergame/agon freebuff-base`, then `git merge FETCH_HEAD`. Done on 2026-12-24 with 0.0.27 (`d254057`) and 0.0.28 (`c58c7d9`): no clash. After WS6 and WS3 it is 0.0.30, if each lands once.
 3. **Files that may clash:**
 
    | File | With whom | What to do |
@@ -206,7 +226,7 @@ There are three branches. `…-inside` is the compiler inside the game with the 
    **Rehearsed on the base 0.0.27: 115 of 115 tests passed in one run, 969 s** (2026-12-24, 07:55:59 to 08:12:08 UTC, commit `0c34558`, no file changed before or after, nothing else on the computer).
    A run before it (07:20 to 07:46, on `e276fae`) had 114 of 115: `mods/pages` failed, because its old rule wanted every card as wide as a list, and sideways the lower buttons stand in a narrower column. The rule was changed
    (`f6eba88`), not the game, and the run above is the proof with the new rule. (A run begun at 07:52 was broken off by WS2 after three minutes, without a failure: a file was changed by mistake while it ran.)
-8. **The version:** one more than the base that it lands on. **0.0.31**, if WS4, WS6 and WS3 land once each before; 0.0.28, if it were the next one.
+8. **The version:** one more than the base that it lands on. **0.0.31**, if WS6 and WS3 land once each before; 0.0.29, if it were the next one.
 9. **After it:** put `agonmod-source-v<version>.zip` beside the APK (see above), start exactly this APK on the virtual phone, and look at the page Mods.
 
 **What changed in `scripts/test.py`, so that a landing does not fail by bad luck:**
@@ -307,7 +327,7 @@ Do not start several of the Python tests side by side by hand: two of them build
 - Whether a panel of a mod is folded is forgotten when the game ends.
 - The height of a mod's panel is calculated from the heights in `docs/UI_SPEC.md`, because `ui::card` wants it before the rows are there. Letters are counted, not
   measured: about 28 in one line.
-- `ui/`, `sounds/`, `matter/`, `parts/`, `tools/`, `controls/` and `text/` have no JSON schema: the packages that own them do not read them yet.
+- `ui/`, `sounds/`, `parts/`, `tools/`, `controls/` and `text/` have no JSON schema: the packages that own them do not read them yet.
 - Templates for tools, panels and sounds are missing for the same reason.
 - The schemas were checked with a small checker of our own. No editor was tried.
 
