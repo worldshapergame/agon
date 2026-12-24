@@ -11,13 +11,14 @@ It needs the program with the page and with the real data layer of WS2, else it 
   windows.py --lan           each game in a network of its own, with an address and a cable (tests/net/lan.py): Ben types the address, his cable is out for
                              20 s, he leaves and comes back over a slow line (256 kbit/s) and over lines like radio. Pictures in build/windows/lan
   windows.py --wifi [busy]   both games on a line like the Wi-Fi of a home (lan.py, LINES), or on a worse one. Ben joins Ana, then Ana joins Ben. In both worlds each of them
-                             carves a hole of 2 m into the ground, by a mod: the game has no tool for it yet, and no materials with names to build from (WS4, step 5d). Ana saves; what she saved is opened again. Pictures in build/windows/wifi-…"""
+                             carves 25 holes of 2 m into the ground, 15 calmly and 10 as fast as a finger can, by a mod: the game has no tool for it yet, and no materials with names to build from (WS4, step 5d). Ana saves; what she saved is opened again. Pictures in build/windows/wifi-…"""
 import os
 import re
 import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -224,35 +225,36 @@ def lan():
     print(f'two games, each in its own network: right, no world was another one. Now look at the pictures in {OUT.relative_to(ROOT)}')
 
 
-# Everybody has this mod. A tap on its button carves a ball of 2 m out of the ground, 2 km deep: the host at one place, the guest 20 m beside it. The card says what the world of this device
-# has at both places (agon::surface: metres to the next surface, less than nothing inside the ground).
-PLACE = 'fn place(who: i32) -> agon::Pos { return agon::pos(100.0 + 20.0 * who, -2000.0, 100.0); }\n'
-BUILDS = PLACE + '''
-struct State { edits: i64 = 0 }
-struct Shared { edits: i64 = 0 }
-fn on_tick(s: State&, shared: Shared&) { shared.edits = s.edits; }
+# Everybody has this mod. A tap on its button carves a ball of 2 m out of the ground, 2 km deep: the host in one row, the guest in another one 20 m beside it, every hole 6 m behind the last
+# one. What it says in the log is not what it remembers, it is asked from the world of this device: agon::surface, metres to the next surface, is more than nothing only inside of a hole. (Both files are one program, so place() stands in only one of them.)
+BUILDS = '''
+fn place(who: i32, n: i64) -> agon::Pos { return agon::pos(100.0 + 20.0 * who, -2000.0, 100.0 + 6.0 * n); }
+struct State { holes: i64[2] = [0; 2] }
 fn on_message(s: State&, m: agon::Message) {
-    if m.name == "carve" { agon::carve(agon::Shape.Ball { radius: 2.0 }, place(m.from));  s.edits += 1;  agon::log("a hole by player ", m.from); }
+    if m.name == "carve" && m.from < 2 { agon::carve(agon::Shape.Ball { radius: 2.0 }, place(m.from, s.holes[m.from]));  s.holes[m.from] += 1; }
 }
 '''
 PANEL = '''
-struct Local { told: f64 = 0.0 }
-fn on_ui(l: Local&, ui: agon::Ui&, f: agon::Frame, shared: const Shared&) {
-    let host = agon::surface(place(0));  let guest = agon::surface(place(1));
+fn holes(who: i32) -> i64 { var many = 0;  for n in 0..40 { if agon::surface(place(who, n)) > 0.0 { many += 1; } }  return many; }
+struct Local { told: f64 = 0.0, last: i64 = -1 }
+fn on_ui(l: Local&, ui: agon::Ui&, f: agon::Frame) {
+    let host = holes(0);  let guest = holes(1);
     ui.card("Diggers") {
-        ui.label("Hole of the host: ", if host > 0.0 { "is here" } else { "not yet" });
-        ui.label("Hole of the guest: ", if guest > 0.0 { "is here" } else { "not yet" });
+        ui.label("Holes of the host: ", host);
+        ui.label("Holes of the guest: ", guest);
         if ui.button("Carve a hole") { agon::send("carve"); }
     }
-    if f.seconds - l.told > 0.1 { l.told = f.seconds;  agon::log("sees ", str(shared.edits, " ", host, " ", guest)); }
+    if host * 100 + guest != l.last || f.seconds - l.told > 0.5 { l.told = f.seconds;  l.last = host * 100 + guest;  agon::log("sees ", str(host, " ", guest)); }
 }
 '''
 
 
 def sees(p, after=0):
-    """What the panel of this player says, the newest: (how many holes, metres to the host's place, metres to the guest's)."""
-    found = [m for m in (re.search(r'me\.diggers: sees (-?\d+) (-?[\d.]+) (-?[\d.]+)', x) for x in p.game.lines[after:]) if m]
-    return (int(found[-1][1]), float(found[-1][2]), float(found[-1][3])) if found else None
+    """The holes in the world of this player's device, the newest: (of the host, of the guest)."""
+    for line in reversed(p.game.lines[after:]):
+        if m := re.search(r'me\.diggers: sees (\d+) (\d+)$', line):
+            return int(m[1]), int(m[2])
+    return None
 
 
 def free(p):                                                         # the world is there, and no page: the card of the mod stays under every page
@@ -306,22 +308,59 @@ def visit(host, guest):
           + (f' (without the {question:.1f} s in which the question about mods was answered)' if question else ', no question about mods'), flush=True)
     into_world(host)
     before = sees(host)
-    assert before and before[1] < 0 and before[2] < 0, f'nothing is carved yet: {before}'
-    for who, place in (host, 1), (guest, 2):
-        lines = len(host.game.lines), len(guest.game.lines)
-        begun, took = finger(who, 'Carve a hole'), {}
+    assert before == (0, 0), f'nothing is carved yet: {before}'
+    since = {p.name: len(p.game.lines) for p in (host, guest)}
+
+    # One after the other, 30 times: how long until an edit is in the own world, and in the world of the other one.
+    own, other = [], []
+    for n in range(30):
+        who, friend = (host, guest) if n % 2 == 0 else (guest, host)
+        begun, want, took = finger(who, 'Carve a hole'), (n // 2 + 1, (n + 1) // 2), {}
         while len(took) < 2:
-            assert time.time() < begun + 30, f'the hole of {who.name}: host {sees(host)}, guest {sees(guest)}'
-            for p, line in (host, lines[0]), (guest, lines[1]):
-                if p.name not in took and (now := sees(p, line)) and now[place] > 0:
+            assert time.time() < begun + 30, f'edit {n + 1}, by {who.name}: {host.name} sees {sees(host)}, {guest.name} sees {sees(guest)}, it should be {want}'
+            for p in host, guest:
+                if p.name not in took and sees(p) == want:
                     took[p.name] = time.time() - begun
-            time.sleep(0.01)
-        print(f'{who.name} carves a hole: in the world of {host.name} after {took[host.name] * 1000:.0f} ms, of {guest.name} after {took[guest.name] * 1000:.0f} ms', flush=True)
-    time.sleep(0.5)
-    a, b = sees(host), sees(guest)
-    assert a == b and a[0] == 2 and abs(a[1] - 2) < 0.1 and abs(a[2] - 2) < 0.1, f'both worlds have both holes: {a} and {b}'
-    host.picture(f'{guest.name}-4-host-both-holes')
-    guest.picture(f'{guest.name}-5-guest-both-holes')
+            time.sleep(0.005)
+        own.append(took[who.name] * 1000)
+        other.append(took[friend.name] * 1000)
+        time.sleep(0.3)
+    middle = lambda x: sorted(x)[len(x) // 2]
+    print(f'30 edits one after the other: in the own world after {middle(own):.0f} ms (longest {max(own):.0f}), in the world of the other one after {middle(other):.0f} ms (longest {max(other):.0f})', flush=True)
+
+    # Both at the same time, ten taps each, as fast as a finger can.
+    def hurry(p):
+        x, y = p.game.find('Carve a hole')
+        p.game.move(x, y)
+        for _ in range(10):
+            p.game.screen.button(1, True)
+            time.sleep(0.07)
+            p.game.release()
+            up[p.name] = time.time()
+            time.sleep(0.07)
+    up, start = {}, time.time()
+    fingers = [threading.Thread(target=hurry, args=(p,)) for p in (host, guest)]
+    for f in fingers:
+        f.start()
+    seen, changed, behind = {}, {}, 0
+    while time.time() < start + 40:
+        for p in host, guest:
+            if (now := sees(p)) != seen.get(p.name):
+                seen[p.name], changed[p.name] = now, time.time()
+        behind = max(behind, abs(sum(seen[host.name]) - sum(seen[guest.name])))
+        if not any(f.is_alive() for f in fingers) and seen[host.name] == seen[guest.name] and time.time() > max(changed.values()) + 2.0:
+            break
+        time.sleep(0.005)
+    last = max(up.values())
+    print(f'10 fast taps by both at the same time, {last - start:.1f} s: {host.name} sees {seen[host.name]}, {guest.name} sees {seen[guest.name]} holes; while tapping one was up to {behind} holes behind; '
+          f'after the last tap everything had settled for {host.name} after {max(0, changed[host.name] - last) * 1000:.0f} ms, for {guest.name} after {max(0, changed[guest.name] - last) * 1000:.0f} ms', flush=True)
+    assert seen[host.name] == seen[guest.name], f'the two worlds are not the same 40 s after the fast edits: {seen}'
+    assert seen[host.name] == (25, 25), f'taps were lost, by the game or on the way: {seen}, it should be (25, 25)'
+    said = {p.name: [x for x in p.game.lines[since[p.name]:] if not re.search('\t|buttons:|sees |speed of', x)] for p in (host, guest)}
+    print(f'what the games said meanwhile: {said}', flush=True)
+    assert not [x for all_ in said.values() for x in all_ if re.search('No answer|connection|another one here', x)], 'the connection was lost for a while, or the worlds differed'
+    host.picture(f'{guest.name}-4-host-all-holes')
+    guest.picture(f'{guest.name}-5-guest-all-holes')
     host.page('Play together')
     guest.page('Play together')
     host.wait(lambda: host.has(guest.name), 'the guest in the list')
@@ -376,7 +415,8 @@ def wifi():
     time.sleep(1)
     kept = OUT / 'saved.agon'
     shutil.copy(file, kept)
-    print(f'ana has saved: {kept.stat().st_size} bytes')
+    had = sees(ana)
+    print(f'ana has saved: {kept.stat().st_size} bytes, with {had} holes')
     into_world(ana)
     ben.tap('Leave')
     ben.wait(lambda: not ben.has('Leave'), 'the end of the visit')
@@ -397,10 +437,10 @@ def wifi():
     ana.wait(lambda: free(ana) and sees(ana), 'her world', 60)
     time.sleep(1)
     again = sees(ana)
-    assert again[0] == 2 and again[1] > 0 and again[2] > 0, f'the saved world has both holes: {again}'
+    assert again == had, f'the saved world has all holes: {again}, it had {had}'
     ana.picture('9-saved-world-opened-again')
     ana.close()
-    print(f'the saved world, opened again: both holes are there, {again}. Now look at the pictures in {OUT.relative_to(ROOT)}')
+    print(f'the saved world, opened again: all holes are there, {again}. Now look at the pictures in {OUT.relative_to(ROOT)}')
 
 
 # The mod of Ana. Its number lies in State, so only a device that runs the world code can go on with it.
