@@ -4,6 +4,8 @@ package com.brainiac.agon;
 
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.net.ConnectivityManager;
@@ -12,12 +14,19 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
 import android.window.OnBackInvokedDispatcher;
 
 import org.libsdl.app.SDLActivity;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
 
 public class AgonActivity extends SDLActivity {
     private static native void nativeNetwork(int kind);          // 0 none, 1 Wi-Fi, 2 mobile, 3 cable
@@ -116,6 +125,28 @@ public class AgonActivity extends SDLActivity {
         send.setClipData(ClipData.newRawUri(null, address));     // so that the right to read it goes along
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         activity.runOnUiThread(() -> activity.startActivity(Intent.createChooser(send, null)));
+    }
+
+    // A copy of the file into the phone's Downloads folder. No permission is needed for that, because the new file belongs to Agon.
+    // `as`: its name there; if that is taken, Android puts a number behind it.
+    static boolean download(String path, String as, String mime) {
+        ContentResolver files = mSingleton.getContentResolver();
+        ContentValues about = new ContentValues();
+        about.put(MediaStore.MediaColumns.DISPLAY_NAME, as);
+        about.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+        about.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+        about.put(MediaStore.MediaColumns.IS_PENDING, 1);        // nobody sees it before it is whole
+        Uri to = files.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, about);
+        if (to == null) return false;
+        try (OutputStream out = files.openOutputStream(to)) {
+            Files.copy(new File(path).toPath(), out);
+        } catch (IOException | RuntimeException e) {
+            files.delete(to, null, null);
+            return false;
+        }
+        about.clear();
+        about.put(MediaStore.MediaColumns.IS_PENDING, 0);
+        return files.update(to, about, null, null) == 1;
     }
 
     static void leave() {                                        // Back in the menu: the home screen, and the game stays where it is

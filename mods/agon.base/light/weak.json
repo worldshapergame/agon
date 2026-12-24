@@ -28,6 +28,9 @@
       "lists": 1024,
       "pages": 250,                 // and so many are made in one picture
       "blocks": 64,
+      "settle": 10,                 // but only so many seconds after all its shaders are made: the first start is slow on every chip
+      "software": 0,                // 1: a driver without a graphics chip is judged too, for tests
+      "plain": 0,                   // 1: a plain picture without any followed light, from the next start on
       "report": 0,                  // so many seconds after the first real picture a card offers to send the log. 0: only if the chip gave up
     },
   },

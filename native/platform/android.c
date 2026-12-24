@@ -41,6 +41,18 @@ void android_share(const char *name, const char *mime) {
     (*env)->DeleteLocalRef(env, p); (*env)->DeleteLocalRef(env, t); (*env)->DeleteLocalRef(env, c);
 }
 
+bool android_download(const char *path, const char *as, const char *mime) {
+    JNIEnv *env = SDL_GetAndroidJNIEnv();
+    jclass c = activity(env);
+    jmethodID m = (*env)->GetStaticMethodID(env, c, "download", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z");
+    jstring p = (*env)->NewStringUTF(env, path), a = (*env)->NewStringUTF(env, as), t = (*env)->NewStringUTF(env, mime);
+    bool worked = m && (*env)->CallStaticBooleanMethod(env, c, m, p, a, t);
+    if ((*env)->ExceptionCheck(env)) worked = false;
+    calm(env, "download");
+    (*env)->DeleteLocalRef(env, p); (*env)->DeleteLocalRef(env, a); (*env)->DeleteLocalRef(env, t); (*env)->DeleteLocalRef(env, c);
+    return worked;
+}
+
 void android_leave(void) {
     JNIEnv *env = SDL_GetAndroidJNIEnv();
     jclass c = activity(env);
@@ -118,6 +130,7 @@ void host_device_name(Out out) {
 
 void android_haptic(float strength) { (void)strength; }
 void android_share(const char *name, const char *mime) { (void)name; (void)mime; }
+bool android_download(const char *path, const char *as, const char *mime) { (void)path; (void)as; (void)mime; return false; }
 void android_finish(void) {}
 void android_rate(void *window, float hz) { (void)window; (void)hz; }
 void android_program(const char *name, char *out, size_t room) { (void)name; if (room) out[0] = 0; }

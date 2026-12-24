@@ -21,6 +21,9 @@ struct Weak {                                          // light/: `weak`
     slow_pictures: i32 = 30,                           // so many times one after the other goes over to `low`; 0: never
     bricks: i32 = 16384, lists: i32 = 1024,            // the land near the eye, with `low`: ready pieces, and lists of them
     pages: i32 = 250, blocks: i32 = 64,                // and so much of it is made in a picture
+    settle: f32 = 10.0,                                // slow pictures count only so many seconds after the last shader was made and the land near the eye was looked at
+    software: i32 = 0,                                 // 1: a driver without a graphics chip is judged by its speed too; for tests, it is always slow
+    plain: i32 = 0,                                    // 1: the plain picture instead of the light (plain.goose); counts from the next start of Agon on
     report: f32 = 0.0,                                 // so many seconds after the first real picture a card offers to send the log; 0: only if the chip gave up
 }
 fn describe(s: const Weak&, name: const u8[:]) -> data::Field {
@@ -36,6 +39,9 @@ fn describe(s: const Weak&, name: const u8[:]) -> data::Field {
     if name == "lists" { return many(256.0, 16384.0, "Weak chips", "So many lists of them"); }
     if name == "pages" { return many(16.0, 16000.0, "Weak chips", "So many pieces are made in a picture with `low`"); }
     if name == "report" { return field(data::Unit.Second, 0.0, 100000.0, "Weak chips", "So long after the first real picture a card offers to send the log; 0: only if the chip gave up"); }
+    if name == "settle" { return field(data::Unit.Second, 0.0, 100000.0, "Weak chips", "Slow pictures count only so long after all shaders are made: a cold start is slow on every chip"); }
+    if name == "software" { return field(data::Unit.None, 0.0, 1.0, "Weak chips", "1: a driver without a graphics chip is judged by its speed too; for tests"); }
+    if name == "plain" { return field(data::Unit.None, 0.0, 1.0, "Weak chips", "1: a plain picture without any followed light, from the next start of Agon on"); }
     if name == "blocks" { return many(8.0, 4000.0, "Weak chips", "So many lists are made in a picture with `low`"); }
     return data::Field { .. };
 }
@@ -45,6 +51,8 @@ struct Care {
     why: u8[..160] = "",                               // in plain words, for the player and the log
     shown: i64 = 0, waiting: f32 = 0.0,                // real pictures since the chip was opened; milliseconds of work that were recorded and not handed over yet
     pictures: i64 = 0, slow: i64 = 0,                  // real pictures at this step, and how many of the last ones were slow
+    ready_at: f64 = 0.0, warm: bool = false,           // when nothing was left to make, in milliseconds; 0: not yet. warm: `settle` seconds after that
+    cold: i64 = 0,                                     // so many slow pictures came before: they do not count
     worked: f32 = 0.0,                                 // milliseconds of the chip for them
     held: bool = false,                                // this chip has drawn enough of them
     crashed: bool = false,                             // the last start of Agon ended in the middle of its first real picture
@@ -77,6 +85,7 @@ fn care_begin(r: Renderer&, d: const data::Store&, notes: const u8[:]) {
     let chip = gfx::device_info();
     var driver: u8[>..] = "Agon ";
     core::version(driver);
+    if r.weak.plain > 0 { format(driver, " plain"); }                 // what is known about the plain picture says nothing about the light
     format(driver, "; ", chip.name, "; ");
     gfx::driver(driver);
     r.care.driver.clear();
@@ -134,12 +143,21 @@ fn care_broken(r: Renderer&) -> bool {
 }
 // Enough real pictures were seen
 fn can_do(r: const Renderer&) -> bool { return r.care.pictures >= r.weak.good_pictures || (r.care.pictures > 5 && r.care.worked >= r.weak.good_ms); }
+// Is the game warm: no shader is left to make, the land near the eye was looked at for the first time (`known`), and `settle` seconds have passed since. Before that every chip is slow, and
+// that says nothing about it. `now`: milliseconds. True once, when it gets warm
+fn care_warm(r: Renderer&, known: bool, now: f64) -> bool {
+    if !known || r.lean && quality_of(r).extras > 0 || !warm(r) || !world::warm() { r.care.ready_at = 0.0;  r.care.warm = false;  return false; }
+    if r.care.ready_at == 0.0 { r.care.ready_at = now; }
+    if r.care.warm || now - r.care.ready_at < 1000.0 * r.weak.settle { return false; }
+    r.care.warm = true;
+    return true;
+}
 // After each real picture; `ms`: what the chip needed for one. 1: from now on it is known that this chip can do it, 2: it was too slow too often and went one step down
 fn care_picture(r: Renderer&, ms: f32) -> i64 {
     r.care.pictures += 1;
     r.care.shown += 1;
-    r.care.slow = if ms > r.weak.slow_ms { r.care.slow + 1 } else { 0 };
-    if r.care.level == 0 && r.weak.slow_pictures > 0 && r.care.slow >= r.weak.slow_pictures && !by_processor() { step_down(r, 1, "The full light is too slow on this graphics chip."); return 2; }
+    if ms <= r.weak.slow_ms { r.care.slow = 0; } else if r.care.warm { r.care.slow += 1; } else { r.care.cold += 1; }
+    if r.care.level == 0 && r.weak.slow_pictures > 0 && r.care.slow >= r.weak.slow_pictures && (r.weak.software > 0 || !by_processor()) { step_down(r, 1, "The full light is too slow on this graphics chip."); return 2; }
     if ms > 0.0 { r.care.worked += ms; }
     if r.care.held || !can_do(r) { return 0; }
     r.care.held = true;
@@ -153,7 +171,32 @@ fn care_say(r: const Renderer&, out: u8[>..]&) {
     let l = &world::pages.limits;
     format(out, "land: step ", r.care.level, [" (the whole light)", " (less of everything)", " (drawn by the processor)"][r.care.level]);
     if r.care.why.len > 0 { format(out, ": ", r.care.why); }
+    if r.plain.on { format(out, " The plain picture, ", r.outer[0], " x ", r.outer[1], ", no light is followed; land: ", l.bricks, " pieces, ", l.pages, " in a picture");  return; }
     format(out, " Picture ", r.outer[0], " x ", r.outer[1], ", light followed for ", r.inner[0], " x ", r.inner[1], ", ", (r.bytes as i64 + outer * 8 + inner * 58) / 1048576, " MB; land: ", l.bricks, " pieces, ", l.pages, " in a picture");
+}
+
+// How the game runs, for the log of a test build: each 10 seconds how many pictures, the longest wait for one, and what the chip did in a picture, the longest pieces of work first
+struct Pace { since: f64 = 0.0, last: f64 = 0.0, longest: f64 = 0.0, pictures: i64 = 0, chip: f64 = 0.0 }
+fn care_pace(r: const Renderer&, p: Pace&, now: f64, out: u8[>..]&) -> bool {
+    if p.since == 0.0 || now - p.last > 5000.0 { p = Pace { since: now, last: now };  return false; }          // the first picture, or nothing was shown for a while
+    var times: gfx::PassTime[>..] = [];
+    gfx::times(times);
+    var all: f64 = 0.0;
+    for &t in times { all += t.ms; }
+    p.longest = max(p.longest, now - p.last);
+    p.last = now;  p.pictures += 1;  p.chip += all;
+    if now - p.since < 10000.0 { return false; }
+    fn tenth(v: f64) -> f64 { return round(v * 10.0) / 10.0; }
+    format(out, "pace: ", tenth(p.pictures * 1000.0 / (now - p.since)), " pictures a second, the longest wait ", round(p.longest), " ms; the chip ", tenth(p.chip / p.pictures), " ms for one of ", r.outer[0], " x ", r.outer[1], "; now");
+    for n in 0..8 {
+        var most: i64 = -1;
+        for &t, i in times { if t.ms >= 0.05 && (most < 0 || t.ms > times[most].ms) { most = i; } }
+        if most < 0 { break; }
+        format(out, if n > 0 { ", " } else { " " }, times[most].name, " ", tenth(times[most].ms));
+        times[most].ms = 0.0;
+    }
+    p = Pace { since: now, last: now };
+    return true;
 }
 
 // How much of the land near the eye is kept, for this chip: a brick takes 9 x 9 x 9 cells of 2 bytes in one cube, and 64 words in one buffer beside it
