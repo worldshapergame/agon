@@ -59,7 +59,8 @@ root struct Net {
     differed: i64 = 0, repairs: f64[5] = [0.0; 5],                          // guest: when the last five differences were found
 
     // the host goes away, somebody comes back: heir.goose
-    family: Heir[16] = [Heir { .. }; 16], secret: u8[16] = [0; 16], has_secret: bool = false, telling: u8[>..] = [], told_ms: f64 = -1.0,
+    family: Heir[16] = [Heir { .. }; 16], secret: u8[16] = [0; 16], has_secret: bool = false, telling: u8[>..] = [], told_ms: f64 = -1.0, host_tick: i64 = 0,       // host_tick: guest: the newest tick of the host, as it says itself four times a second
+   
     host_slot: i64 = -1, seen_host: u8 = 0, said_goodbye: bool = false, lost_ms: f64 = 0.0, listens: bool = false, refused: i32 = 0, calling: i64 = -1, waits_for_call: bool = false,       // guest: whose guest; who is called. listens, refused: `is_gone`
     gathering: bool = false, gather_until: f64 = 0.0, missing: u32 = 0, missing_until: f64 = 0.0, steps_down: f64 = -1.0,                          // the next host: who has not come yet
 
@@ -88,7 +89,7 @@ fn clean(n: Net&) {
     n.their_list.clear();  n.has_list = false;  n.answered = false;  n.owes_ready = false;  n.wants_out = false;  n.blobs.clear();  n.kept.clear();  n.asks.clear();
     n.differed = 0;  for &x in n.repairs { x = 0.0; }
     for &x in n.family { x = Heir { .. }; }
-    n.has_secret = false;  n.telling.clear();  n.told_ms = -1.0;  n.host_slot = -1;  n.said_goodbye = false;  n.calling = -1;  n.waits_for_call = false;
+    n.has_secret = false;  n.telling.clear();  n.told_ms = -1.0;  n.host_tick = 0;  n.host_slot = -1;  n.said_goodbye = false;  n.calling = -1;  n.waits_for_call = false;
     n.gathering = false;  n.missing = 0;  n.steps_down = -1.0;
     n.next_list = 0;  n.age = 0;  n.leaving = 0;  n.heap_limit = 4194304;  n.addresses.clear();  n.question = 0;
     listen(n, false);
@@ -333,6 +334,11 @@ fn flush_peer(n: Net&, s: session::Session&, i: i64) {
         n.text.clear();
         let number = p.number + 1;
         if k == 0 { put_answer(n.text, p, now);  p.unanswered = 0; }
+        if k == 0 && n.hosting && p.follows && now - p.tick_said >= 250.0 {      // so that a guest knows how far it is behind, also while the lists are still on their way
+            n.text.push(4);
+            session::put_whole(n.text, max(s.tick, 0) as! u64);
+            p.tick_said = now;
+        }
         if k == 0 && due && p.follows || room_for_lists {
             var parts: Part[..32] = [];
             var used = n.text.len;
@@ -429,6 +435,7 @@ fn data_in(n: Net&, s: session::Session&, from: const Address&, connection: u64,
     let p .= n.peers[i];
     let q = whole_number(p, low);
     if q <= 0 || has_seen(p, q) { return; }
+    let is_newest = q > p.newest;
     n.plain.clear();
     if !c_unlock(p.key_in, if n.hosting { 0 } else { 1 }, q, bytes[..HEAD], bytes[HEAD..], n.plain) { return; }       // not from the other side
     p.bytes_in += bytes.len + 28;
@@ -441,6 +448,12 @@ fn data_in(n: Net&, s: session::Session&, from: const Address&, connection: u64,
         let what, more = binary::read_u8(r);
         if !more { break; }
         if what == 3 { if !get_answer(n.heap, p, r, n.now) { nonsense(n, s, i);  return; }  continue; }
+        if what == 4 {
+            let tick, fine = session::get_whole(r);
+            if !fine || n.hosting || tick > 1 << 60 { nonsense(n, s, i);  return; }
+            if is_newest { n.host_tick = tick as! i64; }
+            continue;
+        }
         let place, a = session::get_whole(r);
         let size, b = session::get_whole(r);
         if (what != 1 && what != 2) || !a || !b || size > (n.plain.len - r.pos) as! u64 || place > 1 << 60 { nonsense(n, s, i);  return; }
@@ -500,6 +513,12 @@ fn lists_begin(n: Net&, bytes: const u8[:]) -> bool {                       // t
     n.next_list = tick;
     n.age = age;
     return true;
+}
+// Guest: how many seconds of the world this device is behind the host: what has arrived and has not run yet, or what the host says itself. Less than half a second is the way of the packets.
+fn behind(n: const Net&, s: const session::Session&) -> f64 {
+    if n.hosting || n.state != State.In { return 0.0; }
+    let told = (n.host_tick - s.tick) / 60.0;
+    return max(session::behind(s), if told > 0.5 { told } else { 0.0 });
 }
 // How late the newest list is, compared with the others: from that the session makes its reserve.
 fn punctual(n: Net&, s: session::Session&, t: i64) {

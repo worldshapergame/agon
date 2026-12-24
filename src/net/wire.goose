@@ -25,7 +25,7 @@ extern fn c_mix(key: const u8[:], text: const u8[:], out: Mix&) = "net_mix";
 extern fn c_lock(key: const core::Hash&, direction: u8, number: i64, head: const u8[:], text: const u8[:], out: u8[>..]&) = "net_lock";
 extern fn c_unlock(key: const core::Hash&, direction: u8, number: i64, head: const u8[:], locked: const u8[:], out: u8[>..]&) -> bool = "net_unlock";
 
-let VERSION: u8 = 3;                    // of everything in this package; other versions do not understand each other
+let VERSION: u8 = 4;                    // of everything in this package; other versions do not understand each other
 let MOST_PACKET = 1200;                 // bytes, so that no router ever splits one
 let HEAD = 13;                          // kind and version, connection, packet number
 let TAG = 16;

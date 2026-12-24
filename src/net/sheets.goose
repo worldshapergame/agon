@@ -137,7 +137,7 @@ fn silent_line(n: Net&, s: const session::Session&) {
 fn late_line(n: Net&, s: const session::Session&) {
     let p .= n.sheet;
     if n.hosting || n.state != State.In || s.worlds == 0 || p.silent > 0 { p.late = false;  p.late_since = -1.0;  return; }
-    let far = session::behind(s);
+    let far = behind(n, s);
     if far < (if p.late { 1.0 } else { 2.0 }) {
         if p.late { p.late = false;  tell(n, "You have caught up again"); }
         p.late_since = -1.0;
@@ -514,7 +514,7 @@ fn let_in(u: const ui::Ui&, x: const Question&, out: u8[>..]&) {
 fn describe(n: const Net&, s: const session::Session&, u: const ui::Ui&, x: const session::Person&, out: u8[>..]&) {      // "Ana", and below it "builds, 12 ms"
     format(out, shown_name(x), "\n", if x.hosting { ui::tr(u, "host") } else { ui::tr(u, role_word(x.right)) });
     if x.hosting && x.right != session::Right.Owner { format(out, ", ", ui::tr(u, role_word(x.right))); }
-    if x.who.slot == session::me(s).slot { format(out, ", ", ui::tr(u, "you"));  let far = session::behind(s);  if far >= 1.0 { format(out, ", ", (far + 0.5) as! i32, " ", ui::tr(u, "s behind")); } }
+    if x.who.slot == session::me(s).slot { format(out, ", ", ui::tr(u, "you"));  let far = behind(n, s);  if far >= 1.0 { format(out, ", ", (far + 0.5) as! i32, " ", ui::tr(u, "s behind")); } }
     for &p in n.peers { if n.hosting && p.stage != Stage.Free && p.who.slot == x.who.slot { format(out, ", ");  how_far(n, u, p, out); } }
     if !n.hosting && x.hosting { format(out, ", ");  how_far(n, u, n.peers[0], out); }
 }

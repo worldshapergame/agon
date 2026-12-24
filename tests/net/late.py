@@ -3,8 +3,8 @@
 A mod of the host counts its ticks, both screens write the number down twice a second, and this script notes when each line comes. The delay: how long ago the computer had the number that the phone shows now.
 
   1. the phone joins, 40 s pass                       the delay has to stay under 2 s (the first picture of the land may hold everything up; it is measured apart)
-  2. the phone's game is stopped for 6 s and goes on  the delay has to be under 2 s again soon
-  3. matter is poured until it is too much            the phone cannot keep up, and the player has to read it: picture in build/mod/test/late
+  2. the phone's game is stopped for 15 s and goes on the delay has to be under 2 s again soon, and the player has to read how far it is: pictures in build/mod/test/late
+  3. ten balls of sand are poured, one after the other the phone has to keep pace with the computer
 
 Not one of the tests that always run. First: python3 tools/phone.py on android-16. Afterwards: python3 tools/phone.py off
   late.py --pour      also part 3
@@ -26,6 +26,7 @@ import whole_together_test as two
 import whole_test as whole
 
 OUT = whole.steps.BUILD / 'mod/test/late'
+STOP = 15                                                           # seconds
 WORLD = '''
 struct State { n: i64 = 0, high: f64 = 0.0, sent: i64 = 0 }
 struct Shared { n: i64 = 0 }
@@ -147,9 +148,9 @@ def main():
         for x in pictures(ben):
             print('    log of the phone:', x[:150])
         pid = game.device.shell(f'pidof {on_phone.phone.APP}').split()[0]
-        game.device.shell(f'kill -STOP {pid}; sleep 6; kill -CONT {pid}')
+        game.device.shell(f'kill -STOP {pid}; sleep {STOP}; kill -CONT {pid}')
         begun = time.time()
-        print('  2. stopped for 6 s. The delay every second afterwards:', flush=True)
+        print(f'  2. stopped for {STOP} s. The delay every second afterwards:', flush=True)
         print('    ' + row(watch(clock, ben, 12, 'stopped')), flush=True)
         late = [x for x in first[-20:] if x is not None and x >= 2.0]
         if '--pour' in sys.argv:
@@ -157,15 +158,23 @@ def main():
             while not ana.has('Say hello'):                         # the page Play together covers the button of the mod
                 ana.game.key('Escape')
                 time.sleep(0.7)
-            for k in range(12):
-                ana.game.tap('Say hello')
-                got = watch(clock, ben, 5, f'pour{k + 1}')
-                x = [y for y in clock.seen['ana'] if y[0] > time.time() - 5]
-                print(f'    {k + 1} balls: the delay {row(got)}; the computer does {(x[-1][1] - x[0][1]) / max(x[-1][0] - x[0][0], 0.1):.0f} ticks a second', flush=True)
-                if got and got[-1] and got[-1] > 8:
+            ana.game.tap('Say hello')                               # the first ball: both devices make the shaders of matter now, which holds a driver without a chip up for up to a minute
+            begun = time.time()
+            time.sleep(3)
+            fresh = lambda name: clock.seen[name][-1][0] > time.time() - 1.0
+            while not (fresh('ana') and fresh('ben')) and time.time() < begun + 150:
+                time.sleep(0.2)
+            told = [x for x in ben.game.lines if 'behind the others' in x]
+            print(f'    the first ball: both draw again after {time.time() - begun:.0f} s, the phone is {row([clock.delay()])} s behind and has said: {told[-1:]}', flush=True)
+            for k in range(10):
+                got = watch(clock, ben, 8, f'pour{k + 1}')
+                x = [y for y in clock.seen['ana'] if y[0] > time.time() - 8]
+                z = [y for y in clock.seen['ben'] if y[0] > time.time() - 8]
+                speed = [f'{(y[-1][1] - y[0][1]) / (y[-1][0] - y[0][0]):.0f}' if len(y) > 1 else '?' for y in (x, z)]
+                print(f'    {k + 1} balls: the delay {row(got)}; ticks a second: computer {speed[0]}, phone {speed[1]}', flush=True)
+                if any('too slow for this world' in line for line in ben.game.lines):
                     break
-            print('    12 s more: ' + row(watch(clock, ben, 12, 'heavy')), flush=True)
-            ben.picture('late')
+                ana.game.tap('Say hello')
         clock.on = False
         for x in ben.game.lines:
             if 'longest piece' in x or 'behind the others' in x or 'You have caught up' in x:

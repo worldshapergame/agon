@@ -209,13 +209,16 @@ fn ::main() {
     pair::cut = false;
     for i in 0..600 { if has(lg.news, "The connection is back|") { break; }  frames(1); }
     must(has(lg.news, "The connection is back|"), "the guest is told that it goes on");
+    frames(15);                                                             // the lists come one after the other, but the host has said its tick: the guest knows at once how far behind it is
+    let knows = net::behind(pair::g, pair::s2);  let really = (pair::s.tick - pair::s2.tick) / 60.0;
+    must(really > 5.0 && abs(knows - really) < 0.6, str("the guest knows that it is ", really, " s behind: ", knows));
     frames(60);
     must(pair::s2.worlds == 1 && pair::wrong == 0 && person_row(lh, pair::h, uh, pair::s, "Ana", "builds, "), "the same world goes on");
     print("cut for 20 s: \"", lg.news, "\"");
     lg.news = "";
 
     // The guest's device is too slow for the world: no tick gets done for 13 seconds, while everything arrives. It is told so with the seconds, again and again, and sees it beside its own name.
-    for i in 0..600 { if session::behind(pair::s2) <= 0.0 { break; }  frames(1); }                // what has come in after the cut is done first
+    for i in 0..600 { if net::behind(pair::g, pair::s2) <= 0.0 { break; }  frames(1); }                // what has come in after the cut is done first
     frames(5);  lg.news = "";
     pair::stuck = true;
     frames(110);
@@ -230,7 +233,7 @@ fn ::main() {
     lg.news = "";
     pair::stuck = false;
     var frames_back = 0;
-    while session::behind(pair::s2) >= 1.0 && frames_back < 600 { frames(1);  frames_back += 1; }
+    while net::behind(pair::g, pair::s2) >= 1.0 && frames_back < 600 { frames(1);  frames_back += 1; }
     frames(3);
     must(has(lg.news, "You have caught up again|"), str("the guest is told that it is over: ", lg.news));
     frames(120);

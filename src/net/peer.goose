@@ -23,7 +23,8 @@ struct Peer {
     orders_in: Inflow = Inflow { .. }, parcels_in: Inflow = Inflow { .. }, orders: Orders = Orders { .. }, parcels: Outflow = Outflow { .. },
     owes_list: bool = false, list: core::Hash = core::Hash { .. }, set: u64 = 0,         // host: must still tell its list of mods; which list this guest has prepared, and its world hash
     stand: session::Stand = session::Stand { .. }, waits: bool = false, gave: bool = false, told: u64 = 0,       // host: how far this guest is; it waits for its place; was asked for its lists; which family it knows
-    follows: bool = false, trail: session::Trail = session::Trail { .. },         // host: gets the lists now
+    follows: bool = false, tick_said: f64 = -1.0e9,                               // tick_said: host: when it said last which tick is its newest
+    trail: session::Trail = session::Trail { .. },         // host: gets the lists now
     // the line
     rtt: f64 = 100.0, patience: f64 = 8.0, least: f64 = 10000.0, least_before: f64 = 10000.0, least_since: f64 = 0.0,        // patience: so much later than usual a packet may come, before it counts as lost; the shortest round trip of the last 10 to 20 seconds
     window: f64 = 32768.0, on_way: i64 = 0, doubling: bool = true, was_full: bool = false,

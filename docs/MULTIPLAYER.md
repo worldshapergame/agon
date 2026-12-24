@@ -330,7 +330,7 @@ and `src/net/` (everything else, in Goose).
 | `INPUT` | guest → host | own commands with sequence numbers | repeated until confirmed |
 | `ACK` | both | newest tick or input received, bit list of the last 64 packets, time stamps | each packet |
 | `STREAM` | both | piece of an ordered, reliable stream: join data, regions, mods, `State`, repairs | resent if lost, paced |
-| `NOTE` | both | names, connection quality, "too slow" | newest wins |
+| `NOTE` | host → guest | its newest tick, four times a second, so that a guest knows how far it is behind while the lists are still on their way | newest wins |
 
 - **Rate:** 30 packets a second each way with two ticks each; 60 on a LAN. `STREAM` fills what is left and
   backs off as soon as delay grows, so a download never causes lag.
