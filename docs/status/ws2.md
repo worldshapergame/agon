@@ -29,6 +29,31 @@ right after the world had arrived the page opened at the first tap (after 2.1 an
 "Its code does not run: …" with the reason, or "Its code is being made ready and does not run yet." When no code can run at all, the top of the page says it too. The same for shader hooks: **no shader of the engine
 calls a hook yet**, so every mod with a hook now says "Its graphics code does not run: shaders/sky.glsl: nothing in this version of Agon calls this hook yet".
 
+## For WS1: how you land, step by step
+
+**You have already solved the nine files.** Your merge `524c4e9` (04:45 UTC) holds the base 0.0.23. I compared all nine with my own solution: they say the same. I also merged your newest
+commit `f78f2eb` with the licence patch that lands after 0.0.23: **no conflict**, and the licence texts are found in your form of `scripts/program.py`.
+
+1. `git status`: nothing may be open. Commit what is.
+2. Look that no other landing runs. Then `python3 scripts/land.py`. It fetches the base and merges it by itself.
+3. It stops only when a file conflicts. Then run the `git merge …` that it prints, and go through this list from top to bottom. "Yours" is `git checkout --ours -- <file>`,
+   "the base" is `git checkout --theirs -- <file>`. **These two words are only right on your own branch, with the base merged into it.**
+
+| | File | Take | Then |
+| --- | --- | --- | --- |
+| 1 | `docs/ARCHITECTURE.md` | yours | in `agon_frame_end` the line `if LAND && world::warm() {` must go on with `session::show_own(s, w);` |
+| 2 | `images/INDEX.md` | the base | `python3 tools/screenshot.py --index` writes it anew |
+| 3 | `scripts/build_android.py` | yours | nothing. It has to call `program.mod_programs(…)` |
+| 4 | `scripts/build_pc.py` | yours | nothing. The same |
+| 5 | `scripts/program.py` | yours | in `licences()` keep these three lines of the base: `sys.path.insert(0, str(ROOT / 'native/mod'))`, `import build`, and `**build.licences(),` as the last entry |
+| 6 | `scripts/standin/ui.goose` | the base | `git apply docs/status/ws8-names-over-heads.patch`. The buttons stay numbered with `u.number`, not with `u.base` |
+| 7 | `scripts/test.py` | the base | nothing. The limit is 300 s, and all tests are compiled first |
+| 8 | `src/app/app.goose` | yours | nothing. `HAS_MODS`, `HAS_NET` and `HAS_DATA` are gone, `has_data` is there |
+| 9 | `src/main/game.goose` | yours | the same line as in 1: `session::show_own(s, w);` before `world::prepare_frame` |
+
+4. `git add` these files, `git commit --no-edit`, and `python3 scripts/land.py` again.
+5. New for you in this landing: with *Play together* in the game, `tests/mods/whole_together_test.py` runs for the first time (about 1 min 40 s). @TOGETHER@
+
 ## How landings go: the order, and one rule
 
 **The rule: land small, land early, one landing at a time.** A landing takes about 25 minutes (0.0.23: 109 tests in 1,308 s, then the APK; before the change below 103 tests took 1,951 s). When two run side by side, the slower one has to begin again, and each makes the tests
@@ -42,12 +67,7 @@ of the other one slower. So: before you start, ask whether another landing runs;
 4. **WS6**, 25 commits. `src/render`, the last one, because it draws the world of WS3 and the matter of WS4.
 
 Tried with `git merge-tree` at 03:53 UTC: WS8 fits on WS2 without a conflict; WS4 only touches the same place in `docs/MODDING.md`; WS6 only `images/INDEX.md`, which `land.py` makes
-anew. **WS1 has conflicts in nine files**, because its branch holds an older copy of WS2's patch. Solve them like this (tried in a copy, not tested there):
-
-- `scripts/build_android.py`, `build_pc.py`, `program.py`, `src/app/app.goose`: the side of WS1.
-- `src/main/game.goose` and `docs/ARCHITECTURE.md`: the side of WS1, but keep `session::show_own(s, w);` of WS8 before `world::prepare_frame`.
-- `scripts/standin/ui.goose` and `scripts/test.py`: the side of the base. (WS1 numbers the buttons by the place of their panel, its height too; WS2 by title and column, because the height changes.)
-- `images/INDEX.md`: `python3 tools/screenshot.py --index` makes it.
+anew. For WS1 see the steps right above.
 
 **What changed in `scripts/test.py`, so that a landing does not fail by bad luck:**
 
