@@ -2,7 +2,9 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 02:50 UTC. **State:** the first landing passed all 82 tests, but WS3 landed 0.0.19 in the meantime and had changed the same lines; joined, and landing again. Then the list *Next* below.
+Last update: 2026-12-24 03:04 UTC. **State: nothing of this turn is landed yet.** All tests passed twice (82 at 02:33, 86 at 03:03), and both times another chat had landed a moment before and had changed the
+same lines of `src/main/game.goose`. **First thing to do:** `git merge 8389a6fb1609`, solve `src/main/game.goose` and `docs/ARCHITECTURE.md`, then `scripts/land.py`. The APK in the root is WS3's 0.0.19, without this work; the PC packages
+are still 0.0.17. After the landing exactly the new APK has to be looked at on the virtual phones: the numbers below come from a trial build of this branch on Android 11 only. Then the list *Next* below.
 
 - **Code of mods: my part is in, WS2's is not in the base yet.** `docs/status/ws2-for-ws1.patch` alone cannot build: it needs `native/mod/build.py`, `src/data` and `src/mods`, and the base has
   only empty folders there. So the build looks whether they are there (`MODS` in `scripts/program.py`, `has_data` in `src/app/app.goose`) and switches everything on by itself on the day WS2 lands.
