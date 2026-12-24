@@ -2,7 +2,7 @@
 // Contract: docs/ARCHITECTURE.md §10.10. How it works: §12 there, docs/plans/ws8-session-core-and-replay.md.
 //
 // Files of this package: act.goose (rights and what each command does), undo.goose, stroke.goose, pick.goose, pack.goose (orders as bytes), frame.goose (exact places),
-// rules.goose, piece.goose (.agonpiece), past.goose (the orders of the last minutes), store.goose, save.goose and far.goose (world files), recording.goose, join.goose and fetch.goose (for net).
+// rules.goose, piece.goose (.agonpiece), past.goose (the orders of the last minutes), store.goose, save.goose and far.goose (world files), recording.goose, join.goose, repair.goose and fetch.goose (for net).
 import std;
 import core;
 import data;
@@ -30,6 +30,7 @@ import .recording;
 import .join;
 import .fetch;
 import .memory;
+import .repair;
 namespace session;
 
 enum Role { Alone, Host, Guest }
@@ -165,10 +166,11 @@ root struct Session {
     trouble: u8[..160] = "",
 
     // guests of a host, and a guest itself: join.goose
-    guests: Guest[16] = [Guest { .. }; 16], wish_image: bool = false, no_image: i32 = 0, image_comes: bool = false, image: u8[>..] = [], image_trail: Trail = Trail { .. }, image_me: core::PlayerId = core::PlayerId { .. },
+    guests: Guest[16] = [Guest { .. }; 16], wish_image: bool = false, no_image: i32 = 0, image_comes: bool = false, image: u8[>..] = [], images: Image[>..<] = [], image_trail: Trail = Trail { .. }, image_me: core::PlayerId = core::PlayerId { .. },
     arriving: u8[>..] = [], arriving_size: i64 = 0, arriving_tick: i64 = 0, arrived: bool = false, says: u8 = 0,
     host_checks: Check[>..<] = [], compared: i64 = 0, differed: Verdict[>..] = [], again: bool = false, worlds: i64 = 0,     // again: has asked for the state once more; worlds: how many it has got
 
+    mine: Mine[>..] = [], mine_bytes: u8[>..] = [], all_please: bool = false, filled: i64 = 0, repaired: i64 = -1000000, has: Mine[>..] = [],       // repair.goose. Guest: what it has; Host: what guests have
     profile_seen: u32 = 0,                                                       // the version of the settings that was read last
     from_data: f64[64] = [0.0; 64],
 }
@@ -512,7 +514,7 @@ fn run_tick(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit
     s.readings.clear();
     if t % 30 == 0 { s.checks[t / 30 % CHECKS] = Check { tick: t, have: if runs { 9 } else { 15 }, part: [hash_combine(world::hash(w), s.mix), 0, 0, logic::hash(c)] }; }
     ask_checks(s, m);
-    if s.role == Role.Guest { compare_host(s); }
+    if s.role == Role.Guest { compare_host(s);  if s.says == 4 && s.again && !s.all_please && s.mine.len == 0 { gather(s, w); } }
     if s.now.len > 0 { s.touched = true; }                                      // worth an autosave
     if t % 256 == 0 && !s.busy { forget_places(s);  tidy_up(s); }
     put_away(s, w);
@@ -601,7 +603,8 @@ fn forget(s: Session&) {                                                        
     s.saving = false;  s.raw.clear();  s.pending.clear();  s.saved_ms = -1.0;  s.touched = false;
     s.wish_point.clear();  s.back_to = -1;  s.pieces.clear();  s.contents.clear();
     s.fetched.clear();  s.errands.clear();  s.hinted.clear();  for &f in s.fetches { f = Fetch { .. }; }
-    for &g in s.guests { g = Guest { .. }; }  s.wish_image = false;  s.image_comes = false;  s.image.clear();
+    for &g in s.guests { g = Guest { .. }; }  s.wish_image = false;  s.image_comes = false;  s.image.clear();  s.images.clear();
+    s.mine.clear();  s.mine_bytes.clear();  s.all_please = false;  s.has.clear();
     s.copy_to.clear();  s.copying = false;  s.copied = 0;
     s.arrived = false;  s.says = 0;  s.again = false;  s.host_checks.clear();  s.compared = 0;  s.differed.clear();  s.worlds = 0;
 }
