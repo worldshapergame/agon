@@ -9,6 +9,7 @@ import data from "../../src/data";
 import solid from "../../src/solid";
 import matter from "../../src/matter";
 import std;
+extern fn c_close() = "gfx_close";
 
 let LIMIT: i32 = 4000;                         // particles of a cell of 6 cm that the device can do
 
@@ -38,8 +39,11 @@ fn main() {
         assert(matter::tick_result(m, t, true, work));
         gfx::frame_end();
         if work.faults != 0 { print("FAULTS ", work.faults, " in tick ", t); assert(false); }
-        if work.steps > most { most = work.steps; }
-        if t >= 200 { late_sum += work.steps;  if work.steps > late_most { late_most = work.steps; } }
+        // Water that has come to rest costs nothing, but it still counts for the size of the cells: else everything would get fine again and wake up.
+        var steps = 0;
+        for n, i in work.level { steps += n * matter::steps_of(i as i32 + matter::LOWEST); }
+        if steps > most { most = steps; }
+        if t >= 200 { late_sum += steps;  if steps > late_most { late_most = steps; } }
         if t % 50 == 49 || t == 100 {
             matter::look(m, bits, words);
             var mass: i64 = 0;  var near = 0;
@@ -47,7 +51,7 @@ fn main() {
                 mass += b.mass as i64 << (3 * b.level) as u32;
                 if b.level == 0 { near += 1; }
             }
-            print("tick ", t + 1, ": poured ", poured, " particles of 3 cm, now ", work.particles, " of which fine ", near, ", ", work.steps, " particle steps (limit ", LIMIT * 6, "), budget number ", m.budget, ", bricks ", work.bricks, ", mass ", mass - poured * 65536 / 8 * 8, " units off");
+            print("tick ", t + 1, ": poured ", poured, " particles of 3 cm, now ", work.particles, " of which fine ", near, ", asleep ", work.asleep, ", ", steps, " particle steps if all of it moved (limit ", LIMIT * 6, "), budget number ", m.budget, ", bricks ", work.bricks, ", mass ", mass - poured * 65536 / 8 * 8, " units off");
         }
     }
     print(ticks, " ticks in ", host::now_ms() - start, " ms; most ", most, ", at the end mean ", late_sum / 100, ", most ", late_most);
@@ -55,4 +59,5 @@ fn main() {
     assert(poured > LIMIT * 3);
     assert(late_most < LIMIT * 6 * 11 / 10);   // the work fits,
     assert(late_sum / 100 > LIMIT * 6 / 3 && m.budget > 1.0);          // and what the device can do is used
+    c_close();                                 // or a shader that is still being built in the background is cut off
 }

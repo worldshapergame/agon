@@ -544,7 +544,7 @@ levels     who is calculated on which size of cells; merge and split (§4.7)
 6 times:   cells      add every particle, and its mirror images at walls, to the 27 grid nodes around it
            nodes      add up, divide: the motion of every node
            particles  gather that motion, law (§4.3), walls, move, enter the lists of the next step
-           links      cloth, rope, nets: up to four neighbours keep their distance; only where there are links
+           links      cloth, rope, nets: up to eight neighbours keep their distance; only where there are links
            solids     fall, contacts, joints, motors, bonds, pushes from particles; only where something moves (§4.8)
 rest       matter that has been slow for a while is parked, then stored as cells
 ```
@@ -575,7 +575,7 @@ near a piece mirror at its moving surface, and the piece receives, equal and opp
 surface gave to matter: that is buoyancy, drag and a crate swept away by water, without extra code. Joints,
 motors, a carrying hand (§12.1 `Hold`) are further such pushes.
 
-**Cloth and ropes** are thin matter with links: up to four neighbours per particle keep their distance.
+**Cloth and ropes** are thin matter with links: up to eight neighbours per particle keep their distance.
 Links are made when matter with a `stretch_limit` wakes, name particles by a number that sorting does not
 change, and break at that limit.
 
