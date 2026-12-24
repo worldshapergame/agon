@@ -131,15 +131,22 @@ fn ::main() {
     matter::create(m2, 20000);
     matter::materials_take(m2, rows);
     assert(session::open(s2, w2, m2, c2, d, COPY, false));
-    var alike = 0;  let at_save = middle(id);
+    var alike = 0;  var bits = 0;  let at_save = middle(id);  var seen = 0;
     for t in 0..120 {
         tick();
         one_tick(s2, w2, m2, c2);
-        let a, there_a = world::piece(w, id);  let b, there_b = world::piece(w2, id);
-        if there_a && there_b && a == b && world::hash(w) == world::hash(w2) { alike += 1; }
+        let a .= m.loose[0];  let b .= m2.loose[0];
+        if s.tick == s2.tick && a.at == b.at && a.turn == b.turn && a.spin == b.spin && a.heard == b.heard { alike += 1; }
+        let of = m.now - 4;                    // the tick that both have surely read. m.last is the newest that one of them has read: that depends on how fast its graphics chip was
+        let one .= m.loads[of % 16];  let two .= m2.loads[of % 16];
+        if one.tick == of && two.tick == of && one.hash != 0 && one.hash == two.hash { bits += 1; }
+        let p, there = world::piece(w, id);  let q, is = world::piece(w2, id);
+        if there && is && p == q { seen += 1; }
     }
-    print("saved while it fell, at ", at_save[1], " m, and opened again: ", alike, " of 120 ticks are the same, the solver there has ", m2.loose.len, " piece");
-    assert(alike == 120 && m2.loose.len == 1);
+    // The world of the base does not write its pieces into the file yet (WS3 has it on a branch). Where it does, both worlds must show the piece at the same place, too
+    let fresh, known_there = world::piece(w2, id);
+    print("saved while it fell, at ", at_save[1], " m, and opened again: of 120 ticks the piece has the same place in ", alike, " and all bits are the same in ", bits, "; the opened world ", if known_there { "knows the piece" } else { "does not know the piece: it is not in its file" }, ", the same place in ", seen);
+    assert(alike == 120 && bits == 120 && m2.loose.len == 1 && (!known_there || seen == 120));
     let on = middle(id);
     print("carried 2 m and let go at ", over, " m: it lies on the table at ", on, " m (its middle belongs at 1.125), turned by ", degrees(id), " degrees; still one piece here: ", m.loose.len);
     assert(abs(on[1] - 1.125) < 0.01 && abs(on[0] - over[0]) < 0.03 && m.loose.len == 1);

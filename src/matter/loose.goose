@@ -16,7 +16,7 @@ namespace matter;
 
 let F_LOOSE: i32 = 632;                        // in found[]: layout.glsl
 let LOOSE: i32 = 24;                           // words for each
-let LOOSE_MOST: i64 = 32;
+let LOOSE_MOST: i64 = 1024;                    // pieces that are matter. 32 of them are looked at in a tick (HANDS)
 let LOOSE_BITS: f64 = 8192.0;                  // of one piece at most; a larger one gets coarser bits
 let LOOSE_REACH: f64 = 64.0;                   // cells: so near to a piece what was built counts as its ground
 let GROUND_MOST: i64 = 200;                    // solver.goose has room for 256 in all
@@ -159,7 +159,7 @@ fn loose_grip(l: const Loose&, on: f64[3]) -> f64[3] {             // a place on
 fn signed_word(bytes: const u8[:], i: i64) -> f64 { return (word(bytes, i) as! i32) as f64; }
 fn loose_read(m: Matter&, tick: i64, found: const u8[:]) {
     if m.loose.len == 0 { return; }
-    for k in 0..LOOSE_MOST {
+    for k in 0..HANDS {
         let b = F_LOOSE as i64 + k * LOOSE;
         let piece = word(found, b) as! i32;  let n = word(found, b + 1) as f64;
         if piece == 0 || n < 1.0 { continue; }
@@ -229,7 +229,13 @@ fn loose_ground(m: Matter&, w: const world::World&) {
     }
     if !again { return; }
     var all: world::Edit[>..] = [];
-    for &l in m.loose { all.push(land_under(w, l.at)); }
+    for &l in m.loose {
+        if all.len >= GROUND_MOST { break; }
+        let e = land_under(w, l.at);
+        var known = false;
+        for &o in all { known = known || world::same_edit(o, e); }
+        if !known { all.push(e); }
+    }
     loose_built(m, w, all);
     let first = m.shapes.len - m.shapes_near;
     var same = m.shapes_near == all.len;
@@ -251,7 +257,8 @@ fn land_under(w: const world::World&, at: f64[3]) -> world::Edit {
     }
     let one = 1.0 / sqrt(x * x + z * z + 1.0);
     let n: f64[3] = [-x * one, one, -z * one];
-    let ground: f64[3] = [at[0], high, at[2]];
+    var ground: f64[3] = [at[0], high, at[2]];
+    if x == 0.0 && z == 0.0 { ground = [whole_below(at[0] / 32.0) * 32.0 + 16.0, high, whole_below(at[2] / 32.0) * 32.0 + 16.0]; }        // on flat land the slab stays the same while the piece moves
     var e = world::Edit { op: world::EditOp.Add, shape: world::EditShape.Block { half: [64 * 65536, 32 * 65536, 64 * 65536], r: 0 } };
     e.at = as_fine([ground[0] - 32.0 * n[0], ground[1] - 32.0 * n[1], ground[2] - 32.0 * n[2]]);
     e.turn = as_turn(length_1([n[2], 0.0, -n[0], 1.0 + n[1]]));

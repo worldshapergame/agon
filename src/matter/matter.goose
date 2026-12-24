@@ -190,7 +190,7 @@ fn step(m: Matter&, w: const world::World&, tick: i64, acts: const Acts&, senses
     brushes_take(m, tick, acts.brushes);
     loose_follow(m, tick - 5);
     loose_take(m, w, acts.joints);
-    hands_take(m, acts.joints);
+    hands_take(m, w, acts.joints);
     senses_take(m, tick, senses);
     if m.births.len == 0 && !m.begun { m.hands.clear();  return; }                    // there never was any matter: it costs nothing
     tick_run(m, tick, true);

@@ -2,13 +2,86 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 06:56 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
-**Not in `freebuff-base` yet. The owner's order: WS1, then WS8, then WS4, then WS6. WS4 lands only when the owner sends the word.** What has to be done then: "Landing", below; looked at again at 06:55 with the base of version 0.0.26.
+Updated: 2026-12-24, 08:18 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
+**Not in `freebuff-base` yet. WS1 (0.0.26) and WS8 (0.0.27) have landed, WS4 is next. It lands only when the owner sends the word.**
 
-**All 34 matter tests are green**, on the code of this commit. The machine was overloaded by my own other runs, and this branch stops a test after 120 s: `rest`, `sea` and `sizes` were stopped by that limit in the full run and ran again without it, green after 106, 87 and 73 s; the other 31 are green in the full run. The nine known numbers did not change (lavapipe). **SwiftShader did not run on this turn's code:** I stopped it after nine minutes of
+**The landing is ready.** State: branch `freebuff/c1ef8826e8a8e14ed3423a11-land`, commit `45d8e1a`: this work and the base 0.0.27 (`d254057`, WS1 and WS8 in it) in one, both patches in it, the schema files made new. Done in a second folder, 06:57 to 07:28:
+
+| Step | Result |
+| --- | --- |
+| merge | one conflict, `docs/MODDING.md`, row `rules/`: the base's row taken. With WS8's 0.0.27 nothing new |
+| `ws4-check.patch`, `ws4-data-test.patch` | both fit, both in |
+| `check_moddable.py --write`, then `check_moddable.py` | **0 wrong**; `matter.json` is new, `rules.json` has 10 lines changed |
+| all 34 matter tests, one run, two at a time | **34 green, 0 failed**, 1,155 s with compiling; the longest: `state` 137 s, `wake` 101 s, `rest` 84 s (the base stops a test after 300 s) |
+| `check_docs.py` | right |
+| the other packages | running |
+| the APK, `build_android.py --next` | **built: `Agon-v0.0.28.apk`, 8.98 MB** (0.0.27: 7.53 MB). Not started on a phone or an emulator |
+
+**Version after the landing: 0.0.28.** The way to land, on the word of the owner: from a folder with that branch, `python3 scripts/land.py`. It fetches the base again, runs all tests again and builds the APK again. It will find no conflict as long as the base is `d254057`.
+**Tell the others:** the number of saved matter is 5 (6 with the loose block, below), older saves of matter are refused; material number 0 is empty; 25 materials. WS8 has `ws8-when-ws4-lands.patch` ready for the moment after it; it still fits.
+
+**One loose block goes through the whole game code now: taken, held, carried, let go, it falls and lies** (`src/matter/loose.goose`, new; test `matter/carry`, new, with the real session, the real world and the real solver). The path:
+
+1. The command `Hold` of the session was there already, and `run_tick` already makes a hand (`acts.joints`) of it. Nothing listened.
+2. When a hand takes a loose piece of the world for the first time, its form (blocks, balls, tubes, added and cut away) is filled with bits of its material. Each bit has its real weight.
+3. In every tick the chip adds up where the bits of the piece are and how they turn (`hand.comp`). Four ticks later the processor makes a place and a turn of it.
+4. That goes out as `Late.moved`, and the session puts it into the world, as it always could. So the picture, the rays and the bodies of the players find the block where the solver has it.
+
+Real run, granite, 25 cm: 512 bits, **41.4 kg** (right: 41.4). Lifted at 1.5 m/s it is 14.2 cm behind the hand (5 ticks); after a second at rest 0.0 mm from it. Let go, it falls with **9.81 m/s²** and lies with its middle at 12.90 cm (right: 12.5), 0.23 mm aside, turned by 0.05 degrees.
+
+**Not in it yet:** the player's finger, Play mode and the picture of the land belong to others, see below: **in the app on the phone nothing is different yet.** A loose piece that nobody has taken stays where it is. Strokes, rings, flattened and smoothed forms count as nothing. A piece that is deleted or pinned
+while it is matter stays in the solver, unseen. A piece that breaks stays one piece for the world. Water does not notice a piece before somebody has taken it. A hand that lets go is seen five ticks (0.08 s) later.
+
+**What the others have to do, so that a player sees it** (nothing of this is in my branch; the files are not mine):
+
+- **WS8, `src/player`: the hand of the player.** Ready as a patch: `docs/status/ws4-for-ws8-carry.patch` (new file `src/player/carry.goose`, 8 lines in `controls.goose` and `player.goose`, test `matter/take`). A finger that stays on its place for 0.35 s, or the left mouse button, takes the loose
+  piece in the middle of the screen, up to 3 m away; it follows the look and is let go with the finger, as UI_SPEC §9 says. **Not proven:** the one run of `matter/take` was stopped after 300 s, on a machine overloaded by my own compilers. By then the mouse held the block, 2.09 m away; letting go and the finger were not reached. Run that test first.
+- **WS7, `src/build`: Play mode, and *Let loose*.** `src/build` is a stand-in that always says `Mode.Build`, so nobody can walk or take anything in the game yet, and nobody can put down a loose block there.
+- **WS6 and WS1: `LAND = true`** in `src/main/game.goose`. In the base the game draws the test scene of the solver and not the world. The piece itself needs no picture of its own: the world draws it where the solver says it is.
+- **WS3, `src/world`: three things.**
+  1. `src/matter/loose.goose` reads `w.kept` itself, at two places, because no function gives the edits of a piece. Please add to `world.goose`, then I take my two loops out:
+     ```goose
+     fn edits_on(w: const World&, on: core::PieceId, out: Edit[>..]&) {      // the edits of a piece in its own frame, in their order; piece 0: the ground
+         var which: i64[>..] = [];
+         for i in 0..w.kept.len { let k .= w.kept[i];  if k.here && !k.shown && k.edit.on.id == on.id { which.push(i); } }
+         sort(which) { a, b => w.kept[a].order < w.kept[b].order };
+         for i in which { out.push(w.kept[i].edit); }
+     }
+     ```
+  2. **Two of us let the same piece fall.** WS3's branch has `world::fall` (not in the base yet; WS8 is asked to call it in `run_tick`): it lets loose pieces fall and carries them on the processor, all with the same weight. A piece that is matter gets its place from the solver. If both move it, it gets two places
+     in every tick. `matter::movers(m, out)` says which pieces are mine. In `world.goose` and `fall.goose`:
+     ```goose
+     fn fall(w: World&, out: core::PieceId[>..]&, hands: const Hand[:], others: const core::PieceId[:]) { fall_all(w, out, hands, others); }      // others: pieces that somebody else moves
+     fn someone_elses(others: const core::PieceId[:], id: u32) -> bool { for &o in others { if o.id == id { return true; } }  return false; }
+     // in fall_all, the line that collects `which`:
+     for i in 0..w.pieces.len { let l .= w.pieces[i];  if l.there && l.p.loose && l.id > 16 && !someone_elses(others, l.id) && (l.calm < CALM || held(hands, l.id)) { which.push(i); } }
+     ```
+     and in WS3's request to WS8, for `run_tick`: `var mine: core::PieceId[>..] = [];  matter::movers(m, mine);  world::fall(w, fell, hands, mine);`
+  3. A distance to the ground that the graphics chip can ask (`ground_at(p)`, asked for before). Until then the ground under a piece is a flat slab that touches the land right below it, and up to 200 blocks, balls and tubes within 4 m.
+
+**For the owner to decide: who moves a loose piece?** My advice: WS3's `fall` for everything that only falls, rolls and rests; it needs no graphics chip. The solver as soon as a hand takes the piece, because only there it has its weight, pushes others, floats and breaks. That is what the lines above do.
+
+**Still wrong, in the order in which I would take it.** One list, old and new:
+
+1. **New, found by reading the code, no run:** what is poured in the game (water, sand: a `Brush` with `Fill`) finds no ground. The solver knows only the shapes in `m.shapes`, and in the game nobody fills that list except this turn's code, around a piece that was taken. So poured water would fall
+   through the land. The way: ask for the ground under every brush as `loose.goose` does it for a piece (`land_under`, `loose_built`), or WS3's `ground_at(p)`. First, because without it no player can pour anything.
+2. Sand and other grains that are poured on water hardly sink: 1 cm in 2 s. They share the motion of the water; blocks have one of their own.
+3. Glass that breaks stays standing: the pieces lie 1 to 3 cm apart and do not fly. Between 0.36 and 0.6 m a crack does not run through the block, and the first crack comes at 0.36 m, not at 0.50 m.
+4. A block that lands on the top of a wall 6 cm wide sinks through it, down to the ground, without a crack.
+5. Rubber (1100 kg/m³) goes under and hangs in the water. 1200 kg/m³ hangs 8 cm above the ground, 1350 is slow, 1500 is down after 2.7 s, 2500 after 0.6 s.
+6. Oil that lies in an even layer under water does not rise.
+7. Loose pieces of the game (this turn's work): what is missing is listed right above.
+8. A hand lifts any weight. What breaks in the hand stays in the hand as one piece.
+9. Blocks that float lie 1 to 2 cm too deep. In a pool only 6 cm wider than the block it sinks very slowly.
+10. Water on the beach: 37 l stay lying at the edge, and after the storm the bay is 0.84 cm too high. A ditch of 25 m³ fills in 4.0 s, right would be less than 2.
+11. Light comes back only once, not twice; near the edge of a wall that part can be a quarter too small. At most six lamps count for a sensor.
+12. `matter::write` gives only the whole matter. WS8 needs single regions, to repair a guest's world without sending all of it.
+13. The second graphics driver (SwiftShader) has not run on the code of this turn and the one before.
+
+**The turn before (05:58 to 06:58).** All 34 matter tests were green. The machine was overloaded by my own other runs, and this branch stops a test after 120 s: `rest`, `sea` and `sizes` were stopped by that limit in the full run and ran again without it, green after 106, 87 and 73 s; the other 31 are green in the full run. The nine known numbers did not change (lavapipe). **SwiftShader did not run on this turn's code:** I stopped it after nine minutes of
 processor time to let the tests finish; the last time both were equal was the turn before. Phone, **calculated**, 15,585 particles: 1.60 to 1.97 ms, 9,664 fit; the turn before 1.59 to 1.95 and 9,794.
 
-**This turn (2026-12-24, 05:58 to 06:58): five things that Philipi found wrong when he played.** All numbers are from real runs with blocks of 25 cm, unless it says "calculated".
+**Five things that Philipi found wrong when he played.** All numbers are from real runs with blocks of 25 cm, unless it says "calculated".
 
 | What he said | What was so in the solver | Now | Test |
 | --- | --- | --- | --- |
@@ -18,11 +91,7 @@ processor time to let the tests finish; the last time both were equal was the tu
 | 4. The held piece falls out of the hand | nothing in the solver could hold one | wood, granite and iron stay within 0.12 mm of the hand for 3 s; carried 0.5 m in 1 s they are at most 0.1, 1.6 and 12.1 mm behind; let go, they fall 44.06 to 44.14 cm in 0.3 s (right: 44.15). A held granite block pushes wood ahead of it | `hold` |
 | 5. Glass that falls flat stays whole | so it was, up to 1 m | **it cracks from about 0.36 m and falls into pieces from 0.625 m on, always from 1 m.** From 0.75 m: 179 to 221 of 512 bits cracked, 2 to 4 pieces. From 0.25 m it stays whole. Table and reasons below | `strength` |
 
-**What the game still has to connect, or he will see no difference.** In the base and in all 18 branches `src/solid` (WS5), `src/build` and `src/ui` (WS7) are empty: the pieces of the game are fixed parts of the world, and no code there makes them of matter. So 1 to 5 work in the matter solver
-and in its tests, not yet in the game's own building. What it takes:
-- A piece that is loose has to be made of matter: `BrushKind.Fill` (poured solids get a piece number of their own) or `matter::place_box(.., piece)`.
-- The hand: the command `Hold` of the session has to become, in every tick of the hold, one entry in `acts.joints`: `solid::Joint { kind: Hand, b: number of the piece, at: place of the hand, to: where it is gripped, counted from the middle of the piece, force: newtons beside its
-  weight, 0 means 1000 }`. Leave the entry out, and the piece falls; if the hand was moving, it flies on. At most 32 hands per tick.
+**What the game still has to connect** stands at the top now ("What the others have to do"). The turn before ended with: 1 to 5 work in the solver and its tests, not in the game. Since then a hand of the session takes a loose piece of the world into the solver.
 - Nobody can ask yet which piece is at a place and where its middle is: `probe` does not say it. The hand of the game needs it. Open, WS4.
 
 **How water and a block meet now** (`shaders/matter/step.comp`, PASS 5). Beside a solid in one piece a liquid has a motion of its own, as another block has. It cannot go into the block, it is not held back along it, and a single drop that lies a little too near does not lift the block any more.
@@ -47,7 +116,7 @@ Limits that are **tighter** now in `strength`, none is looser: glass flat from 0
 **Found, not mended (old):** a block that lands on the top of a wall 6 cm wide sinks through it, down to the ground, without a crack: wood from 1 m lies with its middle at 13 cm, the 25 cm high wall inside it. So the rows "on an edge" of `strength` test a blow on a narrow top, but not that the block stays up there.
 
 **Five steps in a tick instead of six: tried again, no.** This time with the right length of a step. Five of seven tests fail: rubber slides 0.20 m (textbook 0.24), a beam sags 10.7 cm instead of 8.6, iron on granite is not at rest after 4.5 s, glass on an edge from 0.75 m cracks too little,
-and a pane of glass from 2 m stays whole. The calculated phone would need 1.39 to 1.69 ms (six steps, same code: 1.59 to 1.95; with this turn's changes 1.60 to 1.97, 9,664 bits fit). And five is odd: larger cells that take part in every second step would not fit in. So it stays at six, and **the phone stays above the 1.5 ms.**
+and a pane of glass from 2 m stays whole. The calculated phone would need 1.39 to 1.69 ms (six steps, same code: 1.59 to 1.95; with this turn's changes 1.60 to 1.97, 9,664 bits fit). And five is odd: larger cells that take part in every second step would not fit in. So it stays at six. The owner took the figure of 1.60 to 1.97 ms as it is on 2026-12-24.
 
 **New material: `cork`** (240 kg/m³; Gibson and Ashby, Cellular Solids): 25 materials now, number 0 stays empty.
 
@@ -84,15 +153,10 @@ Why: at 3.8 m/s a block moves 1.06 cm in one step. Real bumps, below a millimetr
 **A pane does break now:** glass of 50 x 50 x 3 cm that falls flat holds from 0.75 m and breaks from 1 m (256 of 256 bits), granite from 1 m, ice from 0.75 m; a wood board holds from 3 m. That is where a flat fall breaks glass in a house.
 Whether a solid cube of 39 kg that lands perfectly flat on perfectly flat stone must break from 0.75 m is open: by hand the blow is 26 to 52 MPa of pressure and about a quarter of that as pull to the sides, below the 45 MPa that glass bears.
 
-**Landing.** Tried in a scratch folder with `freebuff-base` of 05:32 (`f466a0e`, version 0.0.24), not in any branch. With the base of 06:55 (`6981ac3`, version 0.0.26, WS1 is in it) the conflict and both patches are still the same; both patches were applied there, step 4 was begun and stopped for want of time, no test ran on that one:
-1. One conflict, `docs/MODDING.md`, the row `rules/`: take the row of the base, it says everything ours says and `goes_on` too.
-2. `git apply docs/status/ws4-check.patch`. Without it the game does not build: `struct Matter has no field gravity` (`src/main/check.goose`, line 515). With it the whole merged game passes the language check, 0 errors.
-3. `git apply docs/status/ws4-data-test.patch`. Without it WS2's test `data/merge` fails: its speed test makes up materials of up to 200 g/cm³, and `rest_density` now has a range, up to 30 g/cm³ (the densest metal has 22.6). With it: green.
-4. `python3 scripts/check_moddable.py --write`: `mods/sdk/schemas/matter.json` and `rules.json` are made from the code, and `check_moddable.py` fails until they are new. After it: 0 wrong.
-5. What ran on the merged state: `materials`, `clear`, `land`, `thin`, `reference`, green, with WS2's real data layer (it reads all rows of our files without a complaint); `data/numbers`, `data/parse`, `mods/library`, `mods/packs`, `mods/search`, `check_docs.py`. **Not run there:** the other matter tests, all other tests of the base, the game in a window, the APK.
-6. Tell the others: the number of saved matter is 5, number 0 of the materials is empty, there are 25 materials (`cork` is new), and `acts.joints` with `JointKind.Hand` holds a piece.
+**Landing.** Done and tested on 0.0.27, see the top. The tries on 0.0.24 and 0.0.26 before it are out of date.
 
-**The number of saved matter is now 5** (`SAVE_VERSION` in `src/matter/saves.goose`; 4 before; unchanged since: a save brings its own materials along, and the hand needs no new values): it also holds which bits belong to one piece. Older saves of matter do not load: `read` refuses them. The other workstreams have to know this.
+**The number of saved matter** (`SAVE_VERSION` in `src/matter/saves.goose`): 5 in the landing commit (4 before; it also holds which bits belong to one piece), **6 with the loose block** (it holds which bits are which piece of the world). Older saves of matter do not load: `read` refuses them.
+The other workstreams have to know this.
 
 **The exact numbers of the turn before** (03:00 to 05:02). All from real runs, unless it says "calculated".
 
@@ -384,14 +448,7 @@ git apply docs/status/ws4-check.patch        # the page uses the new solver, and
 python3 scripts/build_android.py --try       # build/Agon-try.apk
 ```
 
-**Next, in this order**
-
-1. **Speed on the phone.** Five steps per tick gains most (table above), once solids stay as stiff with a longer step. What costs now: the steps 0.6 ms, putting particles into the grid 0.51 (almost half of that are mirror images), waits 0.30
-   (an assumption), the nodes 0.20. Tried and not worth it: writing only what changed, a shader of its own for liquids (at most 0.07 ms), leaving out rows that nobody reads (0.02 ms), other ways to repeat the reading of 27 nodes (0 or worse)
-2. **Glass that falls flat:** a floor with small bumps, so that a flat block first rests on a few points
-3. The jump of rubber from a small height
-4. Water over an edge and through a narrow channel (`docs/plans/ws4-sea-and-rest.md` section 3)
-5. What threads, events and light sensors cost, into the `cost` test
+**Next:** the numbered list at the top of this page.
 
 **Commands**
 

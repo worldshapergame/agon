@@ -14,6 +14,7 @@ import core;
 import gfx;
 import solid;
 import std;
+import world;
 namespace matter;
 
 let HANDS: i64 = 32;                           // in one tick
@@ -22,13 +23,14 @@ let HAND_FORCE: f64 = 1000.0;                  // N. So much can a strong person
 let HAND_AT: u32 = 0xffffffff;                 // no recipe: a stroke with this one is a hand, not something poured
 let HAND_WAKES: f64 = 24.0;                    // cells of level 0: whoever takes something wakes what rests so near to it. Larger things wake from there on, brick by brick
 fn fine_place(p: core::FinePos) -> f64[3] { return [p.cell.x + p.sub[0] / 32768.0, p.cell.y + p.sub[1] / 32768.0, p.cell.z + p.sub[2] / 32768.0]; }        // in cells of level 0
-fn hands_take(m: Matter&, all: const solid::Joint[:]) {
+fn hands_take(m: Matter&, w: const world::World&, all: const solid::Joint[:]) {
     m.hands.clear();
     var count: i64 = 0;
     for j in all {
         var piece = j.b.id;  var on = fine_place(j.to);
         let i = if j.kind == solid::JointKind.Hand { loose_of(m, piece) } else { -1 };
         if i >= 0 { on = loose_grip(m.loose[i], on);  piece = m.loose[i].piece as! u32; }
+        else { let p, there = world::piece(w, j.b);  if there { continue; } }               // a piece of the world that is no matter: its number means something else here
         if j.kind != solid::JointKind.Hand || piece == 0 || piece > PIECES as! u32 || count >= HANDS { continue; }
         if count == 0 { for k in 0..4 { m.hands.push(0); } }
         count += 1;
@@ -54,15 +56,18 @@ fn hands_take(m: Matter&, all: const solid::Joint[:]) {
     }
     if count > 0 { m.changed = m.now; }        // who holds something wakes it. Who only looks does not
     let held = count;
-    for &l in m.loose {                        // and where are those that nobody holds?
+    // And where are those that nobody holds? First all that moved lately, then as many of the others as there is room for: they take turns
+    for go in 0..2 { for n in 0..m.loose.len {
         if count >= HANDS { break; }
+        let l .= m.loose[if go == 0 { n } else { (n + m.now * 8) % m.loose.len }];
+        if (l.heard >= m.now - 16) != (go == 0) { continue; }
         var has = false;
         for k in 0..held { has = has || m.hands[4 + k * HAND] == l.piece as! u32; }
         if has { continue; }
         if count == 0 { for k in 0..4 { m.hands.push(0); } }
         count += 1;
         hand_push(m, l.piece as! u32, 0.0, l.at);
-    }
+    } }
     if count > 0 { m.hands[0] = count as! u32; }
 }
 fn hand_push(m: Matter&, piece: u32, force: f64, at: f64[3]) {
