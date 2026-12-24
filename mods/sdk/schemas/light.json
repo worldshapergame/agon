@@ -65,6 +65,7 @@
     "short_side": {"allOf": [{"$ref": "#/definitions/number"}], "description": "At most so many pixels along the short side, from 120.0 to 4320.0"},
     "still_frames": {"allOf": [{"$ref": "#/definitions/number"}], "description": "So many frames count where the picture stands still, from 1.0 to 1000.0"},
     "moving_frames": {"allOf": [{"$ref": "#/definitions/number"}], "description": "So many frames count where it moves, from 1.0 to 100.0"},
+    "waves_frames": {"allOf": [{"$ref": "#/definitions/number"}], "description": "So many frames count in what is seen through moving water: few keep its lines of light sharp, many keep it calm, from 0.25 to 100.0"},
     "bounce_frames": {"allOf": [{"$ref": "#/definitions/number"}], "description": "So many frames count in light that came by way of matt surfaces, from 1.0 to 31.5"},
     "learns": {"allOf": [{"$ref": "#/definitions/number"}], "description": "So many places look anew at the light around them, in each frame, from 256.0 to 16384.0"},
     "searches": {"allOf": [{"$ref": "#/definitions/number"}], "description": "So many looks for glass, water and mirrors in each frame, from 64.0 to 24576.0"},

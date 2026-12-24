@@ -88,6 +88,11 @@ Sizes: `libagonc.so` 6,240,760 bytes (2.2 MB of it glslang and the text of the s
 
 The first run builds the Goose compiler and TinyCC and takes one to two minutes.
 
+**After the join of 02:03 UTC, run again on this branch:** `unit`, `bridge`, `pages`, `moddable` pass (02:17 to 02:22 UTC). `moddable` failed first, and rightly: WS3 and WS6 had new
+fields (`copies`, `sea_…`, `waves_frames`) that the schemas did not know; `check_moddable.py --write` made them new. In the joined copy with the patches `app/check` passes (02:21 UTC).
+`live` and `shader` passed at 01:58 UTC, before the join. The tests of the other workstreams were not run after the join.
+Do not start several of the Python tests side by side by hand: two of them build the same file, and one fails. `scripts/test.py` takes care of that.
+
 ## Half done
 
 - The game itself does not call the bridge before WS1 builds `native/mod` in (request 1, the patch is ready).
