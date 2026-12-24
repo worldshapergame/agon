@@ -347,8 +347,9 @@ fn clock(s: Session&, now_ms: f64, screen_hz: f32) {
     let have = s.ahead_to - s.tick;
     let want = reserve_ticks(s);
     if guest {
-        // Behind by more than usual, after a break or just joined: up to 8 ticks per frame.
-        if have > want + 12.0 { s.due = 8;  s.over = 0.0;  s.reserve = want;  return; }
+        // Behind by more than usual, after a break or just joined: up to 8 ticks per frame. The host does not wait: whoever draws less than 8 pictures a second needs more, all that belong
+        // into the time that went by and a third on top. Not more than 40: ticks cost time too, and a picture should come at least twice a second.
+        if have > want + 12.0 { s.due = clamp(clamp(passed, 0.0, 1000.0) * 0.08, 8.0, 40.0) as! i32;  s.over = 0.0;  s.reserve = want;  return; }
         s.reserve += (have - s.reserve) * 0.05;                                 // averaged over about a third of a second
     }
     let off = if guest { s.reserve - want } else { 0.0 };                       // how much too far behind

@@ -108,16 +108,15 @@ def pictures(name, *sides):
         print(f'{time.time() - begun:6.1f} s  {name}, {s.name}: {", ".join(s.game.buttons())}', flush=True)
 
 
-def rejoin(host, guest, address, what):
+def rejoin(host, guest, what):
     """After leaving: the guest is in its own world, and comes once more. Whoever was let in before is not asked for again."""
     guest.world()
     time.sleep(3)
     pictures(what + '-3-own-world', guest)
     first = {s.name: len(s.game.lines) for s in (host, guest)}
     guest.together()
-    if address:
-        guest.types('Address', address)
-    tap = guest.tap('Join this address' if address else 'Join World 1')
+    guest.wait(lambda: guest.has('Join World 1'), 'the world, played before')
+    tap = guest.tap('Join World 1')
     guest.wait(lambda: not guest.game.buttons(), 'the world of the host once more', 60)
     took = time.time() - tap
     guest.back()
@@ -164,7 +163,7 @@ def visit(host, guest, address=None, stay=8, again=False):
     guest.wait(lambda: not guest.has('Leave'), 'the end of the visit')
     host.wait(lambda: sum(host.has(x) for x in guest.names()) == 0, 'a list without the guest', 20)
     if again:
-        rejoin(host, guest, address, what)
+        rejoin(host, guest, what)
     host.tap('Stop sharing')
     time.sleep(2)
 

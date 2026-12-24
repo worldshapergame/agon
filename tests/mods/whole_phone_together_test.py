@@ -19,20 +19,30 @@ HOST = '10.0.2.2'                                                   # this compu
 OUT = on_phone.OUT
 
 
-def page(ben, wanted, seconds=40):
+def once(ben, does, most=25):
+    """Does something one time, and waits until the game shows other buttons, as Play.answer of whole_test.py. The virtual phone has no graphics chip: when the light of the land is ready, one
+    picture can take 9 s, and nothing answers meanwhile. Who presses Back a second time then leaves the game: the first one opens the menu, and Back in the menu means the home screen (UI_SPEC.md §4.5)."""
+    before, end = ben.game.buttons(), time.time() + most
+    does()
+    while ben.game.buttons() == before and time.time() < end:
+        time.sleep(0.05)
+    time.sleep(0.3)
+
+
+def page(ben, wanted, seconds=60):
     """Taps "Play together" on the phone until a page with this button is there. The answer: how many taps, how long, and what else the page showed meanwhile."""
     first, begun, taps = len(ben.game.lines), time.time(), 0
     while not ben.has(wanted):
         assert time.time() < begun + seconds, f'"{wanted}" does not come; there are {list(ben.game.buttons())}'
         if ben.has('Play together'):
-            taps += 1
-            ben.game.tap('Play together')
-            end = time.time() + 3
+            taps += 1                                               # a tap that is lost is still found: then the menu stays, and a second one is counted
+            once(ben, lambda: ben.game.tap('Play together'))
+            end = time.time() + 0.2
         elif ben.has('Cancel'):                                     # the page is open, the world is still arriving
             end = time.time() + 0.2
         else:
-            ben.game.key('Escape')
-            end = time.time() + 1.5
+            once(ben, lambda: ben.game.key('Escape'))
+            end = time.time() + 0.2
         while time.time() < end and not ben.has(wanted) and not (ben.has('Cancel') and end - time.time() > 0.2):
             time.sleep(0.05)
     return taps, time.time() - begun, two.shown(ben.game.lines[first:])
@@ -91,8 +101,7 @@ def main():
         again = []
         for _ in range(5):
             while ben.has('Leave'):                                 # back to the menu, and no further: from there Android's Back leaves the game (UI_SPEC.md §4.5)
-                ben.game.key('Escape')
-                time.sleep(1.5)
+                once(ben, lambda: ben.game.key('Escape'))
             again.append(page(ben, 'Leave')[0])
         well('later "Play together" opens its page at the first tap, five times:', again == [1] * 5, *again)
         ben.picture('together-guest')

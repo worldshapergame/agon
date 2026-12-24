@@ -18,8 +18,9 @@ import screenshot
 import steps
 
 OUT = steps.BUILD / 'mod/test/matter'
-WORLD = '''// Two fountains, one of water and one of sand, that meet; in every round a ball of it is taken out. Beside them a block of granite, and a hole in it.
-// (Poured matter does not find the ground yet, WS4 knows: it falls through. So the matter that counts here is in the air.)
+WORLD = '''// In every tenth second a ball of water and one of sand are thrown up, they meet in the air, and a piece is taken out of them. Beside them a block of granite, and a hole in it.
+// (Poured matter does not find the ground yet, WS4 knows: it falls through. So the world is saved while it flies.)
+// The balls are a little wider than half a metre: with 0.35 m they are made of bits half as big, more than there is room for, and then nothing is poured at all.
 struct State { begun: i64 = 0, high: f64 = 0.0 }
 fn at(s: const State&, x: f64, y: f64, z: f64) -> agon::Pos { return agon::pos(x, s.high + y, z); }
 fn on_tick(s: State&, t: agon::Tick) {
@@ -29,11 +30,11 @@ fn on_tick(s: State&, t: agon::Tick) {
         agon::build(agon::Shape.Block { size: agon::dir(4.0, 1.0, 4.0), round: 0.0 }, at(s, 0.0, -1.0, 0.0), "granite");
     }
     let n = t.number - s.begun;
-    if n % 40 == 0 { agon::pour(at(s, 0.5, 0.6, 0.0), 0.35, "water", 290.0, agon::dir(-0.5, 4.0, 0.0)); }
-    if n % 40 == 10 { agon::pour(at(s, -0.5, 0.6, 0.0), 0.35, "sand", 300.0, agon::dir(0.5, 4.0, 0.0)); }
-    if n % 40 == 30 { agon::take(at(s, 0.0, 1.4, 0.0), 0.2); }
-    if n == 60 { agon::carve(agon::Shape.Ball { radius: 0.6 }, at(s, 2.0, -0.6, 0.0)); agon::log("dug at ", t.number); }
-    if t.number % 10 != 0 { return; }
+    let r = n % 600;
+    if n == 20 { agon::carve(agon::Shape.Ball { radius: 0.6 }, at(s, 2.0, -0.6, 0.0)); agon::log("dug at ", t.number); }
+    if r == 100 { agon::pour(at(s, 0.6, 0.0, 0.0), 0.51, "water", 290.0, agon::dir(-1.0, 6.0, 0.0)); agon::pour(at(s, -0.6, 0.0, 0.0), 0.51, "sand", 300.0, agon::dir(1.0, 6.0, 0.0)); agon::log("poured at ", t.number); }
+    if r == 110 { agon::take(at(s, 0.0, 1.0, 0.0), 0.3); }
+    if t.number % 5 != 0 || r < 100 || r > 190 { return; }
     var water: f64 = 0.0;  var sand: f64 = 0.0;  var h: u64 = 7;
     let is_water = agon::material("water").id;  let is_sand = agon::material("sand").id;
     for x in -14..14 { for y in -14..18 { for z in -10..10 {
@@ -71,28 +72,31 @@ def main():
         p.turn_on('Pourer', 'pour')
         p.world()
         dug = int(re.search(r'dug at (\d+)', p.says('dug at', 180))[1])
-        p.until(lambda: max(stocks(p), default=0) > dug + 20, 'the matter after digging', 60)
-        picture(p, '1-dug')
         for _ in range(6):
             if p.has('Save now'):
                 break
             p.answer(lambda: p.game.key('Escape'))
         world = next(files.glob('worlds/*.agon'))
-        was = world.stat().st_mtime_ns, world.stat().st_size
+        p.says('poured at', 180)                                   # the first ball is only for the shaders of matter: the world stands still until they are made
+        p.until(lambda: any(v[0] > 0 for v in stocks(p).values()), 'the first ball', 60)
+        was, line = (world.stat().st_mtime_ns, world.stat().st_size), len(p.game.lines)
+        poured = int(re.search(r'poured at (\d+)', p.says('poured at', 180, line))[1])
         p.game.tap('Save now')
         p.until(lambda: (world.stat().st_mtime_ns, world.stat().st_size) != was, 'the saved file', 60)
-        time.sleep(1.5)
+        picture(p, '1-saved')
+        time.sleep(0.5)
         copy = OUT / 'saved.agon'
         shutil.copy(world, copy)
-        saved = max(stocks(p))
-        p.until(lambda: max(stocks(p)) > saved + 60, 'a second more', 120)
-        before = stocks(p)
+        p.until(lambda: max(stocks(p)) >= poured + 85, 'the whole flight', 120)
+        before = {t: v for t, v in stocks(p).items() if t >= poured}
+        for t, v in sorted(before.items()):
+            print(f'  tick {t}: water {v[0]:.2f}, sand {v[1]:.2f} (full cells of those looked at)')
         code = p.close()
-        print(f'  water and sand were poured, something was dug at tick {dug}, saved at about tick {saved} ({copy.stat().st_size} bytes), closed with exit code {code}', flush=True)
+        print(f'  a hole was dug at tick {dug}, water and sand were poured at tick {poured}, "Save now" while they flew ({copy.stat().st_size} bytes), closed with exit code {code}', flush=True)
     shutil.copy(copy, world)                                       # as it was after "Save now": closing has saved once more
     with whole.Play(files, (390, 700)) as p:
         p.start()
-        p.until(lambda: len(set(stocks(p)) & set(before)) >= 4, 'the same ticks once more', 180)
+        p.until(lambda: len(set(stocks(p)) & set(before)) >= 4 and max(stocks(p)) >= max(before), 'the same ticks once more', 180)
         picture(p, '2-opened-again')
         after = stocks(p)
         both = sorted(set(after) & set(before))

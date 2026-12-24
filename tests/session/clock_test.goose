@@ -108,6 +108,24 @@ fn guest(delay: f64, uneven: f64, hz: f64, slow_clock: f64) {
     assert(abs(ran - should) <= 12 && far <= 14 && waits <= (if uneven > 60.0 { 60 } else { 8 }));
     if hz < 61.0 && uneven < 60.0 { assert(odd <= 12); }
 }
+// A phone that draws only a few pictures a second is a guest: the host does not wait for it, so in every picture it has to do all the ticks that the host has done meanwhile.
+fn few_pictures(ms: f64) {
+    play::start(s, w, m, c, d, 1);
+    session::set_role(s, session::Role.Guest);
+    s.last_ms = -1.0;
+    session::travel(s, 40.0, 3.0);
+    let none: session::Order[..1] = [];
+    var far = 0;  var most = 0;  var sent = 0;
+    let pictures = (120000.0 / ms) as! i64;                         // two minutes
+    for i in 0..pictures {
+        let now = i * ms;
+        while sent < (now * 0.06) as! i64 { session::take_list(s, s.ahead_to + 1, none);  sent += 1; }
+        most = max(most, frame(now, 60.0));
+        far = max(far, s.ahead_to - s.tick);                         // after its ticks: so far behind is what it shows
+    }
+    print("  guest with one picture in ", ms, " ms: at most ", far, " ticks behind in two minutes, at most ", most, " ticks in a picture");
+    assert(far <= 40);
+}
 fn catching_up() {
     play::start(s, w, m, c, d, 1);
     session::set_role(s, session::Role.Guest);
@@ -136,5 +154,8 @@ fn ::main() {
     guest(40.0, 10.0, 60.0, 0.998);
     guest(40.0, 10.0, 120.0, 1.0);
     guest(150.0, 100.0, 60.0, 1.0);
+    few_pictures(100.0);
+    few_pictures(170.0);                                            // seen on the virtual phone: 6 pictures a second
+    few_pictures(400.0);
     catching_up();
 }

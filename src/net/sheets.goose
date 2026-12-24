@@ -228,8 +228,9 @@ fn begin_address(n: Net&) {
     var end = p.address.len;
     while end > 0 && p.address[end - 1] != '.' { end -= 1; }
     if end <= 20 { p.begins = p.address[..end]; }
-    if old { p.typed.clear();  for c in p.begins { p.typed.push(c); } }
+    if old { empty_address(p); }
 }
+fn empty_address(p: Sheet&) { p.typed.clear();  for c in p.begins { p.typed.push(c); } }       // only the own network stands there
 fn write_address(a: const Address&, out: u8[>..]&) {                        // 192.168.1.20:41720 → "192.168.1.20"; another port is written behind it
     put_address(out, a);
     var usual: u8[>..] = [];
@@ -265,7 +266,7 @@ fn frame(n: Net&, s: session::Session&, u: ui::Ui&) {                       // w
     p.drawn = n.polls;
     if new { p.person = -1;  p.copied = false;  p.touched = false;  begin_address(n);  return; }                   // opened just now: the tap that did it must not also press what stands at the same place here
     let sits = session::person(s, session::me(s)) != null;                  // before that the world still waits for something (a piece that was placed meanwhile), and nothing this player does counts
-    if n.state == State.In && sits && p.waits { p.waits = false;  p.closes = true;  p.goes = true;  return; }     // the world is there: nothing should lie in front of it
+    if n.state == State.In && sits && p.waits { p.waits = false;  p.closes = true;  p.goes = true;  empty_address(p);  return; }     // the world is there: nothing should lie in front of it. Next time it stands under "played before"
     if n.state != State.Off && n.state != State.Lost { p.touched = false; }      // another page: this one begins anew
     match n.state {
         Off => { outside(n, s, u); },
