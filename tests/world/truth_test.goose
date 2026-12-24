@@ -107,7 +107,7 @@ fn fillet(a: f64, b: f64, r: f64) -> f64 {
 // The distance and the material: flat ground, then all edits in their order.
 fn truth(list: const setting::Drawn[:], p: const world::Spot&) -> f64, u32 {
     var d = p.cell[1] + p.sub[1] / 32768.0;
-    var recipe = world::UNNAMED;                 // of the ground: no style gave it a name
+    var recipe: u32 = 0;                       // of the ground: a world without a style, and nobody told which recipe its granite is
     for &one in list {
         let e .= one.e;
         let cell = setting::power(e.level);

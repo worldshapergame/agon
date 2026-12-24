@@ -2,13 +2,16 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 12:26 UTC. **Not in the base yet.** The landing of 11:49 (on the owner's word) stopped at the test `mods/whole`: 151 tests, 1 failed, 77 not run. Nothing was landed; the base is still v0.0.29 (`dc95afe`).
-The failure is chance and not in this branch: see "For WS2" right below. The next landing starts on the owner's word: `setsid nohup python3 scripts/land.py > /tmp/land.txt 2>&1 &`.
+Updated: 2026-12-24 12:45 UTC. **Not in the base yet.** The landing of 11:49 (on the owner's word) stopped at the test `mods/whole`: 151 tests, 1 failed, 77 not run. Nothing was landed; the base is still v0.0.29 (`dc95afe`).
+That failure is chance and not in this branch: see "For WS2" right below. **But the whole suite, run afterwards without landing, found one more, and that one was ours:** `render/door` (150 of 151 passed). It is repaired:
+the bare ground of a world without a landscape was drawn grey instead of dark, because this branch gives a material name without a number 4094 instead of 0. Now only real landscapes do that. Players never saw it: in the game every material has its number.
+`render/door` now: light 0.991, 95 of 100 squares under 12.1 % off (v0.0.29: 0.991 and 12.05; before the repair 1.043 and 24.0; allowed 0.98 to 1.02 and 13). **Lesson: the world tests alone are not enough before a landing, `render` draws our world too.**
+The next landing starts on the owner's word: `setsid nohup python3 scripts/land.py > /tmp/land.txt 2>&1 &`.
 
 **For WS2: `tests/mods/whole_test.py` fails by chance in about 1 of 13 runs.** Every run plays in a random world. Line 38 measures at a fixed place, 500 m high, and in some worlds a mountain is higher there. Then "before" is negative and the check in line 230 fails.
 Measured with v0.0.29 and with this branch, the same lines from both: world 927596 (the one of the failed landing) gives -1.0736027 m, the exact number in the log. Of 5,000 random worlds 391 have rock at 500 m, 48 at 700 m, none at 1,000, 2,000 or 3,000 m.
 The cure, line 38: `fn place() -> agon::Pos {{ return agon::pos(100.0, 2000.0, 100.0); }}`. Tried in a copy of v0.0.29: "distance to the surface 1537.9231 -2.0 1537.9231", all 21 checks passed.
-A second, smaller thing: in a new folder, where the software driver has not stored any shaders yet, the same test stopped 2 of 2 times later on, "waited in vain" (lines 271 and 262), because one picture took up to 16.6 s while a shader was made. The third run passed. That was v0.0.29 without this branch.
+A second, smaller thing: in a new folder, where the software driver has not stored any shaders yet, the same test stopped 2 of 2 times later on, "waited in vain" (lines 271 and 264), because one picture took up to 16.6 s while a shader was made. The third run passed. That was v0.0.29 without this branch.
 
 **For the owner, still untested:** a phone held sideways, and a quick turn in the first moment after the start (the first look is narrower now, so the land at the sides can be coarse for a moment). Neither has been run on the phone, virtual or real.
 **For WS6, still open after the landing:** `primary` is the longest piece of work now (0.4 to 0.7 s on the slow virtual phone). Not urgent; how to cut it is in "For WS6: exact lines".

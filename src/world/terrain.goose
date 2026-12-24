@@ -97,7 +97,7 @@ fn level_of(height: f64) -> i32 {              // the coarsest level where so ma
 let UNNAMED: u32 = 4094;                       // nobody has told which recipe a name is (`material`): the picture draws it grey. Not 0: that is air, and rays go through it
 fn recipe_of(w: const World&, name: const u8[:]) -> u32 {
     for &k in w.known { if k.name == name { return k.recipe; } }
-    return UNNAMED;
+    return if w.style < w.styles.len { UNNAMED } else { 0 };   // the flat ground of a world without a style stays 0, "nothing": tests/render/door lays its scene on it
 }
 
 // Turns a style into the records. Every number is rounded here, once, in the same way on every device.
