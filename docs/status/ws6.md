@@ -8,9 +8,39 @@
   They are spread over frames while the coarse land and the loading line are seen: one piece in the first frame, then as many as the chip can do in about 0.2 s, and short ones are handed over together, at most 0.06 s. No chip gets a big piece before it is known what it can do
 - **Every pass of the light goes by itself** in the first 90 pictures. Later short passes go together until they take 8 ms (`hand_over` in `src/render/weak.goose`, `piece_ms` in `weak.json`)
 - **The log is a file on Android too**: `log.txt`, and `log-before.txt` from the start before. The phone's own Files app shows them under *Agon*. A card *Send the log?* joins both and opens Android's share page. It comes when a chip gave up, and in the TEST app also 25 s after the first real picture (`report` in `weak.json`, 0 in the trunk)
-- **Why the two slow starts were slow (found 2026-12-24, 09:53 UTC):** not Agon. The virtual phone's graphics driver is a program on the PC. It makes its machine code at the first use of each shader and keeps it in a cache on the PC. With an empty cache one step took 8.0 s, another 5.3 s, and picture 2 came after 32.6 s.
-  The next start of the same app, with its own files cleared, had no step longer than 0.27 s. So: **measure on the virtual phone only from the second start on**, after new shaders and after a new phone
 - **A healthy slow chip is no longer taken for a bad one.** Before, "this chip can do it" was noted after 60 pictures. Whoever closed Agon earlier got the low light next time. Now 6 pictures and 1.5 s of the chip's work are enough (`good_ms`), and closing or leaving Agon is no longer read as a crash (`left_in_peace` in `src/main/game.goose`)
+
+**What the small pieces cost** (seconds from *Start* until a real picture begins; when picture 2 begins, the first one is on the screen)
+
+| Where | way | picture 1 | picture 2 | picture 8 | longest piece of work for the land |
+| --- | --- | --- | --- | --- | --- |
+| virtual phone, 2 cores, whole light, first start | 12 rounds in one frame (`f27c492`) | 5.9 | 8.4 (one try more: 10.0) | 14.9 (18.6) | 0.41 (0.58) |
+| the same | 192 pieces, each by itself (`f25381c`) | 14.4 | 15.5 | 26.1 | 0.22 |
+| the same | **192 pieces, short ones together** (`ab4d694`) | **9.1** | **9.8** | **15.8** | **0.18** |
+| virtual phone, low light, second start | 12 rounds (`f27c492`) | 6.0 | 7.9 (7.9) | 10.4 (10.8) | 0.19 |
+| the same | **short ones together** (`ab4d694`) | **8.1** | **8.5** | **10.6** | below 0.10 |
+| PC, software driver, 412 x 915, a saved world | everything in one piece (before 24 December, 09:00) | 3.5 | 7.3 | 9.5 | 3.80 |
+| the same | 12 rounds (`f27c492`) | 3.2 | 7.0 | 9.6 | 0.44 |
+| the same | 192 pieces, each by itself (`c81faef`) | 7.3 | 7.7 | 10.1 | 0.08 |
+
+- Measured with `phcost.py`, without screenshots (each stops the virtual phone for 1 to 2 s), with the driver's cache already filled. The numbers of `ab4d694` come from its code with one other number (`good_ms`)
+- **Where the time went:** on the virtual phone every hand-over and every frame is dear by itself. So pieces that are measured as short now go together
+- Picture 1 begins later than before, because it now waits for the land. The first picture on the screen is what counts: **1.4 s later on a first start, 0.6 s with low light.** The coarse land stands there after 0.3 to 1 s, as before
+- About 5 of these seconds are two shaders of the land (`world/blocks.comp`, `world/bake.comp`), made one after the other on 2 cores. That is the next place to cut
+
+**The app for the real phone:** `artifacts/Agon-v0.0.27-TEST-ab4d694-ws6.apk` on this branch, from commit `ab4d694`, 8,329,054 bytes, sha256 `a5b6bd575067e601510773a21017812b0a0b8a1739ccaffd94cd21f37ab1a0d1`. Only arm64. It goes away before a landing (`git rm`).
+Downloaded without any login from outside the project: the same size, the same sha256. It has the signature of `Agon-v0.0.27.apk`, so it installs over it and the worlds stay. Card for the log 25 s after the first real picture
+
+**Open fault: SLOW STARTS** (for the next turn)
+
+- **Seen:** virtual phone, whole light. 2026-12-24, 09:22 and 09:23 UTC, code of `f27c492`: picture 2 not within 36 s, then only after 37.1 s. The same start took 9.4 s at 08:59 (`b735686`) and 11.5 s at 09:24
+- **Seen again** at 09:50 to 09:52 with `f25381c`, three starts in a row: no real picture within 45 s; no second one within 45 s; picture 2 after 32.6 s
+- **What it was there:** the app waited for the graphics driver (`vkGetQueryPoolResults`), one step of the light took 8.0 s and another 5.3 s. The driver of the virtual phone is a program on the PC: it makes its machine code at the *first use* of a shader and keeps it in a cache on the PC. That phone had been started with an empty cache.
+  The next start, with the app's own files cleared but the cache filled, had no step longer than 0.27 s and picture 2 after 13.3 s (I stopped the app in the middle for a look, so this number is too high)
+- **Not proven for the two starts at 09:22:** the cache of that phone is gone. They look the same (long single steps)
+- **Next:** start the virtual phone always with a cache that stays (`MESA_SHADER_CACHE_DIR`; best inside `tools/phone.py`, which is WS1's). And ask the log of the real phone whether its driver also works at first use: then the first pictures have single long steps there too
+
+**Known gap:** when a start begins with the simplest picture (two starts before ended in the first picture), the card *Send the log?* does not come, because it waits for a real picture. The log is there all the same, in the phone's Files app under *Agon*
 
 **A weak or crashing graphics chip no longer ends the game (2026-12-24, 08:28 to 09:20 UTC).** Branch `freebuff/d4565e630e4e1c82f33b4191`, still on the base **v0.0.27** (`d254057`): the new base of WS4 was not there yet at 09:25
 
@@ -18,7 +48,6 @@
   A Qualcomm driver ends a piece of work that takes longer than 2 s, and the game then gets `VK_ERROR_DEVICE_LOST`. WS3 came to the same place on their own.
   **Copied here:** with a pretended watchdog of 1.5 s, the way before loses the chip in the very first real picture, after all shaders and the coarse land, just like on the phone. The new way passes the same watchdog.
   **It is not proven for the real phone.** No log of it is here. Memory looks innocent: the picture needs 64 MB at 1280 x 2772, the whole game about 300 MB, the largest buffer is 17.7 MB
-- **Now in small pieces:** every round and every pass goes by itself, in the first 90 pictures and always with little light (`in_pieces` in `src/render/weak.goose`)
 - **Three steps of light** (`Care` in `src/render/weak.goose`). 0: the whole light. 1: `low`, the same light with less of everything. 2: only the land that the processor draws, with flat light. A lost chip, a refused shader, missing memory or
   pictures that are far too slow lead one step down. A note says it in plain words. `cache/light.txt` keeps it for the next start; another driver begins anew. If a first picture takes the whole app with it, the next start begins one step lower
 - **All its numbers** are in `mods/agon.base/light/weak.json` (`low` and `weak`), with words for the data editor. A mod can change them
@@ -54,7 +83,6 @@ The simplest step is 17.8 of 255 beside the whole light: no shadows, flat light,
 | virtual phone, the app ended in its first picture before | the next start begins with **low** and says why in the log | coarse land after 0.6 s, real picture begins after 6.5 s, on the screen by 9.9 s, then one every 0.45 s (whole light: 1.3 s) |
 
 - Tests, on the code of `f27c492` (the game itself was compiled with `-O1` there): `render`, `gfx`, `host`: 24 tests, 23 passed, 475 s. `render/light` failed, because it did not know the new file; repaired, passes alone. `render/weak` took 133 s beside others
-- **Open:** on the virtual phone two starts in a row with the whole light needed more than 36 s to the second real picture; the same start before and after them 9.4 and 11.5 s. Cause not found; a guess is machine code made anew after the app was installed again
 - **Not seen in a run, only type-checked** (`d685286`): the note about a begun picture is written before its land is made; the loading line stands lower under a long note
 - **Not run: the whole suite.** The new base was not there. The other packages did not run with these changes
 - Pictures: `images/4744250-20261224-0909-render-weak-…` (five, the last one from the phone)
