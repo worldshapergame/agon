@@ -12,6 +12,7 @@ They find the project folder by themselves. First `mkdir -p /tmp/ws1`: pictures 
 | `phonesound.py` | on the running virtual phone: when Android has the loudspeaker open for Agon: after a tap, behind another app, after a quiet minute |
 | `phonebench.py` | on the running virtual phone: how long a first and a second start of an APK take until the page stands and moves, waits for shaders, times of the pictures, memory |
 | `tickbench.py` | on the running virtual phone: *Check this phone* with several APKs in turns, 100 seconds for each. Beside each: how quick the computer was just before, and how much of it others took. Put old and new next to each other: `tickbench.py 1 old.apk new.apk older.apk new.apk` |
+| `phonestart.py file.apk […] [--starts 2] [--wait 200] [--pictures folder]` | on the running virtual phone: a first start of each APK and a second one: seconds from *Start* to the rough view, to the first real picture and until it stands; the size of the store for finished shaders; pictures of both views, and how black six pictures after it are. Needs an APK that draws land |
 | `pages16b.py file.apk seconds picture` | the start page on the running virtual phone |
 | `pkg3.py linux\|windows` | unpacks a PC package and plays its check to the end |
 | `zoom.py`, `pair.py`, `worst.py`, `diff.py` | enlarge a part of a picture; the same part of two; where two differ most; what differs |

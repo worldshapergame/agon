@@ -36,17 +36,24 @@ def one(p, name, n, wait, folder):
     rough = seen('rough', 'land: first drawn by the processor', wait)
     if folder and rough: picture(p, folder / f'{name}-start{n}-rough.png')
     first = seen('real', 'land: picture 1 ', wait); seen('stands', 'land: picture 2 ', wait)
-    if folder: picture(p, folder / f'{name}-start{n}-real.png')
+    if folder:                               # some, one after the other: is the land really on the screen?
+        dark = []
+        for k in range(6):
+            now = time.time() - tap; dark.append(f'{now:.0f} s {picture(p, folder / f"{name}-start{n}-real{k}.png")} %'); time.sleep(1.5)
+        at['dark'] = 'black on the screen: ' + ', '.join(dark)
     line_with(p, 'shaders made in', 25); time.sleep(2)
     store = p.device.shell(f'su 0 ls -l /data/data/{phone.APP}/files/cache/ 2>&1', check=False).strip().replace('\n', ' | ')
     t = lambda v: 'never' if v is None else f'{v:.1f} s'
     print(f'{name}, start {n}: page after {page:.1f} s; rough view {t(at["rough"])}, real picture begins {t(at["real"])}, stands {t(at["stands"])}; store: {store}', flush=True)
+    if 'dark' in at: print('     ', at['dark'], flush=True)
     for l in p.lines:
         if re.search(r'land: (first|picture [12] |the last)|shaders made|stored|trial|waited \d{3,} ms|shader .*made in', l): print('     ', l[:190], flush=True)
 
 
 def picture(p, file):
     file.parent.mkdir(parents=True, exist_ok=True); w, h, rgb = p.shot(); file.write_bytes(phone.screenshot.png(w, h, rgb))
+    some = [max(rgb[i:i + 3]) for i in range(0, len(rgb) - 3, 3 * 997)]
+    return sum(v < 8 for v in some) * 100 // len(some)               # per cent of the screen that is black
 
 
 if __name__ == '__main__':

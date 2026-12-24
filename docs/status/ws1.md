@@ -2,7 +2,41 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 06:35 UTC. **Landed: 0.0.26 (`6981ac3`). The only top job: a tick on the phone under 16.7 ms.** It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 08:09 UTC. **Landed: 0.0.26 (`6981ac3`). The only top job: a tick on the phone under 16.7 ms.** It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+
+### Where the three jobs of 2026-12-24, 07:49 to 08:49 UTC stand (no landing in this turn)
+
+| Job | State |
+| --- | --- |
+| 1. The report of the tick | **done**, the table below. It was pushed at 06:33 (`2a47994`), all eight runs, nothing is missing |
+| 2. Shaders are kept, three at once | **on my branch, green**; numbers here below. A real phone has not run it |
+| 3. The source of TinyCC | **done**: inside and beside every APK from now on, and for 0.0.23 to 0.0.27 in `platform/sources/` |
+
+**2. Finished shaders are stored while the game runs, and up to three are made at once** (`native/vk/vk_pipeline.c`)
+
+- **It is WS6's file, word for word** (their branch, `bf2d5fb`), not the two patches. WS6 took its patch back and put a newer form into its own code: stored as soon as two seconds of work would be lost, three threads, the longest first, and
+  a file that is damaged or from another driver is not shown to the driver. WS3's patch for three threads fits only on the older form, and is not needed any more. WS6 lands before me: the same file on both sides gives no conflict
+- Test: `render/store` (WS6's too), with a driver that behaves like a phone's. `gfx/lost`, `gfx/close`, `gfx/check` pass with it
+
+**Measured on the virtual Android 16, which draws in software.** Seconds after the tap on *Start*. The land is drawn by WS6's branch (`bf2d5fb`), because the base itself draws no land yet; only `vk_pipeline.c` differs between the files.
+"Slow driver" is a trial: the same game with a wait in front of each shader, as long as WS6 guesses for a phone (`blocks` 48 s, `bake` 42 s, the others 1.4 s each). It is a guess, not a phone
+
+| Driver | Shader code | Start | Rough view | Real picture begins | It stands | Store |
+| --- | --- | --- | --- | --- | --- | --- |
+| slow (trial) | before | first | 1.8 | 118.8 | 121.0 | nothing |
+| slow (trial) | before | second | running | | | |
+| slow (trial) | **new**, one thread | first | 9.4 | 130.3 | 136.0 | 632 bytes, 72 shaders |
+| slow (trial) | **new**, one thread | **second** | 1.9 | **8.8** | **14.4** | 632 bytes |
+| the virtual phone's own | **new** | first | 4.0 | 12.4 | 48.3 | 76 bytes |
+| the virtual phone's own | **new** | second | 2.4 | 9.8 | 11.8 | 76 bytes |
+
+**3. The source of TinyCC** (LGPL-2.1)
+
+- `scripts/build_android.py` puts it **inside** every APK (`assets/docs/licenses/agonmod-source.zip`, 1.05 MB) and, when it lands, **beside** it (`agonmod-source-v<version>.zip`, WS2's patch). The PC packages get it, too
+- **The proof is a command:** `python3 scripts/check_source.py`. It builds `libagonmod.so` in an empty folder, with TinyCC from that file, and compares it with the one in the APK, bit for bit. The build does it with every APK and makes none without it.
+  Tried with a wrong file, too: one changed word in TinyCC, and it refuses
+- **0.0.23 to 0.0.27** all have the same library (`3921307d99e5…`), so one source file serves all five: `platform/sources/`, with a table. Beside `Agon-v0.0.27.apk` it lies in the main folder
+- **Gap until I land:** WS4, WS6 and WS3 land before me with the old build script, so 0.0.28 to 0.0.30 will come without it again, unless the first of them takes commit `2967726` along. If not: the two commands are in `platform/sources/README.md`
 
 ### The tick of the landed version (0.0.26, `6981ac3`), measured 2026-12-24 06:15 to 06:31 UTC
 
