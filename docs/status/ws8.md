@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 05:14 UTC)
+## Handover (read this first; refreshed 2026-12-24, 05:21 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
@@ -18,9 +18,9 @@
   | 04:26 | **92 tests, all passed, 940 s**, the APK built; in that minute WS2 landed 0.0.23. The new script saw it and pushed nothing, as it should |
   | 04:42 | **landed at 05:12 as 0.0.24 (`f466a0e`): 110 tests, all passed, 1,670 s**, and the APK. The script did its own push from a second folder; my own folder stayed as it was |
 
-- **Next, in this order:** (a) done: `land.py` is in; (b) WS1 lands: its branch (`524c4e9`, 04:45) has 0.0.23, both patches of WS8, and no `HAS_NET` any more, so the page is always there; with this branch only
-  `images/INDEX.md` conflicts, and a tool makes that; (c) build exactly the base and look whether *Play together* is there and works with two windows; (d) merge the base here, whole suite, land;
-  (e) `python3 tests/net/windows.py --lan` in the joined copy `build/others/all`: this branch is merged in there (`4bd1747`, type-checks), but not built and not run
+- **No landing now** (owner, 05:13): WS1 lands next, alone; then WS8, WS4, WS6. The owner sends the word. My landing is written down command by command below: *Landing WS8, step by step*
+- **Tried at 05:15:** WS1's newest (`04bafd4`) and this branch join with one conflict, `images/INDEX.md`, which a tool makes; the joined copy type-checks. Not run in this form
+- **After the landing:** two windows on exactly the base; `python3 tests/net/windows.py --lan` in the joined copy `build/others/all` (this branch is merged in there, `4bd1747`, type-checks, not built, not run)
 - **Not run on this newest state (`9232231`, base 0.0.23 merged in):** the whole suite, and any test after the merge except `contracts.py check` and `check_docs.py`. The machine was busy with the landing the whole time
 - **Is anything in the base a copy of work that its owner had not landed?** Looked at every file and every long line of the base 0.0.23 (04:43): no. `native/platform/compile.c` is the same as on WS1's branch, but WS2 wrote
   it (its patch of 23 December, 22:44), and WS1 had taken this patch early. In the game two comment lines in `rules/world.json` were written first by WS4; WS8 took them over on 23 December, 22:09
@@ -223,6 +223,88 @@
   python3 scripts/land.py --check                       # merges the base, tests everything, builds the APK; without --check it also lands. Change no file meanwhile
   freebuff git push freebuff/fef96017860ac1528c913175
   ```
+
+## Landing WS8, step by step
+
+For the day WS1 is in the base **and** the owner has sent the word. Before that: nothing of this. Plan 45 minutes in one turn, 30 of them are waiting. Copy the lines as they are; behind `→` stands what must come out.
+If something else comes out, stop there: until step 8 nothing has left this computer except my own branch.
+
+**Do all of it in one turn.** When a turn begins, the system takes over git's data of every second folder, and git then refuses to work there (*dubious ownership*, seen on 24 December, 05:14). So a landing folder of the
+last turn is useless, and a landing that is still running when the next turn begins cannot push. Tried today, on the state of the day: steps 1, 2, 5, 6 and 7 as they stand here, and step 3 in a copy with WS1's
+branch `04bafd4`. Steps 8 to 10 are what landed 0.0.24.
+
+0. In every new terminal first:
+   ```bash
+   cd /workspace/chats/fef96017860ac1528c913175
+   ME=freebuff/fef96017860ac1528c913175;  GH=https://github.com/worldshapergame/agon;  LOG=/tmp/ws8-land.log
+   G="git -c user.name=Freebuff -c user.email=cloud@freebuff.local"
+   ```
+1. Is my folder clean?
+   ```bash
+   git status -sb
+   ```
+   → one line, `## freebuff/fef96017860ac1528c913175`
+2. Is WS1 in the base?
+   ```bash
+   git fetch -q $GH +refs/heads/freebuff-base:refs/agon/base
+   git log --format='%h %cd %s' -1 refs/agon/base
+   git show refs/agon/base:src/app/app.goose | grep -c HAS_NET
+   ```
+   → a title `Agon v0.0.25: WS1: …`, then `0`. A `1` means that WS1 is not in: stop
+3. Take the base into my branch:
+   ```bash
+   $G merge --no-edit refs/agon/base
+   ```
+   → `CONFLICT … images/INDEX.md` and no other file. This list is made by a tool:
+   ```bash
+   python3 tools/screenshot.py --index && git add images/INDEX.md && $G commit --no-edit
+   python3 scripts/contracts.py check;  python3 scripts/check_docs.py
+   ```
+   → `whole program type-checks, every package matches its block` and `documents: … are right`. Another file in conflict: solve it, and run its tests before going on
+4. Give the landing its name. The first line of the last commit becomes the title in the base:
+   ```bash
+   $G commit --allow-empty -m "WS8: Play together: blue is only the next step, a silent line is said, no waiting behind a slow friend, repairs send half" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+   freebuff git push $ME
+   ```
+   → `"ok":true`
+5. Make the second folder anew. The first and the last line keep what is compiled already (without it about 5 minutes more); they may say *No such file*, then there was nothing to keep:
+   ```bash
+   mv build/others/land/build build/others/land-build
+   git worktree remove build/others/land
+   git fetch . $ME:$ME-land
+   git worktree add build/others/land $ME-land
+   mv build/others/land-build build/others/land/build
+   ```
+   → `HEAD is now at …`. If it says *missing but already registered*: `git worktree add -f …`. Never `git worktree prune`: the other chats' folders are in the same list
+6. **The commit that I expect to land:** both must say the same. Write it down, it is `TESTED`:
+   ```bash
+   git rev-parse HEAD;  git -C build/others/land rev-parse HEAD;  git -C build/others/land status -sb
+   ```
+   → twice the same commit, then one line, `## …-land`
+7. Is the machine free, and is the new `land.py` there?
+   ```bash
+   grep -c only_made build/others/land/scripts/land.py;  uptime
+   ```
+   → `2`, and a load below 1
+8. Land. From here on change nothing in `build/others/land`:
+   ```bash
+   (cd build/others/land && exec setsid python3 -u scripts/land.py) > $LOG 2>&1 < /dev/null & echo $! > $LOG.pid;  sleep 20;  ps -o pid,args -p $(cat $LOG.pid);  cat $LOG
+   ```
+9. Look at it every few minutes:
+   ```bash
+   grep "^──\|^FAILED\|tests,\|another chat\|landed" $LOG;  grep -c "^ok" $LOG;  git ls-remote $GH refs/heads/freebuff-base
+   ```
+   → at the end, after about 30 minutes: `NUMBER tests, all passed`, `Agon-v0.0.26.apk`, `landed … in freebuff-base on GitHub`.
+   Between `── APK` and `landed` do not commit or push in my own folder: for these seconds its HEAD points to the landing.
+   `FAILED`: the base is untouched; read the lines behind it. `another chat was faster`, or `ls-remote` shows another commit than step 2: somebody else landed. Stop with
+   `kill -TERM -- -$(cat $LOG.pid)`, tell the owner, begin again at step 2
+10. Is it really in, and only what was tested?
+    ```bash
+    git fetch -q $GH +refs/heads/freebuff-base:refs/agon/base
+    git log --format='%h %s' -1 refs/agon/base;  git rev-parse refs/agon/base^;  git diff --stat refs/agon/base^ refs/agon/base;  git status -sb
+    ```
+    → `Agon v0.0.26: WS8: Play together: …`; then exactly `TESTED` of step 6; then four files: the APK, `README.md`, `docs/STATUS.md`, `version.txt`; then my own branch as in step 1
+11. Afterwards: `$G merge --no-edit refs/agon/base`, the numbers into this handover, push. Then two windows on exactly the base: *Play together* must be there and work
 
 ## What was measured
 
