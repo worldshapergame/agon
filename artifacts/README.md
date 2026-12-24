@@ -1,17 +1,22 @@
-# The source of TinyCC for APKs that were published without it
+# Trial apps, and the source of TinyCC
+
+**Trial apps** (`Agon-…try….apk`, `Agon-…TEST….apk`) lie here so that a phone can fetch them. They belong to the workstream in their name.
+
+## The source of TinyCC
 
 TinyCC turns the code of mods into machine code. It lies only in `libagonmod.so`, and its licence (LGPL-2.1) asks for its source wherever we publish it (`THIRD_PARTY.md` §4).
 
 | APK | Commit | `libagonmod.so` in it (sha256) | Its source |
 | --- | --- | --- | --- |
-| `Agon-v0.0.23.apk` | `31e3a28` | `3921307d99e5…` | `agonmod-source-v0.0.23-to-v0.0.27.zip` |
+| `Agon-v0.0.23.apk` | `31e3a28` | `3921307d99e5…` | `agonmod-source-v0.0.23-to-v0.0.28.zip` |
 | `Agon-v0.0.24.apk` | `f466a0e` | `3921307d99e5…` | the same |
 | `Agon-v0.0.25.apk` | `194cff6` | `3921307d99e5…` | the same |
 | `Agon-v0.0.26.apk` | `6981ac3` | `3921307d99e5…` | the same |
 | `Agon-v0.0.27.apk` | `d254057` | `3921307d99e5…` | the same |
+| `Agon-v0.0.28.apk` | `c58c7d9` | `3921307d99e5…` | the same; also beside the APK in the main folder, as `agonmod-source-v0.0.28.zip` |
 
-One file is enough for all five, because the library in them is the same, bit for bit. Made from each of the five commits, the source files differ only in the number of the version (`version.txt`, `README.txt`).
-0.0.22 and older have no TinyCC.
+One file is enough for all six, because the library in them is the same, bit for bit. 0.0.22 and older have no TinyCC.
+Looked at on 2026-12-24, 09:55 UTC, with `check_source.py`: 0.0.25 to 0.0.28 are right with this file. For 0.0.23 and 0.0.24 it says `NOT RIGHT`: the text of the licence is in those two (`assets/sdk/licenses/TinyCC.txt`), but not yet among the licences that the About page shows (`assets/docs/licenses/`). Their library is the same as in the others.
 
 **Every APK that is built with `scripts/check_source.py` in the tree** has its source inside (`assets/docs/licenses/agonmod-source.zip`) and beside it (`agonmod-source-v<version>.zip` in the main folder). Nothing has to be done by hand.
 Should an APK have been landed without it, these are the commands, at the commit of that APK:
