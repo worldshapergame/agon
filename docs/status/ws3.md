@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 12:45 UTC. **Not in the base yet.** The landing of 11:49 (on the owner's word) stopped at the test `mods/whole`: 151 tests, 1 failed, 77 not run. Nothing was landed; the base is still v0.0.29 (`dc95afe`).
+Updated: 2026-12-24 13:15 UTC. **Not in the base yet.** The landing of 11:49 (on the owner's word) stopped at the test `mods/whole`: 151 tests, 1 failed, 77 not run. Nothing was landed; the base is still v0.0.29 (`dc95afe`).
 That failure is chance and not in this branch: see "For WS2" right below. **But the whole suite, run afterwards without landing, found one more, and that one was ours:** `render/door` (150 of 151 passed). It is repaired:
 the bare ground of a world without a landscape was drawn grey instead of dark, because this branch gives a material name without a number 4094 instead of 0. Now only real landscapes do that. Players never saw it: in the game every material has its number.
 `render/door` now: light 0.991, 95 of 100 squares under 12.1 % off (v0.0.29: 0.991 and 12.05; before the repair 1.043 and 24.0; allowed 0.98 to 1.02 and 13). **Lesson: the world tests alone are not enough before a landing, `render` draws our world too.**
@@ -17,7 +17,7 @@ A second, smaller thing: in a new folder, where the software driver has not stor
 **For WS6, still open after the landing:** `primary` is the longest piece of work now (0.4 to 0.7 s on the slow virtual phone). Not urgent; how to cut it is in "For WS6: exact lines".
 
 **What comes with it:** the first look at the land counts its work on the chip and makes only what the picture needs (v0.0.29 could still lose the chip there: "The newest version of WS6 in four worlds"); the land comes back after a crash of the driver; pieces are saved; falling, carrying and copying of pieces, which wait for WS8.
-**Tests before the landing:** 39 of 39 world tests on v0.0.29 (640 s).
+**Tests before the landing:** the whole suite without landing, on `2440898` with v0.0.29 in it, 12:45 to 13:15: **151 tests, all passed**, 1754 s (669 s of them compiling; `render/door` and `mods/whole` too).
 **The search app for the real phone** has left the branch; it can still be had at the link in "One APK that searches by itself".
 
 **What kills the Adreno 810** is still not proven. The first real picture went to the chip as one piece of work; on the slow virtual phone that takes 2.0 to 8.3 s, by world, and the Adreno's driver ends a piece after 2 s. Only a run on the real phone decides.
