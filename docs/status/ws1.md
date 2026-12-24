@@ -2,7 +2,87 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-23 23:15 UTC. Sound step 2 is done: 0.0.15, and 0.0.16 with a repair. Then that APK has to be looked at (commands below).
+Last update: 2026-12-24 05:40 UTC. **The only top job: a tick on the phone under 16.7 ms.** It is at about 50, best second 32.
+
+### Report on the tick (solver scene: 25,536 particles, six steps in each tick)
+
+**In short:** this turn cut the largest part, the cells, by 30 %, and with it the whole tick by 16 to 19 %. **16.7 ms is not reached:** the best second on the virtual Android 11 is 32 ms, the middle about 50. The world stayed the
+same, bit for bit
+
+**1. The parts** (on this computer without the phone: the same shaders, two versions in turns, 6 rounds; quickest tick / half of the ticks)
+
+| Part of a tick | before this turn | now |
+| --- | --- | --- |
+| **Cells: particles are added to the grid** | 23.6 / 41.6 ms | **16.5 / 30.1 ms** |
+| Particles: read the grid, follow the law, move | 11.8 / 23.8 ms | 12.6 / 21.7 ms |
+| Nodes: the grid is joined and divided | 3.9 / 8.8 ms | 3.8 / 8.2 ms |
+| Sort | 0.2 / 0.8 ms | 0.2 / 0.7 ms |
+| **Together** | 39.6 / 75.0 ms | **33.1 / 60.7 ms** |
+
+**2. The virtual Android 11** (*Check this phone*, one tick in each of four seconds, in the order in which they ran, 05:17 to 05:33 UTC). Others on the same machine took up to half of this computer, so the numbers jump by three times
+even with the same file; small steps cannot be seen here
+
+| File | ticks, ms | middle | sums |
+| --- | --- | --- | --- |
+| 0.0.18 | 242.7, 227.2, 210.6, 185.1 | 218.9 | nine right |
+| last turn (04:27) | 121.3, 166.5, 164.7, 314.3 | 165.6 | nine right |
+| with the first cut of this turn | 48.4, 39.5, 70.7, 43.6 | 46.0 | nine right |
+| last turn (04:27), again | 56.2, 58.8, 49.2, 56.9 | 56.6 | nine right |
+| **now, all three cuts** | **32.2**, 160.2, 38.9, 63.3 | **51.1** | nine right |
+
+A further round broke off: the check did not end within 150 s. The quieter comparison is the one of 04:33: 0.0.18 110.3 ms, last turn 48.0
+
+
+**3. What I cut, one after the other** (cells, quickest tick, in turns)
+
+| Cut | before | after |
+| --- | --- | --- |
+| Whole numbers in three instructions instead of nine (the plain way costs this driver 90) | 19.5 ms | **15.6 ms** |
+| Columns joined without reading empty places | 15.7 ms, again 14.1 | 14.4 ms, again 13.9 |
+| The fullest columns side by side, so fewer threads wait | 15.7 ms | 14.9 ms |
+
+Tried without gain and **not taken**: memory in words of 8 bytes, whole numbers by way of `uint`, two particles in one round, two other ways to join, fewer instructions for the particles' own numbers. All numbers:
+`docs/plans/ws1-speed.md` §3, end. **Not cut:** particles, steps, exactness, picture; nothing of the law
+
+**4. Which of my changes made the tick slower than 0.0.18? None.** In both files everything that calculates or measures a tick was the same byte for byte (36 shader sources, `src/gfx/check.goose`, `src/main/check.goose`). The
+computer had become slower: 0.0.18 itself showed 75 to 109 ms, then 183 to 252, then 106 to 119, and today 185 to 243
+
+**5. What is left until 16.7 ms**
+
+- **The Xiaomi decides, not this phone.** All this is graphics in software. A real chip has one instruction for what costs 90 here, so the Xiaomi gains nothing from these cuts and keeps the older ways. Its only number is
+  78.9 ms, from the early APK, before all the work for its chip. **Needed from the owner: *Check this phone* on the Xiaomi with 0.0.17 or newer, and its report**
+- **The law itself.** Each particle needs 162 whole numbers in each step, cut off behind the point, and a third of all entries are mirror images at walls. Both can only become less when the law changes, and that is WS4's
+  (request below)
+- **No large waste is left that I know of.** The cells are 9,051 rounds in a step; with threads that never wait it would be 5,706, but every way I know to get there costs more for joining than it saves (counted, not built)
+
+### State
+
+- **Landing, 2026-12-24.** A first one was stopped at 05:47 UTC, because the base moved from 0.0.24 to 0.0.25 (`194cff6`) while it ran. The second one began at 05:50 on `194cff6`, merged here without a conflict. If
+  `freebuff-base` has a commit "Agon v0.0.26: WS1: …", it went in: with everything of WS1 since 0.0.18. New rule of the owner: no chat starts a landing until the one before it has fully finished
+- **0.0.18 (`7b5dc58`), 0.0.23 (`31e3a28`), 0.0.24 (`f466a0e`) and 0.0.25 (`194cff6`) calculate a tick with the same files, byte for byte** (`git diff` over `shaders/common/check`, `src/gfx`, `src/main/check.goose`, `native/vk`,
+  `native/exact`). So a difference between them is the computer, never the game. After the landing measure them beside it in one run
+- **The Xiaomi shows no picture after *Start*** (owner, 2026-12-24). To cure by WS1 together with WS6; until then no numbers come from it. Every number from the virtual phone is graphics in software. Order of landings after this one: WS8, WS4, WS6
+- **Architect's note** (their branch `freebuff/9ccea6b51ed630d667724fb5`, `docs/status/ws3.md`, "The numbers of the materials"; not in the base yet). My part is step 5: `let LAND = true;` and
+  `if LAND { render::reload(r, d); render::dress(r, w, m, d); }` in `reload_all` of `src/main/game.goose`. **Not in yet, because it does not compile yet:** `render::dress` comes with the renderer of WS6 (branch
+  `freebuff/d4565e630e4e1c82f33b4191`, which has both lines already). `LAND` stays `false` until that has landed, then WS4 with number 0 kept for air. After WS4: `stuff.rules = matter::Rules { .. };` in `src/main/check.goose`
+- **Patches of others:** WS8's `ws8-for-ws1-rest.patch` and `ws8-names-over-heads.patch` are in my branch; WS2 landed its two itself (0.0.23, merged here): **code of mods runs in the normal game**
+- **Before 0.0.26 nothing of WS1 newer than 0.0.18 was in the base:** `Agon-v0.0.25.apk` and older ones do not have the quicker first start and the cuts of the tick
+- **The hooks of WS8 are in** (`ws8-for-ws1.patch`): *Join*, *Play together*, the card at the door, short news, the way back into the own world
+- **Speed, before and after, on the virtual Android 11:** a first start moves after 1.6 s instead of 24.0, a second one after 2.5 instead of 5.0. Every device waited for the two largest shaders of the game, for a land
+  that nobody sees yet (`LAND = false`). WS3 found the same and landed `world::warm`; both are joined. **The tick is as it was:** its arithmetic is near the floor of the law, and the virtual phone
+  shows the same file with 75 to 252 ms, as busy as the computer is. What is slow on a real phone, only its report can say: `docs/plans/ws1-speed.md` §3
+- **A tap could get lost** when a message at the top went away while the finger was down: the widgets of the stand-in were numbered by the cards before them. Now by the place of their card; `app/shell` tries it
+
+| Number (solver scene, 25,536 particles) | One tick | One picture | Where it was measured |
+| --- | --- | --- | --- |
+| Virtual Android 11, trial build of this state, 05:32 | 51.1 ms (quickest second 32.2) | 196.2 ms | 2 cores of this computer, half of it taken by others; graphics in software |
+| the same phone, build of 04:27, a quieter hour | 48.0 ms (32.9) | 141.2 ms | the same |
+| the same phone, 0.0.18, minutes before that | 110.3 ms (106.3) | 244.1 ms | the same |
+| the same phone, 0.0.17, the day before | 87.8 ms | 190.8 ms | the same, a quieter computer |
+| Virtual Android 16, 0.0.17 | 130.4 ms | 213.9 ms | the same |
+| Windows package in Wine, 0.0.17 | 96.1 ms | 101.4 ms | 3 cores, graphics in software |
+| Xiaomi, Adreno 810, **the early APK** | 78.9 ms | 100.7 ms | the only real phone so far; nothing newer ran there |
+| Goal | 3.8 ms | 16.7 ms | `docs/PLAN.md` §5 |
 
 - **Where:** branch `freebuff/90148461568de874739c2f9f` (folder `/workspace/chats/90148461568de874739c2f9f`). It goes on from
   `freebuff/a5ef43ab8d5a74a400a2e6cd`. `freebuff git push <branch>` works now, so everything is on GitHub: sources, APK, pictures. The shared base is the
@@ -10,8 +90,16 @@ Last update: 2026-12-23 23:15 UTC. Sound step 2 is done: 0.0.15, and 0.0.16 with
 - **New: Agon can be heard.** Every button of the shell ticks softly, the end of *Check this phone* chimes, and the sliders *Everything* and *Effects* work (they are not
   kept yet: `data` is missing). `audio::play` gives sounds a place in the world. The loudspeaker opens with the first touch and is closed after a quiet minute, or when another app is in
   front. Checked over the samples that would reach the loudspeaker (`tests/audio/game_test.py`), never by an ear: how it sounds only the owner can say
-- **0.0.15 ends at the first tap on the virtual Android 11, 0.0.16 does not.** The mixer had one instruction (`fcvtzs s18, s7`) that the translator of that virtual phone does not know. It
-  belongs to every arm64 phone, so a real one should not mind; none had 0.0.15. No test on a PC can see this: look at every APK on that phone, and tap something
+- **0.0.17 is the one to use** (`141e64b`, all 57 tests; 0.0.16 came from WS8). **0.0.15 and 0.0.16 end at the first tap on the virtual Android 11, 0.0.17 does not.** The mixer
+  had one instruction (`fcvtzs s18, s7`) that the translator of that virtual phone does not know. It belongs to every arm64 phone, so a real one should not mind; no real phone had
+  them. No test on a PC can see this: look at every APK on that phone, and tap something
+- **Exactly the APK 0.0.17** (sha256 `31a12f1a…`) ran on the virtual Android 11: first start, the whole check with all nine sums right, closed three times in the first seconds, and the
+  loudspeaker as Android itself sees it (`tools/ws1/phonesound.py`): nobody has it before the first touch, Agon after it, nobody behind another app and after a quiet minute. The same on
+  Android 16 with the whole test (same sources, built for a PC chip). Both PC packages were unpacked and played to the end of their check, Windows in Wine, which has no
+  loudspeaker here: sound on Windows never ran. The loudspeaker took 83 and 353 ms to open on Android 11 and 1,032 ms on Android 16. No picture waits for it, but the first tick can be
+  late. If the report of the real phone says more than about 100 ms there (line *Sound*), drop ticks that are too old, or open it when Agon starts
+- **Tests are compiled ahead** (`scripts/test.py`): still two run at once, a third one is compiled meanwhile. A landing took 21 minutes for 82 tests
+- **To know:** a virtual phone that is stopped with `kill -STOP` during a landing does not come back: `phone.py` gives it up, and the next script starts another one, Android 16
 - **0.0.13 is landed** (`0dcd6ed`, all 50 tests). **Exactly this APK** (sha256 `0eeafa9e…`) ran on the virtual Android 11: first start, the whole check with all nine sums right, and three times left
   in the first seconds of a first start, which Android notes as normal ends. On Android 16 the whole test passed (same sources, built for a PC chip). Both PC packages were unpacked and
   played to the end of their check, Windows in Wine. Pictures: `images/`. On no real phone yet. In it:
@@ -34,12 +122,12 @@ Last update: 2026-12-23 23:15 UTC. Sound step 2 is done: 0.0.15, and 0.0.16 with
 
 **Next, in this order**
 
-1. **A report of the real phone from 0.0.13** (*Check this phone*, *Share*): only the owner can make it. Everything about speed waits for its line *What the chip can do in a second*
+1. **A report of the real phone from 0.0.17** (*Check this phone*, *Share*): only the owner can make it. Everything about speed waits for its line *What the chip can do in a second*
 2. Speed, the top job, with that report. Is memory the slow part: `git apply tools/ws1/solver-b.patch` (another 0.2 to 0.8 ms less). Is it arithmetic: only another law helps (request to WS4 below)
 3. Sound step 3 (`docs/plans/ws1-sound.md`), when `matter` sends its first events (M3)
 
 After the next landing look at that APK again, one after the other, never two at once: `python3 tools/phone.py on android-11`, `python3 tools/ws1/phonecheck11.py Agon-v….apk`,
-`python3 tools/ws1/early.py`, `python3 tools/phone.py off`; `python3 tools/phone.py on android-16`, `python3 tests/app/phone.py`, `… off`; `python3 scripts/build_pc.py all`, `python3 tools/ws1/pkg3.py linux`,
+`python3 tools/ws1/phonesound.py`, `python3 tools/ws1/early.py`, `python3 tools/phone.py off`; `python3 tools/phone.py on android-16`, `python3 tests/app/phone.py`, `python3 tools/ws1/phonesound.py`, `… off`; `python3 scripts/build_pc.py all`, `python3 tools/ws1/pkg3.py linux`,
 `… windows`. **A virtual phone takes 5 to 8 minutes to start on this computer:** each step out of a virtual machine costs 425 microseconds here (measured), far more than usual. `phone.py`
 waits 20 minutes and takes two processor cores (`AGON_PHONE_CORES`). With other work beside it Android says "System UI isn't responding", and that box takes the taps
 
@@ -100,17 +188,20 @@ Updated: 2026-12-23 (milestone M0 reached: phone, Windows and Linux start; the s
   - **WS8, `session`:** a function that goes on from the last snapshot and the orders since then. Until it exists, the root
     program opens the last saved state after a lost device (`again()` in `src/main/game.goose`). A new world needs its seed
     and landscape (`app::fresh`). The list of worlds needs name, number of edits and picture of a file without opening it
+  - **WS4, two changes of the law that the tick needs** (only you can decide, both change the known hashes and the mirror): 1. in the sums for the nodes (`int(…)` in `solver.comp`, and the same in yours) round to the nearest whole number and do not cut off behind the point: 162 times per
+    particle and step one instruction of three less. 2. The exact mirror image at a wall, next line: without images the cells have a third less to add
   - **WS4, the law at a wall:** two roundings keep a mirror image from being the exact mirror of its particle: the middle weight `1.0 - a - c` (in `weights`; exact would be
     `1.0 - (a + c)`), and the place of an image at a high wall, which goes through a decimal (exact: whole numbers, `2 * wall - pos`). With both changed, walls along an
     axis need no images at all: a node at the wall takes the sums of the node on the other side with turned signs. In the solver scene images are 36 % of all entries
     (`docs/plans/ws1-speed.md` §3). It changes the known hashes, so it is yours to decide, and only worth it if your walls work like that
+  - **WS3 (with WS6), before `LAND` becomes true:** the first picture waits for `world/blocks.comp` and `world/bake.comp` (300 KB each, three times the next largest shader): 5 s here, and a software
+    driver then stands still for 23 s more. Ask `gfx::is_ready` for all your pipelines and let `prepare_frame` do nothing until they are there, or cut them into smaller ones. While `LAND` is
+    false the root program does not call `prepare_frame`; it makes the flat world if there is none, and sets `w.anchor` itself. A function for that would be better
   - **WS2, `data`:** the settings write these fields with `data::choose`, also many times while a slider moves:
     `light/quality {size, rays, rate, show_speed}`, `ui/layout {left_handed, one_hand, invert_orbit, haptics, gyro}`,
     `sounds/volume {all, effects}`, `profile/player` (`core::Profile`)
   - **WS2, `data::Unit`:** a unit for Hertz, so that `"low_pass": "900 Hz"` from `docs/MODDING.md` §3 can be read
   - **WS7, `build`:** your buttons can tick like the shell's. Offer `build::clicked(b) -> bool` (true once after a tap), and `hear` in `src/main/game.goose` plays it
-  - **WS2 and WS8:** `HAS_MODS`, `HAS_NET` and `HAS_DATA` in `src/app/app.goose` show the rows for your pages. Tell WS1, or
-    set them when you land the page
 - **Found in the plan:** `session` writes world files, but the table of imports (`ARCHITECTURE.md` §1) does not let it use
   `host`. WS8 needs that line changed
 - **Blockers:** none

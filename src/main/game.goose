@@ -52,6 +52,7 @@ export fn agon_frame_begin() -> bool {
 export fn agon_input() {
     if check::is_open() { return; }
     page = build::frame(b, lists.events, s, w, m, c, view, u, dt);
+    p.playing = b.mode == build::Mode.Play; player::fingers(p, u);          // in Play the player walks, and the fingers find stick and buttons
     player::frame(p, s, w, view, lists.events, dt);
     session::clock(s, host::now_ms(), host::refresh_hz());
 }
@@ -70,6 +71,8 @@ export fn agon_screen_begin() {
     if app::shown(g) == app::Page.Mods { mods::frame(); if mods::closes() { app::back(g); } }                  // its cross
     mods::room(if app::shown(g) == app::Page.Together { core::Rect { .. } } else { app::room(g) });             // no panel of a mod covers a page
     if app::shown(g) == app::Page.Together { net::frame(n, s, u); }
+    net::door(n, s, u);                                       // somebody wants to come in
+    together();
     mods::sync();                                             // the host's set for guests, consent page
     for o in session::talk(s) {                               // messages and notes for mods: the bridge; pings: build
         match o.command {
@@ -84,10 +87,12 @@ export fn agon_screen_begin() {
 export fn agon_frame_end() {
     if check::is_open() { check::frame(dt); gfx::frame_end(); hear(true); return; }
     ui::camera(u, view); player::draw(p, s, view, u);
-    // Nothing of the land is calculated while nobody sees it, and the pages of `app` never wait for its shaders: a tap in that time was lost.
+    // Nothing of the land is calculated while nobody sees it, or while its shaders are still being made: it would be work in every picture, 69 MB, and taps lost while the first picture waits.
     let ready = LAND && world::warm() && render::warm(r) && app::in_world(g);          // (asked on the start page too: it begins to make them)
     // Without a graphics chip the first picture of the land holds everything up for seconds. So there a page keeps what was behind it before.
     let covered = app::shown(g) != app::Page.None && render::by_processor();
+    if !w.ready { world::create(w, w.style, w.seed); }        // as prepare_frame does it: whoever asks for places in the world gets an answer, also before the first picture
+    w.anchor = view.anchor;
     if early() {
         let had = r.early.whole;
         if render::early_work(r, r.early, w, view, m.now, if had { 8.0 } else { 60.0 }) && !had { var line: u8[>..] = []; format(line, "land: first drawn by the processor, ", round(host::now_ms() - opened_at), " ms after the world was asked for, ", r.early.rays, " rays"); host::log(1, line); }
@@ -151,6 +156,13 @@ fn hear(alone: bool) {                                        // alone: the page
     if app::clicked(g) || tapped { audio::touch(a, "tap"); }
     if ended { audio::touch(a, "chime"); audio::touch(a, "chime", 1.0, 1.26, 0.16); audio::touch(a, "chime", 1.0, 1.498, 0.32); }
     if alone { audio::frame(a, view, [], [], dt); } else { audio::frame(a, view, session::events(s), lists.signals, dt); }
+}
+fn together() {                                               // what the page Play together asks for
+    session::settings(s, d);                                  // a name that was just typed
+    if net::closed(n) { if net::to_world(n) { g.pages.clear(); } else { app::back(g); } }      // arrived, or gone to somebody: the world, without any page
+    var line: u8[>..] = [];
+    if net::news(n, line) { app::tell(g, line); }
+    if net::home(n) && app::in_world(g) { open_world(false); }                 // the visit is over: the own world again, as it was saved before
 }
 fn follow() {                                                 // what the player asked for
     if wish == app::Wish.ResetView { view = core::View { anchor: view.anchor, .. }; return; }

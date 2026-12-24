@@ -30,8 +30,8 @@ Owner: WS1. Step 8 of `docs/WORKSTREAMS.md` §4. Content: `docs/UI_SPEC.md` §11
   2. after `list` each visible row is exactly one widget; then the page goes on below the list;
   3. widgets of a `card` go from top to bottom over its whole width;
   4. `tr` returns the key itself when there is no text for it. The keys of the shell are the English texts.
-- **Rows for which no page exists yet are not shown** (Play together, Join, Mods). One line each in `src/app/app.goose` turns
-  them on: `HAS_MODS`, `HAS_NET`. `HAS_DATA` takes away the sentence that settings are not kept yet.
+- **The row Mods is shown as soon as the packages of WS2 are in the build**, and the sentence that settings are not kept yet goes away then: `has_data` in
+  `src/app/app.goose`, true when `data` has read the files of the base game. Nobody has to switch it. Play together and Join are always there.
 - **The world behind** is drawn by `render`. As long as `render` draws nothing, the root program shows the test scene of the
   solver there (`src/main/check.goose`, `behind`).
 - **`ui` does not exist yet.** `scripts/standin/ui.goose` is a plain, working one: cards, buttons, switches, sliders, text
