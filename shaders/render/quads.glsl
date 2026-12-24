@@ -4,6 +4,7 @@
 #ifndef AGON_RENDER_QUADS
 #define AGON_RENDER_QUADS
 #include "surface.glsl"
+const float SUN_FAR = 6.5e4;                 // metres: a ray to the sun that has to look so far looks all the way
 const int RAY_NONE = 0, RAY_MATT = 1, RAY_GLOSS = 2, RAY_GLASS = 3;
 
 ivec2 turn_of(uint when) { uint t = when & 3u; return ivec2(t == 1u || t == 2u ? 1 : 0, t == 1u || t == 3u ? 1 : 0); }

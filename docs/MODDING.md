@@ -489,7 +489,7 @@ Every area of the game has a data way, a code way and a deep way:
 | --- | --- | --- | --- |
 | Materials and all their parameters | `matter/` | `set_value` | `shaders/matter.glsl` |
 | Physics: how matter moves | `rules/` `world`, material fields | `push`, `start(Effect…)` | `shaders/matter.glsl`, `patch/src/matter`, `patch/shaders/matter` |
-| Heat | thermal fields, `rules/` `air_temperature` | `heat`, `Effect.Heat` | as physics |
+| Heat | thermal fields, `rules/` `air_temperature`, `heat_speed` | `heat`, `Effect.Heat` | as physics |
 | Electricity | electrical fields, `parts/` | `volts`, `set_volts`, `wire` | `patch/src/logic` |
 | Logic parts | `parts/` | `on_part`, `place`, `knob` | `patch/src/logic` |
 | Terrain and worlds | `terrain/`, `worlds/`, `builds/` | `build`, `carve`, `put` | `patch/src/world`, `patch/shaders/world` |
@@ -546,7 +546,7 @@ struct, so they cannot disagree (§21).
 | `matter/` | materials | everything in `ARCHITECTURE.md` §4.2, `like`, `tags`, `burns_to`, `reacts`; also how it bends and breaks: `toughness`, `fatigue`, `grain`, `fiber_dir` (`ARCHITECTURE.md` §4.8) | WS4 | everyone |
 | `parts/` | parts | `shape`, `pins`, `knobs`, `draws`, `does`, `senses` | WS5 | everyone |
 | `tools/` | tools | `like`, `radius`, `blend`, effect fields, `icon`, `color` | WS7 | everyone |
-| `rules/` | `world`, `player`, `avatar`, `roles`, `limits` | gravity, air, day, movement, who may do what, `goes_on` (1: when the owner leaves, the others may play on; it starts at 0), `sea_level`, `breaking`, `loose_falls`, how finely moving matter is calculated (`limits.awake_matter`) | WS8 | everyone |
+| `rules/` | `world`, `player`, `avatar`, `roles`, `limits` | gravity, air, `heat_speed`, day, movement, who may do what, `goes_on` (1: when the owner leaves, the others may play on; it starts at 0), `sea_level`, `breaking`, `loose_falls`, how finely moving matter is calculated (`limits.awake_matter`) | WS8 | everyone |
 | `terrain/` | terrain styles | `layers`, `covers`, `caves`, `water_level` | WS3 | everyone |
 | `builds/` | saved pieces (`.agonpiece`) | made in the game with **Save as piece** | WS7 | everyone |
 | `worlds/` | ready-made worlds (`.agon`) | made in the game | WS8 | everyone |
@@ -556,6 +556,8 @@ struct, so they cannot disagree (§21).
 | `controls/` | actions | `gesture`, `key`, `mouse`, `sends` | WS7 | screen only |
 | `text/` | one file per language | key → text | WS7 | screen only |
 | `profile/` | `player` | name, colour, language, ask before someone joins | WS1 | screen only |
+
+`world.heat_speed` is 60: heat runs 60 times faster than in nature, so fires and melting happen at playing speed; **cooling is 60 times faster too**, because one factor for all of heat keeps the real balance (with two, no fire would ever go out, or none would start).
 
 **Everyone** kinds are part of the shared world: all players must have the same ones. **Screen only**
 kinds change one device and may differ between players.

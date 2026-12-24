@@ -27,7 +27,7 @@ fn main() {
     has_words(sun, ["up", "around", "strength", "color"]);
     has_words(sight, ["exposure", "nerves", "pupil"]);
     has_words(look, ["screen", "room", "saturation", "lively", "knee"]);
-    has_words(quality, ["scale", "short_side", "still_frames", "moving_frames", "bounce_frames", "learns", "searches", "paths", "caustic_frames", "caustic_moving_frames"]);
+    has_words(quality, ["scale", "short_side", "still_frames", "moving_frames", "waves_frames", "bounce_frames", "learns", "searches", "paths", "caustic_frames", "caustic_moving_frames"]);
 
     // The base game's files, over structs in which everything is another number
     assert(host::storage_write("mods/test.moon/light/moon.json", "{ \"change\": { \"sky\": { \"haze\": { \"times\": 0.1 }, \"sun_size\": \"1.2 deg\" }, \"eye\": { \"exposure\": 0.5 }, \"look\": { \"room\": \"dark\" }, \"quality\": { \"scale\": 0.25 } } }"));
@@ -41,7 +41,7 @@ fn main() {
         var u = render::Sun { up: 1.0, around: 1.0, strength: 9.0, color: [9.0; 3] };
         var e = render::Sight { exposure: 9.0, nerves: [9.0; 2], pupil: [9.0; 2] };
         var l = render::ScreenLook { screen: 9.0, room: render::Room.Dark, saturation: 9.0, lively: 9.0, knee: 9.0 };
-        var q = render::Quality { scale: 0.9, short_side: 9, still_frames: 9.0, moving_frames: 9.0, bounce_frames: 9.0, learns: 9, searches: 9, paths: 9, caustic_frames: 9.0, caustic_moving_frames: 9.0 };
+        var q = render::Quality { scale: 0.9, short_side: 9, still_frames: 9.0, moving_frames: 9.0, waves_frames: 9.0, bounce_frames: 9.0, learns: 9, searches: 9, paths: 9, caustic_frames: 9.0, caustic_moving_frames: 9.0 };
         let all = render::read_light(d, "sky", s) && render::read_light(d, "sun", u) && render::read_light(d, "eye", e) && render::read_light(d, "look", l) && render::read_light(d, "quality", q);
         for &p in data::problems(d) { print(p.file, " line ", p.line, ": ", p.text); }
         assert(all && data::problems(d).len == 0);
@@ -70,8 +70,8 @@ fn main() {
         assert(r.quality.scale == 0.25 && r.inner[0] == 80 && r.inner[1] == 50 && r.quality.paths == quality.paths);
     }
     for turn in 0..3 {
-        if turn == 1 { r.quality = render::Quality { scale: 0.1, short_side: 100, still_frames: 1.0, moving_frames: 1.0, bounce_frames: 1.0, learns: 256, searches: 64, paths: 0, caustic_frames: 1.0, caustic_moving_frames: 1.0 }; }
-        if turn == 2 { r.quality = render::Quality { scale: 1.0, still_frames: 1000.0, moving_frames: 100.0, learns: 16384, searches: 5000, paths: 20000, caustic_frames: 1000.0, caustic_moving_frames: 100.0 }; }
+        if turn == 1 { r.quality = render::Quality { scale: 0.1, short_side: 100, still_frames: 1.0, moving_frames: 1.0, waves_frames: 0.25, bounce_frames: 1.0, learns: 256, searches: 64, paths: 0, caustic_frames: 1.0, caustic_moving_frames: 1.0 }; }
+        if turn == 2 { r.quality = render::Quality { scale: 1.0, still_frames: 1000.0, moving_frames: 100.0, waves_frames: 100.0, learns: 16384, searches: 5000, paths: 20000, caustic_frames: 1000.0, caustic_moving_frames: 100.0 }; }
         render::resize(r, 320, 200);
         for i in 0..12 {
             gfx::frame_begin();

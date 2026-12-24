@@ -3,6 +3,7 @@
 // <name>.pfm holds the light (XYZ in candela per square metre), <name>.rgba what the screen shows. picture.py builds and runs it.
 // pass: this compiled shader takes the pass's place, as a mod's would. walk: 1.5 m/s ahead, turning by 20 degrees per second,
 // and ending where the scene begins. moves: time goes on, 60 frames a second. last: of the last n frames the light is kept, as <name>-0.pfm and so on.
+// count: says what the paths of sunlight did in the last frame, as caustics_test.goose does for a small picture.
 import core from "../../src/core";     import host from "../../src/host";       import gfx from "../../src/gfx";
 import data from "../../src/data";     import world from "../../src/world";     import solid from "../../src/solid";
 import matter from "../../src/matter"; import logic from "../../src/logic";     import render from "../../src/render";
@@ -31,9 +32,13 @@ fn main() {
     var walks = false;
     var last = 1;
     var step: f32 = 0.0;
+    var counts = gfx::Handle { .. };
+    var counting = false;
+    var counted: u32 = 0;
     for i in 7..a.len {
         if a[i] == "walk" { walks = true; }
         if a[i] == "moves" { step = 1.0 / 60.0; }
+        if a[i] == "count" { counting = true; counts = gfx::buffer(128); render::use_pipeline(r, "caustics 1", gfx::compute("render/caustics.comp PASS=3")); }
         if a[i] == "last" { last = number(a[i + 1]) as i64; }
         if a[i] == "pass" {
             var code: u8[>..] = [];
@@ -55,11 +60,12 @@ fn main() {
     for i in 0..frames {
         gfx::frame_begin();
         if i == 3 { made = clock(); }
+        if counting { let nothing: u32[32] = [0; 32]; gfx::write_buffer(counts, 0, bytes_of(nothing)); gfx::put(56, counts); }
         let from = if walks { walked(view, i - frames + 1) } else { view };
         render::frame(r, w, m, c, from, step);
         let keep = i >= frames - last;
         if keep { numbers::ask(reader, r.picture[1 - (r.frame & 1)]); }
-        if i == frames - 1 { shot = gfx::screenshot(); for b, k in [r.memory, r.tiles, r.cells] { patches[k] = gfx::read_later(b, 0, 16); } }
+        if i == frames - 1 { shot = gfx::screenshot(); for b, k in [r.memory, r.tiles, r.cells] { patches[k] = gfx::read_later(b, 0, 16); } if counting { counted = gfx::read_later(counts, 0, 128); } }
         gfx::frame_end();
         if keep { write_light(r, reader, a[6], if last > 1 { i - frames + last } else { -1 }); }
     }
@@ -72,6 +78,14 @@ fn main() {
         var head: u8[>..] = [];
         assert(gfx::read(patches[k], head, true));
         print(binary::u32le(head, 0), " ", what);
+        if k == 2 { print("cells are ", 1 << binary::u32le(head, 8), " times as wide as they should be (more than 1: the table was too full)"); }
+    }
+    if counting {
+        var n: u8[>..] = [];
+        assert(gfx::read(counted, n, true));
+        fn at(n: const u8[:], i: i64) -> f64 { return binary::u32le(n, 4 * i); }
+        let gave = at(n, 9) + at(n, 10);
+        print("paths of sunlight: ", at(n, 2), " started, ", at(n, 7), " landed; narrow, wider, widest ", at(n, 14), ", ", at(n, 15), ", ", at(n, 16), "; each that landed gave light to ", gave / max(at(n, 7), 1.0), " cells, ", 100.0 * at(n, 9) / max(gave, 1.0), " of 100 of them where somebody looks, and to ", at(n, 11) / max(at(n, 7), 1.0), " large ones; no place in the table ", at(n, 12), " times");
     }
     print(frames, " frames of ", width, " x ", height, " in ", clock() - start, " s, exposure ", r.last_exposure / 1000.0);
 }

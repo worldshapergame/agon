@@ -59,7 +59,14 @@ fn main() {
         near("face by curves", render::clear_back(row[0], render::straight_of(row[1])), row[3], 1.0e-6);
     }
     for row in specter::INSIDE { near("face from inside", render::dielectric(row[0], 1.0 / row[1]), row[2], 1.0e-6); }
-    for row in specter::THROUGH { for v, i in render::WATER.takes { near("through water", exp(-v * row[0]), row[1 + i], 1.0e-6); } }
+    // (Water is not Specter's: its measurement takes too much blue. These are red, green and blue of daylight behind so many metres by all 71 numbers
+    // of Pope and Fry, 1997: tests/render/study/water.py)
+    for row in [[1.0, 0.7370, 0.9545, 0.9998], [3.0, 0.3849, 0.8653, 0.9960], [8.0, 0.0116, 0.6704, 0.9753]] {
+        var left: render::Bands = [0.0; 8];
+        for v, i in render::WATER.takes { left[i] = exp(-v * row[0] as f32); }
+        let c = render::color_of(left);
+        near("red through water", c.x, row[1], 0.01); near("green through water", c.y, row[2], 0.01); near("blue through water", c.z, row[3], 0.01);
+    }
     for row in specter::PARTED { for i in 0..8 { near("index", render::parted(row[0], 1.0, i), row[1 + i], 1.0e-5); } }
     done("clear things");
     for row in specter::GLOSS { for v, i in render::gloss_entry(row[0] as i64, row[1] as i64) { near("gloss", v, row[2 + i], 0.004); } }

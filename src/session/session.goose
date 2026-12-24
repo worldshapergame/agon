@@ -28,6 +28,7 @@ import .far;
 import .recording;
 import .join;
 import .fetch;
+import .memory;
 namespace session;
 
 enum Role { Alone, Host, Guest }
@@ -155,7 +156,9 @@ root struct Session {
     newest: i64 = -1, chain: i32 = 0, was_old: bool = false, opened: i64 = 0, lost: i32 = 0,
     saving: bool = false, matter_here: bool = false, raw: u8[>..] = [], pending: Pending[>..] = [], at_pending: i64 = 0, at_byte: i64 = 0, record_at: i64 = 0,
     save_tick: i64 = 0, save_name: u8[..48] = "", saved_ms: f64 = -1.0, touched: bool = false,
-    keeps: Kept[>..<] = [], kept_bytes: u8[>..] = [], missing: core::RegionKey[>..] = [],
+    keeps: Kept[>..<] = [], kept_bytes: u8[>..] = [], stamp: i64 = 0, missing: core::RegionKey[>..] = [],      // stamp: counts the changes of kept sections
+    memory: u8[>..] = [], memory_tick: i64 = 0, memory_stamp: i64 = 0, memory_size: i64 = 0, memory_here: bool = false, image_stamp: i64 = 0,       // a round of them: memory.goose
+    copy_to: u8[>..] = [], copying: bool = false, copied: i32 = 0,             // a guest keeps a copy: the file it goes to; 1 it is there, -1 it could not be written
     wish_point: u8[..48] = "", back_to: i64 = -1, has_wish: bool = false, wish_seed: u64 = 0, wish_style: u32 = 0,
     trouble: u8[..160] = "",
 
@@ -164,6 +167,7 @@ root struct Session {
     arriving: u8[>..] = [], arriving_size: i64 = 0, arriving_tick: i64 = 0, arrived: bool = false, says: u8 = 0,
     host_checks: Check[>..<] = [], compared: i64 = 0, differed: Verdict[>..] = [], again: bool = false, worlds: i64 = 0,     // again: has asked for the state once more; worlds: how many it has got
 
+    profile_seen: u32 = 0,                                                       // the version of the settings that was read last
     from_data: f64[64] = [0.0; 64],
 }
 
@@ -446,6 +450,7 @@ fn orders(s: Session&) -> Order[:] { return if s.open { s.now[..] } else { s.now
 fn run_tick(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&, signals: logic::Signal[>..]&) {
     if s.arrived && !s.open { follow(s, w, m, c);  return; }
     if !s.open { return; }
+    use_memory(s);
     let t = s.tick + 1;
     let led = s.host.slot;
     s.left = WORK;
@@ -573,6 +578,7 @@ fn forget(s: Session&) {                                                        
     s.wish_point.clear();  s.back_to = -1;  s.pieces.clear();  s.contents.clear();
     s.fetched.clear();  s.errands.clear();  s.hinted.clear();  for &f in s.fetches { f = Fetch { .. }; }
     for &g in s.guests { g = Guest { .. }; }  s.wish_image = false;  s.image_comes = false;  s.image.clear();
+    s.copy_to.clear();  s.copying = false;  s.copied = 0;
     s.arrived = false;  s.says = 0;  s.again = false;  s.host_checks.clear();  s.compared = 0;  s.differed.clear();  s.worlds = 0;
 }
 fn forget_state(s: Session&) {                                                  // the exact state, and what waits for the next tick
@@ -594,9 +600,7 @@ fn forget_state(s: Session&) {                                                  
 fn reload(s: Session&, d: const data::Store&) {                                 // rules/, worlds/, profile/
     s.data = data::world_hash(d);
     if s.data == s.mods { s.no_data = false; }
-    var own: data::Row<core::Profile>[>..] = [];
-    s.profile = core::Profile { .. };
-    if data::table<core::Profile>(d, "profile", own) { for r in own { if r.name == "player" { s.profile = r.value; } } }
+    read_profile(s, d);
     var new: f64[64] = [0.0; 64];
     rules_from(d, new);
     for i in 0..rule_count() {
@@ -606,6 +610,14 @@ fn reload(s: Session&, d: const data::Store&) {                                 
         if !s.ready { s.rules[i] = new[i]; }
     }
 }
+fn read_profile(s: Session&, d: const data::Store&) {
+    var own: data::Row<core::Profile>[>..] = [];
+    s.profile = core::Profile { .. };
+    s.profile_seen = data::version(d, "profile");
+    if data::table<core::Profile>(d, "profile", own) { for r in own { if r.name == "player" { s.profile = r.value; } } }
+}
+// Once per frame: a name the player has just typed on the settings page counts at once. `reload` comes only when files or mods have changed.
+fn settings(s: Session&, d: const data::Store&) { if data::version(d, "profile") != s.profile_seen { read_profile(s, d); } }
 // ── For net ─────────────────────────────────────────────────────────────────────────────
 
 fn set_role(s: Session&, role: Role) {                                          // opens the world to others, follows a host, or takes over from one

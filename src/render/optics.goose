@@ -12,9 +12,9 @@ namespace render;
 struct Clear { n: Bands, takes: Bands }                // how many times slower light goes in it; what a metre takes, as e^-this
 struct Metal { n: Bands, k: Bands }                    // light hardly gets in; what comes back follows from these two
 
-let WATER = Clear {
+let WATER = Clear {                                     // (takes: Pope and Fry, 1997, as the eight numbers that give the right colours: tests/render/study/water.py)
     [1.34201, 1.34050, 1.33876, 1.33677, 1.33497, 1.33344, 1.33245, 1.33142],
-    [0.0390, 0.0281, 0.0204, 0.0236, 0.0509, 0.1191, 0.2849, 0.3657] };
+    [0.0042, 0.0115, 0.0053, 0.0285, 0.0471, 0.1195, 0.3098, 0.3120] };
 let ICE = Clear {
     [1.31790, 1.31651, 1.31489, 1.31298, 1.31130, 1.30981, 1.30880, 1.30780],
     [9.0640e-04, 0.0016, 0.0041, 0.0150, 0.0445, 0.0995, 0.1739, 0.3161] };

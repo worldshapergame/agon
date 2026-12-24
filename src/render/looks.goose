@@ -15,6 +15,20 @@ struct Look {                                          // the same fields as in 
     straight: f32 = 0.0, hoffman: f32 = 0.0, besides: f32 = 0.0, clear: f32 = 0.0,
     glow: Bands = NONE,                                // 1,000 cd/m2
 }
+// As shaders/render/looks.glsl reads it: 32 numbers of 16 bits. The index less one, as that keeps more of its digits; the sign of the roughness says that it glows
+fn packed_look(k: const Look&) -> u16[32] {
+    var out: u16[32] = [0; 32];
+    let few: f32[8] = [k.index - 1.0, k.parts, max(k.rough, 0.0), k.metal, k.straight, k.hoffman, k.besides, k.clear];
+    for i in 0..8 {
+        out[i] = signed_half(k.give[i]);
+        out[8 + i] = signed_half(few[i]);
+        out[16 + i] = signed_half(k.more[i]);
+        out[24 + i] = signed_half(k.glow[i]);
+    }
+    if max(k.glow) > 0.0 { out[10] = out[10] | 0x8000; }
+    return out;
+}
+fn signed_half(v: f32) -> u16 { let h = half_of(min(abs(v), 65504.0)); return if v < 0.0 { h | 0x8000 } else { h }; }
 let MOST_LOOKS: i64 = 4095;                            // docs/ARCHITECTURE.md §4.2: up to 4,096 recipes; the last number says "sky"
 
 fn face(k: Look&, index: f32, rough: f32) {

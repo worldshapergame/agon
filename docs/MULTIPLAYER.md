@@ -153,8 +153,9 @@ player (`ARCHITECTURE.md` §4.7). Regions nobody is near lie in the world file o
 
 - **A guest leaves:** its body disappears, its work stays.
 - **The next host** is always known: the connected guest in the lowest slot that has the whole world.
-  Because every guest calculates everything, it already has all but one thing: every 10 seconds the host
-  sends it the `State` of world code.
+  Because every guest calculates everything, it already has all but one thing: the `State` of world code.
+  Every 10 seconds the host sends to all guests what has changed in it, if the owner has allowed one of the
+  two things below (`src/session/memory.goose`).
 - **The host leaves or its phone goes to the background:** it finishes a tick, sends the newest `State` and
   says "from tick T on, it is you" (`NewHost`). Players see "Ana is hosting now". Without a suitable guest
   the world pauses for up to 60 seconds.
@@ -171,7 +172,7 @@ player (`ARCHITECTURE.md` §4.7). Regions nobody is near lie in the world file o
   to the owner's save. Copies on other devices are removed at the end unless the owner allowed them.
 
 The owner chooses once per world: *Others may continue without me* and *Others may keep a copy*. Both start
-at no. The first one is the rule `goes_on` (0 or 1). While it is 0, no guest learns the address of another, and
+at no. They are the rules `goes_on` and `copies` (0 or 1). While `goes_on` is 0, no guest learns the address of another, and
 the world ends for everybody when the host goes.
 
 ## 10. Staying exactly equal

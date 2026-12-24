@@ -3,12 +3,12 @@
 {
   "add": {
     "water": {
-      "name": "Water", "color": "#2F6E9C", "tags": "liquid", "rest_density": 1000, "bulk_modulus": "2.2 GPa", "viscosity": 0.001,
+      "name": "Water", "color": "#2F6E9C", "tags": "liquid clear", "rest_density": 1000, "bulk_modulus": "2.2 GPa", "viscosity": 0.001,
       "heat_capacity": 4186, "conductivity": 0.6, "melt_start": 273.15, "melt_end": 273.15, "latent_heat_melt": 334000,
       "boil_start": 373.15, "boil_end": 373.15, "latent_heat_vapor": 2260000,
     },
     "ice": {                              // stiff and brittle; from 0 °C on it is water
-      "like": "water", "name": "Ice", "color": "#BFDDEB", "tags": "brittle", "rest_density": 917, "shear_modulus": "3.5 GPa", "bulk_modulus": "8.8 GPa",
+      "like": "water", "name": "Ice", "color": "#BFDDEB", "tags": "brittle clear", "rest_density": 917, "shear_modulus": "3.5 GPa", "bulk_modulus": "8.8 GPa",
       "damage_threshold": 0.0003, "toughness": 120, "friction_angle": 5, "conductivity": 2.2, "heat_capacity": 2100,
     },
     "steam": {

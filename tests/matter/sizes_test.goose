@@ -9,6 +9,7 @@ import data from "../../src/data";
 import solid from "../../src/solid";
 import matter from "../../src/matter";
 import std;
+extern fn c_close() = "gfx_close";
 
 // A channel of 40 x 20 x 4 cells with a column of 10 x 10 x 4 cells at its left end. Returns when the front reached the middle and the end,
 // in units of square root of (height / gravity).
@@ -74,4 +75,5 @@ fn main() {
     print("level -1 and up: front in the middle after ", middle, ", at the end after ", end, " fall times, mass ", first, " -> ", last);
     assert(first == last && middle > 1.05 && middle < 1.45 && end > 2.0 && end < 3.1);
     print(host::now_ms() - start, " ms");
+    c_close();                                 // or a shader that is still being built in the background is cut off
 }

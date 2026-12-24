@@ -19,7 +19,7 @@
       "like": "sand", "name": "Ash", "color": "#A9A6A1", "tags": "grains", "rest_density": 600, "friction_angle": 30, "heat_capacity": 850, "conductivity": 0.1,
     },
     "glass": {
-      "name": "Glass", "color": "#CFE6E0", "tags": "brittle", "rest_density": 2500, "shear_modulus": "28 GPa", "bulk_modulus": "41 GPa",
+      "name": "Glass", "color": "#CFE6E0", "tags": "brittle clear", "rest_density": 2500, "shear_modulus": "28 GPa", "bulk_modulus": "41 GPa",
       "damage_threshold": 0.0008, "toughness": 8, "friction_angle": 30, "grain": 0.05, "heat_capacity": 840, "conductivity": 1.0,
       "melt_start": 1000, "melt_end": 1700, "latent_heat_melt": 100000, "boil_start": 3000, "boil_end": 3100, "latent_heat_vapor": 8000000,
     },

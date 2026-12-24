@@ -5,16 +5,7 @@
 // Who includes this puts the table of rough faces (render::gloss_entry) at AT_GLOSS.
 #ifndef AGON_RENDER_OPTICS
 #define AGON_RENDER_OPTICS
-#include "common.glsl"
-
-struct Look {                      // one recipe as light sees it; render::Look has the same fields
-    Bands give;                    // matt: what comes back of each wavelength; metal: the same of light falling straight on it
-    Bands more;                    // metal: how much less than Schlick's curve comes back near the edge; clear: what a metre takes, as e^-this
-    vec4 body;                     // how many times slower light goes in it, at 542.5 nm; how many times as much as window glass it parts light; roughness; how much of it is metal
-    vec4 face;                     // what a clear face gives back straight on; its parts of Hoffman's term and of `besides`; 1: light goes through
-    Bands glow;                    // light it gives off itself
-};
-layout(std430, binding = AT_LOOKS) readonly buffer Looks { Look looks[]; };
+#include "looks.glsl"
 
 bool is_clear(Look k) { return k.face.w > 0.5; }
 bool is_mirror(Look k) { return k.body.w > 0.5 && k.body.z < 0.1; }      // so smooth a metal that a rough face's spread is less than a pixel sees

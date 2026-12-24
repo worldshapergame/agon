@@ -1,29 +1,36 @@
---- a/tests/mods/whole_together_test.py
-+++ b/tests/mods/whole_together_test.py
-@@ -52,7 +52,7 @@
- def together(play):
-     """From wherever we are to the page Play together."""
-     for _ in range(6):
--        if play.has('Open this world') or play.has('Close it') or play.has('Leave'):
-+        if play.has('Open this world') or play.has('Stop sharing') or play.has('Leave'):
-             return
-         if play.has('Play together'):
-             play.game.tap('Play together')
-@@ -85,7 +85,7 @@
-         ana.until(lambda: sees(ana)[1] == 3.7, 'the gravity of the mod')
-         together(ana)
-         ana.game.tap('Open this world')
--        ana.until(lambda: ana.has('Close it'), 'an open world')
-+        ana.until(lambda: ana.has('Stop sharing'), 'an open world')
-         well('Ana plays with two mods and opens her world', True, sees(ana))
+--- a/tests/mods/whole_test.py
++++ b/tests/mods/whole_test.py
+@@ -6,6 +6,7 @@ It needs the program with the mod compiler beside it (docs/status/ws2-build.patc
  
-         ben.turn_on('mine', 'mine')
-@@ -97,6 +97,8 @@
-         ben.game.type('127.0.0.1')
-         time.sleep(0.3)
-         ben.game.tap('Join this address')
-+        ana.until(lambda: ana.has('Let in'), 'the question of the game whether somebody may come in')
-+        ana.game.tap('Let in')
+   whole_test.py --show      also prints the log of the game
+   whole_test.py --pictures  also saves what the window showed, in build/mod/test/whole"""
++import os
+ import re
+ import shutil
+ import sys
+@@ -63,6 +64,7 @@ fn on_ui(l: Local&, ui: agon::Ui&, f: agon::Frame) {
+ '''
+ done = 0
+ notes = []
++SLOW = float(os.environ.get('AGON_SLOW', 1))            # on a slow computer: so many times longer waits
+ 
+ 
+ def well(what, right, *more):
+@@ -109,7 +111,7 @@ class Play:
+             (OUT / f'{name}.png').write_bytes(screenshot.png(w, h, rgb))
+ 
+     def until(self, what, text, seconds=15):
+-        end = time.time() + seconds
++        end = time.time() + seconds * SLOW
+         while not (got := what()):
+             assert time.time() < end and not self.game.over(), f'waited in vain for {text}; there are {list(self.game.buttons())}'
+             time.sleep(0.01)
+@@ -128,7 +130,7 @@ class Play:
+         """From the start page into the world. Its answer: when it was tapped."""
+         self.until(lambda: self.has('Start') or self.has('Continue'), 'the start page', 60)
+         self.until(lambda: list(self.files.glob('worlds/*.agon')), 'the first world', 30)
+-        self.until(lambda: any('ask.comp' in line for line in self.game.lines) or time.time() > self.born + 6, 'the shaders', 30)       # taps get lost meanwhile
++        self.until(lambda: any('ask.comp' in line for line in self.game.lines) or time.time() > self.born + 6 * SLOW, 'the shaders', 30)       # taps get lost meanwhile
          begun = time.time()
-         ben.until(lambda: ben.has('Not now'), 'the question about the mods of Ana')
-         ben.picture('question')
+         self.game.tap('Continue' if self.has('Continue') else 'Start')
+         self.until(lambda: not (self.has('Start') or self.has('Continue')), 'the world without a page')

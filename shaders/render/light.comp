@@ -1,10 +1,12 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// build: PASS=0,1
+// build: PASS=0,1,2
 // shaders/render/light.comp (WS6): the light on what the eye's rays have found.
 //   PASS=0  one of each 2 x 2 pixels: a ray to where light may come from. A matt surface sends it anywhere above itself:
 //           4 x 4 neighbours share all ways out among them and swap every frame, so any 4 x 4 of them together have
 //           looked everywhere once. A shiny one sends it where its tiny mirrors do; glass where its first face does.
+//   PASS=2  (before PASS=1) every pixel that is seen through glass or water: what the first face mirrors, from the rays of the four nearest
+//           quads that looked for it. Where these saw different things, the pixel looks itself: so what is mirrored has clean edges, also in waves.
 //   PASS=1  every pixel: the sun, by one ray without luck; the light the rays of PASS=0 found, after filter.comp; what
 //           sunlight that comes by way of glass or mirrors, from caustics.comp; what glows by itself; the sky where nothing
 //           is. All of it goes through the air to the eye.
@@ -24,17 +26,28 @@ vec3 sent_on(int how, Look k, float cosine) {
     return max(color_of(b), 0.004);
 }
 
+// What the first clear face mirrors to the eye: where such a ray begins, its way, and how much of its light goes on
+Bands mirrored_ray(Turned g, ivec2 pixel, out vec3 from, out vec3 along) {
+    vec3 straight = normalize(way_through(ray_place(pixel))), n = unpack_way(g.first_way, 16u);
+    along = reflect(straight, n);
+    from = frame.eye.xyz + straight * g.first + n * 1.0e-3;
+    float on;
+    return bands(dielectric(-dot(straight, n), index_at(g.first_look & 4095u), on));
+}
+
 #if PASS == 0
 layout(binding = AT_IMAGE + 3, r32ui) uniform writeonly uimage2D quad_image;
 layout(binding = AT_IMAGE + 5, r11f_g11f_b10f) uniform writeonly image2D bounce_image;
 
 void main() {
-    ivec2 quad = ivec2(gl_GlobalInvocationID.xy);
+    // Threads that run together take quads that are four apart, in a square of 32 x 32: these look into the same of the 16 parts of all
+    // ways. Neighbours would look into 16 different ones, and all would wait for the ray with the longest way.
+    ivec2 group = ivec2(gl_WorkGroupID.xy), quad = (group >> 2) * 32 + (group & 3) + ivec2(gl_LocalInvocationID.xy) * 4;
     if (outside(quad)) return;
     ivec2 pixel = pixel_of(quad);
     Surface s = surface_of(pixel);
     uint word = pixel.y * frame.size.x + pixel.x;
-    Look k = looks[min(s.look, frame.count.w - 1u)];
+    Look k = look_of(min(s.look, frame.count.w - 1u));
     int how = ray_of(quad, s.facts);
     // Which of the 16 parts of all ways, and where in it: the parts swap every frame, the place in them after 16
     uint t = frame.count.x, turn = ((t & 1u) << 3) | ((t & 2u) << 1) | ((t & 4u) >> 1) | ((t & 8u) >> 3);
@@ -47,12 +60,7 @@ void main() {
     Bands weight = bands(1.0);
     bool wanted = true;
     if (how == RAY_GLASS) {
-        Turned g = turned_pixels[word];
-        vec3 straight = normalize(way_through(ray_place(pixel))), n = unpack_way(g.first_way, 16u);
-        along = reflect(straight, n);
-        from = frame.eye.xyz + straight * g.first + n * 1.0e-3;
-        float on;
-        weight = bands(dielectric(-dot(straight, n), looks[g.first_look & 4095u].body.x, on));
+        weight = mirrored_ray(turned_pixels[word], pixel, from, along);
     } else if (how == RAY_GLOSS) {
         mat3 a = axes(s.n);
         v = v * a;
@@ -71,11 +79,50 @@ void main() {
     bool exact = how == RAY_GLASS || (how == RAY_GLOSS && k.body.z < 0.35);
     float far;
     // (16 rays that run together ask for remembered light in one of four frames: those of the next frames mostly need the same)
-    bool asks = ((hashed(uint(quad.x >> 2) + uint(quad.y >> 2) * 4096u) + frame.count.x) & 3u) == 0u;
-    Bands light = light_along(from, along, 1.0e-3, how == RAY_MATT ? 0.03 : 0.002, wanted, exact, how == RAY_GLASS, asks, how == RAY_GLASS ? NOTHING : s.inside, seed, far);
+    bool asks = ((hashed(gl_WorkGroupID.x * 4u + (gl_LocalInvocationID.y >> 1) + gl_WorkGroupID.y * 4096u) + frame.count.x) & 3u) == 0u;
+    Bands light = light_along(from, along, 1.0e-3, how == RAY_MATT ? 0.06 : 0.002, how == RAY_MATT ? s.off - 1.0e-3 : 0.0, wanted, exact, how == RAY_GLASS, asks, how == RAY_GLASS ? NOTHING : s.inside, seed, far);
     vec3 color = color_of(times(light, weight)) / sent_on(how, k, cosine);
     imageStore(bounce_image, quad, vec4(dithered(color * frame.down.w, even_luck(quad)), 0.0));
     imageStore(quad_image, quad, uvec4(pack_quad(s.ahead, s.n, s.facts)));
+}
+
+#elif PASS == 2
+layout(binding = AT_IMAGE + 4) uniform sampler2D bounce_image;
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, frame.size.xy))) return;
+    uint facts = facts_at(pixel);
+    bool glass = (facts & BEHIND_GLASS) != 0u;
+    if (!glass && frame.anchor.w == 0) return;                              // (not on lavapipe: common.glsl)
+    // Quads with such a ray lie in rows, or, where the others look for matt light, like one colour of a chess board: four of them around the pixel
+    bool rows = needs_of(facts) == NEEDS_NONE;
+    vec2 at = 0.5 * vec2(pixel - turn_of(frame.count.x));
+    int odd = is_other(ivec2(0)) ? 0 : 1;
+    if (!rows) at = 0.5 * (vec2(at.x + at.y, at.x - at.y) - float(odd));
+    ivec2 first = ivec2(floor(at));
+    vec2 part = at - vec2(first);
+    vec4 sum = vec4(0.0);
+    float most = 0.0, least = 1.0e30;
+    for (int i = 0; i < 4; ++i) {
+        ivec2 o = ivec2(i & 1, i >> 1), q = first + o;
+        float w = (o.x == 0 ? 1.0 - part.x : part.x) * (o.y == 0 ? 1.0 - part.y : part.y);
+        if (!rows) q = ivec2(q.x + q.y + odd, q.x - q.y);
+        if (w < 0.01 || outside(q) || ray_of(q, facts_at(pixel_of(q))) != RAY_GLASS) continue;
+        vec3 c = texelFetch(bounce_image, q, 0).rgb;
+        sum += vec4(c, 1.0) * w;
+        most = max(most, brightness(c)); least = min(least, brightness(c));
+    }
+    bool wanted = glass && (sum.a < 0.2 || most - least > max(0.5 * most, 0.015));
+    uint word = pixel.y * frame.size.x + pixel.x;
+    vec3 light = sum.rgb / max(sum.a, 1.0e-6);
+    if (wanted || frame.anchor.w != 0) {
+        vec3 from, along;
+        float far;
+        Bands weight = mirrored_ray(turned_pixels[word], pixel, from, along), found = light_along(from, along, 1.0e-3, 0.002, 0.0, wanted, true, true, false, NOTHING, uvec3(pixel, frame.count.z), far);
+        if (wanted) light = color_of(times(found, weight)) * frame.down.w;
+    }
+    if (glass) turned_pixels[word].first_way = pack_light(light);
 }
 
 #else
@@ -83,18 +130,32 @@ layout(binding = AT_IMAGE + 3) uniform sampler2D settled_image;             // t
 layout(binding = AT_IMAGE + 4) uniform sampler2D bounce_image;              // and before
 layout(binding = AT_WORK) uniform usampler2D quad_image;                    // the words of quads.glsl
 layout(binding = AT_IMAGE + 5, r11f_g11f_b10f) uniform writeonly image2D joined_image;
+layout(binding = AT_TILES) uniform sampler2D seen_image;                    // sun.comp: what one of each 2 x 2 pixels saw of the sun; and how far rays to it have to look
 
 void main() {
     ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     if (any(greaterThanEqual(pixel, frame.size.xy))) return;
     Surface s = surface_of(pixel);
-    Look k = looks[min(s.look, frame.count.w - 1u)];
+    Look k = look_of(min(s.look, frame.count.w - 1u));
     bool sky = s.look == NO_LOOK;
     float up = dot(s.n, frame.sun.xyz), cosine = -dot(s.n, s.along);
     bool lit = !sky && up > 0.0 && frame.sunlight[1].x > 0.0;
-    float seen = open_to(s.p + s.n * s.off, frame.sun.xyz, 1.0e-3, lit ? FAR : 0.0, frame.sun.w, false);
     ivec2 quad = pixel >> 1, side = (pixel & 1) * 2 - 1;                    // the quad it is in, and towards which others it lies
     uint needs = needs_of(s.facts), luck = even_luck(pixel);
+    bool gloss = needs == NEEDS_GLOSS;
+    Near a = near_of(s.n, s.ahead, pixel, gloss ? rough_of(s.facts) : -1.0);
+    // The sun: what the 16 nearest quads saw of it, if they say the same and the nearest four show this surface; else the pixel asks itself
+    ivec2 corner = quad + min(side, 0);
+    vec2 one = 1.0 / vec2(frame.size.xy >> 1), between = (vec2(corner) + 1.0) * one;
+    vec4 other = apart(a, textureGather(quad_image, between, 0), dot(a.plane.xy, vec2(corner)) + a.plane.z + a.plane.x * vec4(0.0, 1.0, 1.0, 0.0) + a.plane.y * vec4(1.0, 1.0, 0.0, 0.0));
+    vec4 s0 = textureGather(seen_image, between - one), s1 = textureGather(seen_image, between + vec2(one.x, -one.y)), s2 = textureGather(seen_image, between + vec2(-one.x, one.y)), s3 = textureGather(seen_image, between + one);
+    vec4 high = max(max(s0, s1), max(s2, s3)), low = min(min(abs(s0), abs(s1)), min(abs(s2), abs(s3)));          // (-1, where no sun can come, says nothing: for `low` it is 1)
+    float most = max(max(high.x, high.y), max(high.z, high.w)), least = min(min(low.x, low.y), min(low.z, low.w));
+    bool same = !s.turned && most >= 0.0 && (least > 0.999 || most < 0.001) && all(lessThan(other, vec4(0.6)));
+    float end = texelFetch(seen_image, quad, 0).y;
+    if (s.turned || end >= SUN_FAR) end = FAR;
+    float seen = open_to(s.p + s.n * s.off, frame.sun.xyz, 1.0e-3, lit && !same ? end : 0.0, frame.sun.w, false);
+    if (same) seen = most;
     bool glass = (s.facts & BEHIND_GLASS) != 0u;
     vec3 light;
     if (sky) {
@@ -102,7 +163,6 @@ void main() {
         if (s.turned) light *= s.tint;
     } else {
         // What the surface sends on: at its face, of light from all around; and of what gets through that
-        bool gloss = needs == NEEDS_GLOSS;
         Bands face = given_back_all(k, cosine), matt = times(k.give, bands(1.0) - face) * (1.0 - k.body.w), sent = k.glow;
         if (lit && seen > 0.0) {
             Bands on = matt * (1.0 / PI);
@@ -110,7 +170,6 @@ void main() {
             sent += times(frame.sunlight * (seen * up), on);
         }
         // One of the four nearest quads, by luck, as often as it is near; if it shows another surface, one of the others
-        Near a = near_of(s.n, s.ahead, pixel, gloss ? rough_of(s.facts) : -1.0);
         ivec2 pick = ivec2((luck >> 30) == 0u ? 1 : 0, ((luck >> 28) & 3u) == 0u ? 1 : 0);
         vec3 around = vec3(0.0);
         bool found = false;
@@ -122,11 +181,13 @@ void main() {
             found = true;
         }
         if (!found) {                                                       // rare: an edge or something thin: what the place remembers
-            Remembered r = remembered(s.p, s.n, uvec3(pixel, frame.count.z), false, NOTHING);
-            around = color_of(r.light) * frame.down.w;
+            Remembered r = remembered(s.p, s.n, uvec3(pixel, frame.count.z), false, s.inside);
+            around = color_of(without_sun(r, s.inside)) * frame.down.w;
         }
-        if (!gloss) around += caustic_light(s.p, s.n, uint(pixel.y * frame.size.x + pixel.x)) * (frame.down.w / PI);
-        light = color_of(sent) * frame.down.w + around * color_of(gloss || (k.face.x > 0.0 && k.body.z >= 0.5) ? face + matt : matt);
+        vec3 turned_sun = gloss ? vec3(0.0) : caustic_light(s.p, s.n, true) * (frame.down.w / PI * out_of(s.inside));
+        if (gloss || (k.face.x > 0.0 && k.body.z >= 0.5)) matt += face;
+        bool wet = s.through > 0.0 && s.inside != NOTHING && frame.sunlight[1].x > 0.0;
+        light = color_of(sent) * frame.down.w + (wet ? around : around + turned_sun) * color_of(matt);
         if (needs == NEEDS_BOTH) {
             // What a smooth coat mirrors, straight from the rays of the nearest quads of that colour of the chess board
             vec4 coat = vec4(around, 1.0) * 0.01;
@@ -140,17 +201,14 @@ void main() {
             light += coat.rgb / coat.a * color_of(face);
         }
         if (s.turned) light *= s.tint / max(color_of(k.give), 0.004);        // (what glass and mirrors on the way took of it)
-    }
-    if (glass) {                                                            // what its first face mirrors, from the nearest quad that looked for it
-        bool own = needs == NEEDS_NONE || is_other(quad), found = false;
-        for (int i = own ? 0 : 1; i < 5 && !found; ++i) {
-            int way = i == 0 ? 0 : i <= 2 ? 1 : -1;
-            ivec2 q = quad + side * (((uint(i) ^ (luck >> 27)) & 1u) == 0u ? ivec2(way, 0) : ivec2(0, way));
-            if (outside(q) || ray_of(q, facts_at(pixel_of(q))) != RAY_GLASS) continue;
-            light += texelFetch(bounce_image, q, 0).rgb;
-            found = true;
+        if (wet) {
+            // Water took red of the sunlight on the way down and takes it on the way up; of what has little left it takes less. Colours cannot tell that,
+            // wavelengths can. (What the faces on the way sent elsewhere is in the tint too: that is the same for all of them)
+            Bands left = times(matt, fading(more_of(look_at(Met(0.0, s.inside, 0.0))) * s.through)), give = times(k.give, fading(more_of(look_at(Met(0.0, s.inside, 0.0))) * s.through));
+            light += color_of(times(caustic_bands(turned_sun), left)) * (s.tint.g / max(color_of(give).g, 0.004));
         }
     }
+    if (glass) light += s.mirrored;
     float hazy = s.far - 30.0;                                              // (the air of a room takes too little to be seen)
     if (!sky && hazy > 0.0) {
         vec3 level = normalize(vec3(s.along.x, max(s.along.y, 0.002), s.along.z));
