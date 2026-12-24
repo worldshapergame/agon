@@ -28,7 +28,8 @@ fn main() {
     has_words(sight, ["exposure", "nerves", "pupil"]);
     has_words(look, ["screen", "room", "saturation", "lively", "knee"]);
     has_words(quality, ["scale", "short_side", "still_frames", "moving_frames", "waves_frames", "bounce_frames", "learns", "searches", "paths", "caustic_frames", "caustic_moving_frames", "extras"]);
-    has_words(render::Weak { .. }, ["memory", "free", "first_pictures", "piece_ms", "good_pictures", "good_ms", "slow_ms", "slow_pictures", "bricks", "lists", "pages", "blocks", "report"]);
+    let limits = render::Weak { .. };
+    has_words(limits, ["memory", "free", "first_pictures", "piece_ms", "good_pictures", "good_ms", "slow_ms", "slow_pictures", "bricks", "lists", "pages", "blocks", "report"]);
 
     // The base game's files, over structs in which everything is another number
     assert(host::storage_write("mods/test.moon/light/moon.json", "{ \"change\": { \"sky\": { \"haze\": { \"times\": 0.1 }, \"sun_size\": \"1.2 deg\" }, \"eye\": { \"exposure\": 0.5 }, \"look\": { \"room\": \"dark\" }, \"quality\": { \"scale\": 0.25 } } }"));

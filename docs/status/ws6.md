@@ -2,7 +2,8 @@
 
 ## Handover (read this first; refreshed 2026-12-24, 09:48 UTC)
 
-**Small steps for everybody, and an app for the real phone (2026-12-24, 09:26 to 10:25 UTC).** Still on the base **v0.0.27** (`d254057`); nothing is landed.
+**Small steps for everybody, and an app for the real phone (2026-12-24, 09:26 to 10:25 UTC).** Still on the base **v0.0.27** (`d254057`), as ordered; nothing of mine is landed.
+**WS4 has landed meanwhile:** the base is now v0.0.28 (`c58c7d9`, 09:29 UTC). A trial merge (`git merge-tree`) shows no conflict; only `docs/ARCHITECTURE.md` was changed on both sides. **Next: merge it, run the whole suite again, `git rm artifacts/*-ws6.apk`, and land when the owner says so**
 
 - **The first look at the land goes to the chip in 192 small pieces** (12 rounds of 16, `look_around` in `src/world/pages.goose`), each at most a quarter of what a usual picture makes, each handed over by itself.
   They are spread over frames while the coarse land and the loading line are seen: one piece in the first frame, then as many as the chip can do in about 0.2 s, and short ones are handed over together, at most 0.06 s. No chip gets a big piece before it is known what it can do
