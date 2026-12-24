@@ -4,6 +4,7 @@
 import vec;
 import std;
 import math;
+import os;
 import core;
 import gfx;
 import matter;

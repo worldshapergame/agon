@@ -112,24 +112,23 @@ fn reload_all() {
 // A world is open, no page lies over it, and the shaders of its picture are still being made: the first time that takes seconds on a fast phone and may
 // take minutes on a slow one. So the processor draws the land until then (src/render/early.goose), and a line says what is going on. Never a black screen.
 fn early() -> bool { return LAND && app::in_world(g) && app::shown(g) == app::Page.None && !(world::warm() && render::warm(r) && (r.frame > 0 || render::early_seen(r.early))); }
-var opened_at = 0.0;              var drawn: i64 = 0;                var waited = false;               var counted: i64 = -1;              var unwanted = false;      // the player closed the line
-fn wait_begins() { opened_at = host::now_ms();  drawn = 0;  counted = -1;  waited = false;  unwanted = false;  if LAND { render::early_again(r.early); } }
+var opened_at = 0.0;              var drawn: i64 = 0;                var waited = false;               var counted: i64 = -1;
+fn wait_begins() { opened_at = host::now_ms();  drawn = 0;  counted = -1;  waited = false;  if LAND { render::early_again(r.early); } }
 fn say_wait() {
     let all = host::screen(); let made, many = render::made(r); let seconds = floor((host::now_ms() - opened_at) / 1000.0) as! i64;
     if made != counted { counted = made; var line: u8[>..] = []; format(line, "land: ", made, " of ", many, " shaders after ", seconds, " s"); host::log(1, line); }
     if seconds < 1 { return; }                                // a phone that has them all needs no text
     waited = true;
-    if unwanted { return; }
-    var text: u8[..200] = ""; format(text, made, " of ", many, " parts ready, ", seconds, " s. This can take minutes.");
+    var text: u8[..200] = "The light is loading\n"; format(text, made, " of ", many, " parts ready, ", seconds, " s. This can take minutes.");
     let wide = min(440.0, all.w - 24.0); let edges = host::safe_insets();
-    if ui::card(u, core::Rect { x: (all.w - wide) * 0.5, y: edges.y + 12.0, w: wide, h: 82.0 }, "The light is loading") { ui::label(u, text); ui::card_end(u); } else { unwanted = true; }
+    if ui::card(u, core::Rect { x: (all.w - wide) * 0.5, y: edges.y + 12.0, w: wide, h: 82.0 }, "") { ui::label(u, text); ui::card_end(u); }       // no title, so no cross: it is no page and holds nobody up
 }
 // How long a player waits for the land: in the log, and once on the screen if it was long.
 fn how_long() {
     if opened_at <= 0.0 { return; }
     drawn += 1;
     let seconds = (host::now_ms() - opened_at) / 1000.0;
-    if drawn == 3 && waited && seconds > 10.0 { var note: u8[>..] = []; format(note, "The light is ready\nIt took ", round(seconds) as! i64, " seconds."); app::tell(g, note); }
+    if drawn == 3 && waited && seconds > 30.0 { var note: u8[>..] = []; format(note, "The light is ready\nIt took ", round(seconds) as! i64, " seconds."); app::tell(g, note); }
     if drawn > 64 { opened_at = 0.0; waited = false; return; }
     if drawn & (drawn - 1) != 0 { return; }                   // the pictures 1, 2, 4, 8 … 64
     var text: u8[>..] = "land: picture ";  format(text, drawn, " begins ", round(seconds * 10.0) / 10.0, " s after the world was asked for");
