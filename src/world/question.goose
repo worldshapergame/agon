@@ -6,6 +6,7 @@ import core;
 import .ask;
 import .index;
 import .number;
+import .room;
 import .shape;
 namespace world;
 
@@ -54,7 +55,7 @@ fn far(w: const World&, s: const Spot&, only_solid: bool = false) -> f64 {
     }
     return least;
 }
-fn far_of(w: const World&, at: core::FinePos) -> i32 { let s = spot_of(at); return core::whole(far(w, s, true) * 65536.0, 2147483647.0) as i32; }
+fn far_of(w: const World&, at: core::FinePos) -> i32 { let s = spot_of(at); return core::whole(real_room(w, s, far(w, s, true)) * 65536.0, 2147483647.0) as i32; }
 // Which liquid is at this place. 0: none.
 fn liquid_in(w: const World&, at: core::FinePos) -> u32 {
     if w.liquids.len == 0 { return 0; }
@@ -84,6 +85,8 @@ fn probe(w: const World&, s: const Spot&, level: i32, detail: i32) -> f64, f64 {
     return d, if step > m.free { m.free } else { step };
 }
 
+// Where a cut ends exactly at a surface the value is 0 in the open air. So a ray has met something only when it is this deep in it, in cells.
+let REALLY: f64 = 0.02;
 struct Hit { t: f64 = 0.0, at: Spot = Spot { .. }, n: float3 = float3 { 0.0, 1.0, 0.0 }, recipe: u32 = 0, slot: i64 = -1 }
 fn march(w: const World&, from: const Spot&, d: const f64[3]&, most: f64, out: Hit&) -> bool {         // t and most: cells of level 0
     var t = 0.0;
@@ -96,7 +99,7 @@ fn march(w: const World&, from: const Spot&, d: const f64[3]&, most: f64, out: H
         let s = along(from, d, t);
         let v, free = probe(w, s, level, detail);
         steps += 1;
-        if v < 0.0 {
+        if v < -REALLY || t == 0.0 && v < 0.0 {
             if t == 0.0 {                      // it starts inside of matter
                 let v0, recipe = look(w, from, detail, detail);
                 out = Hit { at: from, n: float3 { -d[0] as! f32, -d[1] as! f32, -d[2] as! f32 }, recipe: recipe, .. };
@@ -113,8 +116,7 @@ fn march(w: const World&, from: const Spot&, d: const f64[3]&, most: f64, out: H
             touch(w, from, d, before, detail, out);
             return true;
         }
-        if v < 0.02 && level == detail { touch(w, from, d, t, detail, out); return true; }
-        before = t;
+        if v >= 0.0 { before = t; }
         if v < 1.0 && level > detail { level = if v < 0.3 && level > detail + 2 { level - 2 } else { level - 1 }; if v < 0.5 { continue; } }
         let least = cells(detail) * 0.25;      // nothing that counts is thinner
         let step = free * cells(level);

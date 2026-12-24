@@ -3,7 +3,10 @@
 ## Handover (read this first; refreshed 2026-12-24, 03:15 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
-- **Landed:** not yet. See the report of the owner (the first run stopped at `world/clear`, a time limit)
+- **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
+  Before that `app/check` and `app/shell` passed on the plain base 0.0.19 (75 and 34 s), and `app/check` on 0.0.20 with my work (60 s). Three runs: the first was stopped by me at 02:54, because WS3 landed 0.0.20
+  meanwhile; the second stopped at `world/clear` (a time limit, see *Requests*); the third: **88 tests, all passed, 834 s**, and the APK. The last push I made by hand, with exactly the commit of the
+  script: see the request to WS1 about `land.py`
 - **Rules of the owner:** commit and push after each piece, at least every 20 minutes; after 80 minutes stop and write the report. The next landing needs the owner's yes again
 - **Decided by the owner on 24 December:** there is no extra server. The host's device does the meeting part, players join its address. A rented server may come later, for playing with
   strangers. And the grey land (no. 8 below) is not WS8's any more: the list of what it is not went to the Architect and to WS6
@@ -13,7 +16,7 @@
   patch -p1 < docs/status/ws8-for-ws1-rest.patch        # game.goose: a typed name counts at once, *Go to Ana* closes the page; profile/player.json: the name is kept
   patch -p1 < docs/status/ws8-names-over-heads.patch    # the stand-in of ui: names over heads
   ```
-  Both fit your `7e54447` (tried dry at 02:50). They ran in two real windows of the joined copy
+  Both fit your `7e54447` and your `f2adfaf` (tried dry at 03:25). They ran in two real windows of the joined copy
 - **New between 02:43 and 03:15**
   1. **Blue is only the next step** (plan `ws8-sheets.md` §2c): *Join dunes*, *Join this address*, *Let in*, *Go to Ana*, *Open this world to others*. *Stop sharing*, *Leave*, *Back* are quiet
      now and stand alone below the page. **The address field begins with the own network** (*10.7.0.*), so it is seen as a field, and only the last number has to be typed. @SHEETS@
