@@ -57,8 +57,8 @@ computer had become slower: 0.0.18 itself showed 75 to 109 ms, then 183 to 252, 
 
 ### State
 
-- **Landing, 2026-12-24.** A first one was stopped at 05:47 UTC, because the base moved from 0.0.24 to 0.0.25 (`194cff6`) while it ran. The second one began at 05:50 on `194cff6`, merged here without a conflict. If
-  `freebuff-base` has a commit "Agon v0.0.26: WS1: …", it went in: with everything of WS1 since 0.0.18. New rule of the owner: no chat starts a landing until the one before it has fully finished
+- **Landed: 0.0.26, `6981ac3`, 2026-12-24 06:09 UTC.** 110 of 110 tests passed in 1,172 s, on `194cff6` (0.0.25). In it: everything of WS1 since 0.0.18. A first landing was stopped at 05:47, because the base moved while it ran.
+  New rule of the owner: no chat starts a landing until the one before it has fully finished. Next: WS8, WS4, WS6, WS3
 - **0.0.18 (`7b5dc58`), 0.0.23 (`31e3a28`), 0.0.24 (`f466a0e`) and 0.0.25 (`194cff6`) calculate a tick with the same files, byte for byte** (`git diff` over `shaders/common/check`, `src/gfx`, `src/main/check.goose`, `native/vk`,
   `native/exact`). So a difference between them is the computer, never the game. After the landing measure them beside it in one run
 - **The Xiaomi shows no picture after *Start*** (owner, 2026-12-24). To cure by WS1 together with WS6; until then no numbers come from it. Every number from the virtual phone is graphics in software. Order of landings after this one: WS8, WS4, WS6
