@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 06:32 UTC)
+## Handover (read this first; refreshed 2026-12-24, 06:46 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
@@ -19,7 +19,7 @@
   | 04:42 | **landed at 05:12 as 0.0.24 (`f466a0e`): 110 tests, all passed, 1,670 s**, and the APK. The script did its own push from a second folder; my own folder stayed as it was |
 
 - **No landing without the owner's word.** WS1 has landed: 0.0.26 (`6981ac3`, 06:08), exactly the commit `0976cae` that I had merged. After the word: *Landing WS8, step by step* below
-- **The state that is meant to land is `c96b89b`:** WS8, WS1 and the base 0.0.26 in one. Nothing of the base is missing in it, and outside of WS8's own files only `docs/MULTIPLAYER.md` differs from the base. Later commits change only this note
+- **Ready to land: `c96b89b`.** All 112 tests passed on it. It is WS8, WS1 and the base 0.0.26 in one. Nothing of the base is missing in it, and outside of WS8's own files only `docs/MULTIPLAYER.md` differs from the base. Later commits change only this note
   and `images/`
 - **WS1's branch is merged in here already** (owner's order, 24 December, 05:50): WS1's `0976cae` (05:49, with the base 0.0.25) and this branch are commit `421b061`; the tested state is **`174a4e8`** (one line more, in
   `tests/net/windows.py`). Only `images/INDEX.md` was in conflict; all 33 pictures of both sides are in it. Not one of WS1's files is another one than on its branch
@@ -29,7 +29,8 @@
 - **The whole suite on the merged state, two runs**
   1. `174a4e8` (WS8 and WS1), 05:54:49 to 06:17:40, 1,370 s, 514 of them compiling: **111 of 112 passed, one failed:** `mods/whole_together`, WS2's test of two whole games. It ran for the first time with my newest page:
      without *Play together* in the game it says "not tested" and counts as passed (so also in my 112 of 112 on `4cfba50`)
-  2. `c96b89b` (with the repair and the base 0.0.26), began at 06:19. **Still running at 06:32:** 677 s of compiling, then `mods/whole_together` first: passed, 78 s
+  2. **`c96b89b`** (with the repair and the base 0.0.26), 06:19:17 to 06:44:33, 1,516 s, 677 of them compiling: **112 tests, all passed, in one run.** `mods/whole_together` really ran, 78 s. After it, on the same build,
+     `python3 tests/net/windows.py`: all 12 pages again, 60 s, both games ended with exit code 0
 - **What had failed, and it was my mistake:** while somebody types an address, a world comes nearby. On my new page it stands above the field, `ui` counts the widgets above a field to know it again, so the field lost the keyboard and what
   was typed went nowhere. The page in the base has no such fault. Now what stands above the field stays from the first touch on, and a world that comes later stands below it (`keep_top` in `src/net/sheets.goose`).
   `net/sheets` tries both, a world that comes and one that goes, and passed at 06:19 (89 s with compiling)
