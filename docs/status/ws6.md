@@ -51,7 +51,8 @@ their colours, sky, sun by the day, and the bodies of the other players. Picture
 1. The teal sky is gone since the eye gets only half used to the colour of light (`"colors": 0.5` in `light/eye.json`, seen on the phone: `images/…-sky-blue-again.png`). The half is my choice by eye, not a
    measured number. The picture of that run is rather dark; I have not looked for the cause yet
 2. The bodies were seen in the test only, not yet in two real games that play together
-3. The green of the grass is still too strong for my eyes, and the ground has no texture
+3. The shadow of the yellow ball in the pool is too blue: red, green, blue 0.98, 1.12, 1.22 of the truth (grain 0.09, 0.05, 0.06)
+4. The green of the grass is still too strong for my eyes, and the ground has no texture
 
 | Number (all run on 2026-12-23 and 24) | Before | Now |
 | --- | --- | --- |
@@ -63,8 +64,8 @@ their colours, sky, sun by the day, and the bodies of the other players. Picture
 | the same, the darkest 3 of 100 places: light | 0.948 / 0.926 | 0.972 / 0.996 |
 | the same with the sun 8° high, 60 m: light | 0.929 | **0.94 … 0.96: a strip of sunlight is missing** (see below) |
 | The same bodies in WS3's world and in the test world (`render/door`): squares of 8, 95 of 100 are off by less than | 48 % | 9 % |
-| Colour difference in the moving pool, squares of 16: half / 95 of 100 are under | 1.95 / 4.24 | 1.41 / 3.57 (run again 02:10) |
-| Floor in the shade under water beside the truth: red / green / blue | 1.14 / 1.07 / 0.96 | 0.97 / 1.02 / 1.01 (run again 02:10) |
+| Colour difference in the moving pool, squares of 16: half / 95 of 100 are under | 1.95 / 4.24 | 1.42 / 3.71 (run again 05:33, my work alone on v0.0.21; at 02:10 it was 1.41 / 3.57) |
+| Floor in the shade under water beside the truth: red / green / blue | 1.14 / 1.07 / 0.96 | 0.98 / 1.03 / 1.01 (run again 05:33) |
 | Colour difference to the truth, `noon` / `evening` / `optics` | 0.55 / 2.09 / 0.35 | 0.57 / 2.09 / 0.35 |
 | The same bodies through both doors (`render/door`), run again with v0.0.21 | light 1.001, 95 of 100 squares under 9.35 % | **worse: 0.990 and 12.1 %.** My shaders for it did not change, WS3's `trace.glsl` did |
 | Render tests, on my work alone on the base | 10 of 10 | **11 of 11** (new: `render/people`). App tests there: **5 of 5** |
