@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
@@ -27,11 +28,9 @@ seen = []
 
 
 class Double:
-    """In place of the virtual phone: notes what the program does with it."""
-    def __init__(self): seen.append('on')
-    def wait(self): seen.append('wait')
-    def keep(self): pass
-    def off(self): seen.append('off')
+    """In place of the virtual phone: notes when the program switches it on and off."""
+    def __init__(self): seen.append(('on', time.time()))
+    def off(self): seen.append(('off', time.time()))
 
 
 def play(tests, *options):
@@ -84,10 +83,14 @@ phones = sorted(times[n] for n in ('a_phone', 'c_phone_too', 'phone_e'))
 expect('three with the phone run one after the other, and after all others', code == 0 and all(x[1] <= y[0] for x, y in zip(phones, phones[1:]))
        and max(times[n][1] for n in 'bd') <= phones[0][0], f'{said}\n{times}')
 expect('the others run two at a time', times['b'][0] < times['d'][1] and times['d'][0] < times['b'][1], str(times))
-expect('the phone is switched on once, waited for, and switched off at the end', seen[0] == 'on' and seen[1] == 'wait' and seen[-1] == 'off' and seen.count('on') == seen.count('off') == 1, str(seen))
+expect('the phone is switched on once, when all others are done, and off after its last test', [x for x, _ in seen] == ['on', 'off'] and max(times[n][1] for n in 'bd') <= seen[0][1] <= phones[0][0]
+       and phones[-1][1] <= seen[1][1], f'{seen}\n{times}')
 
 code, said, times = play({'a': NOTHING, 'b_phone': GOOD}, '--stop')
-expect('--stop ends there too, and the phone goes off', code == 3 and 'b_phone' not in times and '1 tests were not run' in said and seen[-1] == 'off', f'{said}\n{seen}')
+expect('--stop ends there too, before a phone is switched on', code == 3 and 'b_phone' not in times and '1 tests were not run' in said and not seen, f'{said}\n{seen}')
+
+code, said, times = play({'a_phone': BAD, 'b_phone': GOOD}, '--stop')
+expect('a phone goes off, too, when its first test fails', code == 1 and 'b_phone' not in times and [x for x, _ in seen] == ['on', 'off'], f'{said}\n{seen}')
 
 code, said, _ = play({'other': "import sys, types\nsys.modules['phone'] = types.ModuleType('phone')\n" + 'import phone\n' + GOOD})
 expect('a test that uses the phone without saying so in its name is wrong', code == 1 and 'toy/other: uses the phone' in said, said)

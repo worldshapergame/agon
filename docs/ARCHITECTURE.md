@@ -1366,7 +1366,8 @@ exit code 3, so `scripts/land.py` lands nothing. Only when every test really ran
 
 **Tests on the virtual phone** have the word `phone` in their name (`tests/mods/whole_phone_test.py`). They run
 at the end, one after the other and beside nothing else, because there is one phone and one APK for it. When no
-phone is on, `test.py` switches one on at the beginning (it starts beside the other tests) and off at the end.
+phone is on, `test.py` switches one on when all other tests are done, and off at the end. That costs 6 to 10
+minutes; started beside the others it took so much of the processor that one of them failed.
 
 Speed is estimated with Arm's offline compiler (cycles per pass, spilled registers). It is a guide, not a
 proof.

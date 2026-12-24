@@ -20,7 +20,8 @@ Passed means: exit code 0 within five minutes, and no complaint of the Vulkan ch
 begins with "not tested: " and says why. That never counts as passed: it is counted by itself and named at the end, and the exit code is 3 (1: something failed;
 0: everything was tested, and all of it passed), so nothing lands (scripts/land.py).
 A test that uses a phone has the word `phone` in its name. These run at the end, one after the other and beside nothing else, on the virtual phone (tools/phone.py).
-When none is on, it is switched on at the beginning, while the other tests run, and off at the end.
+When none is on, it is switched on when all others are done (6 to 10 minutes: a phone that starts beside other tests takes so much of the processor that a test failed by it)
+and off at the end.
 All others run two at a time, first those that failed the last time. A good
 test needs less than one minute alone; the end of the list names those that took more than two. Five minutes are there because two tests run at the same time, and
 beside a heavy one the same test takes twice as long. First all tests are compiled, four at a time, then they run: nothing is compiled beside them. The current
@@ -85,27 +86,16 @@ def result(count, failed, untested, seconds):
 
 
 class VirtualPhone:
-    """The phone for the tests that need one. It starts beside the other tests, because that takes minutes. One that is on already is used, and stays on."""
+    """The phone for the tests that need one. One that is on already is used, and stays on."""
     def __init__(self):
-        self.start, self.said, self.waited = time.time(), OUT / 'phone.txt', False
-        OUT.mkdir(parents=True, exist_ok=True)
-        self.process = None if phone.state() else subprocess.Popen([sys.executable, str(ROOT / 'tools/phone.py'), 'on', 'android-16', 'empty'], stdout=open(self.said, 'w'),
-                                                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
-
-    def wait(self):
-        if self.process and not self.waited:
-            fine, self.waited = self.process.wait() == 0, True
-            print(f'ok      a virtual phone is on ({time.time() - self.start:.0f} s after the beginning)' if fine else f'NO PHONE  {self.said.read_text().strip()[-1500:]}', flush=True)
-
-    def keep(self):
-        """It ends by itself when nobody uses it for 20 minutes, and the other tests may take that long."""
-        if phone.HOME.exists():
-            phone.USED.touch()
+        start, self.mine = time.time(), not phone.state()
+        if self.mine:
+            print('        switching a virtual phone on …', flush=True)
+            run = subprocess.run([sys.executable, str(ROOT / 'tools/phone.py'), 'on', 'android-16', 'empty'], capture_output=True, text=True, errors='replace', stdin=subprocess.DEVNULL)
+            print(f'ok      a virtual phone is on ({time.time() - start:.0f} s)' if run.returncode == 0 else f'NO PHONE  {(run.stdout + run.stderr).strip()[-1500:]}', flush=True)
 
     def off(self):
-        if self.process:
-            self.process.terminate()
-            self.process.wait()
+        if self.mine:
             phone.switch_off()
 
 
@@ -227,20 +217,17 @@ def main():
             failed += strange
         if not (stop and failed):
             try:
-                if any(map(on_phone, tests)):
-                    virtual = VirtualPhone()
                 with concurrent.futures.ThreadPoolExecutor(4) as pool:
                     list(pool.map(lambda t: ahead(t, tools), tests))
                 print(f'ok      compiled ({time.time() - start:.0f} s)', flush=True)
 
                 def run(test):
-                    if virtual and on_phone(test):
-                        virtual.wait()
+                    nonlocal virtual
+                    if on_phone(test) and not virtual:
+                        virtual = VirtualPhone()
                     return one(test, tools)
                 for name, passed, seconds, output in play(tests, run):
                     done += 1
-                    if virtual:
-                        virtual.keep()
                     print(f'{"ok     " if passed else "FAILED " if passed is False else "NOT TESTED"} {name} ({seconds:.1f} s)', flush=True)
                     failed += [name] * (passed is False)
                     untested += [name] * (passed is None)
