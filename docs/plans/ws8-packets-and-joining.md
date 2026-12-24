@@ -178,7 +178,8 @@ Only the host runs the world code of mods. What it remembers (`State`) lies in t
 with the tick. A guest gets them with the state when it joins. After that it knows nothing new, so the next host would begin with an old State.
 
 - Every 600 ticks the host makes a **round**: the names of all its sections, and the bytes of those that somebody does not have yet. A section that the round
-  does not name is gone. Nothing has changed: nothing is sent. Without mods with world code there is never a byte.
+  does not name is gone. Nothing has changed: nothing is sent. Without mods with world code there is never a byte. And none while nobody may go on without the
+  owner (`goes_on`) or keep a copy (`copies`), which is how every world starts. Once one of them is switched on, the next round has all that was missed.
 - A guest takes a round only when it is whole, before a tick. So all sections are of the same tick.
 - The next round begins when everybody has read this one. So a slow line makes State older for all, instead of never finishing.
 - Whoever joins has everything from its state. Whoever came back, or has a new host, gets everything once more: the new host does not know what they have.

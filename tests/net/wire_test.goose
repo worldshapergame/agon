@@ -170,12 +170,29 @@ fn ::main() {
     damaged_memory();
     pair::play_on("and after that, too", 200);
 }
+// The host orders one rule, and nobody else does anything until it counts.
+fn order_rule(name: string, value: f32) {
+    let rule, there = session::rule_number(pair::s, name);
+    assert(there);
+    session::submit_world(pair::s, session::Command.Rule { rule: rule, value: value }, 0);
+    let acted = pair::acts;
+    pair::acts = false;
+    for i in 0..30 { pair::frame(); }
+    pair::acts = acted;
+    assert(session::rule(pair::s, name) == value);
+}
 // What mods remember, changed or cut by somebody who has the right key: it is taken whole or not at all, and never into what belongs to the session itself.
 fn damaged_memory() {
     session::keep(pair::s, "mod:rain", "since noon");
     session::keep(pair::s, "mod:score", "Ana 12, Ben 7");
-    session::begin_round(pair::s, -1);
     var round: u8[>..] = [];
+    // the players of this test change rules at random: both rules are ordered to "no" first
+    order_rule("goes_on", 0.0);
+    order_rule("copies", 0.0);
+    session::begin_round(pair::s, -1);
+    assert(!session::memory_parcel(pair::s, pair::s2.me, round));           // nobody may go on without the owner, nobody may keep a copy: nobody needs it
+    order_rule("goes_on", 1.0);
+    session::begin_round(pair::s, -1);
     assert(session::memory_parcel(pair::s, pair::s2.me, round));
     var taken = 0;
     for i in 0..3000 {
