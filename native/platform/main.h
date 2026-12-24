@@ -70,6 +70,7 @@ void *squeeze_png(const unsigned char *data, int bytes, int *out_bytes);        
 // ── android.c, or empty functions elsewhere ─────────────────────────────────────────────
 void android_haptic(float strength);
 void android_share(const char *name, const char *mime);
+bool android_download(const char *path, const char *as, const char *mime);       // a copy into the phone's Downloads folder
 void android_finish(void);
 void android_leave(void);
 void android_program(const char *name, char *out, size_t room);                   // path of a program inside the APK

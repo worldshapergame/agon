@@ -115,7 +115,9 @@ export fn agon_frame_end() {
         how_long(); session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people();
         picture = render::frame(r, w, m, c, view, dt);
         if asks_at == 0.0 && r.weak.report > 0.0 { asks_at = host::now_ms() + 1000.0 * r.weak.report; }
-        match render::care_picture(r, picture.gpu_ms) { 1 => note_step(false), 2 => other_step(false), _ => {} }
+        if render::care_warm(r, world::known(w), host::now_ms()) { var line: u8[>..] = []; format(line, "land: warm, ", round((host::now_ms() - began_at) / 100.0) / 10.0, " s after the program began"); if r.care.cold > 0 { format(line, "; ", r.care.cold, " of ", r.care.pictures, " pictures before that were slow, ", r.care.longest, " one after the other, up to ", round(r.care.slowest), " ms: they do not count"); } host::log(1, line); }
+        if r.weak.report > 0.0 { var line: u8[>..] = []; if render::care_pace(r, pace, host::now_ms(), line) { host::log(1, line); } }
+        match render::care_picture(r, r.care.took) { 1 => note_step(false), 2 => other_step(false), _ => {} }
     }
     else if !ready || !render::again(r) { check::behind(dt, app::room(g)); }
     ui::draw(u); gfx::frame_end();
@@ -152,7 +154,7 @@ fn say_wait() {
     if made != counted { counted = made; var line: u8[>..] = []; format(line, "land: ", made, " of ", many, " shaders after ", seconds, " s"); host::log(1, line); }
     if seconds < 1 && made == many { return; }                // a phone that has them all needs no text. Else it stands in the first picture already: some drivers show no second one before all is made
     waited = true;
-    var text: u8[..200] = "The light is loading\n"; format(text, made, " of ", many, " parts ready, ", seconds, " s. This can take minutes.");
+    var text: u8[..200] = if r.plain.on { "The land is loading\n" } else { "The light is loading\n" }; format(text, made, " of ", many, " parts ready, ", seconds, " s. This can take minutes.");
     let wide = min(440.0, all.w - 24.0);
     if ui::card(u, core::Rect { x: (all.w - wide) * 0.5, y: line_at(), w: wide, h: 82.0 }, "") { ui::label(u, text); ui::card_end(u); }       // no title, so no cross: it is no page and holds nobody up
 }
@@ -161,7 +163,7 @@ fn how_long() {
     if opened_at <= 0.0 { return; }
     drawn += 1;
     let seconds = (host::now_ms() - opened_at) / 1000.0;
-    if drawn == 3 && waited && seconds > 30.0 { var note: u8[>..] = []; format(note, "The light is ready\nIt took ", round(seconds) as! i64, " seconds."); app::tell(g, note); }
+    if drawn == 3 && waited && seconds > 30.0 { var note: u8[>..] = []; format(note, if r.plain.on { "The land" } else { "The light" }, " is ready\nIt took ", round(seconds) as! i64, " seconds."); app::tell(g, note); }
     if drawn > 64 { opened_at = 0.0; waited = false; return; }
     if drawn & (drawn - 1) != 0 { return; }                   // the pictures 1, 2, 4, 8 … 64
     var text: u8[>..] = "land: picture ";  format(text, drawn, " begins ", round(seconds * 10.0) / 10.0, " s after Start");
@@ -234,19 +236,35 @@ fn again() {
     if !drawing { app::tell(g, "The graphics driver gave up\nAgon goes on from where the world was saved last."); }
 }
 // The log of this start and of the one before, for whoever repairs the game. Offered when the chip gave up, or as `report` in light/weak.json says; the cross ends it for this start.
+var pace = render::Pace { .. };
 var asks_at = 0.0;                                            // when; 0: nothing to send, below 0: answered
 fn say_report() {
     if asks_at <= 0.0 || host::now_ms() < asks_at || app::shown(g) != app::Page.None || early() && r.care.level < 2 { return; }
     let all = host::screen();  let wide = min(400.0, all.w - 24.0);
-    if !ui::card(u, core::Rect { x: (all.w - wide) * 0.5, y: line_at(), w: wide, h: 160.0 }, "Send the log?") { asks_at = -1.0; return; }
+    if !ui::card(u, core::Rect { x: (all.w - wide) * 0.5, y: line_at(), w: wide, h: 206.0 }, "Send the log?") { asks_at = -1.0; return; }
     ui::label(u, "It says what your graphics chip can do\nand what it was busy with when something failed.");
-    if ui::button(u, "Send it") {
-        var both: u8[>..] = [];  var now: u8[>..] = [];
-        if host::storage_read("log-before.txt", both) { format(both, "\n── this start ──\n"); }
-        host::storage_read("log.txt", now);  both.append(now);
-        host::storage_write("agon-report.txt", both);  host::share_file("agon-report.txt", "text/plain");
+    if ui::button(u, "Download") {
+        let worked = download_log();
+        app::tell(g, if worked { "The log is saved\nIt is in the Downloads folder: agon-log, with the date and time." } else { "The log could not be saved\nTry the button Share." });
+        if worked { asks_at = if r.weak.report > 0.0 { host::now_ms() + 180000.0 } else { -1.0 }; }              // a test build asks again: later the log knows more
     }
+    if ui::button(u, "Share") { write_log();  host::share_file("agon-report.txt", "text/plain"); }
     ui::card_end(u);
+}
+fn write_log() {                                              // both logs, one behind the other
+    var both: u8[>..] = [];  var now: u8[>..] = [];
+    if host::storage_read("log-before.txt", both) { format(both, "\n── this start ──\n"); }
+    host::storage_read("log.txt", now);  both.append(now);
+    host::storage_write("agon-report.txt", both);
+}
+fn download_log() -> bool {                                   // "agon-log 2026-12-24 11-40.txt"
+    write_log();
+    var name: u8[>..] = "agon-log ";  host::date(host::clock(), name);
+    for i in 0..name.len { if name[i] == ':' { name[i] = '-'; } }
+    format(name, ".txt");
+    let worked = host::download("agon-report.txt", name, "text/plain");
+    var line: u8[>..] = if worked { "the log is in the Downloads folder: " } else { "no copy of the log in the Downloads folder: " };  line.append(name);  host::log(if worked { 1 } else { 2 }, line);
+    return worked;
 }
 // The light goes one step down (src/render/weak.goose): said in plain words, noted for the next start, and all that lies on the chip is made anew in the sizes of this step.
 fn say_step() { var line: u8[>..] = []; render::care_say(r, line); host::log(1, line); }
@@ -256,7 +274,7 @@ fn begun() { if noted != r.care.level && !r.care.held { noted = r.care.level;  n
 // as one that took the game with it, because Android may end Agon at any moment without a word.
 var away = false;
 fn leaves() {
-    for &e in lists.events { match e { Focus f => if !host::is_pc() { away = !f.focused; if away { in_peace(); } }, _ => {}, } }
+    for &e in lists.events { match e { Focus f => if !host::is_pc() { away = !f.focused; if away { in_peace(); }  r.care.ready_at = 0.0;  r.care.warm = false; }, _ => {}, } }
 }
 fn in_peace() {                                               // Agon is left or closed: what is noted about a begun picture is no crash
     if !LAND || noted < 0 { return; }

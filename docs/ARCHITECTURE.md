@@ -1197,6 +1197,7 @@ fn storage_path(name: const u8[:], out: u8[>..]&) -> bool;        // the whole p
 fn storage_remove(name: const u8[:]) -> bool;                     // only inside Agon's own folder
 fn storage_move(from: const u8[:], to: const u8[:]) -> bool;      // another name or folder, both inside Agon's own; never over a file that is there
 fn share_file(name: const u8[:], mime: const u8[:]);              // Android share sheet; PC: shows the file in its folder
+fn download(name: const u8[:], as_name: const u8[:], mime: const u8[:]) -> bool;   // a copy into the Downloads folder of this phone or PC
 fn pick_file();                                                   // system file picker; answer: Event.File
 fn zip_make(dir: const u8[:], file: const u8[:]) -> bool;         // a folder as .agonmod or .agonpack
 fn zip_open(file: const u8[:], dir: const u8[:], most_bytes: i64, most_files: i32) -> bool;   // checked names: never outside dir

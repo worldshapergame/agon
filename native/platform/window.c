@@ -565,6 +565,32 @@ void host_share_file(Bytes name, Bytes mime) {
 #endif
 }
 
+// A copy of a file of Agon's folder, where a player looks for it: in Downloads. `as`: its name there; if that is taken, it gets a number
+bool host_download(Bytes name, Bytes as, Bytes mime) {
+    char path[1024], file[256], kind[128];
+    if (!files_path(name, false, path, sizeof path) || !SDL_GetPathInfo(path, NULL)) return false;
+    SDL_snprintf(file, sizeof file, "%.*s", (int)as.len, as.data);
+    SDL_snprintf(kind, sizeof kind, "%.*s", (int)mime.len, mime.data);
+    if (!file[0] || SDL_strpbrk(file, "/\\:")) return false;
+#if defined(__ANDROID__)
+    return android_download(path, file, kind);
+#else
+    const char *folder = SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS), *dot = SDL_strrchr(file, '.');
+    if (!folder) { host_logf(2, "this PC has no Downloads folder: %s", SDL_GetError()); return false; }
+    char to[1400];
+    int stem = dot ? (int)(dot - file) : (int)SDL_strlen(file);
+    for (int n = 1; n < 100; n++) {
+        if (n == 1) SDL_snprintf(to, sizeof to, "%s%s", folder, file);
+        else SDL_snprintf(to, sizeof to, "%s%.*s (%d)%s", folder, stem, file, n, dot ? dot : "");
+        if (SDL_GetPathInfo(to, NULL)) continue;
+        if (SDL_CopyFile(path, to)) return true;
+        host_logf(2, "no copy in %s: %s", folder, SDL_GetError());
+        return false;
+    }
+    return false;
+#endif
+}
+
 void host_close_app(void) { closing = true; }            // the main loop ends the program after this frame
 void host_leave(void) {
 #ifdef __ANDROID__

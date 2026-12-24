@@ -21,6 +21,7 @@ import .display;
 import .early;
 import .light;
 import .weak;
+import .plain;
 import .stand_in;
 namespace render;
 
@@ -82,6 +83,7 @@ root struct Renderer {
     grounds: Dressed[>..] = [],                                // the materials of the land, with numbers and looks of their own (land.goose)
     care: Care = Care { .. }, low: Quality = Quality { short_side: 540, extras: 0, .. }, weak: Weak = Weak { .. },          // what a weak chip gets (weak.goose)
     short: bool = false, bytes: u64 = 0,                       // there was no memory for something; what all buffers and images take
+    plain: Plain = Plain { .. },                               // one ray for each pixel and no light, for a phone that shall only show the land (plain.goose)
     lean: bool = false,                                        // begin with the shaders that a first picture needs, make the others later
     early: Early = Early { .. },                               // the picture that the processor draws until all shaders are made (early.goose)
 }
@@ -122,6 +124,8 @@ fn make_more(r: Renderer&) -> bool {
     return true;
 }
 fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
+    r.plain.on = r.weak.plain > 0;
+    if r.plain.on { plain_create(r);  make_things(r);  resize(r, pixel_w, pixel_h);  return true; }          // none of the light's shaders is ever asked for
     add_own(r, "sky 0", "render/sky.comp PASS=0");
     add_own(r, "sky 1", "render/sky.comp PASS=1", 4);
     add_own(r, "sky 2", "render/sky.comp PASS=2");
@@ -171,6 +175,7 @@ fn drop_things(r: Renderer&) {
 }
 fn make_things(r: Renderer&) {
     drop_things(r);
+    if r.plain.on { plain_things(r);  return; }
     r.facts = thing(r, 16 * 15 + 32 * 5 + 64);
     r.looks = thing(r, 64 * (MOST_LOOKS + 1) as u64);
     r.bodies = thing(r, 16 + 32 * 32 + 32 * 256);
@@ -212,12 +217,13 @@ fn resize(r: Renderer&, pixel_w: i32, pixel_h: i32) {
     r.window = [pixel_w, pixel_h];
     // More pixels than these are not seen on a phone (docs/ARCHITECTURE.md §7.1)
     let most = if chip.side_2d > 0 { (chip.side_2d as f64) / max(pixel_w, pixel_h) } else { 1.0 };
-    let part = min(1.0, min((max(q.short_side, 16) as f64) / min(pixel_w, pixel_h), most));
+    let part = min(1.0, min((max(if r.plain.on { plain_side(r) } else { q.short_side }, 16) as f64) / min(pixel_w, pixel_h), most));
     let w = max(16, round(pixel_w * part) as i32);
     let h = max(16, round(pixel_h * part) as i32);
     var scale = q.scale;
     var iw: i32 = 0;
     var ih: i32 = 0;
+    if r.plain.on && r.outer == [w, h] { return; }
     loop {
         iw = clamp(ceil(w * scale / 2.0) as i32 * 2, 16, max(w, 16));          // even: four pixels share a ray for bounced light
         ih = clamp(ceil(h * scale / 2.0) as i32 * 2, 16, max(h, 16));
@@ -228,6 +234,7 @@ fn resize(r: Renderer&, pixel_w: i32, pixel_h: i32) {
     if r.outer[0] > 0 { destroy_images(r); }
     r.outer = [w, h];
     r.inner = [iw, ih];
+    if r.plain.on { r.inner = r.outer;  plain_images(r);  return; }
     fn image(size: i32[2], format: gfx::Format) -> gfx::Handle { return gfx::texture(gfx::TextureInfo { width: size[0] as u32, height: size[1] as u32, format: format }); }
     r.far = image(r.inner, gfx::Format.R32f);
     r.surface = image(r.inner, gfx::Format.R32ui);
@@ -342,12 +349,14 @@ fn run_added(r: const Renderer&, name: const u8[:]) {
         i += 1;
     }
 }
-// What the picture took of the graphics chip's time, in the last frame it has finished
+// What the picture took of the graphics chip's time, in the last frame it has finished. Such a frame may only have shown the last picture once more; `care.took` is that of the last real one
 fn own_time(r: Renderer&) -> f32 {
     var times: gfx::PassTime[>..] = [];
     gfx::times(times);
     var sum: f32 = 0.0;
-    for &t in times { let i = find_pass(r, t.name);  if i >= 0 { r.passes[i].ms = t.ms;  sum += t.ms; } }
+    var real = false;
+    for &t in times { let i = find_pass(r, t.name);  if i >= 0 { r.passes[i].ms = t.ms;  sum += t.ms;  if t.name == "start" { real = true; } } }
+    if real { r.care.took = sum; }
     return sum;
 }
 fn put_images(images: const gfx::Handle[:]) { for t, i in images { if t.generation != 0 { gfx::put(40 + i as u32, t); } } }
@@ -363,6 +372,7 @@ fn take_recipes(r: Renderer&, m: const matter::Matter&) {
     r.looks_changed = true;
 }
 fn show(r: Renderer&, which: i64) {
+    if r.plain.on { plain_show(r);  return; }
     let nothing: u8[] = [];
     gfx::screen_begin();
     put_images([r.picture[which], r.cube]);
@@ -379,6 +389,7 @@ fn again(r: Renderer&) -> bool {
 fn by_processor() -> bool { let chip = gfx::device_info().name; return chip.len >= 8 && chip[..8] == "llvmpipe"; }
 
 fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: const logic::Circuit&, view: const core::View&, dt: f32) -> Stats {
+    if r.plain.on { return plain_frame(r, m, view, dt); }
     let wide, high = gfx::surface_size();
     if wide as i32 != r.window[0] || high as i32 != r.window[1] { resize(r, wide as i32, high as i32); }     // the window has another shape now
     r.seconds += dt;

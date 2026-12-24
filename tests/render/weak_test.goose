@@ -84,6 +84,22 @@ fn main() {
     }
     assert(known_after(10.0) == 60 && known_after(100.0) == 15 && known_after(1250.0) == 6 && known_after(0.0) == 60);
 
+    // A cold start is slow on every chip, so its pictures do not count: only 30 slow ones one after the other in a warm game are a step down
+    {
+        var r = render::Renderer { .. };
+        r.weak.software = 1;                                                        // (the driver of this test has no chip, and would not be judged)
+        for i in 0..200 { assert(render::care_picture(r, 700.0) != 2); }
+        assert(r.care.level == 0 && r.care.cold == 200 && r.care.longest == 200 && r.care.slowest == 700.0 && r.care.slow == 0);
+        r.care.warm = true;
+        for i in 0..29 { assert(render::care_picture(r, 700.0) != 2); }
+        render::care_picture(r, 20.0);
+        for i in 0..29 { assert(render::care_picture(r, 700.0) != 2); }
+        assert(r.care.level == 0 && render::care_picture(r, 700.0) == 2 && r.care.level == 1);
+        var lost = render::Renderer { .. };
+        render::care_lost(lost);                                                    // a chip that gives up counts always
+        assert(lost.care.level == 1);
+    }
+
     // Whoever leaves before the chip could show anything changes nothing: the next start tries the same light again. After some pictures, or after a real loss, there is a result
     fn left_after(d: const data::Store&, head: const u8[:], pictures: i64, lost: bool) -> u8[>..], bool {
         var r = render::Renderer { .. };
@@ -137,6 +153,15 @@ fn main() {
     var whole: u8[>..] = [];   var less: u8[>..] = [];   var simple: u8[>..] = [];
     var start = clock();
     assert(draw(r, w, view, 40, whole));
+    // Warm: all shaders are made, the land near the eye was looked at, and 10 seconds have passed since; the clock begins anew if one of these is not so
+    r.weak.settle = 10.0;
+    assert(!render::care_warm(r, false, 1000.0) && !render::care_warm(r, true, 2000.0) && !render::care_warm(r, true, 11900.0) && !r.care.warm);
+    assert(!render::care_warm(r, false, 11950.0) && !render::care_warm(r, true, 12000.0) && !render::care_warm(r, true, 21900.0));
+    r.lean = true;                                                                  // some shaders are still to come
+    assert(!render::care_warm(r, true, 22100.0));
+    r.lean = false;
+    assert(!render::care_warm(r, true, 23000.0) && render::care_warm(r, true, 33000.0) && r.care.warm && !render::care_warm(r, true, 34000.0) && r.care.warm);
+    r.care.warm = false;  r.care.ready_at = 0.0;
     print("the whole light: ", r.inner[0], " x ", r.inner[1], ", 40 pictures in ", round((clock() - start) * 10.0) / 10.0, " s, ", weak_memory() / 1048576, " MB\n");
     assert(r.care.level == 0 && !render::care_broken(r) && gfx::renewals() == 0);
 

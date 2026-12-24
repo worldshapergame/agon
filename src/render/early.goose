@@ -45,7 +45,7 @@ fn early_shape(e: Early&, wide: i32, high: i32) {
     e.whole = false; e.step = 4; e.next = 0; e.changed = true;
 }
 
-struct EarlyLight { sun_to: float3, sun: Bands, sky: Bands, zenith: float3, horizon: float3, times: f32 }
+struct EarlyLight { sun_to: float3, sun: Bands, sky: Bands, ground: Bands, zenith: float3, horizon: float3, times: f32 }
 fn early_light(r: const Renderer&, tick: i64) -> EarlyLight {
     let day = sun_of_day(DAY_LENGTH, DAY_START, tick);
     let to = if r.follows_day { normalize(float3 { day[0] as f32, day[1] as f32, day[2] as f32 }) } else { sun_way(r.sun) };
@@ -55,10 +55,14 @@ fn early_light(r: const Renderer&, tick: i64) -> EarlyLight {
     let day_part = clamp(to.y * 1.6 + 0.25, 0.0, 1.0);
     var sky = NONE;
     for v, i in above { sky[i] = v * 0.10 * raised(550.0 / (WAVELENGTHS[i] as f32), 4.5) * day_part * day_part; }
+    // The plain picture is all there is of the light: its nights are as bright as with a full moon in a film, so that somebody who plays sees where he goes
+    if r.plain.on { for v, i in above { sky[i] += v * 0.0012; } }
+    var ground = NONE;                                                     // and what the ground gives back of both: it lights what looks down
+    for v, i in sun { ground[i] = 0.2 * (v * max(to.y, 0.0) + sky[i]); }
     let blue = color_of(sky);
     let all = brightness(color_of(sun)) * max(to.y, 0.0) + brightness(blue);
     let full = brightness(color_of(above));
-    return EarlyLight { to, sun, sky, blue * 0.75, (blue * 0.8 + color_of(sun) * 0.06) * 1.2, 0.8 / max(all, full * 0.02) };       // as an eye that is used to this light; in the night it stays dark
+    return EarlyLight { to, sun, sky, ground, blue * 0.75, (blue * 0.8 + color_of(sun) * 0.06) * 1.2, 0.8 / max(all, full * (if r.plain.on { 0.005 } else { 0.02 })) };       // as an eye that is used to this light; in the night it stays dark
 }
 
 fn early_screen(c: float3) -> u8[4] {                                      // BT.2020 light, 1 is white, for the screen
@@ -80,7 +84,7 @@ fn early_color(r: const Renderer&, w: const world::World&, l: const EarlyLight&,
     let facing = max(dot(hit.n, l.sun_to), 0.0);
     let open = 0.5 + 0.5 * hit.n.y;
     var back = NONE;
-    for v, i in gives { back[i] = v * (l.sun[i] * facing + l.sky[i] * open); }
+    for v, i in gives { back[i] = v * (l.sun[i] * facing + l.sky[i] * open + l.ground[i] * (1.0 - open)); }
     let clear = exp(-hit.t / 25000.0) as f32;
     return color_of(back) * clear + l.horizon * (1.0 - clear);
 }

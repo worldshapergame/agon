@@ -76,6 +76,7 @@ extern fn c_storage_path(name: const u8[:], out: u8[>..]&) -> bool = "host_stora
 extern fn c_storage_remove(name: const u8[:]) -> bool = "host_storage_remove";
 extern fn c_storage_move(from: const u8[:], to: const u8[:]) -> bool = "host_storage_move";
 extern fn c_share_file(name: const u8[:], mime: const u8[:]) = "host_share_file";
+extern fn c_download(name: const u8[:], as_name: const u8[:], mime: const u8[:]) -> bool = "host_download";
 extern fn c_pick_file() = "host_pick_file";
 extern fn c_zip_make(dir: const u8[:], file: const u8[:]) -> bool = "host_zip_make";
 extern fn c_zip_open(file: const u8[:], dir: const u8[:], most_bytes: i64, most_files: i32) -> bool = "host_zip_open";
@@ -177,6 +178,7 @@ fn storage_path(name: const u8[:], out: u8[>..]&) -> bool { return c_storage_pat
 fn storage_remove(name: const u8[:]) -> bool { return c_storage_remove(name); }                         // only inside Agon's own folder; a folder with everything in it
 fn storage_move(from: const u8[:], to: const u8[:]) -> bool { return c_storage_move(from, to); }        // another name or folder, both inside Agon's own; never over a file that is there
 fn share_file(name: const u8[:], mime: const u8[:]) { c_share_file(name, mime); }                       // Android share sheet; PC: shows the file in its folder
+fn download(name: const u8[:], as_name: const u8[:], mime: const u8[:]) -> bool { return c_download(name, as_name, mime); }      // a copy into the Downloads folder of this phone or PC
 fn pick_file() { c_pick_file(); }                                        // system file picker; answer: Event.File
 fn zip_make(dir: const u8[:], file: const u8[:]) -> bool { return c_zip_make(dir, file); }              // a folder as .agonmod or .agonpack
 fn zip_open(file: const u8[:], dir: const u8[:], most_bytes: i64, most_files: i32) -> bool {            // checked names: never outside dir

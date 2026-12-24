@@ -96,6 +96,7 @@ int64_t host_storage_time(Bytes name);
 bool host_storage_remove(Bytes name);
 bool host_storage_move(Bytes from, Bytes to);
 void host_share_file(Bytes name, Bytes mime);
+bool host_download(Bytes name, Bytes as, Bytes mime);
 void host_pick_file(void);
 bool host_zip_make(Bytes dir, Bytes file);
 bool host_zip_open(Bytes file, Bytes dir, int64_t most_bytes, int32_t most_files);

@@ -1,0 +1,57 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// build: WORLD=0,1
+// shaders/render/plain.comp (WS6): the plain picture, for a phone that shall only show the land and run well. The eye's ray of each pixel finds what is
+// there, and that gets its colour, the sun, the sky and haze by one short formula: the one of src/render/early.goose. No wavelengths, no shadows, no light
+// from other surfaces, nothing that is remembered from picture to picture. Water and glass let the ray straight through and mirror only the sky.
+#include "world.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = AT_IMAGE + 0, rgba8) uniform writeonly image2D picture;              // ready for the screen
+layout(binding = AT_IMAGE + 7) uniform sampler2D start;                              // start.comp: how far there is nothing, for 2 x 2 pixels
+layout(std430, binding = AT_LOOKS) readonly buffer Plain {
+    vec4 sun, sky, ground, zenith, horizon;                                                  // light, times what an eye makes of it: 1 is white
+    vec4 looks[];                                                                    // red, green, blue; w: 0 matt; 1 clear, and what a metre of it takes, as e^-this; 2 it shines by itself
+} plain;
+
+const int FACES = 5;                                                                 // of water and glass, one behind the other
+
+vec3 behind(vec3 along) {
+    float low = 1.0 - clamp(along.y, 0.0, 1.0);
+    return mix(plain.zenith.rgb, plain.horizon.rgb, low * low * low * low);
+}
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, frame.size.xy))) return;
+    vec3 through = way_through(vec2(pixel) + 0.5), along = normalize(through), from = frame.eye.xyz;
+    float wide = frame.eye.w / length(through), begin = texelFetch(start, pixel >> 1, 0).x, all = 0.0;
+    vec3 took = vec3(1.0), light = vec3(0.0), sky = behind(along);
+    int inside = NOTHING;
+    for (int face = 0; face < FACES; ++face) {
+        Met met;
+        if (!find(from, along, begin, FAR, wide, inside, met)) { light += took * sky;  break; }
+        vec3 p = from + along * met.far, n = normal_of(met, p);
+        if (inside != NOTHING) took *= exp(-plain.looks[inside].rgb * (met.far - all));
+        all = met.far;
+        vec4 look = plain.looks[look_at(met)];
+        float hazy = exp(-all / 25000.0);
+        if (dot(n, along) > 0.0) n = -n;
+        if (look.w != 1.0) {
+            float facing = max(dot(n, frame.sun.xyz), 0.0), open = 0.5 + 0.5 * n.y + 0.07 * n.x;          // (two walls beside each other, both without sun, are not the same grey)
+            vec3 back = look.w == 2.0 ? look.rgb : look.rgb * (plain.sun.rgb * facing + plain.sky.rgb * open + plain.ground.rgb * (1.0 - open));
+            light += took * mix(plain.horizon.rgb, back, hazy);
+            break;
+        }
+        if (inside == NOTHING) {                                                     // what the first face of water mirrors: more the flatter one looks at it (Schlick)
+            float back = 1.0 + dot(n, along);
+            back = 0.02 + 0.98 * back * back * back * back * back;
+            light += took * back * behind(reflect(along, n));
+            took *= 1.0 - back;
+        }
+        inside = inside == met.what ? NOTHING : met.what;
+        begin = all + max(2.0e-4 + 1.0e-5 * all, 0.5 * wide * all) / max(abs(dot(along, n)), 0.05);          // (as off_face in faces.glsl)
+    }
+    // From the colours of our light (BT.2020) to those of a screen
+    vec3 c = clamp(mat3(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187) * light, 0.0, 1.0);
+    c = mix(1.055 * pow(max(c, vec3(1.0e-6)), vec3(1.0 / 2.4)) - 0.055, 12.92 * c, lessThanEqual(c, vec3(0.0031308)));
+    imageStore(picture, pixel, vec4(c, 1.0));
+}

@@ -29,7 +29,7 @@ fn main() {
     has_words(look, ["screen", "room", "saturation", "lively", "knee"]);
     has_words(quality, ["scale", "short_side", "still_frames", "moving_frames", "waves_frames", "bounce_frames", "learns", "searches", "paths", "caustic_frames", "caustic_moving_frames", "extras"]);
     let limits = render::Weak { .. };
-    has_words(limits, ["memory", "free", "first_pictures", "piece_ms", "good_pictures", "good_ms", "slow_ms", "slow_pictures", "bricks", "lists", "pages", "blocks", "report"]);
+    has_words(limits, ["memory", "free", "first_pictures", "piece_ms", "good_pictures", "good_ms", "slow_ms", "slow_pictures", "settle", "software", "plain", "bricks", "lists", "pages", "blocks", "report"]);
 
     // The base game's files, over structs in which everything is another number
     assert(host::storage_write("mods/test.moon/light/moon.json", "{ \"change\": { \"sky\": { \"haze\": { \"times\": 0.1 }, \"sun_size\": \"1.2 deg\" }, \"eye\": { \"exposure\": 0.5 }, \"look\": { \"room\": \"dark\" }, \"quality\": { \"scale\": 0.25 } } }"));
@@ -46,9 +46,9 @@ fn main() {
         var q = render::Quality { scale: 0.9, short_side: 9, still_frames: 9.0, moving_frames: 9.0, waves_frames: 9.0, bounce_frames: 9.0, learns: 9, searches: 9, paths: 9, caustic_frames: 9.0, caustic_moving_frames: 9.0 };
         let all = render::read_light(d, "sky", s) && render::read_light(d, "sun", u) && render::read_light(d, "eye", e) && render::read_light(d, "look", l) && render::read_light(d, "quality", q);
         var less = render::Quality { .. };
-        var weak = render::Weak { memory: 9, free: 9, first_pictures: 9, piece_ms: 9.0, good_pictures: 9, good_ms: 9.0, slow_ms: 9.0, slow_pictures: 9, bricks: 9, lists: 9, pages: 9, blocks: 9, report: 9.0 };
+        var weak = render::Weak { memory: 9, free: 9, first_pictures: 9, piece_ms: 9.0, good_pictures: 9, good_ms: 9.0, slow_ms: 9.0, slow_pictures: 9, bricks: 9, lists: 9, pages: 9, blocks: 9, settle: 9.0, software: 9, plain: 9, report: 9.0 };
         assert(render::read_light(d, "low", less) && render::read_light(d, "weak", weak));                                  // what a weak chip gets: src/render/weak.goose
-        weak.report = 0.0;                                                          // a test build asks for its log
+        weak.report = 0.0;  weak.plain = 0;                                         // a test build asks for its log, and may have the plain picture
         assert(weak == render::Weak { .. } && less.extras == 0 && less.short_side < q.short_side && less.still_frames <= q.still_frames);
         var grounds: data::Row<render::Ground>[>..] = [];
         assert(data::table(d, "light/ground", grounds) && grounds.len >= 6);
