@@ -82,7 +82,7 @@ layout(push_constant) uniform Pc { int n; float gravity; int record; };  // layo
 // number has them. The law stays as it is written: only what int() means is said anew.
 int to_whole(float x) {
     int b = floatBitsToInt(x), sign = b >> 31;
-    return (((b & 0x7FFFFF | 0x800000) >> min(150 - (b >> 23 & 255), 31)) ^ sign) - sign;
+    return (((b & 0x7FFFFF | 0x800000) >> clamp(150 - (b >> 23 & 255), 0, 31)) ^ sign) - sign;
 }
 #define int(x) to_whole(x)
 #include "solver.glsl"
@@ -353,7 +353,12 @@ int near_walls(vec3 at) {
 void images(int j, Seen o, int both) {
     vec3 at = place(o.pos), low = at - 3.0, high = 29.0 - at;
     bvec3 is_low = lessThan(low, vec3(1.5)), is_high = lessThan(high, vec3(1.5));
+#ifdef COLUMNS                                     // only near a wall it is used, and there both are below 1.5
+    vec3 way = mix(high, low, is_low) * 2097152.0;
+    ivec3 whole = ivec3(to_whole(way.x), to_whole(way.y), to_whole(way.z)), there = o.pos + mix(whole, -whole, is_low);
+#else
     ivec3 there = o.pos + mix(ivec3(high * 2097152.0), -ivec3(low * 2097152.0), is_low);
+#endif
     ivec3 is_near = ivec3(is_low) | ivec3(is_high);
     int near = is_near.x | is_near.y << 1 | is_near.z << 2;
     for (int m = near; m > 0; m = (m - 1) & near) enter(++j, turned(o, there, m), both);             // every choice of near walls
