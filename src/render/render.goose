@@ -153,19 +153,23 @@ fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
 fn make_again(r: Renderer&) {
     if r.passes.len == 0 { return; }
     if quality_of(r).extras == 0 { leave_out(r); }
-    make_things(r);
     if r.outer[0] > 0 { destroy_images(r); }
     r.outer = [0; 2];
+    if r.care.level == 2 { drop_things(r);  return; }          // the processor draws: the chip needs none of it
+    make_things(r);
     r.metered.clear();                                         // those readings never come
     r.looks_changed = true;  r.stand_in_changed = true;  r.air_made = false;  r.sky_made = false;  r.cube_for = [0.0; 4];
     resize(r, r.window[0], r.window[1]);
 }
 // What does not depend on the window. The sizes are what the light of this step needs; none comes near what a chip has to allow for one buffer (128 MB)
 fn thing(r: Renderer&, bytes: u64) -> gfx::Handle { let t = gfx::buffer(bytes);  if t.generation == 0 { r.short = true; }  r.bytes += bytes;  return t; }
-fn make_things(r: Renderer&) {
+fn drop_things(r: Renderer&) {
     for t in [r.facts, r.looks, r.bodies, r.orders, r.memory, r.listed, r.cells, r.tiles, r.cube, r.showing, r.meter, r.sky_table, r.gloss] { if t.generation != 0 { gfx::destroy(t); } }
-    r.short = false;
-    r.bytes = 0;
+    r.facts = gfx::Handle { .. };  r.looks = gfx::Handle { .. };  r.bodies = gfx::Handle { .. };  r.orders = gfx::Handle { .. };  r.memory = gfx::Handle { .. };  r.listed = gfx::Handle { .. };  r.cells = gfx::Handle { .. };  r.tiles = gfx::Handle { .. };  r.cube = gfx::Handle { .. };  r.showing = gfx::Handle { .. };  r.meter = gfx::Handle { .. };  r.sky_table = gfx::Handle { .. };  r.gloss = gfx::Handle { .. };
+    r.short = false;  r.bytes = 0;
+}
+fn make_things(r: Renderer&) {
+    drop_things(r);
     r.facts = thing(r, 16 * 15 + 32 * 5 + 64);
     r.looks = thing(r, 64 * (MOST_LOOKS + 1) as u64);
     r.bodies = thing(r, 16 + 32 * 32 + 32 * 256);

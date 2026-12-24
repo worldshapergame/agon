@@ -1,0 +1,150 @@
+// tests/render/weak_test.goose (WS6): a picture on every chip (src/render/weak.goose). What the game notes about a chip and what it makes of that; sizes that
+// follow the chip's limits; and a driver that gives up in the middle of a picture, twice: first the light with less of everything takes over, then the land that the
+// processor draws. The picture with less has to show the same as the whole one. weak.png: the whole light, less of it, and the simplest one, one below the other.
+import core from "../../src/core";     import host from "../../src/host";       import gfx from "../../src/gfx";
+import data from "../../src/data";     import world from "../../src/world";     import solid from "../../src/solid";
+import matter from "../../src/matter"; import logic from "../../src/logic";     import render from "../../src/render";
+import setting from "../world/setting";
+import std; import os; import vec; import math;
+
+extern fn weak_driver(longest_ms: i32, memory: i32) = "weak_driver";
+extern fn weak_memory() -> u64 = "weak_memory";
+let WIDE: i32 = 240;     let HIGH: i32 = 400;
+fn part(c: u32) -> f32 { return pow((c & 255) / 255.0, 2.2) as f32; }
+
+// Some frames of whatever this step of the light draws, and the last of them as a picture
+fn draw(r: render::Renderer&, w: world::World&, view: const core::View&, frames: i64, out: u8[>..]&) -> bool {
+    let m = matter::Matter { .. };
+    let c = logic::Circuit { .. };
+    out.clear();
+    var shot: u32 = 0;
+    for i in 0..frames {
+        gfx::frame_begin();
+        if r.care.level < 2 { world::prepare_frame(w, view, core::PieceId { .. });  let s = render::frame(r, w, m, c, view, 0.05);  render::care_picture(r, s.gpu_ms); }
+        else { for k in 0..40 { render::early_work(r, r.early, w, view, 0, 20.0); }  render::early_show(r.early); }
+        if i == frames - 1 { shot = gfx::screenshot(); }
+        gfx::frame_end();
+    }
+    return gfx::read(shot, out, true);
+}
+// The world and the picture after the driver gave up, as src/main/game.goose does it
+fn again(r: render::Renderer&) {
+    render::care_lost(r);
+    world::limits(render::care_limits(r));
+    render::make_again(r);
+    r.sun.up = 38.0;
+}
+// How far two pictures are apart: the brightness of squares of 40 x 40 pixels, in numbers of the screen (0 to 255), half of the squares and the worst one
+fn apart(a: const u8[:], b: const u8[:]) -> f64, f64 {
+    var all: f64[>..] = [];
+    for y in 0..HIGH / 40 { for x in 0..WIDE / 40 {
+        var sums: f64[2] = [0.0; 2];
+        for i in 0..40 { for j in 0..40 { let at = ((y * 40 + i) as i64 * WIDE + x * 40 + j) * 4; for k in 0..3 { sums[0] += a[at + k]; sums[1] += b[at + k]; } } }
+        all.push(abs(sums[0] - sums[1]) / 4800.0);
+    } }
+    var worst: f64 = 0.0;  var sum: f64 = 0.0;
+    for v in all { worst = max(worst, v); sum += v; }
+    return sum / all.len, worst;
+}
+
+fn main() {
+    // What was noted, and what comes of it. The numbers of `weak` are those of the base game's file.
+    var d = data::Store { .. };
+    let base = data::Source { id: "agon.base", version: "0.0.3", dir: "assets/base" };
+    let alone = [base];
+    data::open(d, alone, "");
+    for &p in data::problems(d) { print(p.file, " line ", p.line, ": ", p.text, "\n"); }
+    assert(data::problems(d).len == 0);
+    gfx::headless_width = WIDE as! u32;
+    gfx::headless_height = HIGH as! u32;
+    assert(gfx::init(true));
+    let chip = gfx::device_info();
+    print(chip.name, ": ", chip.memory / 1048576, " MB, a buffer of ", chip.largest_buffer / 1048576, " MB, ", chip.group, " calls in a group, pictures of ", chip.side_2d, ", cubes of ", chip.side_3d, "\n");
+    assert(chip.memory > 0 && chip.largest_buffer >= 134217728 && chip.largest_piece > 0 && chip.group >= 128 && chip.shared >= 16384 && chip.side_2d >= 4096 && chip.side_3d >= 256);
+    fn begun_with(d: const data::Store&, head: const u8[:], same: bool) -> i64 {
+        var first = render::Renderer { .. };
+        render::care_begin(first, d, "");
+        assert(first.care.level == 0 && first.low.short_side == 540 && first.low.extras == 0 && first.weak.pages == 250);
+        var notes: u8[>..] = [];
+        format(notes, head, "\n", if same { first.care.driver } else { "another driver" });
+        var second = render::Renderer { .. };
+        render::care_begin(second, d, notes);
+        assert(second.care.level == 0 || second.care.why.len > 0);
+        return second.care.level;
+    }
+    assert(begun_with(d, "0 held", true) == 0 && begun_with(d, "1 held", true) == 1 && begun_with(d, "2 held", true) == 2);
+    assert(begun_with(d, "0 begun", true) == 1 && begun_with(d, "1 begun", true) == 2 && begun_with(d, "2 begun", true) == 2);
+    assert(begun_with(d, "2 held", false) == 0 && begun_with(d, "x", true) == 0 && begun_with(d, "", true) == 0);
+
+    // The whole light
+    var styles: setting::Named[>..] = [];
+    setting::read_styles("../../../../mods/agon.base/terrain/hills.json", styles);
+    var w = world::World { .. };
+    setting::name_all(w);
+    for &s in styles { if s.key == "hills" { setting::open(w, s, 1); } }
+    var r = render::Renderer { follows_day: false, .. };
+    render::care_begin(r, d, "");
+    render::reload(r, d);
+    r.sun.up = 38.0;
+    r.low.short_side = 120;                                                         // this picture is small: a quarter of the pixels here too
+    for c in setting::COLORS { r.look_list.push(render::look_matt(float3 { part(c.rgb >> 16), part(c.rgb >> 8), part(c.rgb) })); }
+    world::limits(render::care_limits(r));
+    let most = world::pages.limits.bricks;
+    assert(render::create(r, WIDE, HIGH));
+    let ground = setting::ground_at(w, 0, 0, -2) / 16.0;
+    let at = setting::place(0.0, ground + 1.7, 0.0);
+    let camera = setting::eye(at, 220.0, -4.0, 60.0, WIDE, HIGH);
+    let view = setting::view_of(at, camera, 1600);
+    var whole: u8[>..] = [];   var less: u8[>..] = [];   var simple: u8[>..] = [];
+    var start = clock();
+    assert(draw(r, w, view, 40, whole));
+    print("the whole light: ", r.inner[0], " x ", r.inner[1], ", 40 pictures in ", round((clock() - start) * 10.0) / 10.0, " s, ", weak_memory() / 1048576, " MB\n");
+    assert(r.care.level == 0 && !render::care_broken(r) && gfx::renewals() == 0);
+
+    // The driver gives up in the middle of a picture: nothing may take longer than a millisecond. The chip that comes back has 512 MB
+    weak_driver(1, 512);
+    draw(r, w, view, 1, less);
+    weak_driver(0, 512);
+    gfx::frame_begin();
+    assert(gfx::renewals() == 1);
+    again(r);
+    gfx::frame_end();
+    assert(r.care.level == 1 && r.inner[0] < WIDE / 2 && world::pages.limits.bricks < most && world::pages.limits.pages == 250);
+    start = clock();
+    assert(draw(r, w, view, 40, less));
+    print("less of everything: ", r.inner[0], " x ", r.inner[1], ", 40 pictures in ", round((clock() - start) * 10.0) / 10.0, " s, ", weak_memory() / 1048576, " MB\n");
+    assert(gfx::device_info().memory == 536870912 && gfx::device_info().side_3d == 512 && !render::care_broken(r) && gfx::renewals() == 1);
+    let mean, worst = apart(whole, less);
+    print("beside the whole light: squares of 40 are ", round(mean * 10.0) / 10.0, " of 255 apart, the worst ", round(worst * 10.0) / 10.0, "\n");
+    assert(mean < 6.0 && worst < 25.0);                                             // the same land, the same sky, the same light
+
+    // And once more: now the processor draws, and the chip only shows it. Not much work, so it holds
+    weak_driver(1, 512);
+    draw(r, w, view, 1, simple);
+    weak_driver(200, 512);
+    gfx::frame_begin();
+    assert(gfx::renewals() == 2);
+    again(r);
+    gfx::frame_end();
+    assert(r.care.level == 2 && !world::pages.ready);
+    start = clock();
+    assert(draw(r, w, view, 12, simple));
+    while !gfx::is_ready(r.early.pipeline) { }
+    assert(draw(r, w, view, 3, simple));
+    let far, farthest = apart(whole, simple);
+    print("the simplest picture: ", r.early.size[0], " x ", r.early.size[1], ", ", weak_memory() / 1048576, " MB; squares of 40 are ", round(far * 10.0) / 10.0, " of 255 beside the whole light, the worst ", round(farthest * 10.0) / 10.0, "\n");
+    assert(gfx::renewals() == 2 && far < 60.0);
+    var all: u8[>..] = [];
+    all.append(whole);  all.append(less);  all.append(simple);
+    assert(host::png_write("weak.png", all, WIDE, 3 * HIGH));
+
+    // A chip with almost no memory: what does not fit is missing, and that is seen before a picture is tried. One step down each time, and the last one always works
+    weak_driver(0, 64);
+    r.care.level = 0;
+    r.frame = 0;
+    gfx::frame_begin();
+    let tight = render::care_limits(r);
+    gfx::frame_end();
+    print("notes: ", render::care_notes(r, true));
+    assert(tight.bricks <= most);
+}

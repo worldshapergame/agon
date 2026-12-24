@@ -34,7 +34,7 @@ const char *vk_result_name(VkResult r) {
 }
 bool vk_ok(VkResult r, const char *what) {
     if (r >= 0) return true;
-    if (r == VK_ERROR_DEVICE_LOST) vk.lost = true;
+    if (r == VK_ERROR_DEVICE_LOST && !vk.lost) { vk.lost = true; frames_say_lost(); }
     host_logf(3, "vulkan: %s: %s (%d)", what, vk_result_name(r), (int)r);
     return false;
 }
@@ -338,7 +338,6 @@ void device_again(void) {
     static Uint64 lately[6];                            // when it happened
     Uint64 now = SDL_GetTicks(), sixth = lately[renewals % 6];
     lately[renewals % 6] = now;
-    frames_say_lost();
     bool often = renewals >= 6 && now - sixth < 60000 && !SDL_getenv("AGON_LOSE");
     host_logf(3, "the graphics driver gave up; opening the chip again (%u)", renewals + 1);
     renewals++;

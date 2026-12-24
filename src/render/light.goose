@@ -75,7 +75,7 @@ fn describe(s: const Quality&, name: const u8[:]) -> data::Field {
     if name == "paths" { return field(data::Unit.None, 0.0, 262144.0, "Caustics", "So many paths of sunlight go by way of them in each frame; 0: none"); }
     if name == "caustic_frames" { return many(1.0, 1000.0, "Caustics", "So many frames count in the light they bring"); }
     if name == "caustic_moving_frames" { return many(1.0, 100.0, "Caustics", "So many frames count where that light changes"); }
-    if name == "extras" { return field(data::Unit.None, 0.0, 1.0, "Light", "1: mirrors in water and glass, light that goes on from wall to wall, lines of light under water. 0: none of them, for weak chips"); }
+    if name == "extras" { return field(data::Unit.None, 0.0, 1.0, "Light", "1: mirrors, light that goes on from wall to wall, lines of light under water. 0: none of them, for weak chips"); }
     return data::Field { .. };
 }
 

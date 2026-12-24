@@ -233,7 +233,7 @@ fn note_step(begun: bool) { host::storage_write("cache/light.txt", render::care_
 fn other_step(lost: bool) {
     let before = said;  said = r.care.level;
     world::limits(render::care_limits(r));
-    if r.care.level < 2 { render::make_again(r); }
+    render::make_again(r);
     say_step();
     if said == before { return; }
     note_step(false);
