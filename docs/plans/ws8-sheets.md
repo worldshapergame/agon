@@ -61,6 +61,10 @@ ten times, then the guest reads "The host cannot save its world right now, so no
    world stands under *Nearby*, if it is open.
 5. The page of a person is a list now, because it can have six buttons and has to fit into a small window.
 
+6. **Go to Ana**: on the page of a person, for the host and for guests (a guest's tap on a name opens that page, too). `session::visit(s, who)` keeps the wish; `player` puts the own body and the
+   camera two metres beside her in the next frame, behind her if there is room and no wall between, else at another side, else exactly where she is. Only for whoever may fly: the others are
+   checked for how fast they are. Afterwards no page lies in front of the world: `net::to_world(n)` is true when `net::closed(n)` is.
+
 ## 3. How it is checked
 
 1. `tests/net/sheets_test.goose`: the real page on the small `ui`, taps at the places that `ui` writes down; two devices in one program (`tests/net/pair`): open, be asked,
@@ -70,4 +74,4 @@ ten times, then the guest reads "The host cannot save its world right now, so no
 
 ## 4. Not in this piece
 
-*Jump to them*, the badge on the status pill (WS7), codes and links (open decision).
+The badge on the status pill (WS7), codes and links (open decision).
