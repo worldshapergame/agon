@@ -1,7 +1,7 @@
 # WS1 — Speed on a real phone (`src/gfx/check.goose`, `src/main/check.goose`, `shaders/common/check/`)
 
 Owner: WS1. Began on 2026-12-23 with the first report of a real phone. Goals: `docs/PLAN.md` §5. How the test page works:
-`docs/plans/ws1-check-this-phone.md`. **State: 0.0.13, waits for a report of the phone.**
+`docs/plans/ws1-check-this-phone.md`. **State: 2026-12-24, waits for a report of the phone; in software a tick takes less than half of what it took (§3, end).**
 
 ## 1. What was wrong
 
@@ -196,6 +196,48 @@ What is left to win in a tick is counted above: about 1.8 million instructions f
 
 **The two shaders of the land are the largest by far.** Compiled for the Adreno 810 by Mesa: `world/blocks.comp` 86,469 instructions, `world/bake.comp` 91,448, both with all 48 registers and at most 4 waves at once. The largest one of the
 solver scene has 2,226, 24 and 8. Counted, not measured: how long the phone needs to make or run them, nobody knows yet.
+
+**2026-12-24: the tick, part by part, and what of it was waste.** `tools/ws1/parts_test.goose` times each pass of ticks 37 to 60, all ways in turns; a small sampler that looked every
+millisecond where the processor stands said why. Everything here is about graphics **in software** (Mesa's llvmpipe: the virtual phones, and computers without a graphics chip).
+
+Two threads, half of the ticks take at most, both from one run, and the same world bit for bit (tick 60):
+
+| Part of a tick | before | now |
+| --- | --- | --- |
+| Cells: all particles are added to the grid | 91.7, 97.0, 93.7 ms (the three old ways) | 27.0 ms |
+| Particles | 17.1 ms | 14.9 ms |
+| Nodes | 10.8 ms | 4.8 ms |
+| Sort | 0.4 ms | 0.4 ms |
+| **Together** | **120 ms** | **47 ms** |
+
+Each cut for itself. Old and new stand in the same row only if they were measured in the same run or in turns; between the rows the computer was more or less busy:
+
+| Cut | Part | before | after |
+| --- | --- | --- | --- |
+| each thread walks along a column of cells, reads each particle once and shares no sum with others: **alone it was slower** | cells | 114 ms | 159 ms |
+| with it: `int(x)` is one instruction on a chip; this driver makes about 90, one thread after the other, six times for each particle and node. Now the same number comes from an addition and a comparison (`whole_up`) | cells | 192 ms (old way, busy computer) | 65 ms |
+| the same for the 32 numbers of a particle (`to_whole`), and no sum of a node shared by threads | particles / nodes | 26.6 / 16.6 ms | 20.1 / 7.0 ms |
+| the columns of cells go up and not sideways: matter lies in layers, so 57 to 61 of 100 threads have work and not 48 to 50 | cells, quickest tick | 22.8 ms | 20.8 ms |
+| short loops written out | cells / particles / nodes | 26.4 / 16.1 / 4.3 ms | 24.8 / 14.1 / 3.9 ms |
+| the images behind walls without conversions | particles, quickest tick | 11.9 and 14.0 ms | 10.4 and 11.3 ms |
+
+**On the virtual Android 11** (arm64 APK, *Check this phone*, both files in one run, 0.0.18 first, one round each):
+
+| | 0.0.18 | now |
+| --- | --- | --- |
+| One tick, middle of four seconds (quickest second) | 110.3 ms (106.3) | 48.0 ms (32.9) |
+| From picture to picture, half of them | 244.1 ms | 141.2 ms |
+| From the same moment, both ways inside the new file: best old way, new way | 145.7 ms | 56.4 ms |
+| Sums of the world and of matter | nine right | nine right |
+
+**Not under 16.7 ms, and why.** There is no single large waste left in it: in the cells about 60 of 100 samples are the products and sums of the law, 25 are writing and joining the sums. What would still help
+here: no conversions at all in the law (WS4), more threads with work (about 40 of 100 wait), or a graphics chip.
+
+**This says nothing about a real phone.** The new way is only offered where llvmpipe draws (`check_ways`). For the Adreno 810 Mesa's compiler counts 2,716 instructions and all 48 registers for it, 1,171 and 32 for the
+old one, so a real phone keeps the older ways and is exactly as fast as before. Its last measured tick is 78.9 ms, with the early APK; everything since 0.0.12 was counted for it, never measured.
+
+**Asked on this day: did the change of the first start make the tick slower** (0.0.18: 75 to 109 ms, the newer one 98 to 182)? No. All 36 shader sources of the solver were the same byte for byte in both files,
+and the third run, 0.0.18 again, took 183 to 252. The computer had become busy. Since then only numbers from one and the same run are compared.
 
 ## 4. How it is checked
 

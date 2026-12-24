@@ -184,6 +184,9 @@ fn check_scene_block(out: i32[>..]&, x: i32, y: i32, z: i32, nx: i32, ny: i32, n
 // The arrangement for the chips of phones (shaders/common/check/fast.comp), with four ways to add up the particles of a cell.
 let CHECK_WAYS: i64 = 4;
 let CHECK_WAY_NAMES: u8[..16][4] = ["nine nodes", "three nodes", "not sorted", "columns"];
+// The last way is for a processor that draws the pictures itself, on a computer or a virtual phone without a graphics chip. A chip of a phone is not asked to try it: 2716 instructions
+// with every register it has on an Adreno 810, against 1171.
+fn check_ways() -> i64 { let info = device_info();  return if info.name.len >= 8 && info.name[..8] == "llvmpipe" { CHECK_WAYS } else { CHECK_WAYS - 1 }; }
 struct CheckScene {
     state: Handle = Handle { .. }, others: Handle[8] = [Handle { .. }; 8], sort: Handle[3] = [Handle { .. }; 3], start: Handle = Handle { .. }, cells: Handle[4] = [Handle { .. }; 4],
     nodes: Handle[2] = [Handle { .. }; 2], particles: Handle[2] = [Handle { .. }; 2], way: i64 = 0, step: i32 = 0, tick: i32 = 0,
@@ -197,9 +200,14 @@ fn check_scene_ready(s: const CheckScene&) -> bool { return check_ready([s.start
 fn check_scene_open(s: CheckScene&) { check_scene_shaders(s); check_scene_begin(s); }
 fn check_scene_shaders(s: CheckScene&) {                  // returns at once, they are compiled beside the game
     s.start = compute("common/check/fast.comp PASS=0", 12);
-    s.cells = [compute("common/check/fast.comp PASS=1", 12), compute("common/check/fast.comp PASS=4", 12), compute("common/check/fast.comp PASS=5", 12), compute("common/check/fast.comp PASS=6", 12)];
-    s.nodes = [compute("common/check/fast.comp PASS=2", 12), compute("common/check/fast.comp PASS=7", 12)];              // the second one goes with the way "columns"
-    s.particles = [compute("common/check/fast.comp PASS=3", 12), compute("common/check/fast.comp PASS=8", 12)];
+    s.cells = [compute("common/check/fast.comp PASS=1", 12), compute("common/check/fast.comp PASS=4", 12), compute("common/check/fast.comp PASS=5", 12), Handle { .. }];
+    s.nodes[0] = compute("common/check/fast.comp PASS=2", 12);
+    s.particles[0] = compute("common/check/fast.comp PASS=3", 12);
+    if check_ways() == CHECK_WAYS {
+        s.cells[3] = compute("common/check/fast.comp PASS=6", 12);
+        s.nodes[1] = compute("common/check/fast.comp PASS=7", 12);
+        s.particles[1] = compute("common/check/fast.comp PASS=8", 12);
+    }
     s.sort = [compute("common/check/sort.comp PASS=0", 8), compute("common/check/sort.comp PASS=1", 8), compute("common/check/sort.comp PASS=2", 8)];
 }
 fn check_scene_begin(s: CheckScene&) {                    // from tick 0, also for the second time

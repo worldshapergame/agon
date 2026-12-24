@@ -2,12 +2,16 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 03:50 UTC. **State: nothing newer than 0.0.18 of mine is in the base.** Both landings of the last turn passed all tests (82, then 86), and both times the base had moved. Now, in this order: the time of
-a tick, part by part, until it is under 16.7 ms; the base v0.0.20; the patches of WS2 and WS8 when they are in the base. The APK in the root is WS3's 0.0.19, without my work.
+Last update: 2026-12-24 04:35 UTC. **State:** the base v0.0.22 is merged, all of this is being landed; `git log freebuff-base` tells whether it is in. **The top job stays the time of a tick until it is under 16.7 ms.**
 
-**Did the last change make the tick slower (75 to 109 ms with 0.0.18, 98 to 182 with mine)? No: both files calculate the tick with the same shaders** (all 36 sources of the solver are the same byte for byte), and 0.0.18 itself
-needed 183 to 252 ms two minutes later. The computer had become busy with other machines. That run was no fair comparison; a fair one is the first thing measured now
-
+- **The tick, part by part, on the virtual Android 11: 110 ms before (0.0.18), 48 now; from picture to picture 244, now 141.** Not under 16.7 ms yet. What was waste: this software driver needs about 90
+  instructions to make a whole number of a decimal, one thread after the other, and that happened six times for each particle and node; sums that threads share; reading each particle three times.
+  All cuts with before and after, and what is left: `docs/plans/ws1-speed.md` §3, end. `tools/ws1/parts_test.goose` times each part again
+- **This is a gain for graphics in software only, not for a real phone.** A phone's chip has one instruction for what cost so much here, and the new way would be slower there (counted), so it is not offered to it.
+  What is slow on the Xiaomi nobody can know without its report
+- **Did the change of the first start make the tick slower? No.** Both files calculate the tick with the same shaders, byte for byte. 0.0.18 itself took 183 to 252 ms two minutes later: the computer was busy with other
+  machines. My comparison was not fair; now only numbers from the same run are compared
+- **Patches of others:** WS8's `ws8-for-ws1-rest.patch` (your name stays after a restart) and `ws8-names-over-heads.patch` are in. WS2 lands its two itself: not in the base yet at 04:33 (`325ba99`)
 - **Code of mods: my part is in, WS2's is not in the base yet.** `docs/status/ws2-for-ws1.patch` alone cannot build: it needs `native/mod/build.py`, `src/data` and `src/mods`, and the base has
   only empty folders there. So the build looks whether they are there (`MODS` in `scripts/program.py`, `has_data` in `src/app/app.goose`) and switches everything on by itself on the day WS2 lands.
   Tried in a joined copy of WS2's branch `cc882e4` and mine, built the normal way without any switch: `agonc` and `libagonmod.so` are made, and `tests/mods/whole_test.py` passes with 16 checks:
@@ -18,11 +22,13 @@ needed 183 to 252 ms two minutes later. The computer had become busy with other 
   shows the same file with 75 to 252 ms, as busy as the computer is. What is slow on a real phone, only its report can say: `docs/plans/ws1-speed.md` §3
 - **A tap could get lost** when a message at the top went away while the finger was down: the widgets of the stand-in were numbered by the cards before them. Now by the place of their card; `app/shell` tries it
 
-| Number (0.0.17, solver scene, 25,536 particles) | One tick | One picture | Where it was measured |
+| Number (solver scene, 25,536 particles) | One tick | One picture | Where it was measured |
 | --- | --- | --- | --- |
-| Virtual Android 11, exactly the APK | 87.8 ms | 190.8 ms | 2 cores of this computer, graphics in software |
-| Virtual Android 16 | 130.4 ms | 213.9 ms | the same |
-| Windows package in Wine | 96.1 ms | 101.4 ms | 3 cores, graphics in software |
+| Virtual Android 11, trial build of this state | 48.0 ms (quickest second 32.9) | 141.2 ms | 2 cores of this computer, graphics in software |
+| the same phone, 0.0.18, minutes before | 110.3 ms (106.3) | 244.1 ms | the same |
+| the same phone, 0.0.17, the day before | 87.8 ms | 190.8 ms | the same, a quieter computer |
+| Virtual Android 16, 0.0.17 | 130.4 ms | 213.9 ms | the same |
+| Windows package in Wine, 0.0.17 | 96.1 ms | 101.4 ms | 3 cores, graphics in software |
 | Xiaomi, Adreno 810, **the early APK** | 78.9 ms | 100.7 ms | the only real phone so far; nothing newer ran there |
 | Goal | 3.8 ms | 16.7 ms | `docs/PLAN.md` §5 |
 
