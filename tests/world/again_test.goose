@@ -34,7 +34,7 @@ fn tick(s: session::Session&, w: world::World&, m: matter::Matter&, c: logic::Ci
     s.due = 1;
     for i in 0..1000 { if session::open_tick(s, w, m) { break; } }
     session::run_tick(s, w, m, c, signals);
-    if !session_drops { fell.clear();  world::fall(w, fell); }                  // until run_tick calls it (docs/status/ws3.md, request to WS8)
+    if !session_drops { fell.clear();  world::fall(w, fell, []); }                  // until run_tick calls it (docs/status/ws3.md, request to WS8)
     signals.clear();
     assert(s.tick == t + 1);
 }

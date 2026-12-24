@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 05:10 UTC. The owner said: **do not land** until they give the word.
+Updated: 2026-12-24 05:23 UTC. The owner said: **do not land** until they give the word.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -38,8 +38,9 @@ Updated: 2026-12-24 05:10 UTC. The owner said: **do not land** until they give t
   - **Falling** (`world/falls`): a loose piece that nothing holds drops, tips over, rolls and rests. A door that leans by 10 degrees falls flat and rests on its knob, a ball rolls down a slope and stops after about 13 m, two crates
     stand on each other and fall when their shelf goes, a wheel falls against the door, a pinned door stays. Never deeper than 0.1 mm in anything. Three worlds, one of them written and read in the middle of the fall: 900 ticks, the same bits.
     0.13 ms per tick for five moving things here, 0.9 ms when the host is busy, nothing when they sleep; no phone tried. **It lives in `src/world/fall.goose` because `src/solid` (WS5) is empty. In the game nothing falls yet: `run_tick` has to call it, and that is a file of WS8 (request below).**
-  - **Not yet:** pieces do not push each other or matter, nothing floats, all weigh the same, a thin post can poke through a large face between its marks (up to 50 cm apart on a door), a held piece (`Hold`) falls out of the hand, the pages around a moving
+  - **Not yet:** pieces do not push each other or matter, nothing floats, all weigh the same, a thin post can poke through a large face between its marks (up to 50 cm apart on a door), the pages around a moving
     piece are made anew in every tick, `detach`.
+  - **Carried** (`Hand` in `fall`, test `world/hands`; new, only on the branch): a crate follows a hand, hangs from it, leans against a wall when the hand is behind it, and falls when it is let go. A board lies level in two hands. Three worlds: the same bits. The rule `strength` counts nothing yet: all pieces weigh the same.
   - **Copied** (`copy.goose`, tests `world/copies`, `world/again`; new, only on the branch): a piece as bytes and back, for copying and for `.agonpiece` files. The door is 142 bytes; the copy has the same bits at 36,000 places; host and guest agree; undo doubles nothing.
 - **`Flatten` on turned and resized pieces** reaches as far as it should (`works_in` in `shape.goose`, the same number on both halves): `world/moved` with ten Flatten brushes of all shapes in each of 12 things: 532 places near a surface, at most
   1.0 mm beside it; `halves_edits`: 0 of 52,544 places differ.
@@ -183,17 +184,19 @@ take one of the cells around it by luck, the near ones more often: the mean is t
 
 Tried in the real game, same world, same place, both pictures opened: the squares are gone, the colours blend.
 
-## Request to WS8: let pieces fall
+## Request to WS8: let pieces fall, and carry them
 
-`world::fall(w, out)` moves all loose pieces by one tick, the same bits on every device (`world/falls`, `world/again`). Nobody calls it yet. In `src/session/session.goose`, `run_tick`, inside `if runs {`, right after `matter::step(…)`:
+`world::fall(w, out, hands)` moves all loose pieces by one tick, and carries what somebody holds (`Hold`), the same bits on every device (`world/falls`, `world/hands`, `world/again`). Nobody calls it yet. In `src/session/session.goose`, `run_tick`, inside `if runs {`, right after `matter::step(…)`:
 
 ```
+        var hands: world::Hand[>..] = [];
+        for &p in s.crowd { let seat .= s.seats[p.who.slot];  if seat.holds { hands.push(world::Hand { id: seat.piece, grip: seat.grip, to: seat.to }); } }
         var fell: core::PieceId[>..] = [];
-        world::fall(w, fell);                                                   // loose pieces that nothing holds
+        world::fall(w, fell, hands);                                            // loose pieces fall, hands carry
         for x in fell { let p, there = world::piece(w, x);  if there { lies_at(s, x.id, p.at, false); } }
 ```
 
-And in the stand-in `tests/session/toy/world/world.goose`: `fn fall(w: World&, out: core::PieceId[>..]&) {}`.
+And in the stand-in `tests/session/toy/world/world.goose`: `struct Hand { id: core::PieceId = core::PieceId { .. }, grip: core::FinePos = core::FinePos { .. }, to: core::FinePos = core::FinePos { .. } }` and `fn fall(w: World&, out: core::PieceId[>..]&, hands: const Hand[:]) {}`.
 `world/again` finds out by itself who calls it, so it stays right before and after. When WS5's `solid` moves pieces, both go away again.
 
 Two more, for `.agonpiece`, which the world reads and writes now:

@@ -104,6 +104,7 @@ struct Block { cell: u16 = 0, shift: i16[3] = [0; 3], turn: i16[3] = [0; 3], wea
 struct Change { on: core::PieceId = core::PieceId { .. }, box: core::CellBox = core::CellBox { .. }, level: i8 = 0 }
 struct RegionState { key: core::RegionKey = core::RegionKey { .. }, hash: u64 = 0 }
 
+struct Hand { id: core::PieceId = core::PieceId { .. }, grip: core::FinePos = core::FinePos { .. }, to: core::FinePos = core::FinePos { .. } }                // carries a loose piece: grip: where, in the frame of the piece; to: there this point shall be
 var worlds: u32 = 0;                           // so many were made since the start
 fn create(w: World&, style: u32, seed: u64) {  // what was in the world before is gone
     worlds += 1;
@@ -159,7 +160,7 @@ fn bend(w: World&, id: core::PieceId, level: i8, how: const Block&) { }     // [
 fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool { let ok = unpack_piece(w, id, p, content);  other_form(w, id);  stir_piece(w, id);  return ok; }   // [session] content: what piece_file wrote, or nothing; false: damaged, nothing has changed
 fn set_piece(w: World&, id: core::PieceId, p: const Piece&) { if lying(w, id) >= 0 && w.pieces[lying(w, id)].there { stir_piece(w, id);  lay_piece(w, id, p);  stir_piece(w, id); } }     // [session]
 fn remove_piece(w: World&, id: core::PieceId) { stir_piece(w, id);  take_piece(w, id); }                   // [session] its edits stay with its number: when it comes back they are there again
-fn fall(w: World&, out: core::PieceId[>..]&) { fall_all(w, out); }          // [session] once per tick while time goes on: loose pieces that nothing holds; out: which lie somewhere else now
+fn fall(w: World&, out: core::PieceId[>..]&, hands: const Hand[:]) { fall_all(w, out, hands); }          // [session] once per tick while time goes on: loose pieces fall, hands carry; out: which lie somewhere else now
 fn changed(w: const World&) -> const Change[:] { return nothing_change; }                  // since begin_tick: matter wakes there
 
 fn edit(w: const World&, id: core::EditId) -> Edit, bool { return edit_of(w, id); }            fn piece(w: const World&, id: core::PieceId) -> Piece, bool { let i = lying(w, id); return if i >= 0 { w.pieces[i].p } else { Piece { .. } }, i >= 0 && w.pieces[i].there; }

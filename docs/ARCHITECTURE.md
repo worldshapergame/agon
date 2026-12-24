@@ -1424,6 +1424,7 @@ struct PickedBrick { at: core::CellPos = core::CellPos { .. }, level: i8 = 0, ce
 struct Block { cell: u16 = 0, shift: i16[3] = [0; 3], turn: i16[3] = [0; 3], wear: u8 = 0 }   // a bent or worn cell of a piece (§4.8)
 struct Change { on: core::PieceId = core::PieceId { .. }, box: core::CellBox = core::CellBox { .. }, level: i8 = 0 }
 struct RegionState { key: core::RegionKey = core::RegionKey { .. }, hash: u64 = 0 }
+struct Hand { id: core::PieceId = core::PieceId { .. }, grip: core::FinePos = core::FinePos { .. }, to: core::FinePos = core::FinePos { .. } }                // carries a loose piece: grip: where, in the frame of the piece; to: there this point shall be
 
 fn create(w: World&, style: u32, seed: u64);
 fn reload(w: World&, d: const data::Store&);                     // terrain/ styles
@@ -1441,7 +1442,7 @@ fn bend(w: World&, id: core::PieceId, level: i8, how: const Block&);     // [ses
 fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool;   // [session] content: what piece_file wrote, or nothing; its edits get numbers from 3 x 2^30 on; false: damaged, nothing has changed
 fn set_piece(w: World&, id: core::PieceId, p: const Piece&);     // [session]
 fn remove_piece(w: World&, id: core::PieceId);                   // [session] its edits stay with its number and are there again when it comes back
-fn fall(w: World&, out: core::PieceId[>..]&);                    // [session] once per tick while time goes on: loose pieces that nothing holds; out: which lie somewhere else now
+fn fall(w: World&, out: core::PieceId[>..]&, hands: const Hand[:]);     // [session] once per tick while time goes on: loose pieces fall, hands carry; out: which lie somewhere else now
 fn changed(w: const World&) -> const Change[:];                  // since begin_tick: matter wakes there
 
 fn edit(w: const World&, id: core::EditId) -> Edit, bool;        fn piece(w: const World&, id: core::PieceId) -> Piece, bool;

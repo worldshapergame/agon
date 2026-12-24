@@ -103,14 +103,14 @@ fn main() {
     for t in 1..901 {
         let from = host::now_ms();
         moved.clear();
-        world::fall(w, moved);
+        world::fall(w, moved, []);
         let took = host::now_ms() - from;
         if moved.len > 0 { busy += 1;  all += took;  most = max(most, took); }
         moved.clear();
-        world::fall(other, moved);
+        world::fall(other, moved, []);
         if world::hash(other) != world::hash(w) { differ += 1; }
         if t == 40 { world::write(w, [], bytes);  assert(world::read(third, bytes)); }                 // somebody who joins while everything falls
-        if t > 40 { world::fall(third, moved); }
+        if t > 40 { world::fall(third, moved, []); }
         if t >= 40 && world::hash(third) != world::hash(w) { differ += 1; }
         if t == 30 { picture(w, "falls1.png"); }
         if t == 60 { picture(w, "falls2.png"); }
@@ -133,12 +133,12 @@ fn main() {
     if p.at != setting::place(-1.6, 0.5, -7.0) { bad += 1;  print("   the pinned door moved"); }
     // The shelf goes: both crates wake and fall.
     world::remove(w, shelf);
-    for t in 0..600 { moved.clear();  world::fall(w, moved); }
+    for t in 0..600 { moved.clear();  world::fall(w, moved, []); }
     let low = middle(w, CRATE, 0.0, 0.0, 0.0);  let on = middle(w, UPPER, 0.0, 0.0, 0.0);
     print("without the shelf: the crates are at ", low.y, " and ", on.y, " m");
     if low.y > 0.35 || on.y > 0.9 { bad += 1; }
     let from = host::now_ms();
-    for t in 0..1000 { moved.clear();  world::fall(w, moved);  if moved.len > 0 { bad += 1; } }
+    for t in 0..1000 { moved.clear();  world::fall(w, moved, []);  if moved.len > 0 { bad += 1; } }
     print("asleep: ", (host::now_ms() - from) / 1000.0, " ms per tick");
     picture(w, "falls4.png");
     print(if bad == 0 { "pieces fall right" } else { "WRONG" });

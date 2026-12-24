@@ -1,7 +1,7 @@
 # WS3 plan 4 — Pieces: things that can move
 
 What this is for: `docs/ARCHITECTURE.md` §3.2. Written on 2026-12-24 after reading both halves of the world. **Steps 1, 2, 3, 4 and 6a are built** (see §5): a piece can be put down, turned, made larger,
-moved, taken away, brought back and copied; it is solid and seen; it is saved; a loose one falls, tips over, rolls and comes to rest.
+moved, taken away, brought back and copied; it is solid and seen; it is saved; a loose one falls, tips over, rolls, comes to rest, and can be carried.
 
 ## 1. What a piece is
 
@@ -78,4 +78,6 @@ for now. When yours works, take the call out of `run_tick`; the way, the turning
 - **One tick** (`fall_one`): if nothing is near, one step. Else as many steps as it needs to go not more than 0.4 cells in each, 24 at most. Every mark near something gives a contact; 16 rounds of small pushes stop the way into it, with
   friction 0.6. What comes out is rounded to whole numbers: place 1/32768 cell, turn 1/16384, speed 1/65536 cell per tick. Only + - x / and roots.
 - **Sleep:** after 30 calm ticks. It wakes when an edit changes something in the box around it, when a piece beside it moves, or when somebody moves it.
+- **In a hand** (`Hand`, test `world/hands`, pictures opened): a hand pulls one point of the piece to a place, in the same 16 rounds as the touches, with eleven times the force of gravity and at 7.5 m/s at most. So it hangs from the hand, swings out, and walls stop it, also when the hand is behind the
+  wall. A crate: 0.13 mm from a hand that stands still, 6.5 cm behind one that walks at 1.4 m/s. A board of 2 m hangs down from one hand and lies level in two. Let go, it falls. 1,350 ticks in three worlds: the same bits, at most 0.16 mm deep in something.
 - **Limits:** what is hit stands like a wall, also another loose piece. Every material weighs and grips the same. Nothing floats. Thin things faster than about 30 m/s are not met, because nothing gets faster.

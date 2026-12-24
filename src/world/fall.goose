@@ -4,6 +4,7 @@
 //     when its form changes; so are its middle and how heavy it is to turn.
 //   - Where a mark is near something, the way into it is stopped, with friction. A piece that hardly moves for half a second sleeps, and costs nothing until something
 //     beside it changes.
+//   - A hand pulls a point of a piece to a place, with limited force, in the same sums as the touches: so walls still stop what is carried, and it hangs and swings.
 // Not yet: pieces do not push each other (what is hit stands like a wall), and nothing floats. Plan: docs/plans/ws3-pieces.md, step 4.
 import core;
 import .ask;
@@ -20,6 +21,8 @@ let CALM: i32 = 30;                            // after so many calm ticks it sl
 let WEIGHT: f64 = 0.0436;                      // 9.81 m/s², in cells per tick and tick
 let FASTEST: f64 = 8.0;                        // cells per tick: 30 m/s
 let GRIP: f64 = 0.6;
+let PULL: f64 = 0.5;                           // what a hand can do in a tick, for a weight of 1: eleven times what gravity does
+let CARRY: f64 = 2.0;                          // cells per tick: no hand moves a piece faster than 7.5 m/s
 let MOST_MARKS: i64 = 240;
 let HIGH: i64 = 900000;                        // cells: so high above the ground of `bench` nothing else is near
 
@@ -265,15 +268,18 @@ fn away_from(w: const World&, s: Spot, group: u32, level: i32, detail: i32) -> f
     return if long > 1.0e-6 { times_of(n, 1.0 / long) } else { [0.0, 1.0, 0.0] };
 }
 
-fn fall_all(w: World&, out: core::PieceId[>..]&) {
+fn held(hands: const Hand[:], id: u32) -> bool { for &h in hands { if h.id.id == id { return true; } }  return false; }
+fn fall_all(w: World&, out: core::PieceId[>..]&, hands: const Hand[:]) {
     var which: i64[>..] = [];
-    for i in 0..w.pieces.len { let l .= w.pieces[i];  if l.there && l.p.loose && l.id > 16 && l.calm < CALM { which.push(i); } }
+    for i in 0..w.pieces.len { let l .= w.pieces[i];  if l.there && l.p.loose && l.id > 16 && (l.calm < CALM || held(hands, l.id)) { which.push(i); } }
     sort(which) { a, b => w.pieces[a].id < w.pieces[b].id };                   // the list itself may stand in another order on another device
-    for i in which { if fall_one(w, i) { out.push(core::PieceId { id: w.pieces[i].id }); } }
+    for i in which { if fall_one(w, i, hands) { out.push(core::PieceId { id: w.pieces[i].id }); } }
     if w.marks.len > 100000 { w.marks.clear();  w.bodies.clear();  for &l in w.pieces { l.body = 0; } }           // many forms ago: all are weighed again when needed
 }
+struct Pull { arm: f64[3] = [0.0; 3], own: f64[3] = [0.0; 3], to: f64[3] = [0.0; 3], want: f64[3] = [0.0; 3], m: f64[3] = [0.0; 3], by: f64[3] = [0.0; 3] }         // of a hand; own: in the piece, from its middle; to: from the place of the piece at the beginning of the tick
+var pulls: Pull[>..] = [];
 var touching: Touch[>..] = [];  var near_marks: i64[>..] = [];
-fn fall_one(w: World&, i: i64) -> bool {       // true: it lies somewhere else now
+fn fall_one(w: World&, i: i64, hands: const Hand[:]) -> bool {       // true: it lies somewhere else now
     if w.pieces[i].body == 0 { weigh(w, i); }
     if w.pieces[i].body < 0 { return false; }
     var l = w.pieces[i];
@@ -289,8 +295,21 @@ fn fall_one(w: World&, i: i64) -> bool {       // true: it lies somewhere else n
     var c = turned_by(axes, times_of(b.middle, size));                         // its middle, from its place at the beginning of the tick
     var v = [l.go[0] / 65536.0, l.go[1] / 65536.0, l.go[2] / 65536.0];
     var o = [l.spin[0] / 16777216.0, l.spin[1] / 16777216.0, l.spin[2] / 16777216.0];
+    pulls.clear();
+    for &h in hands {
+        if h.id.id != l.id || pulls.len >= 16 { continue; }
+        let grip = spot_of(h.grip);
+        let to = spot_of(h.to);
+        var one = Pull { .. };
+        for k in 0..3 {
+            one.own[k] = (clamp(grip.cell[k], -FAR_OUT, FAR_OUT) + grip.sub[k] / 32768.0 - b.middle[k]) * size;
+            one.to[k] = clamp(wrapping(to.cell[k], -base.cell[k]), -FAR_OUT, FAR_OUT) + (to.sub[k] - base.sub[k]) / 32768.0;
+        }
+        pulls.push(one);
+    }
+    let more = if pulls.len > 0 { PULL * 3.0 } else { 0.0 };   // so much faster it can become in this tick
     // Is anything near? If not, it flies, and that is one step.
-    let fast = length_of(v) + length_of(o) * wide + WEIGHT;
+    let fast = length_of(v) + length_of(o) * wide + WEIGHT + more;
     let above = level_under(wide + fast + 1.0) + 1;
     let far = if above > COARSEST { COARSEST } else { above };
     let free = firm_but(w, moved(base, steps32(c)), far, far, group) * cells(far) * 0.5;
@@ -309,7 +328,7 @@ fn fall_one(w: World&, i: i64) -> bool {       // true: it lies somewhere else n
         if rush > FASTEST { v = times_of(v, FASTEST / rush); }
         touching.clear();
         if !flies {
-            let reach = (length_of(v) + length_of(o) * wide) * dt + 0.05;
+            let reach = (length_of(v) + length_of(o) * wide + more) * dt + 0.05;
             var kept: i64 = 0;                 // after the first step only marks that can still get near something
             for which in 0..near_marks.len {
                 let k = near_marks[which];
@@ -348,8 +367,23 @@ fn fall_one(w: World&, i: i64) -> bool {       // true: it lies somewhere else n
             t.want = if t.gap > 0.0 { -t.gap / dt } else { smaller(larger(-t.gap - 0.01, 0.0) * 0.2 / dt, 0.4) };
             if speed < -0.35 && speed * dt < -t.gap { t.want = larger(t.want, speed * -0.2); }             // it bounces a little
         }
+        for &h in pulls {
+            h.arm = turned_by(axes, h.own);
+            h.want = times_of(sum_of(h.to, times_of(sum_of(c, h.arm), -1.0)), 0.3);                    // a third of the way in every tick: it follows softly
+            let rush_ = length_of(h.want);
+            if rush_ > CARRY { h.want = times_of(h.want, CARRY / rush_); }
+            for k in 0..3 { var way: f64[3] = [0.0; 3];  way[k] = 1.0;  h.m[k] = light(ease, h.arm, way);  h.by[k] = 0.0; }
+        }
         fn push(v: f64[3]&, o: f64[3]&, ease: const f64[9]&, arm: f64[3], way: f64[3], by: f64) { v = sum_of(v, times_of(way, by));  o = sum_of(o, times_of(by_rows(ease, cross_of(arm, way)), by)); }
-        for round in 0..(if touching.len > 0 { 16 } else { 0 }) { for &t in touching {
+        for round in 0..(if touching.len > 0 { 16 } else if pulls.len > 0 { 6 } else { 0 }) {
+          for &h in pulls { for k in 0..3 {
+            var way: f64[3] = [0.0; 3];
+            way[k] = 1.0;
+            let old = h.by[k];
+            h.by[k] = clamp(old + (h.want[k] - dot_of(sum_of(v, cross_of(o, h.arm)), way)) * h.m[k], -PULL * dt, PULL * dt);
+            push(v, o, ease, h.arm, way, h.by[k] - old);
+          } }
+          for &t in touching {
             let old = t.by;
             t.by = larger(old + (t.want - dot_of(sum_of(v, cross_of(o, t.arm)), t.n)) * t.m, 0.0);
             push(v, o, ease, t.arm, t.n, t.by - old);
@@ -370,7 +404,7 @@ fn fall_one(w: World&, i: i64) -> bool {       // true: it lies somewhere else n
     let slower = if touched { 0.99 } else { 0.9995 };         // what rolls comes to rest
     let turns = length_of(o);
     let drag = if touched { 0.0015 / larger(wide, 0.1) } else { 0.0 };         // too little to hold a door that leans by more than 2 degrees
-    o = if turns <= drag { [0.0; 3] } else { times_of(o, slower * (1.0 - drag / turns)) };
+    o = if turns <= drag { [0.0; 3] } else { times_of(o, (if pulls.len > 0 { 0.92 } else { slower }) * (1.0 - drag / turns)) };                 // in a hand it soon stops swinging
     v = times_of(v, 0.9995);
     // Back to whole numbers.
     let old = l.p;
@@ -379,6 +413,7 @@ fn fall_one(w: World&, i: i64) -> bool {       // true: it lies somewhere else n
     l.p.at = fine_of(moved(base, steps32(sum_of(c, times_of(turned_by(lies, times_of(b.middle, size)), -1.0)))));
     let quiet = length_of(v) < 0.008 && length_of(o) * wide < 0.012;
     l.calm = if quiet { l.calm + 1 } else { 0 };
+    if pulls.len > 0 && l.calm >= CALM { l.calm = CALM - 1; }  // in a hand it never sleeps: else it would stay in the air when the hand opens
     if l.calm >= CALM { v = [0.0; 3];  o = [0.0; 3];  l.p = old; }
     for k in 0..3 { l.go[k] = core::whole(v[k] * 65536.0, 2147483647.0) as i32;  l.spin[k] = core::whole(o[k] * 16777216.0, 2147483647.0) as i32; }
     if l.p.at == old.at && l.p.turn == old.turn { restless(w, i, l);  return false; }
