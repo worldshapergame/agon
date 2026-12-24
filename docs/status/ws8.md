@@ -19,19 +19,19 @@
      | *Start* or *Continue* to the world | 0.8 s | 0.8 s |
      | *Play together* to its page | 0.54 s | 0.78 s |
 
-     About 10 to 13 pictures a second, 7 to 8 while another game ran on the same computer. No crash
+     About 10 to 13 pictures a second, 6 to 8 while another game ran on the same computer. No crash
   2. **Two whole games over a line like Wi-Fi:** `python3 tests/net/windows.py --wifi` and `--wifi busy` (new; 95 s each). Every packet passes the line's rule twice, at the sender and at the receiver. The numbers of the lines are
      assumptions, nobody has measured a real Wi-Fi with Agon. The people, their names, one mod, two holes in the ground; Ana taps *Save now*; both games end with exit code 0; the saved file, opened again, has both holes
 
      | Line | Rule, each time | Measured there and back (200 packets) | Ben joins Ana | Ana joins Ben | An edit reaches the other one |
      | --- | --- | --- | --- | --- | --- |
-     | `home` | 5 ms, up to 4 ms more or less, 0.5 % lost, 30 Mbit/s | 8.5 / 20.3 / 34.7 ms, 0.5 % lost (up to 4.5 % in other runs) | 0.35 s | 0.31 s | after 84 to 233 ms |
-     | `busy` | 20 ms, up to 15 ms more or less, 2 % lost, 3 Mbit/s | 46.7 / 84.8 / 122.8 ms, 8.5 % lost | 1.03 s | 0.52 s | after 154 to 290 ms |
+     | `home` | 5 ms, up to 4 ms more or less, 0.5 % lost, 30 Mbit/s | 8.5 / 20.3 / 34.7 ms, 0.5 % lost (up to 4.5 % in other runs) | 0.35 s | 0.31 s | after 61 to 230 ms |
+     | `busy` | 20 ms, up to 15 ms more or less, 2 % lost, 3 Mbit/s | 46.7 / 84.8 / 122.8 ms, 8.5 % lost | 1.03 s | 0.52 s | after 139 to 267 ms |
 
-     Joining is from *Let in* to the world without a page. The question at the door came after 0.21 to 0.25 s (`home`) and 0.35 to 0.76 s (`busy`). `images/4744314-20261224-0805-landed-0027-two-games-over-a-line-like-wi-fi.png`, `…-two-games-over-a-busy-wi-fi.png`
+     Joining is from *Let in* to the world without a page. An edit is seen by a log that is written ten times a second, so its times are up to 0.1 s too long. The question at the door came after 0.21 to 0.25 s (`home`) and 0.35 to 0.76 s (`busy`). `images/4744314-20261224-0805-landed-0027-two-games-over-a-line-like-wi-fi.png`, `…-two-games-over-a-busy-wi-fi.png`
   3. **The Windows program**, two windows, in Wine and not on a real Windows: Ben finds the world by himself, is in 0.10 s after *Let in*, both lists right, exit code 0 twice. No mods and no slow line there.
      `images/4744310-20261224-0809-landed-0027-two-windows-programs-play-together.png`. Each window needs a Wine folder of its own (`WINEPREFIX`): in a common one the first window hears no taps. Building it took 9 minutes
-  4. **The virtual phone joins a window on this computer** (address 10.0.2.2, typed): asked after 0.41 s, in 0.13 s after *Let in*, 30 s together, no world was another one.
+  4. **The virtual phone joins a window on this computer** (address 10.0.2.2, typed): asked after 0.41 s, in 0.13 s after *Let in*, about 40 s together, no world was another one.
      `images/4744313-20261224-0806-landed-0027-a-phone-joins-a-computer.png`. After a start the virtual phone may be in no network: `adb root`, then `cmd wifi connect-network AndroidWifi open`
 - **Repairs for the next landing** (nothing of it is written yet, nothing of it is tried)
 
@@ -39,7 +39,7 @@
   | --- | --- | --- | --- |
   | 1 | **On a phone the keyboard covers the whole page *Play together*:** the address field and *Join this address*. The player types blind; only after Back, which closes the keyboard, the button can be tapped. Seen upright, Android 11 | On a phone the page with the field stands at the upper edge: about 260 points high, the keyboard begins at about 510 of 800. In `src/net/sheets.goose`, `frame`. Try it on the virtual phone, also lying | WS8 |
   | 2 | **The card of a mod lies over the question *ben wants to join*** (both at the upper edge). A tap on *Let in* presses the mod's button. On the page *Play together* the question can be answered. `images/4744314-20261224-0805-landed-0027-fault-a-mod-covers-the-question-at-the-door.png` | `net` says which part of the screen its question needs, and `src/main/game.goose` line 69 gives `mods::room` only the rest. A test: a mod with a card, a guest at the door, tap *Let in* | WS8, one line for WS1 |
-  | 3 | **"This device plays alone" is said at the first start and then not kept:** the graphics driver of the virtual phone does not promise equal numbers (ARCHITECTURE.md §5.1), yet *Play together* lets it open its world and join. It joined; no difference showed in 30 s | `app` hands `device.exact` to `net`; the page says it. Whether such a device may still join is the owner's decision | WS8 and WS1 |
+  | 3 | **"This device plays alone" is said at the first start and then not kept:** the graphics driver of the virtual phone does not promise equal numbers (ARCHITECTURE.md §5.1), yet *Play together* lets it open its world and join. It joined; no difference showed in 40 s | `app` hands `device.exact` to `net`; the page says it. Whether such a device may still join is the owner's decision | WS8 and WS1 |
 
 - **What two players do not share in 0.0.27, and not by a fault of the net:** the coloured blocks and the water are the test scene of the solver, which every device runs for itself until there is land (`LAND` in `src/main/game.goose`), so
   the two pictures of one world differ there. And nobody can add matter, not by a mod either: `matter::reload` does not read `matter/` yet (WS4, step 5d), "there is no material called iron". So the test carves
