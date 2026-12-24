@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 12:52 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: WS2 applies `ws1-for-ws2.patch`, WS3 lands v0.0.30; then, with the owner's word, merge that and nothing else, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 13:11 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: WS2 applies `ws1-for-ws2.patch`, WS3 lands v0.0.30; then, with the owner's word, merge that and nothing else, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where it stands, 2026-12-24, 12:38 to 13:38 UTC (no landing in this turn)
 
@@ -11,12 +11,45 @@ Then the owner's word, and then only on top of WS3's v0.0.30.
 
 | Job | State |
 | --- | --- |
-| The whole run on the merged state, with the real virtual phone | runs since 12:38:35 UTC, on `391ae6e`. At 12:52: 79 of 146 passed, none failed, `mods/whole` among them |
-| The new order on the real virtual phone | in that run |
-| A test that tests nothing stops the run | tried after that run |
+| The whole run on the merged state, with the real virtual phone | **146 tests: 145 passed, 1 failed, none "not tested", 1,926 s** (12:38:35 to 13:10:41 UTC, one run, code `391ae6e`; 232 s of it compiling, 294 s waiting for the phone). `world` (33) and `matter` (35) are in it, all passed. **Failed: `mods/whole_phone_together`**, the known fault of the test itself: it presses Back once too often and leaves the game. That is WS2's, with the patch. `mods/whole`, which failed last time beside the starting phone, passed. Commits after `391ae6e` change only this file |
+| The new order on the real virtual phone | **proven.** The other 144 tests were done at 13:01:36; only then `test.py` switched the phone on by itself. It was on after 294 s (beside other tests it had taken 618 s). Then one test at a time, and the phone went off by itself. A watcher looked once a second which tests run, see below |
+| A test that tests nothing stops the run | **proven with the real program.** `test.py --stop` with a phone that really cannot start (its folder lay on a disk with 2.0 GB; the emulator wants more): `NOT TESTED`, the test behind it is not run any more, exit code 3. `land.py` lands nothing then (`app/land` has that case) |
 | Older numbers | "139 tests, all passed" (11:26 UTC) was 137 passed and 2 not tested, see below |
 
+The last lines of the whole run, as they came (the log of the failed test left out):
 
+```
+ok      world/view (9.6 s)
+        switching a virtual phone on …
+ok      a virtual phone is on (294 s)
+FAILED  mods/whole_phone_together (123.3 s)
+ok      mods/whole_phone (126.7 s)
+slow    longer than 120 s: mods/whole_phone_together 123 s, mods/whole_phone 127 s
+146 tests, 1 failed (mods/whole_phone_together), 1926 s
+exit code 1
+```
+
+What the watcher saw (it began 9 s after the phone was switched on):
+
+| UTC | Phone | Tests that ran |
+| --- | --- | --- |
+| 13:01:45 to 13:06:28 | starting | none |
+| 13:06:29 to 13:08:32 | on | `whole_phone_together` alone |
+| 13:08:33 to 13:10:39 | on | `whole_phone` alone |
+| 13:10:42 | off | none |
+
+The run in which a test could test nothing (13:10:44 to 13:10:57):
+
+```
+        switching a virtual phone on …
+NO PHONE  starting android-16 …
+FATAL        | Your device does not have enough disk space to run avd: `agon`.
+NOT TESTED mods/whole_phone_together (0.4 s)
+    not tested: no virtual phone is on. python3 tools/phone.py on android-16
+stopped 1 tests were not run
+2 tests, 1 NOT TESTED (mods/whole_phone_together), 12 s
+exit code 3
+```
 
 **For WS8: a guest on a slow phone falls behind the host.** Seen once (12:15 UTC, virtual phone, the computer is the host): the host counts 2,113, the phone shows 1,683. That is 430 ticks, 7 s; the test allows 2 s. It is measured more closely after the whole run
 
