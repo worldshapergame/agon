@@ -97,11 +97,30 @@ fn init() -> bool {
     c_window(window);
     return true;
 }
-fn poll(out: Event[>..]&) {                    // drains queued events
+var later: Event[>..] = [];                    // what waits for the next picture
+
+// Drains queued events. A picture knows one touch: a finger that comes down after another one went up waits for the next picture, with all that follows.
+// When a picture takes long, two quick taps come together. Then the second one would move the first one away, and both would be lost.
+fn poll(out: Event[>..]&) {
     var raw: RawEvent[>..] = [];
     c_poll(raw);
     c_window(window);
-    for &e in raw { translate(e, out); }
+    var all: Event[>..] = [];
+    all.append(later);
+    later.clear();
+    for &e in raw { translate(e, all); }
+    var ended = false;  var waits = false;
+    for &e in all {
+        var stays = false;
+        match e {
+            PointerUp p => { ended = true; },
+            PointerDown p => { waits = waits || ended; },
+            File f => { stays = true; },         // its text is gone after the next poll
+            Link l => { stays = true; },
+            _ => {},
+        }
+        if waits && !stays { later.push(e); } else { out.push(e); }
+    }
 }
 fn translate(e: const RawEvent&, out: Event[>..]&) {
     let p = Pointer { id: e.id, x: e.v[0], y: e.v[1], pressure: e.v[2], tool: e.tool };

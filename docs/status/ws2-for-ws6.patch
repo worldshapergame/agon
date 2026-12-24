@@ -1,0 +1,105 @@
+diff --git a/shaders/mod/sky.glsl b/shaders/mod/sky.glsl
+new file mode 100644
+index 0000000..3d94a2a
+--- /dev/null
++++ b/shaders/mod/sky.glsl
+@@ -0,0 +1,3 @@
++// shaders/mod/sky.glsl (WS2): the hook for rays that leave the world. Empty here; with mods, agonc puts their functions in its place
++// (native/mod/shaders.cpp, docs/MODDING.md §6). dir: from the eye, y is up. b: light at eight wavelengths, 1 is daylight.
++void hook_sky(inout Bands b, vec3 dir) { }
+diff --git a/shaders/render/sky.glsl b/shaders/render/sky.glsl
+index dadc937..256726a 100644
+--- a/shaders/render/sky.glsl
++++ b/shaders/render/sky.glsl
+@@ -15,6 +15,7 @@ float haze_phase(float c) {
+ }
+ 
+ #ifdef AT_SKY
++#include "../mod/sky.glsl"
+ layout(binding = AT_SKY) uniform sampler2D sky_table;
+ Bands sky_light(vec3 way) {
+     vec2 flat_ = normalize(way.xz + vec2(1.0e-6, 0.0)), sun = normalize(frame.sun.xz + vec2(1.0e-6, 0.0));
+@@ -22,8 +23,10 @@ Bands sky_light(vec3 way) {
+     vec2 at = vec2(sqrt(half_turn) * float(SKY_COLUMNS - 1), sqrt(clamp(way.y, 0.0, 1.0)) * float(SKY_ROWS - 1)) + 0.5;
+     at /= vec2(SKY_COLUMNS, SKY_ROWS * 4);
+     float phase = haze_phase(dot(way, frame.sun.xyz));
+-    return Bands(textureLod(sky_table, at, 0.0) + phase * textureLod(sky_table, at + vec2(0.0, 0.5), 0.0),
++    Bands b = Bands(textureLod(sky_table, at, 0.0) + phase * textureLod(sky_table, at + vec2(0.0, 0.5), 0.0),
+                  textureLod(sky_table, at + vec2(0.0, 0.25), 0.0) + phase * textureLod(sky_table, at + vec2(0.0, 0.75), 0.0));
++    hook_sky(b, way);
++    return b;
+ }
+ #endif
+ 
+diff --git a/src/render/render.goose b/src/render/render.goose
+index e54060e..d5014fb 100644
+--- a/src/render/render.goose
++++ b/src/render/render.goose
+@@ -32,7 +32,7 @@ struct FrameFacts {
+     keeps: f32[4], work: u32[4],
+ }
+ 
+-struct Pass { name: u8[..24] = "", after: u8[..24] = "", pipeline: gfx::Handle = gfx::Handle { .. }, groups: bool = false }     // groups: a mod's own, over the whole picture
++struct Pass { name: u8[..24] = "", shader: u8[..48] = "", after: u8[..24] = "", pipeline: gfx::Handle = gfx::Handle { .. }, groups: bool = false }     // groups: a mod's own, over the whole picture
+ 
+ root struct Renderer {
+     frame: i64 = 0,
+@@ -68,34 +68,35 @@ root struct Renderer {
+     look_list: Look[..64] = [], looks_changed: bool = true,
+ }
+ 
+-fn find_pass(r: const Renderer&, name: const u8[:]) -> i64 {
+-    for p, i in r.passes { if p.name == name { return i; } }
++fn find_pass(r: const Renderer&, name: const u8[:]) -> i64 {             // by its name, or by its shader: "render/light.comp PASS=1"
++    for p, i in r.passes { if p.name == name || p.shader == name { return i; } }
+     return -1;
+ }
+ fn add_own(r: Renderer&, name: const u8[:], pipeline: gfx::Handle) { r.passes.push(Pass { name: name, pipeline: pipeline }); }
++fn add_own(r: Renderer&, name: const u8[:], shader: const u8[:], push: u32 = 0) { r.passes.push(Pass { name: name, shader: shader, pipeline: gfx::compute(shader, push) }); }
+ 
+ fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
+-    add_own(r, "sky 0", gfx::compute("render/sky.comp PASS=0"));
+-    add_own(r, "sky 1", gfx::compute("render/sky.comp PASS=1", 4));
+-    add_own(r, "sky 2", gfx::compute("render/sky.comp PASS=2"));
+-    add_own(r, "start", gfx::compute("render/start.comp PASS=0"));
+-    add_own(r, "closer", gfx::compute("render/start.comp PASS=1"));
+-    add_own(r, "primary", gfx::compute("render/primary.comp"));
+-    add_own(r, "bounce", gfx::compute("render/light.comp PASS=0"));
+-    add_own(r, "mirror", gfx::compute("render/light.comp PASS=2"));
+-    add_own(r, "learn 0", gfx::compute("render/learn.comp PASS=0"));
+-    add_own(r, "learn 1", gfx::compute("render/learn.comp PASS=1"));
+-    add_own(r, "filter", gfx::compute("render/filter.comp"));
+-    add_own(r, "caustics 0", gfx::compute("render/caustics.comp PASS=0"));
+-    add_own(r, "caustics 1", gfx::compute("render/caustics.comp PASS=1"));
+-    add_own(r, "caustics 2", gfx::compute("render/caustics.comp PASS=2"));
+-    add_own(r, "sun 0", gfx::compute("render/sun.comp PASS=0"));
+-    add_own(r, "sun 1", gfx::compute("render/sun.comp PASS=1"));
+-    add_own(r, "sun 2", gfx::compute("render/sun.comp PASS=2"));
+-    add_own(r, "light", gfx::compute("render/light.comp PASS=1"));
+-    add_own(r, "gather", gfx::compute("render/gather.comp"));
+-    add_own(r, "meter", gfx::compute("render/tone.comp PASS=1"));
+-    add_own(r, "tone", gfx::compute("render/tone.comp PASS=0"));
++    add_own(r, "sky 0", "render/sky.comp PASS=0");
++    add_own(r, "sky 1", "render/sky.comp PASS=1", 4);
++    add_own(r, "sky 2", "render/sky.comp PASS=2");
++    add_own(r, "start", "render/start.comp PASS=0");
++    add_own(r, "closer", "render/start.comp PASS=1");
++    add_own(r, "primary", "render/primary.comp");
++    add_own(r, "bounce", "render/light.comp PASS=0");
++    add_own(r, "mirror", "render/light.comp PASS=2");
++    add_own(r, "learn 0", "render/learn.comp PASS=0");
++    add_own(r, "learn 1", "render/learn.comp PASS=1");
++    add_own(r, "filter", "render/filter.comp");
++    add_own(r, "caustics 0", "render/caustics.comp PASS=0");
++    add_own(r, "caustics 1", "render/caustics.comp PASS=1");
++    add_own(r, "caustics 2", "render/caustics.comp PASS=2");
++    add_own(r, "sun 0", "render/sun.comp PASS=0");
++    add_own(r, "sun 1", "render/sun.comp PASS=1");
++    add_own(r, "sun 2", "render/sun.comp PASS=2");
++    add_own(r, "light", "render/light.comp PASS=1");
++    add_own(r, "gather", "render/gather.comp");
++    add_own(r, "meter", "render/tone.comp PASS=1");
++    add_own(r, "tone", "render/tone.comp PASS=0");
+     add_own(r, "final", gfx::graphics("render/final.vert", "render/final.frag"));
+     r.facts = gfx::buffer(16 * 15 + 32 * 5 + 64);
+     r.looks = gfx::buffer(64 * (MOST_LOOKS + 1) as u64);

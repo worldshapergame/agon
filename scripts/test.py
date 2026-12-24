@@ -15,7 +15,9 @@ How to write a test: put a program into tests/<package>/, it is found by its nam
                       gives a graphics chip without a window. On Linux that is lavapipe, a driver that calculates in software.
                       A file <name>_test.c beside it is compiled with it, for C functions that only the test needs.
   <name>_test.py      a Python program. tests/app/check_test.py shows how one plays the whole game in a real window.
-Tests that failed the last time run first. Passed means: exit code 0 within two minutes (app/check: LONGER), and no complaint of the Vulkan checker (lines with "vulkan"). The current
+Tests that failed the last time run first. Passed means: exit code 0 within five minutes, and no complaint of the Vulkan checker (lines with "vulkan"). A good
+test needs less than one minute alone; the end of the list names those that took more than two. Five minutes are there because two tests run at the same time, and
+beside a heavy one the same test takes twice as long. First all tests are compiled, four at a time, then they run: nothing is compiled beside them. The current
 folder of a test is empty and its own, so it may write files there; Agon's own folder (`host::storage_write`) is another.
 """
 import concurrent.futures
@@ -37,8 +39,8 @@ import steps
 
 ROOT = steps.ROOT
 OUT = steps.BUILD / 'test'
-LIMIT = 120
-LONGER = {'app/check': 270}      # seconds; it measures for one minute when it is alone, and up to twice as long beside another test on a slow computer
+LIMIT = 300                      # seconds until a test is stopped. It is there for a test that hangs, not to measure: world/clear takes 84 s alone and more than 120 s beside another test
+SLOW = 120                       # a test that took longer is named at the end
 
 
 def find(wanted):
@@ -79,6 +81,16 @@ def compile_goose(file, box, tools):
     return target
 
 
+def ahead(test, tools):
+    """Compiles one test, so that no compiler takes the processor from a test that runs. A mistake in it is told when it is its turn."""
+    try:
+        if test[1].suffix == '.goose':
+            (OUT / test[0].replace('/', '-')).mkdir(parents=True, exist_ok=True)
+            compile_goose(test[1], OUT / test[0].replace('/', '-'), tools)
+    except steps.Failed:
+        pass
+
+
 def one(test, tools):
     """Runs one test. Returns (name, passed, seconds, output)."""
     name, file = test
@@ -94,12 +106,12 @@ def one(test, tools):
     if not (box / 'assets').exists():
         (box / 'assets').symlink_to(steps.BUILD / 'assets')
     try:
-        run = subprocess.run(command, capture_output=True, text=True, errors='replace', timeout=LONGER.get(name, LIMIT), cwd=box / 'run', env=environment(box / 'files'))
+        run = subprocess.run(command, capture_output=True, text=True, errors='replace', timeout=LIMIT, cwd=box / 'run', env=environment(box / 'files'))
         output = run.stdout + run.stderr
         return name, run.returncode == 0 and not re.search(r'vulkan check|ERROR: vulkan', output), time.time() - start, output
     except subprocess.TimeoutExpired as late:
         text = late.stdout or b''
-        return name, False, time.time() - start, (text.decode(errors='replace') if isinstance(text, bytes) else text) + f'\nstopped after {LONGER.get(name, LIMIT)} s'
+        return name, False, time.time() - start, (text.decode(errors='replace') if isinstance(text, bytes) else text) + f'\nstopped after {LIMIT} s'
 
 
 def prepare():
@@ -149,10 +161,16 @@ def main():
         remember = OUT / 'failed.txt'
         late = set(remember.read_text().split() if remember.exists() else []) & {name for name, _ in find([])}
         tests, done = sorted(find(args), key=lambda t: t[0] not in late), 0
+        slow = []
+        if not (stop and failed):
+            with concurrent.futures.ThreadPoolExecutor(4) as pool:
+                list(pool.map(lambda t: ahead(t, tools), tests))
+            print(f'ok      compiled ({time.time() - start:.0f} s)', flush=True)
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             for name, passed, seconds, output in pool.map(lambda t: one(t, tools), tests if not (stop and failed) else []):
                 print(f'{"ok     " if passed else "FAILED "} {name} ({seconds:.1f} s)', flush=True)
                 done, failed = done + 1, failed + (not passed)
+                slow += [f'{name} {seconds:.0f} s'] if seconds > SLOW else []
                 late = late - {name} if passed else late | {name}
                 remember.write_text('\n'.join(sorted(late)))
                 if show or not passed:
@@ -160,6 +178,8 @@ def main():
                 if stop and failed:
                     pool.shutdown(wait=False, cancel_futures=True)
                     break
+    if slow:
+        print(f'slow    longer than {SLOW} s: {", ".join(slow)}')
     print(f'{len(tests)} tests, {f"{failed} failed" if failed else "all passed"}{f", {len(tests) - done} not run" if done < len(tests) else ""}, {time.time() - start:.0f} s')
     sys.exit(1 if failed else 0)
 

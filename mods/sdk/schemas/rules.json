@@ -1,0 +1,90 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Agon data folder rules/",
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "$schema": {
+   "type": "string"
+  },
+  "add": {
+   "description": "New items",
+   "additionalProperties": {
+    "$ref": "#/definitions/item"
+   },
+   "type": "object"
+  },
+  "change": {
+   "description": "Items that exist, or tag:metal for all with this tag",
+   "additionalProperties": {
+    "$ref": "#/definitions/item"
+   },
+   "type": "object"
+  },
+  "remove": {
+   "description": "Items to take out",
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ },
+ "definitions": {
+  "number": {
+   "anyOf": [{"type": "number"}, {"type": "string"}, {"type": "object", "additionalProperties": false, "properties": {"times": {"type": ["number", "string"]}, "plus": {"type": ["number", "string"]}, "at_least": {"type": ["number", "string"]}, "at_most": {"type": ["number", "string"]}}}]
+  },
+  "item": {
+   "type": ["object", "string", "number"],
+   "additionalProperties": false,
+   "properties": {
+    "like": {"type": "string", "description": "Copy this item first"},
+    "gravity": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How strongly everything is pulled down.. an acceleration like \"9.81 m/s²\", from -1000.0 to 1000.0"},
+    "air_temperature": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Air where nothing heats or cools it.. a temperature like \"60 °C\", from 0.0 to 60000.0"},
+    "heat_speed": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 1000.0"},
+    "day_length": {"allOf": [{"$ref": "#/definitions/number"}], "description": "From noon to noon. 0: the sun stands still.. a time like \"20 ms\", from 0.0 to 1000000000.0"},
+    "day_start": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 1000000.0"},
+    "sea_level": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a length like \"30 cm\", from -1000000000.0 to 1000000000.0"},
+    "breaking": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 1000000.0"},
+    "loose_falls": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 1000000.0"},
+    "goes_on": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 1000000.0"},
+    "copies": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 1000000.0"},
+    "walk_speed": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a speed like \"5 m/s\", from 0.0 to 1000000.0"},
+    "run_speed": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a speed like \"5 m/s\", from 0.0 to 1000000.0"},
+    "sneak_speed": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a speed like \"5 m/s\", from 0.0 to 1000000.0"},
+    "swim_speed": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a speed like \"5 m/s\", from 0.0 to 1000000.0"},
+    "climb_speed": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a speed like \"5 m/s\", from 0.0 to 1000000.0"},
+    "fly_speed": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a speed like \"5 m/s\", from 0.0 to 1000000.0"},
+    "fly_boost": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 1000000.0"},
+    "jump_height": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a length like \"30 cm\", from 0.0 to 1000000.0"},
+    "step_height": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a length like \"30 cm\", from 0.0 to 1000000.0"},
+    "slope": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Steeper ground is slid down or climbed.. an angle like \"15 deg\", from 0.0 to 1000000.0"},
+    "climbs": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 1000000.0"},
+    "strength": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 1000000.0"},
+    "reach": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a length like \"30 cm\", from 0.0 to 1000000.0"},
+    "height": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a length like \"30 cm\", from 0.0 to 1000000.0"},
+    "width": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a length like \"30 cm\", from 0.0 to 1000000.0"},
+    "eyes": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a length like \"30 cm\", from 0.0 to 1000000.0"},
+    "sneak_height": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a length like \"30 cm\", from 0.0 to 1000000.0"},
+    "mass": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a mass like \"2 kg\", from 0.0 to 1000000.0"},
+    "build": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 4.0"},
+    "paint": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 4.0"},
+    "matter": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 4.0"},
+    "parts": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 4.0"},
+    "knobs": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 4.0"},
+    "use": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 4.0"},
+    "carry": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 4.0"},
+    "fly": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 4.0"},
+    "materials": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 4.0"},
+    "rules": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 4.0"},
+    "others": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 4.0"},
+    "pause": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 4.0"},
+    "say": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 4.0"},
+    "people": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 4.0"},
+    "awake_matter": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 100.0 to 10000000.0"},
+    "players": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 1.0 to 16.0"},
+    "hottest": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How much one brush may heat.. a temperature like \"60 °C\", from 0.0 to 1000000000.0"},
+    "area": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a length like \"30 cm\", from 0.0 to 1000000000.0"}
+   }
+  }
+ }
+}

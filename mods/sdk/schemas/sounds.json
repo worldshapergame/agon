@@ -1,0 +1,72 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Agon data folder sounds/",
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "$schema": {
+   "type": "string"
+  },
+  "add": {
+   "description": "New items",
+   "additionalProperties": {
+    "$ref": "#/definitions/item"
+   },
+   "type": "object"
+  },
+  "change": {
+   "description": "Items that exist, or tag:metal for all with this tag",
+   "additionalProperties": {
+    "$ref": "#/definitions/item"
+   },
+   "type": "object"
+  },
+  "remove": {
+   "description": "Items to take out",
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ },
+ "definitions": {
+  "number": {
+   "anyOf": [{"type": "number"}, {"type": "string"}, {"type": "object", "additionalProperties": false, "properties": {"times": {"type": ["number", "string"]}, "plus": {"type": ["number", "string"]}, "at_least": {"type": ["number", "string"]}, "at_most": {"type": ["number", "string"]}}}]
+  },
+  "item": {
+   "type": ["object", "string", "number"],
+   "additionalProperties": false,
+   "properties": {
+    "like": {"type": "string", "description": "Copy this item first"},
+    "tone": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "wave": {"anyOf": [{"enum": ["sine", "triangle", "saw", "square"]}, {"type": "object"}]},
+    "ring": {"anyOf": [{"enum": ["none", "bar", "plate", "bell", "pot"]}, {"type": "object"}]},
+    "noise": {"anyOf": [{"enum": ["none", "white", "pink", "brown"]}, {"type": "object"}]},
+    "share": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "pitch": {"anyOf": [{"type": "array", "items": {"allOf": [{"$ref": "#/definitions/number"}]}, "maxItems": 2}, {"type": ["object", "number", "string"]}]},
+    "glide": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "attack": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "hold": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "decay": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "low_pass": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "sharp": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "loud": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "reach": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "sine": {},
+    "triangle": {},
+    "saw": {},
+    "square": {},
+    "none": {},
+    "bar": {},
+    "plate": {},
+    "bell": {},
+    "pot": {},
+    "white": {},
+    "pink": {},
+    "brown": {},
+    "all": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "effects": {"allOf": [{"$ref": "#/definitions/number"}]}
+   }
+  }
+ }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "Honey",
+  "version": "1.0.0",
+  "author": "Philipi",
+  "about": "Thick golden honey that pours, sticks and freezes, with a pump, a brush and a panel.",
+  "api": 1,
+  "tags": ["matter", "food"],
+  "license": "CC0-1.0",
+  "settings": {
+    "stickiness": { "name": "Stickiness", "slider": [0, 2], "start": 1, "for": "everyone" },
+  },
+}

@@ -1,0 +1,7 @@
+// mods/philipi.moon/rules/moon.json
+{
+  "change": {
+    "world": { "gravity": "1.62 m/s²", "air_temperature": "-20 °C", "day_length": "10 min" },
+    "player": { "jump_height": "3 m" },
+  },
+}

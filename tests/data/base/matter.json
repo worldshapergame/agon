@@ -1,0 +1,16 @@
+// A small stand-in for mods/agon.base/matter/ (WS4 writes the real one).
+{
+  "add": {
+    "water": { "name": "Water", "color": "#3A7BD5", "tags": ["liquid"], "rest_density": 1000, "viscosity": 0.001 },
+    "ice": { "name": "Ice", "like": "water", "tags": ["solid", "cold"], "shear_modulus": "3.5 GPa", "viscosity": 0 },
+    "iron": { "name": "Iron", "tags": ["solid", "metal"], "rest_density": "7.87 g/cm³", "conductivity": "80 W/(m·K)", "shear_modulus": "82 GPa", "melt_start": "1538 °C", "melt_end": "1538 °C" },
+    "copper": { "name": "Copper", "like": "iron", "rest_density": 8960, "conductivity": 401, "melt_start": "1085 °C", "melt_end": "1085 °C" },
+    "wood": {
+      "name": "Wood", "tags": ["solid", "plant"], "rest_density": 600, "ignition_temperature": "300 °C", "burn_heat": "15 MJ/kg",
+      "burns_to": [{ "recipe": "smoke", "share": 0.7 }, { "recipe": "ember", "share": "30 %" }],
+    },
+    "smoke": { "name": "Smoke", "tags": ["gas"], "rest_density": 1.1 },
+    "ember": { "name": "Ember", "like": "wood", "tags": ["solid", "hot"], "burns_to": [] },
+    "soil": { "name": "Soil", "tags": ["solid", "ground"], "rest_density": 1500, "friction_angle": 0.6 },
+  },
+}

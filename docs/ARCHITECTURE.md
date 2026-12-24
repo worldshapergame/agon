@@ -1913,6 +1913,9 @@ var reach: Reach? = null;                                        // state is glo
 fn boot(all: Reach&) -> bool;                                    // installed mods, active pack, data; safe start after a crash
 fn poll() -> bool;                                               // true: data changed, packages reload
 fn frame();                                                      // manager, packs and editor pages
+fn steps(events: host::Event[>..]&, open: bool);                 // before `app::events`: Back and Esc go through these pages first (open: the page Mods is)
+fn closes() -> bool;                                             // after `frame`: the cross of the first page was used, the page Mods closes
+fn room(free: core::Rect);                                       // the part of the screen that no page hides: panels of mods stay inside it
 fn sync();                                                       // serve, ask, fetch, switch (MULTIPLAYER.md §12)
 fn manifest(out: u8[>..]&);                                      // ids, versions, hashes, order, shared settings, choices
 ```
