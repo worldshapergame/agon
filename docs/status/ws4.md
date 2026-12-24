@@ -2,7 +2,38 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24, 14:20 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
+Updated: 2026-12-24, 14:30 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said. The lane goes WS3 (landed as 0.0.30), WS6, then WS4.
+
+### Ready to land (turn of 14:00)
+
+- **0.0.30 is in this branch:** merge `0b7176e2` with the base `79fefe06`. No conflicts.
+- **The whole suite runs on `b09a4a0e` (0.0.30, my repairs, the page) since 14:24, in one run, nothing beside it.** The result comes here.
+- **The merge found a mistake of mine, and it is mended.** With the new world shader `matter/ground` and `matter/thin_ground` failed: water lay 1.4 cm deep in the floor of a basin, and 8 of 168 bits went through a wall of 6.25 cm. The same in every run.
+  - The cause: `land.comp` asks the world for places one cell outside of a brick too, so also for (-1, -1). With exactly these numbers WS3's code marks "no column asked yet". So one of the 121 columns of every brick was never calculated.
+  - It was there since `land.comp` exists. The compiler of the PC happened to fill in the right value until now. A phone need not do that.
+  - `land.comp` is not in the base and not in the plain build. So no app that Philipi has is touched by it.
+  - Now `land.comp` sets another mark. Both tests give the same numbers as before the merge: every drop held down to 1.6 cm; 482 bits run out of the basin, by the formula 520.
+- **`land.comp` also had to follow the new world shader:** `#define WORLD_GROUP 64`, and the edits come in ready portions (`world_more()`). WS3 has nothing to do for it.
+
+**What goes in with this landing**
+
+| | Files |
+| --- | --- |
+| The closed holes for the phone, and the time cuts | `shaders/matter`, `src/matter` |
+| The self-test of single operations (`chip`, `chips`), and `crowd` | `src/matter/chip.goose`, `shaders/matter/chip.comp`, `tests/matter` |
+| The page names the operation that differs. It is WS1's file; the owner said that the page lands with this. One commit of its own (`b09a4a0e`) | `src/main/check.goose` |
+| What is poured finds the ground of the real world, sand and gravel sink in water, the heap under water, thin walls hold | `land.goose`, `land.comp`, `bricks.comp`, `step.comp`; tests `ground`, `grains`, `heap`, `thin_ground`, `near` |
+
+**For whoever lands it**
+
+- **Matter saves become number 7.** Older ones do not load (6 is in the base).
+- The known sums of the check stay as they are.
+- `version.txt` still says 0.0.30 here. The landing gives the next number.
+- WS8's save repair (`ab3fda7a`) is in the base already. The merge has it once. Nothing to apply.
+- WS6 lands before. A dry merge of this branch with WS6's `1bb5604fe`: only `images/INDEX.md` conflicts, and that is WS6 against the base, not this branch. Keep the lines of both.
+- Still to be applied by others, both fit 0.0.30: `ws4-for-ws3-loose.patch` (WS3: `others` and `edits_on`; they are not in 0.0.30) and `ws4-for-ws8-carry.patch` (WS8: the player's hand). `ws8-when-ws4-lands.patch` does not fit any more: `tests/session/toy/matter/matter.goose:36`. That is for WS8.
+
+**For WS3, one line, not urgent:** `w_last_at = vec2(-1.0)` in `edits.glsl` (889 and 893) is a real place for whoever asks beside the frame. `vec2(-1.0e9)` could never be one. Your own shaders ask only from 0 to 8, as the head of the file says, so nothing is wrong there today.
 
 ### Tests (turn of 12:28)
 
@@ -82,8 +113,6 @@ git fetch -q origin freebuff/c1ef8826e8a8e14ed3423a11 && git show FETCH_HEAD:doc
 - **In it:** the closed holes, the time cuts, the self-test, the page and their tests. Nothing else of this branch. The save number stays 6.
 - **Without it** the plain build has the solver of 0.0.28: the three sums will be wrong again, and the page cannot name the operation.
 - **Built with it:** the app itself (`scripts/build_android.py --try`, 10,956,996 bytes, only a trial). WS6 makes the real one. The tests on the PC are still running.
-
-**When this branch lands:** the base is at 0.0.29 and has WS8's save repair already (`ab3fda7a`): do not apply it a second time. A trial merge had no conflicts. It was not built or tested.
 
 **Open, small:** in `matter/near` the number of changed bricks came out as 241 in some runs and 242 in others. The matter at the end is the same to the last bit. Cause not known. Left for later, as the owner said.
 
