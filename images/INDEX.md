@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744468-20261224-0531-render-game-world-on-phone-6-seconds-after-start.png`](4744468-20261224-0531-render-game-world-on-phone-6-seconds-after-start.png): Virtual phone, page stood for 6 s, then Start: the land is there in the first shot, 6.4 s after the tap; the start page is still fading out (the label below is Android's). The hills come from WS2's data layer, which is not in the base yet
 - [`4744470-20261224-0529-render-game-world-on-pc-6-seconds-after-start.png`](4744470-20261224-0529-render-game-world-on-pc-6-seconds-after-start.png): PC without a graphics chip, first shot with land, 6.2 s after the tap on Start (4.7 s in the other run; shaders already stored). The hills come from WS2's data layer, which is not in the base yet
 - [`4744470-20261224-0529-render-start-page-on-pc-without-land.png`](4744470-20261224-0529-render-start-page-on-pc-without-land.png): PC without a graphics chip, 1 s after the buttons came: the start page is not black any more, the test cubes stand behind it
 - [`4744472-20261224-0527-render-game-world-on-phone-8-seconds-after-start.png`](4744472-20261224-0527-render-game-world-on-phone-8-seconds-after-start.png): Virtual phone, 8.3 s after the tap on Start (shaders already stored): the land is there, the start page is still fading out. the hills come from WS2's data layer, which is not in the base yet
