@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 11:00 UTC. The owner said: **do not land** until they give the word. WS4 has landed (v0.0.28, `c58c7d9`, with `cc8ef49` in it), so the order is now WS6, then WS3.
+Updated: 2026-12-24 11:13 UTC. The owner said: **do not land** until they give the word. WS4 has landed (v0.0.28, `c58c7d9`, with `cc8ef49` in it), so the order is now WS6, then WS3.
 
 **State: ready to land on the word, after WS6.** The base **v0.0.28 (`c58c7d9`) is merged in** (`f6c2ced`, no conflict). **38 of 38 world tests passed** on it (10:04 to 10:13, 559 s). The tests of the other packages did not run; a landing runs them all.
 `src/world/pages.goose` now has the first look exactly as the newest WS6 has it (`62d4c2e`: 192 small pieces, spread over frames, short ones handed over together) and the repair after a crash (`renewed`). When both meet, take the file of this branch. The 38 of 38 ran before that last take-over; after it the 12 world tests that draw the land ran again (10:42 to 10:47): **12 of 12 passed** (`flush live look lost memory moved pages pages_edits regions sharp thin view`).
@@ -198,7 +198,8 @@ Measured with `6b2cfc9` + this branch on the slow virtual phone (one core), limi
 **The cause** is in `keep_pace` of `src/world/pages.goose` (new since `ab4d694`): short pieces are handed over together, and how many is guessed from the time of the last ones. At the end of a round nothing is left to make, so the pieces take 0 ms. Then the number goes 1, 4, 16, 64, and 48 pieces go to the chip as **one**. In the middle of them the next round begins, with full work.
 From the log of world 5: `pieces 1 next 16 together 16 chip 0 ms`, then `next 64 together 48 chip 0 ms`, then 1174 ms, then lost. A line for world 6 reads the same.
 **The smallest cure until the better one is ready:** `let HAND_MS: f32 = 60.0;` cannot help, because the guess is wrong, not the number. In `look_around` never more than 4 together: in `keep_pace` `pages.together = fitting(HAND_MS / one, pages.together, 48);` becomes `… , 4);` (not measured yet).
-**The better one, being measured now:** the chip counts the work of a hand-over itself (`plan.comp`) and stops at a limit. It also asks again as soon as nothing is left, so no empty pieces are made. That is all in WS3's folders.
+**The better one, being measured now:** the chip counts the work of a hand-over itself (`plan.comp`) and stops at a limit. It also asks again as soon as nothing is left, so no empty pieces are made. And the first look is as wide as the real picture: before, it was 2.2 times as wide as high, and on a phone held upright most of the land was made for places outside the screen. All of that is in WS3's folders.
+First run (world 7, one core, 11:11): real picture on the screen after **29.5 s** (`e6cb773`: 54.1 s; in one piece: 35.2 s), longest piece 0.59 s. The table of settings follows.
 
 ### The same crash on the virtual phone, and what keeps it away (2026-12-24, from 10:03)
 
