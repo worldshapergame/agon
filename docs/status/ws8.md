@@ -4,7 +4,7 @@
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
-- **Rules of the owner since 23:30:** commit and push every 20 minutes; after 80 minutes stop and write the report; **do not merge into `freebuff-base`** (0.0.16 was landed before that)
+- **Rules of the owner since 23:30:** commit and push every 20 minutes; after 80 minutes stop and write the report; landing into `freebuff-base` needs their yes. **They said yes for this branch on 24 December, 02:43**, once `app/check` passes on the newest base: it did on 0.0.19 (75 s, `app/shell` 34 s)
 - **Numbers now** (each from a run between 01:35 and 02:45 on 24 December, on 4 cores, debug build, with base 0.0.18 merged into this branch; *joined copy* is a trial copy of the
   game made of everybody's newest branches: 14 real packages)
 
