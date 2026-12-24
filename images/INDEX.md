@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744176-20261224-1023-repaired-0028-opens-a-world-of-0027.png`](4744176-20261224-1023-repaired-0028-opens-a-world-of-0027.png): The merged 0.0.28 with the repair of WS8 (07182ec, not landed), on Linux: Continue is there again for a world that 0.0.27 saved, and the world has all 50 holes.
 - [`4744184-20261224-1015-merged-0028-does-not-open-worlds-of-0027.png`](4744184-20261224-1015-merged-0028-does-not-open-worlds-of-0027.png): The virtual phone, updated as a player does it. Left: 0.0.27 with its World 1. Middle: after the update to the landed APK 0.0.28 the start page says 'World 1 cannot be opened' and has no Continue. Right: the world is still in the list. An untouched world.
 - [`4744201-20261224-0958-landed-0027-what-the-game-says-when-joining-fails.png`](4744201-20261224-0958-landed-0027-what-the-game-says-when-joining-fails.png): Exactly 0.0.27, what a player reads when joining fails. After 3 s: looking for the world. After 15 s: nobody answers there. Right: an address with a typing mistake.
 - [`4744202-20261224-0957-landed-0027-a-computer-joins-a-phone.png`](4744202-20261224-0957-landed-0027-a-computer-joins-a-phone.png): Exactly 0.0.27: a window on this computer joins the world of the virtual Android 11 phone (the landed APK), by address, through a bridge because the virtual phone's router lets nothing in. The question at the door on both, then both lists after 30 s.

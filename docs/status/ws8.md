@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 10:05 UTC)
+## Handover (read this first; refreshed 2026-12-24, 10:24 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.27** (`d254057`, 24 December, 07:03, with the owner's yes, nobody else in the lane): everything of WS8 up to 06:46, on top of 0.0.26 (`6981ac3`, WS1). Its parent `e222a34` is the commit that was
@@ -26,6 +26,7 @@
   | **0.0.28**, merged into this branch: line `home`, both games as above | `f30763a` | in 0.43 and 0.35; edits 0.14 and 0.13, longest 0.23; settled after 0.20 and 0.16 | pass: 25 and 25 in both, saved and opened again |
   | **0.0.28**, the landed APK on the virtual phone, fresh: icon to start page, tap to world, tap to *Play together* | `124aa8e` | 3.0 / 1.4 / 0.6, second start 3.4 / 1.1 / 0.6 | pass. One run each, by another script than for 0.0.27, so no comparison |
   | **0.0.28** opens a world that 0.0.27 saved | `f30763a` | | **fail:** `World 1 cannot be opened`, see below |
+  | … with the repair of this branch, two worlds | `07182ec` | | pass: 50 of 50 holes |
   | The phone joins the computer, three times | `124aa8e` | in 0.17, 0.17, 0.26 | pass |
   | … once more, in the first minute in which this Android had a network | | **in 7.29** | **slow.** The game drew nothing for 12 s: between `1798105380.292 agon: Cancel` and `1798105392.220 agon: buttons:` no line. In these seconds the log is full of Google's own programs that update themselves. Not in three further runs. That Google's programs were the cause is likely, not proven |
   | The computer joins the phone, by address, three times | `124aa8e` | in 1.33 and 0.94 at most, the tap of the phone included; the first run had no usable time | pass, but only over a bridge, see the next line |
@@ -44,7 +45,10 @@
   `images/4744184-20261224-1015-merged-0028-does-not-open-worlds-of-0027.png`
   - Why: up to 0.0.27 `matter::write` wrote nothing, so the part for matter in the file is empty. Since 0.0.28 `matter::read` calls an empty part damaged, and `load_state` in `src/session/save.goose` then refuses everything. No
     matter gets lost by opening such a world, because there never was any in it
-  - Repair: one condition in that line, on this branch, **not in the base**. An empty part means "no matter". (Being built and tested at 10:16)
+  - Repair: one condition in that line, on this branch, **not in the base**. An empty part means "no matter". Commit `07182ec`. Tested on the merged 0.0.28: both old worlds have *Continue* again
+    and open, the one with 50 holes has all 50; `session/save` has a new case that fails without the repair and passes with it; `session/file` and `session/hostile` pass. The whole suite did not run, and the APK with the repair was not
+    built. `images/4744176-20261224-1023-repaired-0028-opens-a-world-of-0027.png`
+  - **Everybody who lands before WS8 lands a game that refuses the old worlds.** `git cherry-pick 07182ec` brings the repair alone: it changes one line of the game and two files of its test, and fits on `c58c7d9`
 - **The base 0.0.28 (`c58c7d9`, WS4) is merged in here:** `f30763a`, no conflict. Only this note, pictures and `tests/net/{lan,windows}.py` differ from the base. WS4 touched no file of WS8. What it changes for playing together:
   - the materials have names now, so a mod can build with "iron"; a hand can take a loose block (patch `ws4-for-ws8-carry.patch`)
   - matter in a saved world has number 6; matter with another number is refused as a whole (`src/matter/saves.goose`, `src/session/save.goose` line 500)
