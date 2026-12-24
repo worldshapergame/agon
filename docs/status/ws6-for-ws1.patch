@@ -1,0 +1,78 @@
+--- a/native/vk/vk_pipeline.c	2026-12-24 06:06:55.559988190 +0000
++++ b/native/vk/vk_pipeline.c	2026-12-24 06:06:55.567420451 +0000
+@@ -113,9 +113,22 @@
+     free(p->code[0]); free(p->code[1]); free(p);
+ }
+ 
++static void cache_path(char *path, size_t room) { SDL_snprintf(path, room, "%scache/pipelines.bin", files_folder()); }
++// Writes the store of finished shaders. Only one thread at a time: the one in the background, or the program's when that one has ended.
++static void cache_keep(void) {
++    size_t bytes = 0;
++    if (!cache || !cache_grew || !files_folder()[0] || vkGetPipelineCacheData(vk.device, cache, &bytes, NULL) < 0 || !bytes) return;
++    void *data = malloc(bytes);
++    char path[1024];
++    cache_path(path, sizeof path);
++    if (data && vkGetPipelineCacheData(vk.device, cache, &bytes, data) >= 0 && files_save(path, data, bytes)) cache_grew = false;
++    free(data);
++}
++
+ static int SDLCALL work(void *nothing) {
+     (void)nothing;
+-    SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_LOW);
++    Uint64 kept = SDL_GetTicks(), began = 0;
++    int made = 0;
+     SDL_LockMutex(mutex);
+     for (;;) {
+         while (!first && !ending) SDL_WaitCondition(changed, mutex);
+@@ -123,13 +136,26 @@
+         Pipeline *p = working = first;
+         first = p->next;
+         SDL_UnlockMutex(mutex);
++        Uint64 from = SDL_GetTicks();
++        if (!made++) began = from;
+         bool fine = make(p);
++        Uint64 now = SDL_GetTicks();
++        if (now - from >= 500) host_logf(1, "shader %s: made in %d ms", p->name, (int)(now - from));
+         SDL_LockMutex(mutex);
+         cache_grew = true;
+         working = NULL;
+         if (p->dropped) really_free(p);
+         else SDL_SetAtomicInt(&p->state, fine ? 1 : 2);
+         SDL_BroadcastCondition(changed);
++        // Android ends an app without telling it: what is only written at the end is never written there, and each start makes all shaders anew.
++        bool last = !first;
++        if (last || now - kept > 5000) {
++            SDL_UnlockMutex(mutex);
++            cache_keep();
++            kept = SDL_GetTicks();
++            if (last) { host_logf(1, "%d shaders made in %d ms, stored in %d ms", made, (int)(now - began), (int)(kept - now)); made = 0; }
++            SDL_LockMutex(mutex);
++        }
+     }
+     SDL_UnlockMutex(mutex);
+     return 0;
+@@ -409,8 +435,6 @@
+ 
+ // ── Start and end ───────────────────────────────────────────────────────────────────────
+ 
+-static void cache_path(char *path, size_t room) { SDL_snprintf(path, room, "%scache/pipelines.bin", files_folder()); }
+-
+ bool pipelines_open(void) {
+     size_t bytes = 0;
+     void *old = NULL;
+@@ -444,14 +468,7 @@
+ }
+ 
+ void pipelines_close(void) {
+-    size_t bytes = 0;
+-    if (cache && cache_grew && files_folder()[0] && vkGetPipelineCacheData(vk.device, cache, &bytes, NULL) >= 0 && bytes) {
+-        void *data = malloc(bytes);
+-        char path[1024];
+-        cache_path(path, sizeof path);
+-        if (data && vkGetPipelineCacheData(vk.device, cache, &bytes, data) >= 0) files_save(path, data, bytes);
+-        free(data);
+-    }
++    cache_keep();
+     if (cache) vkDestroyPipelineCache(vk.device, cache, NULL);
+     cache = VK_NULL_HANDLE;
+ }

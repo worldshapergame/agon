@@ -25,8 +25,6 @@ let OWN_LOOKS: u32 = 3840;                             // from here on numbers o
 fn dress(r: Renderer&, w: world::World&, m: const matter::Matter&, d: const data::Store&) {
     var names: u8[..48][>..] = [];
     world::materials(w, names);
-    var grounds: data::Row<Ground>[>..] = [];
-    data::table(d, "light/ground", grounds);
     var recipes: data::Row<matter::MaterialRecipe>[>..] = [];
     data::table(d, "matter", recipes);
     r.grounds.clear();
@@ -39,7 +37,7 @@ fn dress(r: Renderer&, w: world::World&, m: const matter::Matter&, d: const data
         world::material(w, name, number);
         var k = look_matt(float3 { 0.5, 0.5, 0.5 });                          // nobody says how it looks: grey
         for &row in recipes { if row.name == name { k = look_of(row.value);  if !is_known && is_clear(row.value) { clear.push(number); } } }
-        for &row in grounds { if row.name == name { k = look_given(row.value); } }
+        for &row in r.given { if row.name == name { k = look_given(row.value); } }
         r.grounds.push(Dressed { number: number, look: k });
     }
     people_looks(r.grounds);

@@ -73,6 +73,7 @@ root struct Renderer {
     look_list: Look[>..] = [], looks_changed: bool = true,      // by recipe number; a test without recipes fills it itself
     recipes: matter::MaterialRecipe[>..] = [],                 // what the looks were made of
     people: People = People { .. },                            // the bodies of the other players (people.goose)
+    given: data::Row<Ground>[>..] = [],                        // light/ground.json: what light does with a ground, by its name
     grounds: Dressed[>..] = [],                                // the materials of the land, with numbers and looks of their own (land.goose)
     early: Early = Early { .. },                               // the picture that the processor draws until all shaders are made (early.goose)
 }
@@ -207,6 +208,7 @@ fn reload(r: Renderer&, d: const data::Store&) {
     read_light(d, "eye", r.sight);
     read_light(d, "look", r.look);
     read_light(d, "quality", r.quality);
+    data::table(d, "light/ground", r.given);                   // (here and not in `dress`: scripts/check_moddable.py looks at what `reload` reads)
     r.air_made = false;
     r.sky_made = false;
     r.cube_for = [0.0; 4];
