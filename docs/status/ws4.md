@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24, 12:25 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
+Updated: 2026-12-24, 12:28 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
 
 ### A real phone has run it: Adreno 810 (24 December)
 
@@ -48,7 +48,7 @@ The small scene (3,974 particles here, 6 steps), reads counted in the running so
 
 **Open, small:** in `matter/near` the number of changed bricks came out as 241 in some runs and 242 in others. The matter at the end is the same to the last bit. Cause not known. Left for later, as the owner said.
 
-**Tests of the final code: 17 of the 42 matter tests ran, all passed:** `chip`, `chips`, `cloth`, `cost`, `feel`, `fire`, `float`, `grains`, `hold`, `near`, `push`, `reference`, `rest`, `sizes`, `state`, `thin_ground`, `water`. `state` first went over its limit of 300 s, because the machine also built the whole game at that time; alone it passed in 113 s, and all it compares was equal in both runs. **The other matter tests and the whole suite did not run on this code.** That has to come before a landing: `python3 scripts/test.py`, about 30 minutes.
+**Tests of the final code: 26 of the 42 matter tests ran, all passed:** `brush`, `chip`, `chips`, `cloth`, `cost`, `drop`, `feel`, `fire`, `float`, `grains`, `ground`, `hold`, `hop`, `near`, `push`, `reference`, `rest`, `rules`, `sand`, `sizes`, `solids`, `stack`, `state`, `thin_ground`, `wake`, `water`. `state` first went over its limit of 300 s, because the machine also built the whole game at that time; alone it passed in 113 s, and all it compares was equal in both runs. **The other matter tests and the whole suite did not run on this code.** That has to come before a landing: `python3 scripts/test.py`, about 30 minutes.
 
 ### Before that (turn of 10:30)
 
