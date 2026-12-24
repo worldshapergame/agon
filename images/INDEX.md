@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744796-20261224-0003-light-landscape-beside-exact.png`](4744796-20261224-0003-light-landscape-beside-exact.png): WS3's landscape from 60 m: the exact picture above, Agon's below. Agon's light is 0.989 of it; the slope on the right and deep hollows are too dark
 - [`4744845-20261223-2314-light-water-moving-beside-truth.png`](4744845-20261223-2314-light-water-moving-beside-truth.png): Moving water after 1.6 s: the exact picture above, Agon's below. Mirrored wall with clean edges, floor in the shade in its true colours
 - [`4744891-20261223-2228-together-door.png`](4744891-20261223-2228-together-door.png): The host is asked at the top of its screen whether somebody may come in; both screens show the same number; in a trial copy of the game (docs/status/ws8-for-ws1.patch), two windows on one computer, drawn with WS1's stand-in for ui
 - [`4744891-20261223-2228-together-guest-wide.png`](4744891-20261223-2228-together-guest-wide.png): The same world as the guest sees it, in a wide window: who is here, and Leave; in a trial copy of the game (docs/status/ws8-for-ws1.patch), two windows on one computer, drawn with WS1's stand-in for ui
