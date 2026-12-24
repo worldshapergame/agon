@@ -2,12 +2,47 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 05:02 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
-**Not in `freebuff-base` yet: the owner asked to wait until the sea is finished.**
+Updated: 2026-12-24 @TIME@ UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
+**Not in `freebuff-base` yet. The owner's order: WS1, then WS8, then WS4, then WS6. WS4 lands only when the owner sends the word.** What has to be done then: "Landing", below.
 
-**The number of saved matter is now 5** (`SAVE_VERSION` in `src/matter/saves.goose`; 4 in the turn before): it also holds which bits belong to one piece. Older saves of matter do not load: `read` refuses them. The other workstreams have to know this.
+**New in this turn (2026-12-24, 05:03 to 06:00), first what WS6 asked for**
 
-**The exact numbers.** All from real runs, unless it says "calculated".
+| What | How to use it | Real run |
+| --- | --- | --- |
+| **`grass`, `gravel`, `snow`**, each a material with its own number: 24 materials now | `matter::find(m, "grass")` gives the number. Ask by name; the numbers follow the files and may move when a mod adds something | gravel stands steeper than sand (spread 19.4 cm against 19.8, cones of 38 and 34 degrees). Turf holds together and burns from 280 °C on; it leaves soil. Snow keeps its shape, and melts into water |
+| **Number 0 is no material any more** | 0 is air for the world (WS3 asked for this; granite had it before). Real materials begin at 1 | `materials` |
+| **Water, ice and glass are `clear`, with real figures** | `ior` (1.335, 1.311, 1.5255), `roughness`, `absorption` at the eight wavelengths of WS6. `matter::lets_light(recipe)` answers with the same rule as WS6's `is_clear` | `clear` |
+| **How see-through, for any object** | `matter::see_through(recipe, share, saturation)`: share 1 is crystal, 0.5 milky, 0 closed; saturation 1 is its full color, 0 colorless. For one object alone: `matter::recipe_new(m, recipe, name)` makes a number of its own, and a brush (`BrushKind.Turn`) gives it to the object. It keeps its shape and its cracks | red granite as crystal lets all of the red through 25 cm and 2 % of the blue. A lamp behind a granite block: 0.0 lux; the same block made see-through: 8.84 lux; no block at all: 8.84 |
+| **`matter::sun_way(m, tick)`** | WS6 can call it and drop its own copy. Same rule | 33 numbers of WS6's own test, difference 0.0 |
+
+**Found and mended on the way**
+
+| Fault | Now |
+| --- | --- |
+| **Every solid board one bit thick (3 cm) flew apart in the air by itself**, iron at 15 m/s, within nine ticks. Old, not from the last turn; no test had anything so thin. One step holds less push across a layer without neighbours: an error grew by 1.55 with every step | whole after a second in the air, to the last digit; they lie at 1.57 to 1.62 cm (right 1.56). New test `thin`. In a layer that thin a solid pushes with 0.6 of its stiffness (`thinned` in `particle.glsl`), so a board of 3 cm bends more easily than it should |
+| **Snow and ice could stay at 0 °C for ever.** Temperature is kept in steps of 1/256 K, and while something melts small heat was rounded away | it is rounded fairly, by chance from place and time, the same on every device. Snow that gets 170 K worth of heat ends as water of 279.4 K (by hand 279.2) |
+| A heat brush did not pay for melting | it does |
+| A brush that only changes the look made a block sink by 0.3 cm | 0.0 |
+
+**Glass that falls flat: the floor with bumps does not help. My old result stays, and the bumps are not in the code.** Real runs, glass block of 25 cm, 512 bits:
+
+| Floor | flat, 0.2 to 0.8 m | flat, 1 m | on an edge, 0.25 m (at most 51) | side effect |
+| --- | --- | --- | --- | --- |
+| flat, as before | 0 | 0 | 16 | |
+| every fifth place stops it a step earlier | 0 | 0 | 16 | none |
+| one place in 16, four times earlier | 0 | 0 | 16 | none |
+| every fifth place, bumps of about 2 cm | 0 or 1 | 7 | 16 | blocks float 2.3 cm up; ice from 0.25 m cracks |
+| one place in 16, bumps of about 1 cm | 0 | 3 | 24 | blocks float 1 cm up; ice from 0.25 m cracks |
+
+Why: at 3.8 m/s a block moves 1.06 cm in one step. Real bumps, below a millimetre, are gone within a tenth of a step; bumps that are high enough to count lift everything. And a cube of 25 cm cannot bend over them.
+**A pane does break now:** glass of 50 x 50 x 3 cm that falls flat holds from 0.75 m and breaks from 1 m (256 of 256 bits), granite from 1 m, ice from 0.75 m; a wood board holds from 3 m. That is where a flat fall breaks glass in a house.
+Whether a solid cube of 39 kg that lands perfectly flat on perfectly flat stone must break from 0.75 m is open: by hand the blow is 26 to 52 MPa of pressure and about a quarter of that as pull to the sides, below the 45 MPa that glass bears.
+
+**Landing.** @LAND@
+
+**The number of saved matter is now 5** (`SAVE_VERSION` in `src/matter/saves.goose`; 4 before; unchanged in this turn: a save brings its own materials along): it also holds which bits belong to one piece. Older saves of matter do not load: `read` refuses them. The other workstreams have to know this.
+
+**The exact numbers of the turn before** (03:00 to 05:02). All from real runs, unless it says "calculated".
 
 | What | before | now | right would be |
 | --- | --- | --- | --- |
@@ -51,7 +86,7 @@ So neither is worth its price as it is. **Five steps is the one that gains.** It
 | `materials`, the number `flow` | 0 to 1 | the same for liquids; -2.6 to 4 for solids | no limit of nature: the number got a second meaning, how a solid springs |
 | `sea`, run-up | 31.5 to 34.7 m | the same | the test now names the real figure, 33 m, where it comes from, and the owner's decision |
 
-- **Done:** the whole solver, the sea (piece a), rest (piece b), 21 base materials, 28 tests, all in one full run (table below). The nine known numbers are new
+- **Done:** the whole solver, the sea (piece a), rest (piece b), 24 base materials, 31 tests, all in one full run (table below). The nine known numbers are new
   and equal on lavapipe and SwiftShader (run again after the last change of a result). Heat 60 times faster is `heat_speed` in WS8's `mods/agon.base/rules/world.json`; there is only one
   `world` item now. `matter::reload` reads it, and the materials, as soon as WS2's data layer is in the base; until then the same values stand in `matter::Rules`
 - **Rest: matter that does not move costs nothing** (`shaders/matter/rest.glsl`, `rest.comp`; how it works: `docs/plans/ws4-sea-and-rest.md` §2).
@@ -236,7 +271,7 @@ So neither is worth its price as it is. **Five steps is the one that gains.** It
   "held"; a sum of heat that ran over where a wave hits a wall, so that cold water boiled there (`docs/plans/ws4-sea-and-rest.md`, "Learned")
 - **Changed in tests:** `wet` measures how much the wood cools after the water came (253 K in 5 s), no longer the temperature at the end: without false walls
   the fire burns hotter before (849 instead of 761 K). The scene "as much as surely fits on a phone" has 3,800 particles instead of 4,000
-- **All 28 tests run in one go** (`python3 scripts/test.py --show matter`), no special cases. `cost` is in it too: its small scene was cut
+- **All 31 tests run in one go** (`python3 scripts/test.py --show matter`), no special cases. `cost` is in it too: its small scene was cut
   on purpose from 4,000 to 3,812 particles; its worst tick is 0.914 ms, limit 1.5. This number is counted work, not a stopwatch: a busy machine cannot change it
 - **`water` measured wrongly:** it took the mean of the highest drop of every column, so a few drops that lay on the rim, 40 cm higher, lifted "the surface". Now the
   column in the middle counts, and the right height follows from the water that is really left in the basin (31.6 cm; it stands at 33.7). The limit is 2.5 cm now, it was 2:
@@ -254,7 +289,7 @@ So neither is worth its price as it is. **Five steps is the one that gains.** It
 | **Water spills over a low edge too slowly:** 77 drops in 4 s, 202 with the older solver; it stands at 35.8 cm behind an edge of 31 (35.1 before) | **A little:** a full basin stands a finger above its rim |
 | The bay sinks up to 29 cm for some seconds while a large ditch fills | **Yes, for some seconds,** as a dip near the ditch. In nature there is one too, but smaller |
 | **A block on a block** lies on it now. Under a block that lies across two others 2.7 to 2.95 cm instead of 3.1 | **No** |
-| Glass that lands perfectly flat from a table stays whole | **Yes:** blocks that stand straight also fall straight |
+| A glass cube that lands perfectly flat from a table stays whole. A pane breaks from 1 m | **A little** |
 
 - **Not done:** a picture of the sea in the game (WS6 does not draw particles yet); a real phone; an ARM processor
 
@@ -311,7 +346,7 @@ python3 scripts/build_android.py --try       # build/Agon-try.apk
 ```
 git fetch https://github.com/worldshapergame/agon freebuff/c1ef8826e8a8e14ed3423a11 && git merge FETCH_HEAD
 python3 scripts/test.py --show matter/rest matter/sea matter/water                      # 40 to 60 s each
-python3 scripts/test.py --show matter                                                   # all of matter: 28 tests, 5 to 9 minutes
+python3 scripts/test.py --show matter                                                   # all of matter: 31 tests, 5 to 9 minutes
 python3 scripts/land.py                                                                 # only when the owner wants it in freebuff-base
 ```
 
@@ -340,7 +375,7 @@ Software graphics chip (lavapipe); the milliseconds are real, but of this machin
 | `water` | basin of 25 cm; + half; low edge; block built in | surface 24.6 cm; 37.3 (right: 37.5), drops up to 101 cm; spills, 35.1 cm stay behind an edge of 31; 33.7 (right: 31.6) | 67 |
 | `rest` | still life and calm bay, before and after; water behind a wall that is taken away, a stone that falls beside sand, three times | everything skipped, table above; the same hashes in every tenth tick, whether asleep, only held, or in another order; the stone wakes only the water, 2,752 particles beside it sleep on | 0.1 |
 | `wake` | an eye that moves along two sizes of cells; a wave into a sleeping bay | cells change their size and sleep again, 0 units of mass lost; the wave needs 89 ticks to the cliff, 94 if nothing may rest, 0.59 and 0.62 m high | 44 |
-| `materials` | the 21 files; reload; one block of each | see piece 4 | |
+| `materials` | the 24 materials; number 0 is empty; reload; one block of each | see piece 4 | |
 | `cloth` | cloth on two corners, ropes with 4 and 527 kg, iron thrown at a cloth; cloth and rope come to rest, iron wakes them, a twin world that may not rest | hangs, holds, tears; everything rests from 4 s on; no hash differs | 12.8, at rest 0.38 |
 | `probe` | what `probe` says about falling sand, deep water, a warm stone, ground, matter at rest; again in another order and from a saved world | −4.406 m/s (right −4.4145), 8,132 Pa at 90 cm, 398.2 K; 25,704 cells the same | |
 | `light` | sensors in the open, below a plate, in a pit, in a cave with a glowing stone; morning, noon, night; lamps in the open and in closed rooms, walls in the sun; saved and read; another order; 1, 8 and 32 sensors by the clock | noon 115,395 lux, night 0; glow 236 and 246 lux by hand 230 to 370; the same to the last bit; each sensor gets its turn | one sensor 0.20, 32 sensors 2.1 |
@@ -349,6 +384,9 @@ Software graphics chip (lavapipe); the milliseconds are real, but of this machin
 | `stack` | a block falls on a block, four pairs; one pair that starts in contact | 3.08 to 3.16 cm between the layers (right 3.125); still after 0.4 to 1.1 s, iron on granite 2.2 s; 0 cracked | |
 | `slide` | six solids pushed along the ground at 2 m/s | iron 35.2 cm (textbook 35.3), ice 2.34 m (2.33); granite tips | |
 | `strength` (new) | glass, wood, granite, ice, iron from 0.25 to 15 m, flat and on an edge | table above | |
+| `thin` (new) | boards one bit thick of seven materials, a second in the air; glass, wood, granite, ice, iron flat from 5 cm to 3 m | nothing happens in the air; glass and granite whole from 0.25 m, in pieces from 2 m; wood whole from 3 m | |
+| `land` (new) | snow in a basin gets heat from a brush; turf on a glowing stone; heaps of gravel and sand | all 512 bits of snow are water, mass exact, 279.4 K (by hand 279.2), 8.0 cm deep (right 7.5); 59 bits of turf are soil after 15 s; gravel steeper than sand | |
+| `clear` (new) | the sun of WS6; see-through granite, iron, wood, rubber, snow; a lamp behind a block before and after | see the first table | |
 | `drop` | a few drops of water on a slope of 1 in 5, at a wall, between two | they run down, none ever climbs, none gets stuck | |
 | `brush` | all seven brushes | see piece 4 | |
 | `state` | saved and read in six scenes, one of them a cloth | every tick equal; 40 of 40 damaged files refused | |
@@ -422,6 +460,9 @@ of a cell each fetch the same entries again. The new way still cannot replace a 
   `law.glsl` already work for a bond, `law_bond` will only wrap them
 - **WS5:** a lamp built from parts hands its light over with `matter::lamp_set` (place, lumen, direction, width of its cone), again in every tick in which it moves, and `matter::lamp_remove` when it is gone. A hot lamp warms
   nothing by that. Light sensors read `Sensing.Light`, in 1/256 lux; each gets a new value every 16 to 32 ticks, and a new sensor has none until its first turn
+- **WS6:** `grass`, `gravel`, `snow`, `clear`, `see_through` and `sun_way` are ready, see the first table of this page. After WS4 has landed, `render::sun_of_day` can become `matter::sun_way(m, m.now)`
+- **WS3:** number 0 is empty, as you asked. `grass`, `gravel` and `snow` have the names of your covers
+- **WS1:** `src/main/check.goose`, function `stuff_new`: `stuff.gravity = 9.81;` has to become `stuff.rules = matter::Rules { .. };` when WS4 lands. Gravity is one of the rules now
 - **WS6:** solids made of particles lie on the ground and on each other without a gap, if the surface is drawn 1.56 cm (a quarter of a cell) in front of the outermost bits. The note about a slit of 6 cm between two blocks is void
 - **Whoever joins world and matter:** `rules/world.json` says `"sea_level": "0 m"` and means the water level of the terrain. `matter::Rules` takes it as a height in the world. Somebody has to convert it
 - **WS2:** `reload` asks the data layer for `matter` and for `rules/world`
