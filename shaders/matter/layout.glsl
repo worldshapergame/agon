@@ -49,7 +49,7 @@ const int ALONE = BRICKS * 640;
 layout(std430, binding = AT_MATTER + 5) buffer Bricks { uvec4 brick[]; };
 // 6: per cell two values: up to three walls and what they are made of
 layout(std430, binding = AT_MATTER + 6) buffer Walls { uvec4 wall[]; };
-// Behind them, per brick: the ground of the world at the 729 corners of its cells (land.comp): distance in 1/65536 cell << 12 | recipe
+// Behind them, per brick: the ground of the world at the 1331 corners of its cells and of those one cell around it (land.comp): distance in 1/65536 cell << 12 | recipe
 const int LAND = BRICKS * 1024, LAND_ROWS = 333;
 // 7: counters, sizes of the next passes, lists and tables of whole numbers
 layout(std430, binding = AT_MATTER + 7) buffer Work { uint work[]; };

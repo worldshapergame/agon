@@ -1,0 +1,145 @@
+--- a/src/world/world.goose
++++ b/src/world/world.goose
+@@ -160,7 +160,7 @@
+ fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool { let ok = unpack_piece(w, id, p, content);  other_form(w, id);  stir_piece(w, id);  return ok; }   // [session] content: what piece_file wrote, or nothing; false: damaged, nothing has changed
+ fn set_piece(w: World&, id: core::PieceId, p: const Piece&) { if lying(w, id) >= 0 && w.pieces[lying(w, id)].there { stir_piece(w, id);  lay_piece(w, id, p);  stir_piece(w, id); } }     // [session]
+ fn remove_piece(w: World&, id: core::PieceId) { stir_piece(w, id);  take_piece(w, id); }                   // [session] its edits stay with its number: when it comes back they are there again
+-fn fall(w: World&, out: core::PieceId[>..]&, hands: const Hand[:]) { fall_all(w, out, hands); }          // [session] once per tick while time goes on: loose pieces fall, hands carry; out: which lie somewhere else now
++fn fall(w: World&, out: core::PieceId[>..]&, hands: const Hand[:], others: const core::PieceId[:]) { fall_all(w, out, hands, others); }          // [session] once per tick while time goes on: loose pieces fall, hands carry; out: which lie somewhere else now
+ fn changed(w: const World&) -> const Change[:] { return nothing_change; }                  // since begin_tick: matter wakes there
+ 
+ fn edit(w: const World&, id: core::EditId) -> Edit, bool { return edit_of(w, id); }            fn piece(w: const World&, id: core::PieceId) -> Piece, bool { let i = lying(w, id); return if i >= 0 { w.pieces[i].p } else { Piece { .. } }, i >= 0 && w.pieces[i].there; }
+@@ -199,3 +199,10 @@
+ fn liquid_recipes(w: World&, which: const u32[:]) { w.liquids.clear(); w.liquids.append(which); }          // which recipes nobody can stand on: the same on every device
+ fn statistics(w: const World&) -> Statistics { return pages.done; }
+ struct Statistics { pages: i32 = 0, asked: i32 = 0, baked: i32 = 0 }
++
++fn edits_on(w: const World&, on: core::PieceId, out: Edit[>..]&) {      // the edits of a piece in its own frame, in their order; piece 0: the ground
++    var which: i64[>..] = [];
++    for i in 0..w.kept.len { let k .= w.kept[i];  if k.here && !k.shown && k.edit.on.id == on.id { which.push(i); } }
++    sort(which) { a, b => w.kept[a].order < w.kept[b].order };
++    for i in which { out.push(w.kept[i].edit); }
++}
+--- a/src/world/fall.goose
++++ b/src/world/fall.goose
+@@ -269,9 +269,10 @@
+ }
+ 
+ fn held(hands: const Hand[:], id: u32) -> bool { for &h in hands { if h.id.id == id { return true; } }  return false; }
+-fn fall_all(w: World&, out: core::PieceId[>..]&, hands: const Hand[:]) {
++fn someone_elses(others: const core::PieceId[:], id: u32) -> bool { for &o in others { if o.id == id { return true; } }  return false; }
++fn fall_all(w: World&, out: core::PieceId[>..]&, hands: const Hand[:], others: const core::PieceId[:]) {
+     var which: i64[>..] = [];
+-    for i in 0..w.pieces.len { let l .= w.pieces[i];  if l.there && l.p.loose && l.id > 16 && (l.calm < CALM || held(hands, l.id)) { which.push(i); } }
++    for i in 0..w.pieces.len { let l .= w.pieces[i];  if l.there && l.p.loose && l.id > 16 && !someone_elses(others, l.id) && (l.calm < CALM || held(hands, l.id)) { which.push(i); } }
+     sort(which) { a, b => w.pieces[a].id < w.pieces[b].id };                   // the list itself may stand in another order on another device
+     for i in which { if fall_one(w, i, hands) { out.push(core::PieceId { id: w.pieces[i].id }); } }
+     if w.marks.len > 100000 { w.marks.clear();  w.bodies.clear();  for &l in w.pieces { l.body = 0; } }           // many forms ago: all are weighed again when needed
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -1442,7 +1442,7 @@
+ fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool;   // [session] content: what piece_file wrote, or nothing; its edits get numbers from 3 x 2^30 on; false: damaged, nothing has changed
+ fn set_piece(w: World&, id: core::PieceId, p: const Piece&);     // [session]
+ fn remove_piece(w: World&, id: core::PieceId);                   // [session] its edits stay with its number and are there again when it comes back
+-fn fall(w: World&, out: core::PieceId[>..]&, hands: const Hand[:]);     // [session] once per tick while time goes on: loose pieces fall, hands carry; out: which lie somewhere else now
++fn fall(w: World&, out: core::PieceId[>..]&, hands: const Hand[:], others: const core::PieceId[:]);     // [session] once per tick while time goes on: loose pieces fall, hands carry; out: which lie somewhere else now
+ fn changed(w: const World&) -> const Change[:];                  // since begin_tick: matter wakes there
+ 
+ fn edit(w: const World&, id: core::EditId) -> Edit, bool;        fn piece(w: const World&, id: core::PieceId) -> Piece, bool;
+--- a/tests/world/falls_test.goose
++++ b/tests/world/falls_test.goose
+@@ -103,14 +103,14 @@
+     for t in 1..901 {
+         let from = host::now_ms();
+         moved.clear();
+-        world::fall(w, moved, []);
++        world::fall(w, moved, [], []);
+         let took = host::now_ms() - from;
+         if moved.len > 0 { busy += 1;  all += took;  most = max(most, took); }
+         moved.clear();
+-        world::fall(other, moved, []);
++        world::fall(other, moved, [], []);
+         if world::hash(other) != world::hash(w) { differ += 1; }
+         if t == 40 { world::write(w, [], bytes);  assert(world::read(third, bytes)); }                 // somebody who joins while everything falls
+-        if t > 40 { world::fall(third, moved, []); }
++        if t > 40 { world::fall(third, moved, [], []); }
+         if t >= 40 && world::hash(third) != world::hash(w) { differ += 1; }
+         if t == 30 { picture(w, "falls1.png"); }
+         if t == 60 { picture(w, "falls2.png"); }
+@@ -133,12 +133,12 @@
+     if p.at != setting::place(-1.6, 0.5, -7.0) { bad += 1;  print("   the pinned door moved"); }
+     // The shelf goes: both crates wake and fall.
+     world::remove(w, shelf);
+-    for t in 0..600 { moved.clear();  world::fall(w, moved, []); }
++    for t in 0..600 { moved.clear();  world::fall(w, moved, [], []); }
+     let low = middle(w, CRATE, 0.0, 0.0, 0.0);  let on = middle(w, UPPER, 0.0, 0.0, 0.0);
+     print("without the shelf: the crates are at ", low.y, " and ", on.y, " m");
+     if low.y > 0.35 || on.y > 0.9 { bad += 1; }
+     let from = host::now_ms();
+-    for t in 0..1000 { moved.clear();  world::fall(w, moved, []);  if moved.len > 0 { bad += 1; } }
++    for t in 0..1000 { moved.clear();  world::fall(w, moved, [], []);  if moved.len > 0 { bad += 1; } }
+     print("asleep: ", (host::now_ms() - from) / 1000.0, " ms per tick");
+     picture(w, "falls4.png");
+     print(if bad == 0 { "pieces fall right" } else { "WRONG" });
+--- a/tests/world/hands_test.goose
++++ b/tests/world/hands_test.goose
+@@ -78,10 +78,10 @@
+         ticks += 1;
+         let from = host::now_ms();
+         moved.clear();
+-        world::fall(w, moved, hands);
++        world::fall(w, moved, hands, []);
+         all += host::now_ms() - from;
+-        moved.clear();  world::fall(other, moved, hands);
+-        if ticks > 150 { moved.clear();  world::fall(third, moved, hands); }
++        moved.clear();  world::fall(other, moved, hands, []);
++        if ticks > 150 { moved.clear();  world::fall(third, moved, hands, []); }
+         if world::hash(other) != world::hash(w) || ticks > 150 && world::hash(third) != world::hash(w) { differ += 1; }
+         if ticks == 150 { world::write(w, [], bytes);  assert(world::read(third, bytes)); }
+         for id in [CRATE, BOARD] { if w.pieces[world::lying(w, id)].body > 0 { deep = max(deep, deepest(w, id)); } }
+--- a/tests/world/again_test.goose
++++ b/tests/world/again_test.goose
+@@ -34,7 +34,7 @@
+     s.due = 1;
+     for i in 0..1000 { if session::open_tick(s, w, m) { break; } }
+     session::run_tick(s, w, m, c, signals);
+-    if !session_drops { fell.clear();  world::fall(w, fell, []); }                  // until run_tick calls it (docs/status/ws3.md, request to WS8)
++    if !session_drops { fell.clear();  world::fall(w, fell, [], []); }                  // until run_tick calls it (docs/status/ws3.md, request to WS8)
+     signals.clear();
+     assert(s.tick == t + 1);
+ }
+--- /dev/null
++++ b/tests/world/others_test.goose
+@@ -0,0 +1,32 @@
++// tests/world/others_test.goose (WS4 for WS3): a loose piece that somebody else moves is left alone by world::fall, another one falls; and world::edits_on lists the edits of a piece in their order.
++import core from "../../src/core";
++import data from "../../src/data";
++import gfx from "../../src/gfx";
++import host from "../../src/host";
++import logic from "../../src/logic";
++import matter from "../../src/matter";
++import session from "../../src/session";
++import solid from "../../src/solid";
++import ui from "../../src/ui";
++import player from "../../src/player";
++import world from "../../src/world";
++import setting from "./setting";
++import vec;
++fn add(w: world::World&, n: u32, on: u32, y: f64, h: f64) { let e = world::Edit { shape: world::EditShape.Block { half: [setting::fixed(h * 16.0), setting::fixed(0.2 * 16.0), setting::fixed(h * 16.0)], r: 0 }, on: core::PieceId { id: on }, at: setting::place(0.0, y, 0.0), recipe: n, .. };  world::add(w, core::EditId { id: n }, e); }
++fn main() {
++    var w = world::World { .. };
++    world::create(w, 0, 1);
++    add(w, 1, 0, -0.2, 8.0);
++    for id: u32 in 101..103 {
++        let p = world::Piece { at: setting::place((id - 101) * 2.0, 2.0, 0.0), loose: true, .. };  world::add_piece(w, core::PieceId { id: id }, p, []);
++        add(w, id * 2, id, 0.0, 0.2);  add(w, id * 2 + 1, id, 0.4, 0.1);
++    }
++    var moved: core::PieceId[>..] = [];
++    let mine: core::PieceId[1] = [core::PieceId { id: 101 }];
++    for t in 0..120 { moved.clear();  world::fall(w, moved, [], mine); }
++    let a, x = world::piece(w, core::PieceId { id: 101 });  let b, y = world::piece(w, core::PieceId { id: 102 });
++    var list: world::Edit[>..] = [];
++    world::edits_on(w, core::PieceId { id: 102 }, list);
++    print("the piece of somebody else is at cell ", a.at.cell.y, " (began at 32); the other one at cell ", b.at.cell.y, "; edits of 102: ", list.len, ", recipes ", list[0].recipe, " ", list[1].recipe);
++    assert(x && y && a.at.cell.y == 32 && b.at.cell.y < 6 && list.len == 2 && list[0].recipe == 204 && list[1].recipe == 205);
++}

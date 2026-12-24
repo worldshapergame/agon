@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24, 10:15 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
+Updated: 2026-12-24, 10:30 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
 
 - **In the base since 09:29:** version 0.0.28, `c58c7d9`, `138 tests, all passed, 834 s`. `Agon-v0.0.28.apk`, 9,018,192 bytes, sha256 `1fa7fe6bb45d933c06580e9093b7791ff8e6b62748f54db2abff862c0191b552`.
 - **The base is merged into this branch:** merge `ae65a34f`. The whole suite ran once on it (state `66b9056b`, that is the merge and this file), all packages, not cut short: **`140 tests, all passed, 2020 s`**. (Two more than the base: `matter/ground` and `matter/grains`. It took longer than the landing because my own runs shared the machine.)
@@ -26,28 +26,38 @@ Updated: 2026-12-24, 10:15 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **N
 
 ### For WS3: two things, exact lines
 
-**1. Who moves a loose piece.** The rule of the owner (2026-12-24): *WS3's code moves what only falls, rolls or rests. The solver takes over the moment a hand has taken the piece, and from then on only the solver moves it.* Today nothing in `world::fall` knows this. If both move a piece, it gets two places in every tick.
-`matter::movers(m, out)` says which pieces are the solver's. So `world::fall` (on WS3's branch, not in the base yet) gets one more argument, `others`: pieces that it must leave alone. In `src/world/world.goose` and `src/world/fall.goose`:
+Both are in one patch, for your branch `freebuff/9ccea6b51ed630d667724fb5` as it was at `b5460f44` (24 December, 09:58): **`git apply docs/status/ws4-for-ws3-loose.patch`**. By hand it is this:
+
+**1. The rule for loose pieces (owner, 2026-12-24): WS3's code moves what only falls, rolls or rests. The solver takes over the moment a hand has taken the piece, and from then on only the solver moves it.**
+Today `world::fall` does not know which pieces the solver has. If both move a piece, it gets two places in every tick. So `world::fall` gets one more argument, `others`: pieces that it leaves alone.
+
+| File and line | Change |
+| --- | --- |
+| `src/world/world.goose` 163 | `fall` gets `others` as its last argument and hands it on |
+| `src/world/fall.goose` 272 | the head of `fall_all` gets `others` too; before it the small function `someone_elses` |
+| `src/world/fall.goose` 274 | the line that collects `which` leaves these pieces out |
+| `docs/ARCHITECTURE.md` 1445 | the same head in the contract, else `contracts` stops the build |
+| `tests/world`: `falls`, `hands`, `again` | `[]` as the last argument of `world::fall` |
 
 ```goose
+// world.goose 163
 fn fall(w: World&, out: core::PieceId[>..]&, hands: const Hand[:], others: const core::PieceId[:]) { fall_all(w, out, hands, others); }      // others: pieces that somebody else moves
-fn fall_all(w: World&, out: core::PieceId[>..]&, hands: const Hand[:], others: const core::PieceId[:]) {      // only the head changes, and one line in it, below
+// fall.goose 272
 fn someone_elses(others: const core::PieceId[:], id: u32) -> bool { for &o in others { if o.id == id { return true; } }  return false; }
-// in fall_all, the line that collects `which`:
-for i in 0..w.pieces.len { let l .= w.pieces[i];  if l.there && l.p.loose && l.id > 16 && !someone_elses(others, l.id) && (l.calm < CALM || held(hands, l.id)) { which.push(i); } }
+fn fall_all(w: World&, out: core::PieceId[>..]&, hands: const Hand[:], others: const core::PieceId[:]) {
+// fall.goose 274
+    for i in 0..w.pieces.len { let l .= w.pieces[i];  if l.there && l.p.loose && l.id > 16 && !someone_elses(others, l.id) && (l.calm < CALM || held(hands, l.id)) { which.push(i); } }
 ```
 
-And where it is called, in `run_tick` (WS3's request to WS8 has this line without `mine`):
+Your request to WS8 for `run_tick` then reads:
 
 ```goose
 var mine: core::PieceId[>..] = [];
-matter::movers(m, mine);
+matter::movers(m, mine);                 // the pieces that a hand has taken once: the solver's
 world::fall(w, fell, hands, mine);
 ```
 
-Done when: a piece that a hand has taken and let go is moved by the solver alone; a piece that no hand ever touched is moved by `world::fall` alone.
-
-**2. A function that lists the edits of a piece.** `src/matter/loose.goose` reads `w.kept` itself, at two places, because `src/world` has no function for it. Please add to `src/world/world.goose`; then WS4 takes its two loops out:
+**2. The function that lists the edits of a piece.** New in `src/world/world.goose`. Today `src/matter/loose.goose` has to read `w.kept` itself, at two places; WS4 takes these out when the function is there.
 
 ```goose
 fn edits_on(w: const World&, on: core::PieceId, out: Edit[>..]&) {      // the edits of a piece in its own frame, in their order; piece 0: the ground
@@ -58,8 +68,7 @@ fn edits_on(w: const World&, on: core::PieceId, out: Edit[>..]&) {      // the e
 }
 ```
 
-Where: WS3's branch `freebuff/9ccea6b51ed630d667724fb5` at `b5460f44` (24 December, 09:58): `world.goose` line 163, `fall.goose` lines 272 (the head of `fall_all` gets `others` too) and 274, and the contract in `docs/ARCHITECTURE.md` line 1445 (else `contracts` stops the build). Whoever calls `world::fall` in a test gives `[]` as the last argument (`falls`, `hands`, `again`).
-**Tried in a copy of that branch, not in WS3's files:** two loose blocks 2 m high, the first one in `others`. After 120 ticks the first is still at its place, the second lies on the ground, and `edits_on` gives its two edits in their order.
+**Tried in a copy of your branch, not in your files.** The new test `world/others` in the patch: two loose blocks 2 m high, the first one in `others`. After 120 ticks the first is still at its place, the second lies on the ground, and `edits_on` gives its two edits in their order. Your tests `falls` and `hands` pass with it too; `again` and the rest of the suite did not run with it.
 
 ### For WS1: one line for the crash at the end of a test
 
@@ -111,10 +120,11 @@ A dry heap is the same as before, all 768 of 768 grains.
 slower than what counts as moving (9.4 cm/s), so after a second the heap fell asleep in the middle of sliding. Now a grain in water counts as moving from 1.6 cm/s on. That number is chosen, not taken from nature: with 1.3 cm/s the heap ends at 30.5 degrees, with 1.6 and 1.9 at 38, with 2.8 it stops at 63; dry it lies at 36.7, and in nature sand has 30 to 35, the same dry and wet. The heap is only a few cells high, that makes it a little steeper.
 Snow does not get the number: with it, snow sank by 10 cm in 1.3 s, because nothing lifts grains in this motion of their own. Without it, it floats as before (lab run in water of 1 °C).
 
-**Tests on this newer code:** all 39 of `tests/matter` in one run, 10:05 to 10:14: `39 tests, 0 failed, 512 s` (lavapipe). The nine known numbers of `reference` did not change. SwiftShader did not run.
+**Tests on this newer code:** all 39 of `tests/matter` in one run, 10:05 to 10:14: `39 tests, 0 failed, 512 s` (lavapipe). The nine known numbers of `reference` did not change. SwiftShader did not run. After it only one line changed (`7b5c6e1f`, no other results): `reference`, `thin_ground`, `heap`, `sand`, `brush`, `carry`, `ground`, `float` and `grains` ran again with it, green. `state` ran with it too, but was stopped after 400 s without a result, on a machine overloaded by my own compilers; before that line it was green in 54 s. **Run it again first.**
+**Not run on this newer code: all other packages.** I started `app`, `session`, `player` and `net` at 10:19 and stopped them at 10:29, still compiling.
 
 **What pouring and sinking cost on a phone: calculated, not measured.** The virtual phone cannot say it: it draws in software on this computer (`tools/phone.py` says so itself), and in the app nothing can be poured yet. So this is the calculation of `tests/matter/cost_test.goose` for a Mali-G715 with 7 cores at 890 MHz, with the work counted in a real run.
-State: this branch after `2d9b3106`, landscape `hills.json`, a basin of granite 60 x 60 cm inside on the land, 2168 bits of water (66 l) poured in at once, then 472 bits of sand (14 l) on top. All of it was awake all the time, nothing slept. The budget for matter is 1.5 ms of the 16.7 ms that a picture may take at 60 per second.
+State: `00ca06f7`, landscape `hills.json`, a basin of granite 60 x 60 cm inside on the land, 2168 bits of water (66 l) poured in at once, then 472 bits of sand (14 l) on top. All of it was awake all the time, nothing slept. The budget for matter is 1.5 ms of the 16.7 ms that a picture may take at 60 per second.
 
 | | Particles, all awake | Bricks of the grid | Phone, per tick | Worst tick |
 | --- | --- | --- | --- | --- |
@@ -125,6 +135,7 @@ State: this branch after `2d9b3106`, landscape `hills.json`, a basin of granite 
 Not in the table, only estimated from how much longer it takes here (llvmpipe) than the ticks above:
 - The own motion of the sand in water: about a quarter more per particle, so **0.75 to 0.9 ms** for the last row.
 - Asking the ground (`land.comp` and the search for faces): 0.01 to 0.015 ms per new brick. The tick in which the water appears has 28 new ones: **0.3 to 0.4 ms once**. Afterwards about one brick in a tick.
+- The walls with a back cost the main pass 5 of 44 cycles (Arm's compiler, before: 39), only for bits in cells where something is thin; everybody else leaves early (`7b5c6e1f`). If all 15,585 particles of the big scene stood beside thin boards, that would be 0.08 ms on top of the 1.60 to 1.97 ms.
 - **When somebody changes the world, all bricks are asked again, not only those near it.** With 110 to 170 bricks that is about **1 to 2.5 ms in that one tick**, more than the budget. Digging beside a lot of matter will show that. Next to do: ask only the bricks near the change.
 
 So by calculation a phone like that can pour this basin at 60 pictures per second, with room left. Whether it does so, only a real phone can tell.
