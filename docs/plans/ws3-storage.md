@@ -41,11 +41,12 @@ One part per region, one after the other. `n` is a number with as many bytes as 
 
 | What | Bytes |
 | --- | --- |
-| version (1) | 1 |
+| version (1; region 127: 2, since the pieces are in it; 1 is still read) | 1 |
 | place of the region x, y, z | n, n, n |
 | its level | 1 |
 | length of the rest | 4 |
 | only region 127: number of the newest edit; how many other regions there are; for each: place, level, number of its content | n; n; n n n 1 8 |
+| only region 127, version 2: how many pieces there are; for each: name, minus the one before; place (cells, then 1/32768 cell); turn; size; 1: loose, 2: it moves; who; and if it moves: its way, its turning and its calm ticks | n; n; n n n, 2 2 2; 2 2 2 2; n; 1; 1; n n n, n n n, n |
 | how many edits | n |
 | per edit: name, minus the one before; order, minus the one before | n, n |
 | per edit: what it does and its form (form 7: only the mark of a removed one) | 1 |

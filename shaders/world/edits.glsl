@@ -102,7 +102,7 @@ bool w_see(WorldFrame f, uint e, int range, out WSeen s) {
     int unit = max(max(level, f.level - 6), f.level - 13 + w_bits(range));
     if (unit - level > 31) return false;
     if (!w_offset(f.at, uvec3(w_mem[e + E_LO], w_mem[e + E_LO + 1u], w_mem[e + E_LO + 2u]), ivec3((w_i(e + E_HI) << 20) >> 20, w_i(e + E_HI + 1u), w_i(e + E_HI + 2u)),
-        ivec3(w_i(e + E_SUB), w_i(e + E_SUB + 1u), w_i(e + E_SUB + 2u)), unit, f.level, s.whole, s.rest)) return false;
+        ivec3(w_i(e + E_SUB), w_i(e + E_SUB + 1u), w_i(e + E_SUB + 2u)) & 32767, unit, f.level, s.whole, s.rest)) return false;
     s.down = unit - level;
     s.k = w_power(unit - 15 - f.level);
     s.thin = op == W_ADD || op == W_PAINT ? w_steps_in(f.detail + 14 - unit) : 0;
@@ -122,12 +122,7 @@ int w_cells_of(int n, int by) {                // n * 2^by, rounded up, not more
     if (by <= 0) return ((n - 1) >> (by < -31 ? 31 : -by)) + 1;
     return by >= 29 || n > (536870912 >> by) ? 536870912 : n << by;
 }
-int w_works_to(uint e) {                       // Flatten: 2^n cells of level 0, at least 1.5 times the brush
-    uint what = w_mem[e + E_WHAT];
-    if (int((what >> 8) & 255u) == W_STROKE) return w_i(e + E_TURN + 7u);
-    int most = max(max(w_i(e + E_HALF), w_i(e + E_HALF + 1u)), w_i(e + E_HALF + 2u));
-    return int((what >> 16) & 255u) - 79 + w_bits(most + (most >> 1));
-}
+int w_works_to(uint e) { return int(w_mem[e + E_SUB + 2u] >> 16) - 64; }           // Flatten: not farther than 2^n cells of level 0
 int w_need_of(uint e, int level) {
     uint what = w_mem[e + E_WHAT];
     int op = int(what & 255u);
@@ -557,7 +552,7 @@ void w_end_of(WorldFrame f, uint e, WSeen s, out WItem o) {    // here the opera
     }
     int way = int((w_mem[e + E_WHAT] >> 8) & 255u) == W_STROKE ? w_i(e + E_TURN + 6u) >> s.down : 0;
     o.g[3] = (w_wide(w_plus(w_right(sum, 28), w_long(way))) + w_decimal(sum.x & 268435455u) * W_PER28) * s.k + ((o.g[0] * s.rest.x + o.g[1] * s.rest.y) + o.g[2] * s.rest.z);
-    o.g[4] = w_power(f.level + 1 - w_works_to(e));
+    o.g[4] = (1.0 + float(w_mem[e + E_SUB + 1u] >> 16) * 0.0000152587890625) * w_power(f.level + 1 - w_works_to(e));
 }
 
 // The items of a list one after the other. A stroke gives one for every part that is near, and then one that ends it.

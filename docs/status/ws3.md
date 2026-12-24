@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 03:13 UTC. Everything is committed; nothing runs in the background.
+Updated: 2026-12-24 04:09 UTC. Everything is committed; nothing runs in the background.
 
 - **Where:** chat `9ccea6b51ed630d667724fb5`, folder `/workspace/chats/9ccea6b51ed630d667724fb5`, branch
   `freebuff/9ccea6b51ed630d667724fb5` (goes on from `freebuff/a05539d6d8dbb2437e6d64ad`). `freebuff git push <branch>` brings it to GitHub.
@@ -25,13 +25,18 @@ Updated: 2026-12-24 03:13 UTC. Everything is committed; nothing runs in the back
   new test found on the way are gone: a ray that nearly touched ice saw thin sheets of it, and a brick could belong to two pages when bricks ran short.
 - **Sharp while moving:** at the phone's size and limits a picture on the way is nearly the one after standing still (0.04 to 1.4 of 255 apart; the
   most at 320 m/s; turning fast, up to 7 % of the pixels are two or more levels coarser for a moment). Cells stay about two pixels wide. Lists: 2,048 instead of 4,096 (8 MB less); if they ever run short, cells get wider as with bricks.
-- **Together with the others:** the world is in the common base on GitHub. `freebuff-base` = Agon v0.0.20 (8389a6f), landed on 2026-12-24 at 02:54 with `scripts/land.py`: 87 of 87 tests passed in 430 s, the APK
-  was built (not started on a phone). In it: doors, previews, own strokes before the host answers, the cure at soft edits, the fast first start and the patch of WS2. **Loose pieces and the cure for slits in doors are
-  only on the branch (e66b0f5), not in the base:** their landing was stopped at 03:07 after 46 of 90 tests, none failed. The host took a third to a half of the computing time (`vmstat`, last column), tests ran 3.5 times
-  as long as an hour before, and it would not have ended in time. Land them first: `python3 scripts/land.py -m "…"`. Close to the limit of 120 s on a busy computer: `world/pages_edits`, `world/live`, `world/rays`. So do nothing heavy beside a landing.
-- **Loose pieces, steps 1 and 2** (`src/world/piece.goose`, plan and numbers: `ws3-pieces.md` §5): `add_piece`, `set_piece`, `remove_piece`, `piece` work, edits with `on` are solid and seen, a hole in a door is no
-  hole in the wall. `world/pieces`, `world/moved`, `halves_edits` with three pieces: nothing wrong. **Not yet: the place of a piece is in no file** (after opening a world its edits are there, but not seen
-  until somebody calls `add_piece` again), `.agonpiece`, `detach`, falling and rolling.
+- **Together with the others:** the world is in the common base on GitHub. `freebuff-base` = Agon v0.0.22 (325ba99), landed on 2026-12-24 at 04:08 with `scripts/land.py`: 91 of 91 tests passed in 817 s, the APK was built (not started on a phone). In it: loose pieces (put down, turned, moved, solid, seen) and the cure for slits in thin doors. **On the way into the base since 04:09, see the end of this note or `git log origin/freebuff-base`:** saving, falling, Flatten on pieces, grey land. If it is not there: `python3 scripts/land.py -m "World: pieces are saved and fall"`. How long a landing takes depends on the host:
+  430 s for the tests when it is quiet, 15 minutes and more when it takes half of the computing time (`vmstat 2 3`, last column). Do nothing heavy beside it. Close to the limit of 120 s then: `net/mods`, `net/land`, `net/pieces`, `world/pages_edits`, `world/live`, `world/rays`.
+- **Pieces: put down, saved, falling** (`src/world/piece.goose`, `region.goose`, `fall.goose`; plan and numbers: `ws3-pieces.md` §5 and §7). `add_piece`, `set_piece`, `remove_piece`, `piece` work, edits with `on` are solid and seen.
+  - **Saved** (`world/again`: real session, real world, real file): build a door with a cat flap, a knob and a painted line, close, open again: it is there, ajar as it stood, same number of the world, same matter at 20,000 places,
+    a body stops at the same place, and undo still brings it back. Files from before are still read; 557 bytes damaged in 1,671 ways: never half read.
+  - **Falling** (`world/falls`): a loose piece that nothing holds drops, tips over, rolls and rests. A door that leans by 10 degrees falls flat and rests on its knob, a ball rolls down a slope and stops after about 13 m, two crates
+    stand on each other and fall when their shelf goes, a wheel falls against the door, a pinned door stays. Never deeper than 0.1 mm in anything. Three worlds, one of them written and read in the middle of the fall: 900 ticks, the same bits.
+    About 0.1 ms per tick for five moving things on a quiet computer, nothing when they sleep. **It lives in `src/world/fall.goose` because `src/solid` (WS5) is empty.** `session::run_tick` calls it after `matter::step`.
+  - **Not yet:** pieces do not push each other or matter, nothing floats, all weigh the same, a post thinner than 40 cm can poke through a large face between its marks, a held piece (`Hold`) falls out of the hand, the pages around a moving
+    piece are made anew in every tick, `.agonpiece`, `detach`.
+- **`Flatten` on turned and resized pieces** reaches as far as it should (`works_in` in `shape.goose`, the same number on both halves): `world/moved` with ten Flatten brushes of all shapes in each of 12 things: 532 places near a surface, at most
+  1.0 mm beside it; `halves_edits`: 0 of 52,544 places differ.
 - **No slits in thin doors any more** (`trace.glsl`, test `world/thin`). Looking at the first picture of a turned door showed it: from near, 802 of 7,344 rays went through a door 8 cm thick, also in the versions before.
   When both faces of a wall lie in one page, there is air at both ends of the way through its plate, and how the page bends is only known up to 1.5 cells beside a surface. Now 0 of 88,128 rays, and no more looks for a ray.
 - **The first start waits for nothing** (`world::warm`, `ws3-pages.md` §3). A device that has to translate the shaders first: buttons after 2.3 to 3.0 s (before 8.0), the first tap is answered after 0.2 to 0.7 s
@@ -80,14 +85,14 @@ of pages came from slopes that asked a free page next door; all four places of a
 
 **Next, in this order**
 
-1. **Land what is on the branch** (see above). Then **loose pieces**: `docs/plans/ws3-pieces.md`, step 3: save them (the place of a piece in its region and in the number of the world), then `.agonpiece`.
+1. **Pieces** (`docs/plans/ws3-pieces.md`): `.agonpiece` (step 4: then a door can be copied and shared), pieces that push each other, `Hold`, `detach`.
 2. What the others asked for: `ground_at(p)` for WS4 in place of `shaders/matter/walls.glsl`; WS6 can put `shaders/render/world.glsl` onto `trace.glsl` now
    (next *other* recipe inside clear matter: `met.next`, `met.clear`; what lies at a point: `trace_recipe`; what moves: not yet).
 3. Grab, faint steps in wide shadows, `let_go` (regions that nobody is near leave the memory: `ws3-storage.md` §7), travel (6).
 
 **Tools** (this computer has 4 cores now, 2 before the last restart: run three or four things at a time, not more)
 
-- Build tests: `python3 tests/world/tools/build.py rays rays_edits pages pages_edits live building clear sharp sharp_fly regions saved liquid flush room doors preview strokes sure pieces moved thin view look`. Run one: `TEST=live AGON_ONLY=moves THREADS=1
+- Build tests: `python3 tests/world/tools/build.py rays rays_edits pages pages_edits live building clear sharp sharp_fly regions saved liquid flush room doors preview strokes sure pieces moved thin again falls view look`. Run one: `TEST=live AGON_ONLY=moves THREADS=1
   tests/world/tools/look.sh /tmp/x.png x 280`. Parts (`AGON_ONLY`): live: moves, rise, jumps; pages: land, all; rays: ditch, land, poles; clear: tank, random, short; sharp: turn, fly, high, balls, run, space (it takes any of them); regions: saving, values, damaged, speed, picture. (`saved` takes a minute to build: the whole game is in it.)
   `KEEP=folder` before `look.sh` keeps every picture a test makes.
   `halves`, `halves_edits`, `smooth`, `ask`, `truth`, `index`, `memory`: `tests/world/tools/quick.sh world/halves`. **Read what they print: the exit code of
@@ -105,6 +110,16 @@ of pages came from slopes that asked a free page next door; all four places of a
 - **Steps 1 and 2 of `docs/WORKSTREAMS.md` §6 run, without `Grab`. Step 3 (pages) works.** Plans:
   `docs/plans/ws3-exact-edits-terrain-regions.md`, `docs/plans/ws3-pages.md`
 - **Gives to others:** `world`, `edits.glsl`, `trace.glsl`, page buffers, region bytes and hashes, the kind `terrain`
+- **For WS6, WS1 and WS4: why the land looked grey** (found by running WS6's renderer with this world, the frames in the order of the game; pictures opened). Shaders warm, 2,000 to 3,000 pages baked, style loaded, land under the feet: all
+  right. **But nobody calls `world::material`, so all land had material number 0, and 0 means air.** With WS6's `b07a911` the ray then finds "nothing" and shows the flat ground of the sky: exactly the grey plane, though a hill stands 950 m
+  ahead. With numbers, and nothing else changed, the hills are there. WS6's newest `d4565e6` draws number 0 too, in grey. **WS3 does now:** a name without a number gets 4094, not 0; numbers that come late make the land new.
+  - **WS1**, in `reload_all`, right after `world::reload`: ask `world::materials` for the names, `matter::find` for the number of each, and tell `world::material`. Then `world::clear_recipes` with what `render` calls clear, and `world::liquid_recipes`.
+  - **WS6**, `looks.goose`, `is_clear`: no material file has `absorption` or `scatter`, so wood, rope and soil count as glass, and one sees through the ground. It needs the tag `clear` or `gas` as well. And `look_of` reads `albedo`, the files say `color`.
+  - **WS4**, `materials_take`: granite gets number 0. Keep 0 empty: it is air. `grass`, `snow` and `gravel` are in the land, but no material files have these names, so most of the land stays grey.
+  - And the base cannot show the land in any case: its `src/render` is still the stand-in world, and `LAND` in `src/main/game.goose` is false.
+- **For WS4 and WS6, solids made of particles look as if they float:** nothing on the side of WS3 draws particles, and nobody else does yet: `shaders/matter/skin.comp` (ARCHITECTURE §6.2) is in no branch. When it is written, let the
+  surface lie half a cell of the matter's level farther out: subtract `0.5 * cell` from the distance, for solids only, not for water. By the numbers of WS4 that closes both gaps: 3 cm over the ground (half a cell is 3 cm), and 5.4 to
+  5.8 cm between two solids (each comes 3 cm nearer). The price: a block of 25 cm looks 31 cm wide; with cells of 3 cm near the player, half of that.
 - **Requests to other workstreams:** WS8: swimming can begin: `world::liquid` at the feet and at the eyes. WS4 or WS6, whoever loads the recipes: call `world::liquid_recipes`
   and `world::clear_recipes` with the numbers of the recipes that flow and that light goes through. WS1: `tools/screenshot.py` line 263: Xvfb sometimes needs longer than 10 s to close on a busy computer, then `app/shell` fails. WS7 and WS8: a stroke under the finger: `world::preview`, `preview_point`, `preview_end` in the frame
   in which the real edit has arrived

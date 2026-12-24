@@ -9,7 +9,8 @@ import .number;
 namespace world;
 
 // Words of an entry; the same names are in shaders/world/layout.glsl.
-let E_LO: i64 = 0;      let E_HI: i64 = 3;      let E_SUB: i64 = 6;     // its place: cell of level 0 in two halves, 1/32768 cell
+let E_LO: i64 = 0;      let E_HI: i64 = 3;      let E_SUB: i64 = 6;     // its place: cell of level 0 in two halves, 1/32768 cell; above 16 bits of
+                                               // E_SUB + 1 and + 2: how far from matter Flatten works, see `works_in`
 let E_ORDER: i64 = 9;                          // place in the list of edits
 let E_WHAT: i64 = 10;                          // operation, shape, level + 64, coarsest level where it counts + 64: 8 bits each
 let E_EDIT: i64 = 11;   let E_RECIPE: i64 = 12;       // E_EDIT: its slot in `kept`
@@ -17,8 +18,7 @@ let ONLY_SHOWN: u32 = 2147483648;              // in E_EDIT: a preview, which on
 let E_HALF: i64 = 13;                          // half the size of the box in which it changes something, 1/32768 cell of its level
 let E_BLEND: i64 = 16;  let E_STRENGTH: i64 = 17;      // 1/32768 cell of its level; decimal, 0 to 1
 let E_SIZE: i64 = 18;                          // by shape; a stroke: where its first point lies, and how many points there are, with its number in the stroke << 8
-let E_TURN: i64 = 22;                          // three rows in 1/2^28: the axes of the shape; a stroke: 0 and 1 are the units of its points, 6 the way to its plane,
-                                               // 7 how far from matter Flatten works (2^n cells of level 0)
+let E_TURN: i64 = 22;                          // three rows in 1/2^28: the axes of the shape; a stroke: 0 and 1 are the units of its points, 6 the way to its plane
 let E_NEXT: i64 = 31;                          // the next entry of the same edit
 let E_POINTS: i64 = 32;                        // a stroke: 16 points of 2 words: steps in 1/1024 cell of the edit's level, radius in 1/64
 
@@ -87,11 +87,12 @@ fn write_entry(w: World&, at: i64, e: const Edit&, shape: i32, place: Spot, half
     var coarsest = e.level + level_of(thick);
     if coarsest > 63 { coarsest = 63; }
     if coarsest < -63 { coarsest = -63; }
+    let reach = works_in(w, slot);
     for k in 0..3 {
         put(w, at + E_LO + k, place.cell[k] as! u32);
         put(w, at + E_HI + k, (place.cell[k] >> 32) as! u32);
         if k == 0 { put(w, at + E_HI, (w.mem[at + E_HI] & 4095) | w.kept[slot].group << 12); }          // places go up to 2^43 cells: the other 20 bits say which piece
-        put(w, at + E_SUB + k, place.sub[k]);
+        put(w, at + E_SUB + k, place.sub[k] as! u32 | reach[k] << 16);
         put(w, at + E_HALF + k, core::whole((half[k] + beyond) * unit + 0.5, 1073741824.0) as i32);
     }
     put(w, at + E_ORDER, order);
@@ -109,6 +110,28 @@ fn cell_of_entry(w: const World&, e: i64, k: i64) -> i64 {
 fn group_in(w: const World&, e: i64) -> u32 { return w.mem[e + E_HI] >> 12; }          // which piece an entry belongs to, 0: the ground
 fn blend_of(e: const Edit&) -> f64 { return smaller(larger(e.blend / 65536.0, 0.0), 2048.0); }
 
+// Flatten works only near matter: in full up to half of this reach, and not at all beyond it. The reach is 2^n cells of level 0, at least 1.5 times as wide as the brush
+// itself, however it is turned. On a piece it is as many times larger or smaller as the piece: 2^n / (1 + part / 65536). Both numbers go into the entry: part, n + 64.
+fn works_in(w: const World&, slot: i64) -> u32[3] {
+    let e .= w.kept[slot].edit;                // as it was drawn, not as it lies
+    if number_of(e.op) != FLATTEN { return [0; 3]; }
+    var n = e.level as i32;
+    if is_stroke(e) { n += bits_of((w.kept[slot].widest * 3 / 2) as i32) - 6; }
+    else {
+        let straight: f64[9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+        let b = box_of(e, straight);
+        var wide = larger(larger(b.half[0], b.half[1]), b.half[2]) * 1.5;
+        while wide > 1.0 { wide = wide * 0.5;  n += 1; }
+        while wide <= 0.5 && n > -40 { wide = wide * 2.0;  n -= 1; }
+    }
+    var by = 1.0;
+    let i = w.kept[slot].group as i64 - 1;
+    if i >= 0 { by = 65536.0 / (if w.pieces[i].p.scale < 1 { 1 } else { w.pieces[i].p.scale }); }
+    while by >= 2.0 { by = by * 0.5;  n -= 1; }
+    while by < 1.0 { by = by * 2.0;  n += 1; }
+    let part = floor((by - 1.0) * 65536.0 + 0.5) as! u32;
+    return [0, if part > 65535 { 65535 } else { part }, (n + 64) as! u32];
+}
 // The level whose steps show a box of this half size (cells of the edit's level) in 27 to 28 bits: so many levels finer.
 fn finer_for(half: f64, level: i32) -> i32 {
     var n: i32 = 0;
@@ -148,9 +171,8 @@ fn write_shape(w: World&, at: i64, e: const Edit&, axes: const f64[9]&, order: u
 }
 fn steps_of(size: i32, unit: f64) -> i32 { return if size <= 0 { 0 } else { core::whole(size * unit, 1073741824.0) as i32 }; }
 
-// One piece of a stroke: up to 16 points, the first one `from` (1/1024 cells from the place of the edit). widest: the largest
-// radius of the whole stroke, 1/64 cell.
-fn write_chunk(w: World&, at: i64, e: const Edit&, axes: const f64[9]&, from: const i64[3]&, points: const StrokePoint[:], number: i64, widest: i64, order: u32, slot: i64) {
+// One piece of a stroke: up to 16 points, the first one `from` (1/1024 cells from the place of the edit).
+fn write_chunk(w: World&, at: i64, e: const Edit&, axes: const f64[9]&, from: const i64[3]&, points: const StrokePoint[:], number: i64, order: u32, slot: i64) {
     var lo = from;
     var hi = from;
     var p = from;
@@ -190,7 +212,6 @@ fn write_chunk(w: World&, at: i64, e: const Edit&, axes: const f64[9]&, from: co
     put(w, at + E_TURN, 5 + finer);
     put(w, at + E_TURN + 1, 9 + finer);
     put(w, at + E_TURN + 6, core::whole((plane >> 20), 1073741824.0) as i32);
-    put(w, at + E_TURN + 7, level + bits_of((widest * 3 / 2) as i32) - 6);
     for i in 0..points.len {
         let q .= points[i];
         put(w, at + E_POINTS + i * 2, (q.step[0] as! u16) | ((q.step[1] as! u16) as u32 << 16));
@@ -231,7 +252,7 @@ fn see(w: const World&, f: const Frame&, e: i64, range: i32, out: Seen&) -> bool
     if unit - level > 31 { return false; }
     var cell: i64[3] = [0; 3];
     var sub: i32[3] = [0; 3];
-    for k in 0..3 { cell[k] = cell_of_entry(w, e, k); sub[k] = word_i(w, e + E_SUB + k); }
+    for k in 0..3 { cell[k] = cell_of_entry(w, e, k); sub[k] = word_i(w, e + E_SUB + k) & 32767; }
     var o = Offset { .. };
     if !offset(f.at, cell, sub, unit, f.level, o) { return false; }
     out.whole = o.whole;
@@ -263,12 +284,7 @@ fn cells_of(n: i32, by: i32) -> i32 {          // n * 2^by, rounded up, not more
     if by <= 0 { return ((n - 1) >> (if by < -31 { 31 } else { -by })) + 1; }
     return if by >= 29 || n > (536870912 >> by) { 536870912 } else { n << by };
 }
-fn works_to(w: const World&, e: i64) -> i32 {  // Flatten: 2^n cells of level 0, at least 1.5 times the brush
-    let what = w.mem[e + E_WHAT];
-    if ((what >> 8) & 255) as i32 == STROKE { return word_i(w, e + E_TURN + 7); }
-    let most = at_least(at_least(word_i(w, e + E_HALF), word_i(w, e + E_HALF + 1)), word_i(w, e + E_HALF + 2));
-    return ((what >> 16) & 255) as i32 - 79 + bits_of(most + (most >> 1));
-}
+fn works_to(w: const World&, e: i64) -> i32 { return (w.mem[e + E_SUB + 2] >> 16) as! i32 - 64; }           // Flatten: not farther than 2^n cells of level 0
 fn at_least(a: i32, b: i32) -> i32 { return if a < b { b } else { a }; }
 fn largest_of(a: f32, b: f32) -> f32 { return if a > b { a } else { b }; }
 fn lesser(a: f32, b: f32) -> f32 { return if a < b { a } else { b }; }
@@ -471,7 +487,7 @@ fn end_of(w: const World&, f: const Frame&, e: i64, s: const Seen&, out: Item&) 
     }
     let way = if ((w.mem[e + E_WHAT] >> 8) & 255) as i32 == STROKE { word_i(w, e + E_TURN + 6) >> s.down } else { 0 };
     out.g[3] = (wide((sum >> 28) + way) + (sum & 268435455) * 0.0000000037252902984619140625) * s.k + ((out.g[0] * s.rest[0] + out.g[1] * s.rest[1]) + out.g[2] * s.rest[2]);
-    out.g[4] = power(f.level + 1 - works_to(w, e));
+    out.g[4] = (1.0 + (w.mem[e + E_SUB + 1] >> 16) * 0.0000152587890625) * power(f.level + 1 - works_to(w, e));
 }
 
 // ── From items to a distance ────────────────────────────────────────────────────────────

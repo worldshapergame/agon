@@ -330,7 +330,7 @@ struct Piece {
 | --- | --- |
 | Move, turn, scale or copy a selection | `detach`: the chosen cells become a piece. It shares the edits that touch them (and the terrain, at its old place) and gets a **mask** that hides the rest; the ground gets the mask the other way round. So a carved statue keeps its finest lines wherever it goes, and can be moved again without loss |
 | Saved pieces, houses of a mod | `add_piece` with the content of an `.agonpiece` file |
-| Doors, wheels, crates, stones | pieces with `loose`; the matter step moves them (§4.4). Joints and motors hold them (§4.6) |
+| Doors, wheels, crates, stones | pieces with `loose`; the matter step moves them (§4.4). Joints and motors hold them (§4.6). Until `src/solid` exists, `world::fall` (`src/world/fall.goose`) lets them drop, tip, roll and rest on the processor, exactly; they do not push each other yet |
 | Bodies of the players | pieces 1 to 16. Their place comes from the player (`Pose`), matter and loose pieces give way. The look is an `.agonpiece` of the data layer |
 
 - **Pieces share, they do not copy.** Edits and bricks of a piece are its *content*. A moved part, a copy or
@@ -1441,6 +1441,7 @@ fn bend(w: World&, id: core::PieceId, level: i8, how: const Block&);     // [ses
 fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool;   // [session] content: .agonpiece, not read yet; edits with `on` may come before or after it
 fn set_piece(w: World&, id: core::PieceId, p: const Piece&);     // [session]
 fn remove_piece(w: World&, id: core::PieceId);                   // [session] its edits stay with its number and are there again when it comes back
+fn fall(w: World&, out: core::PieceId[>..]&);                    // [session] once per tick while time goes on: loose pieces that nothing holds; out: which lie somewhere else now
 fn changed(w: const World&) -> const Change[:];                  // since begin_tick: matter wakes there
 
 fn edit(w: const World&, id: core::EditId) -> Edit, bool;        fn piece(w: const World&, id: core::PieceId) -> Piece, bool;

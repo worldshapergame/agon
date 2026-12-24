@@ -339,6 +339,7 @@ fn let_go(w: World&, out: u8[>..]&) -> core::RegionKey, bool {
     w.stubs.push(Stub { key: go, hash: h });
     return go, true;
 }
+fn fall(w: World&, out: core::PieceId[>..]&) {}
 fn begin_tick(w: World&, tick: i64) -> bool {
     w.calls += 1;
     for &s in w.stubs { if is_near(w, s.key) { return false; } }                    // the session has to bring it from the file first

@@ -6,6 +6,7 @@ import data;
 import dictionary;
 import gfx;
 import .ask;
+import .fall;
 import .index;
 import .memory;
 import .number;
@@ -84,6 +85,7 @@ root struct World {
     // for the picture (pages.goose, preview.goose)
     pieces: Lying[>..] = [],                     // piece.goose; the place in this list + 1 is what an entry says
     own: Own[>..] = [], own_spare: i64 = 0,      // points of strokes on pieces; a free one, 0: none
+    bodies: Body[>..] = [], marks: Feeler[>..] = [],             // fall.goose: what loose pieces are like, and where they touch
     previews: Preview[>..] = [],                 // what is drawn at the moment and has not arrived yet
     touched: Touched[>..] = [], quiet: bool = false,           // boxes that changed since the last frame; quiet: somebody tells it better
     clears: u32[>..] = [],                       // recipes that light goes through
@@ -122,10 +124,12 @@ fn build_land(w: World&) {
     compile(w, style);
 }
 fn material(w: World&, name: const u8[:], recipe: u32) {            // which recipe number a material name of a style has
-    for &k in w.known { if k.name == name { k.recipe = recipe; return; } }
-    var k = Known { recipe: recipe, .. };
-    k.name.append(name);
-    w.known.push(k);
+    var at = -1;
+    for i in 0..w.known.len { if w.known[i].name == name { at = i; } }
+    if at >= 0 && w.known[at].recipe == recipe { return; }
+    if at < 0 { at = w.known.len; var k = Known { .. }; k.name.append(name); w.known.push(k); }
+    w.known[at].recipe = recipe;
+    if w.ready { build_land(w); }                                   // a land that is there already was made with the old number
 }
 fn materials(w: const World&, out: u8[..48][>..]&) {                // the names the styles use; who owns the recipes answers them
     for &s in w.styles {
@@ -142,17 +146,18 @@ fn name_once(out: u8[..48][>..]&, name: u8[..48]) {
 
 // exact side: equal on every device
 fn begin_tick(w: World&, tick: i64) -> bool { return w.away == 0; }              // [session] results of tick - LATE (Smooth, folds), regions that are needed; false: still on the way
-fn add(w: World&, id: core::EditId, e: const Edit&) { add_edit(w, id, e); }                // [session]
-fn set(w: World&, id: core::EditId, e: const Edit&) { set_edit(w, id, e); }                // [session]
-fn remove(w: World&, id: core::EditId) { remove_edit(w, id); }      // [session]
-fn stroke_point(w: World&, id: core::EditId, p: const StrokePoint&) { add_point(w, id, p); }              // [session] grows a stroke
+fn add(w: World&, id: core::EditId, e: const Edit&) { stir_edit(w, slot_of(w, id), true);  add_edit(w, id, e);  stir_edit(w, slot_of(w, id), true); }          // [session] whoever lies where something changes wakes (fall.goose)
+fn set(w: World&, id: core::EditId, e: const Edit&) { stir_edit(w, slot_of(w, id), true);  set_edit(w, id, e);  stir_edit(w, slot_of(w, id), true); }          // [session]
+fn remove(w: World&, id: core::EditId) { stir_edit(w, slot_of(w, id), true);  remove_edit(w, id); }      // [session]
+fn stroke_point(w: World&, id: core::EditId, p: const StrokePoint&) { add_point(w, id, p);  stir_edit(w, slot_of(w, id), false); }              // [session] grows a stroke
 fn settle(w: World&, b: const Brick&) { }                           // [session] matter came to rest here, or woke and left a gap
 fn detach(w: World&, id: core::PieceId, cells: const PickedBrick[:], from: core::PieceId, keep: bool,
           rough: i32 = 0, seed: u32 = 0) { }                        // [session] these cells become a piece; keep: a copy; rough: a crack, its unevenness in cells
 fn bend(w: World&, id: core::PieceId, level: i8, how: const Block&) { }     // [session] one block of a piece stays bent or worn
-fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool { return lay_piece(w, id, p); }   // [session] content: .agonpiece, not read yet
-fn set_piece(w: World&, id: core::PieceId, p: const Piece&) { if lying(w, id) >= 0 && w.pieces[lying(w, id)].there { lay_piece(w, id, p); } }     // [session]
-fn remove_piece(w: World&, id: core::PieceId) { take_piece(w, id); }                   // [session] its edits stay with its number: when it comes back they are there again
+fn add_piece(w: World&, id: core::PieceId, p: const Piece&, content: const u8[:]) -> bool { let ok = lay_piece(w, id, p);  stir_piece(w, id);  return ok; }   // [session] content: .agonpiece, not read yet
+fn set_piece(w: World&, id: core::PieceId, p: const Piece&) { if lying(w, id) >= 0 && w.pieces[lying(w, id)].there { stir_piece(w, id);  lay_piece(w, id, p);  stir_piece(w, id); } }     // [session]
+fn remove_piece(w: World&, id: core::PieceId) { stir_piece(w, id);  take_piece(w, id); }                   // [session] its edits stay with its number: when it comes back they are there again
+fn fall(w: World&, out: core::PieceId[>..]&) { fall_all(w, out); }          // [session] once per tick while time goes on: loose pieces that nothing holds; out: which lie somewhere else now
 fn changed(w: const World&) -> const Change[:] { return nothing_change; }                  // since begin_tick: matter wakes there
 
 fn edit(w: const World&, id: core::EditId) -> Edit, bool { return edit_of(w, id); }            fn piece(w: const World&, id: core::PieceId) -> Piece, bool { let i = lying(w, id); return if i >= 0 { w.pieces[i].p } else { Piece { .. } }, i >= 0 && w.pieces[i].there; }
