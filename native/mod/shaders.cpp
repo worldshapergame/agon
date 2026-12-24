@@ -392,6 +392,11 @@ namespace {
 
     bool build(Job &j, vector<Made> &made) {
         for (auto &f : j.sources) prepare(j, f);
+        for (auto &f : j.sources) {                                // a hook that no shader of the engine calls does nothing: the player has to know
+            auto call = string("mod/") + f.hook->name + ".glsl\"";
+            if (none_of(j.engine.begin(), j.engine.end(), [&](const auto &e) { return e.second.find(call) != string::npos; }))
+                tell(j, "note", f.mod, f.name, 0, "nothing in this version of Agon calls this hook yet");
+        }
         while (true) {                                             // each round takes out at least one mod
             size_t healthy = count_if(j.sources.begin(), j.sources.end(), [&](const Source &f) { return !j.mods[f.mod].bad; });
             made.clear();

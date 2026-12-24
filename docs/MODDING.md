@@ -458,6 +458,8 @@ separate engine build (§24).
 
 - **Mistakes** are shown in plain words with file and line, on the phone too, and the last working
   version keeps running: `world.goose line 9: "pasue" is not a setting. Did you mean "pause"?`
+- **On is not the same as running.** When the code or a shader hook of a mod is on but does not run, its row and its page say so, with the reason: `Its code does not run: …`
+  Code counts as running only when the game really calls it.
 - **Mod log** (Make → Log): what `agon::log` wrote, errors, and the time each mod costs.
 - **Live edit from a PC:** turn on **Edit from computer** in Make, type the shown code into
   `python3 tools/mod.py link CODE`, and files saved on the PC appear in the game on the phone.

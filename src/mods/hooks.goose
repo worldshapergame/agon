@@ -12,7 +12,7 @@ import .order;
 import .code;
 namespace mods;
 
-let HOOK_FORM: i64 = 1;                                           // grows when job.txt or shaders.bin get another form
+let HOOK_FORM: i64 = 2;                                           // grows when job.txt or shaders.bin get another form
 enum HookWork { Nothing, Writing, Compiling, Made, Building }
 var hook_work = HookWork.Nothing; var hook_id: i32 = 0;           var hook_since: f64 = 0.0;    var hook_began: f64 = 0.0;
 var hook_job: u8[>..] = [];                                       // the hooks of the set that should run
@@ -23,6 +23,7 @@ var hook_heard: u8[>..] = [];                                     // what agonc 
 struct Pipe { shader: u8[..64] = "", push: u32 = 0, pipeline: gfx::Handle = gfx::Handle { .. } }
 var pipes: Pipe[>..] = [];                                        // in the picture now
 var next_pipes: Pipe[>..] = [];                                   // being built
+var chip_refused = false;                                         // the graphics chip did not take one of them
 
 fn hook_file(key: const u8[:], name: const u8[:]) -> u8[..120] { var t: u8[..120] = []; data::say(t, "cache/shaders/", key, "/", name); return t; }
 
@@ -110,10 +111,11 @@ fn read_shaders(made: const u8[:]) {
 }
 fn change_picture(r: render::Renderer&) {
     var fine: i64 = 0;
+    chip_refused = false;
     for &p in next_pipes {
         let _, worked = gfx::is_ready(p.pipeline);
         if worked { render::use_pipeline(r, p.shader, p.pipeline); fine += 1; }
-        else { host::log(2, str("the graphics chip does not take ", p.shader, " with the hooks of the mods")); }
+        else { chip_refused = true; host::log(2, str("the graphics chip does not take ", p.shader, " with the hooks of the mods")); }
     }
     for &old in pipes {                                           // those without a hook now get the engine's own shader back
         var stays = false;

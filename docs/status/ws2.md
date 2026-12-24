@@ -16,7 +16,8 @@ on a virtual phone (20 checks). Commands and numbers are in the table below.
 (Before, the base had `HAS_MODS = false`: no button at all. An earlier report of WS2 said that the page was there and ran no code. That was wrong.)
 
 **The page Mods tells the truth about code.** A mod that is on counts as running only when `native/mod/mod.c` said so (`mods_attached`). Otherwise its row and its own page say
-"Its code does not run: …" with the reason, or "Its code is being made ready and does not run yet." When no code can run at all, the top of the page says it too.
+"Its code does not run: …" with the reason, or "Its code is being made ready and does not run yet." When no code can run at all, the top of the page says it too. The same for shader hooks: **no shader of the engine
+calls a hook yet**, so every mod with a hook now says "Its graphics code does not run: shaders/sky.glsl: nothing in this version of Agon calls this hook yet".
 
 ## How landings go: the order, and one rule
 
@@ -32,7 +33,13 @@ of the other one slower. So: before you start, ask whether another landing runs;
 5. **WS4**, 43 commits. Matter. Large, and WS6 draws what it makes.
 6. **WS6**, 25 commits. `src/render`, the last one, because it draws the world of WS3 and the matter of WS4.
 
-@CONFLICTS@
+Tried with `git merge-tree` at 03:53 UTC: WS8 and WS3 fit on WS2 without a conflict; WS4 only touches the same place in `docs/MODDING.md`; WS6 only `images/INDEX.md`, which `land.py` makes
+anew. **WS1 has conflicts in nine files**, because its branch holds an older copy of WS2's patch. Solve them like this (tried in a copy, not tested there):
+
+- `scripts/build_android.py`, `build_pc.py`, `program.py`, `src/app/app.goose`: the side of WS1.
+- `src/main/game.goose` and `docs/ARCHITECTURE.md`: the side of WS1, but keep `session::show_own(s, w);` of WS8 before `world::prepare_frame`.
+- `scripts/standin/ui.goose` and `scripts/test.py`: the side of the base. (WS1 numbers the buttons by the place of their panel, its height too; WS2 by title and column, because the height changes.)
+- `images/INDEX.md`: `python3 tools/screenshot.py --index` makes it.
 
 **What changed in `scripts/test.py`, so that a landing does not fail by bad luck:**
 

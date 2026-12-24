@@ -321,7 +321,7 @@ fn honest_about_code() {
     put("mods/ana.clock/world.goose", "fn on_tick() {}\n");
     mods::scan();
     until_shown("More about Clock");                              // off: nothing to say
-    hides("No code of mods runs now: ");
+    shows("Jam: Its graphics code does not run: the compiler is missing in this version of Agon");          // on, and it has a shader
     press("Clock 1.0.0");
     shows("Clock: Its code is being made ready and does not run yet.");
     until_shown("No code of mods runs now: the compiler is missing in this version of Agon");

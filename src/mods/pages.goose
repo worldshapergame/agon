@@ -16,6 +16,7 @@ import .order;
 import .packs;
 import .search;
 import .code;
+import .hooks;
 import .live;
 import .turns;
 import .bridge;
@@ -394,6 +395,15 @@ fn idle_code(all: Reach&, m: const Installed&) -> u8[>..] {
     if why.len > 0 { return with(t(all, "idle_because", "Its code does not run: {1}"), why); }
     return if is_coming() { t(all, "compiling", "Its code is being made ready and does not run yet.") } else { t(all, "idle", "Its code does not run.") };
 }
+// The same for its shader hooks. agonc names the hooks that nothing in this version calls (a note about a file in shaders/).
+fn idle_graphics(all: Reach&, m: const Installed&) -> u8[>..] {
+    if !m.shaders || !is_on(m.id) || trouble_of(m.id).len > 0 { return str(); }
+    var why = no_code_because(all);
+    for &s in said { if !s.error && s.id == m.id && s.file.starts_with("shaders/") { why = str(s.file, ": ", s.text); } }
+    if chip_refused { why = t(all, "chip_refused", "the graphics chip does not take it"); }
+    if why.len > 0 { return with(t(all, "idle_graphics", "Its graphics code does not run: {1}"), why); }
+    return if hook_work != HookWork.Nothing || hook_wanted != hook_answered { t(all, "graphics_coming", "Its graphics code is being made ready.") } else { str() };
+}
 
 // What is wrong with a mod now, in one sentence; "": nothing.
 fn wrong_with(all: Reach&, m: const Installed&) -> u8[>..] {
@@ -453,6 +463,7 @@ fn rows_mods(all: Reach&) {
         put_toggle(Act.Switch, one_line(m), is_on(m.id), m.id);
         var wrong = wrong_with(all, m);
         if wrong.len == 0 { wrong = idle_code(all, m); }
+        if wrong.len == 0 { wrong = idle_graphics(all, m); }
         let text: u8[>..] = if wrong.len > 0 { str(m.name, ": ", wrong) } else { with(t(all, "more", "More about {1}"), m.name) };
         put_button(Act.OpenMod, text, m.id);
     }
@@ -523,6 +534,7 @@ fn rows_mod(all: Reach&) {
     put_toggle(Act.Switch, t(all, "on", "On"), is_on(m.id), m.id);
     say_text(wrong_with(all, m));
     say_text(idle_code(all, m));
+    say_text(idle_graphics(all, m));
     if m.code && is_on(m.id) && runs_code(m.id) {
         var old = false;
         for &s in said { if s.error && s.id == m.id { old = true; } }
