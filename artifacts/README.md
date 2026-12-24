@@ -13,12 +13,12 @@ TinyCC turns the code of mods into machine code. It lies only in `libagonmod.so`
 | `Agon-v0.0.25.apk` | `194cff6` | `3921307d99e5…` | the same |
 | `Agon-v0.0.26.apk` | `6981ac3` | `3921307d99e5…` | the same |
 | `Agon-v0.0.27.apk` | `d254057` | `3921307d99e5…` | the same |
-| `Agon-v0.0.28.apk` | `c58c7d9` | `3921307d99e5…` | the same; also beside the APK in the main folder, as `agonmod-source-v0.0.28.zip` |
+| `Agon-v0.0.28.apk` | `c58c7d9` | `3921307d99e5…` | the same |
 
 One file is enough for all six, because the library in them is the same, bit for bit. 0.0.22 and older have no TinyCC.
 Looked at on 2026-12-24, 09:55 UTC, with `check_source.py`: 0.0.25 to 0.0.28 are right with this file. For 0.0.23 and 0.0.24 it says `NOT RIGHT`: the text of the licence is in those two (`assets/sdk/licenses/TinyCC.txt`), but not yet among the licences that the About page shows (`assets/docs/licenses/`). Their library is the same as in the others.
 
-**Every APK that is built with `scripts/check_source.py` in the tree** has its source inside (`assets/docs/licenses/agonmod-source.zip`) and beside it (`agonmod-source-v<version>.zip` in the main folder). Nothing has to be done by hand.
+**From 0.0.29 on every APK** has its source inside (`assets/docs/licenses/agonmod-source.zip`) and beside it (`agonmod-source-v<version>.zip` in the main folder). Nothing has to be done by hand.
 Should an APK have been landed without it, these are the commands, at the commit of that APK:
 
     python3 native/mod/build.py source agonmod-source-v$(cat version.txt).zip                # makes the file

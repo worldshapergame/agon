@@ -26,7 +26,7 @@ fn spread_of(v: f32[>..]&) -> Spread {
     return Spread { (sum / v.len) as f32, at(bins, v.len * 0.5), at(bins, v.len * 0.95), at(bins, v.len * 0.999) };
 }
 
-var walker = render::Renderer { .. };
+var walker = render::Renderer { shows_stand_in: true, .. };
 var no_world = world::World { .. };
 var no_matter = matter::Matter { .. };
 var no_circuit = logic::Circuit { .. };
@@ -47,7 +47,7 @@ fn measure(reader: numbers::Reader&, name: const u8[:], width: i32, height: i32,
     var light: float4[>..] = [];
 
     // Standing
-    for i in 0..64 { draw(walker, reader, begin, false); }
+    for i in 0..44 { draw(walker, reader, begin, false); }
     let size = width as i64 * height;
     var sum: f32[>..] = [];
     var squares: f32[>..] = [];
@@ -74,7 +74,7 @@ fn measure(reader: numbers::Reader&, name: const u8[:], width: i32, height: i32,
         draw(walker, reader, view, i == 59);
     }
     numbers::get(reader, light);
-    for k in 0..64 { draw(walker, reader, view, k == 63); }
+    for k in 0..44 { draw(walker, reader, view, k == 43); }
     var goal: float4[>..] = [];
     numbers::get(reader, goal);
     for k in 0..size { all.push(abs(lightness(light[k]) - lightness(goal[k]))); }

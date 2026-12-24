@@ -1,5 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
+// build: WORLD=0,1
 // shaders/render/primary.comp (WS6): the eye's ray of every pixel. It goes through what is clear and on from smooth metal, so
 // the pixel's surface is what is really seen there; what glass and metal took on the way is in its colour. What the
 // first clear face mirrors is looked for by light.comp.
@@ -20,30 +21,33 @@ void main() {
     if (any(greaterThanEqual(pixel, frame.size.xy))) return;
     vec2 place = ray_place(pixel);
     vec3 through = way_through(place), along = normalize(through), from = frame.eye.xyz, straight = along;
-    float wide = frame.eye.w / length(through), begin = texelFetch(start, pixel / 8, 0).x, all = 0.0, first = 0.0;
+    float wide = frame.eye.w / length(through), begin = texelFetch(start, pixel >> 1, 0).x, all = 0.0, first = 0.0;
     vec3 first_out = vec3(0.0, 1.0, 0.0), n = vec3(0.0, 1.0, 0.0), p = from;
     Bands took = bands(1.0);
-    uint look = NO_LOOK, first_look = 0u;
+    uint look = NO_LOOK, first_look = 0u, facts = 0u;
     int inside = NOTHING, face = 0;
+    bool waves_ = false;                                                     // seen by way of something that is another one than in the last frame
     // How the place that is seen moves, and the way of the light there, for the next pixel to the right (u), the one below (v), and if the
     // eye were where it was in the last frame (e)
     vec3 pu = vec3(0.0), pv = vec3(0.0), pe = frame.old_eye.xyz - frame.eye.xyz, de = vec3(0.0);
     vec3 du = frame.right.xyz * (2.0 / float(frame.size.x)), dv = frame.down.xyz * (2.0 / float(frame.size.y));
     du = (du - along * dot(along, du)) / length(through); dv = (dv - along * dot(along, dv)) / length(through);
-    for (; face < FACES; ++face) {
+    for (; face < FACES; ++face) {                                           // (behind a face the ray goes on as if it had come straight from the eye: as wide as it is by now)
         Met met;
         if (!find(from, along, begin, FAR, wide, inside, met)) { all += FAR; break; }
-        all += met.far;
+        float way = met.far - all;
+        all = met.far;
         p = from + along * met.far;
         n = normal_of(met, p);
         p -= (dot(n, along) > 0.0 ? -n : n) * met.left;           // (onto the surface itself: glass bends light by exactly where it is)
         uint here = look_at(met);
-        Look k = looks[here];
-        if (inside != NOTHING) took = times(took, fading(looks[look_at(Met(0.0, inside, 0.0))].more * met.far));
+        Look k = look_of(here);
+        if (inside != NOTHING) took = times(took, fading(more_of(look_at(Met(0.0, inside, 0.0))) * way));
         bool clear = is_clear(k);
-        pu += du * met.far; pv += dv * met.far; pe += de * met.far;
-        if (!clear && !is_mirror(k)) { look = here; break; }
+        pu += du * way; pv += dv * way; pe += de * way;
+        if (!clear && !is_mirror(k)) { look = here; took = times(took, k.give); facts = facts_of(k, first > 0.0); break; }
         if (face == 0 && clear) { first = met.far; first_out = n; first_look = here; }
+        waves_ = waves_ || moves(met);
         vec3 out_ = normal_of(met, p), came = along;                          // (at p as it is now: how the surface turns is told from there)
         int was = inside;
         at_face(k, met.what, out_, -1.0, along, inside, took, n);
@@ -57,13 +61,12 @@ void main() {
             float eta = was == met.what ? k.body.x : 1.0 / k.body.x, on = max(-dot(n, along), 1.0e-3), mu = eta * c - on, dm = eta - eta * eta * c / on;
             du = du * eta + nu * mu + n * (dm * cu); dv = dv * eta + nv * mu + n * (dm * cv); de = de * eta + ne * mu + n * (dm * ce);
         }
-        from = p;
-        begin = off_face(along, n, all);
+        from = p - along * all;
+        begin = all + off_face(along, n, all, wide * all);
     }
     bool straight_on = face == 0;
     bool sky = look == NO_LOOK;
     vec3 tint = color_of(took);
-    if (!sky) tint = color_of(times(took, looks[look].give));
     if (face == FACES) { sky = true; all = FAR; tint = vec3(0.0); }
     all = min(all, FAR);
     if (!straight_on) {
@@ -79,7 +82,7 @@ void main() {
     float ahead = all / length(through);
     imageStore(far_image, pixel, vec4(straight_on ? ahead : -ahead));
     imageStore(surface_image, pixel, uvec4(pack_surface(n, look)));
-    uint facts = sky ? NEEDS_NONE | (first > 0.0 ? BEHIND_GLASS : 0u) : facts_of(looks[look], first > 0.0);
+    if (sky) facts = NEEDS_NONE | (first > 0.0 ? BEHIND_GLASS : 0u);
     imageStore(tint_image, pixel, vec4(sqrt(clamp(tint, 0.0, 1.0)), float(facts) / 255.0));
     vec2 now = place / vec2(frame.size.xy), old = old_place(straight_on ? frame.eye.xyz + straight * min(all, 1.0e6) : frame.old_eye.xyz + straight * 1.0e6);
     if (!straight_on) {                                                      // through glass and in mirrors: which pixel showed the same place from the old eye
@@ -89,5 +92,5 @@ void main() {
         vec2 off = det > 1.0e-5 * uu * vv ? vec2(uv * ve - vv * ue, uv * ue - uu * ve) / det : vec2(0.0);
         old += clamp(off, -40.0, 40.0) / vec2(frame.size.xy);
     }
-    imageStore(motion_image, pixel, vec4((old - now) * vec2(frame.size.zw), 0.0, 0.0));
+    imageStore(motion_image, pixel, vec4(with_waves((old - now) * vec2(frame.size.zw), waves_), 0.0, 0.0));
 }

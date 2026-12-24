@@ -20,10 +20,10 @@ void main() {
 }
 #else
 #include "surface.glsl"
+#include "looks.glsl"
 #include "random.glsl"
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(binding = AT_IMAGE + 3) uniform sampler2D joined_image;
-layout(std430, binding = AT_LOOKS) readonly buffer Looks { vec4 looks[][8]; };             // (as eight vec4: only `give` and the face's light are needed)
 layout(std430, binding = AT_WORK) buffer Meter { uint meter[1024]; };                       // 8 x 128 steps, see display.goose
 const float DARKEST = -22.0, STEP = 42.0 / 126.0, SHADES = 256.0;
 uint step_of(float bright) { return uint(clamp(bright > 0.0 ? (log2(bright) - DARKEST) / STEP + 1.0 : 0.0, 0.0, 127.0)); }
@@ -40,7 +40,7 @@ void main() {
     uint word = texelFetch(surface_image, pixel, 0).x, facts = uint(texelFetch(tint_image, pixel, 0).a * 255.0 + 0.5);
     if (surface_look(word) == NO_LOOK || needs_of(facts) == NEEDS_GLOSS || (facts & BEHIND_GLASS) != 0u || bright <= 0.0) return;
     uint k = min(surface_look(word), frame.count.w - 1u);
-    vec3 back = max(WIDE_TO_SCREEN * color_of(Bands(looks[k][0], looks[k][1])), 0.0);
+    vec3 back = max(WIDE_TO_SCREEN * color_of(give_of(k)), 0.0);
     float sent = dot(back, BRIGHT);
     if (sent < 0.02) return;
     uint s = step_of(bright / sent);

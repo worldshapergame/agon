@@ -23,6 +23,7 @@ static void line(int level, const char *text, int bytes) {
     memcpy(copy, text, (size_t)n);
     copy[n] = 0;
     __android_log_write(levels[level & 3], "agon", copy);
+    if (file && level > 0) { static const char *const marks[4] = { "", "", "warning: ", "ERROR: " }; fprintf(file, "%s%s\n", marks[level & 3], copy); fflush(file); }
 #else
     static const char *const levels[4] = { "", "", "warning: ", "ERROR: " };
     if (details < 0) details = getenv("AGON_DETAILS") != NULL;
@@ -68,18 +69,16 @@ void host_complain(const char *format, ...) {
 }
 
 void log_open(const char *folder) {
-#ifndef __ANDROID__
-    char path[1024];
+    char path[1024], old[1024];
     SDL_snprintf(path, sizeof path, "%slog.txt", folder);
+    SDL_snprintf(old, sizeof old, "%slog-before.txt", folder);          // of the start before this one: if the game crashed, the reason is in there
+    if (SDL_GetPathInfo(path, NULL)) SDL_RenamePath(path, old);
 #ifdef _WIN32
     wchar_t *wide = (wchar_t *)SDL_iconv_string("UTF-16LE", "UTF-8", path, SDL_strlen(path) + 1);
     file = wide ? _wfopen(wide, L"w") : NULL;
     SDL_free(wide);
 #else
     file = fopen(path, "w");
-#endif
-#else
-    (void)folder;
 #endif
 }
 

@@ -6,12 +6,14 @@
       "short_side": 1080,           // pixels, at most
       "still_frames": 16,           // so many frames count where the picture stands still
       "moving_frames": 4,           // and where it moves
+      "waves_frames": 1,            // and in what is seen through moving water: few keep its lines of light sharp
       "bounce_frames": 31.5,        // and in light that came by way of matt surfaces
       "learns": 4096,               // so many places look anew at the light around them, in each frame
       "searches": 2048,             // so many looks for glass, water and mirrors, in each frame
       "paths": 8192,                // so many paths of sunlight go by way of them, in each frame
       "caustic_frames": 96,         // so many frames count in the light they bring
-      "caustic_moving_frames": 4,   // and where it changes
+      "caustic_moving_frames": 1,   // and where it changes
+      "extras": 1,                  // mirrors in water and glass, light that goes on from wall to wall, lines of light under water; 0: none of them
     },
   },
 }
