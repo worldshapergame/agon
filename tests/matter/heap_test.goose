@@ -11,6 +11,7 @@ import world from "../../src/world";
 import std;
 import .files;
 extern fn c_close() = "gfx_close";
+let STILL: f64 = 0.02724;                      // m/s: what lies still carries the weight of the next step in its speed, 9.81 / 360
 
 struct Heap { angle: f64 = 0.0, top: f64 = 0.0, low: f64 = 1000.0, middle: f64 = 0.0, wide: f64 = 0.0, fast: f64 = 0.0, count: i64 = 0 }
 fn heap(bits: const matter::Bit[:], sand: u32) -> Heap {
@@ -31,7 +32,7 @@ fn main() {
     var rows: data::Row<matter::MaterialRecipe>[>..] = [];
     assert(gfx::init(true) && files::read("assets/base/matter", rows));
     var bits: matter::Bit[>..] = [];  var words: i32[>..] = [];
-    var ends: Heap[2] = [Heap { .. }; 2];
+    var ends: Heap[2] = [Heap { .. }; 2];  var still: bool[2] = [false; 2];
     for kind: i64 in 0..2 {                    // 0: dry, 1: under water
         var m = matter::Matter { .. };
         matter::create(m, 40000);
@@ -48,14 +49,19 @@ fn main() {
             matter::place_box(m, 0, [12, 7, 12], [8, 3, 8], water, 290.0);
         }
         matter::births_mark(m);
-        for t in 0..180 {
+        for t in 0..900 {                      // until it lies still
             assert(matter::tick_whole(m, t, false).faults == 0);
-            if t % 45 != 44 { continue; }
+            if t % 60 != 59 { continue; }
             matter::look(m, bits, words);
             let h = heap(bits, sand);  ends[kind] = h;
-            print(if kind == 0 { "dry" } else { "under water" }, ", ", (t + 1) / 60.0, " s: angle ", h.angle, " degrees, top ", h.top, ", lowest ", h.low, ", middle ", h.middle, " cm, farthest ", h.wide, " cm, fastest ", h.fast, " m/s, ", h.count, " bits");
+            print(if kind == 0 { "dry" } else { "under water" }, ", ", (t + 1) / 60, " s: angle ", h.angle, " degrees, top ", h.top, ", lowest ", h.low, ", middle ", h.middle, " cm, farthest ", h.wide, " cm, fastest ", h.fast, " m/s, ", h.count, " bits");
+            if h.fast < STILL { still[kind] = true;  break; }
         }
         matter::solver_close(m);
     }
+    // Measured: 36.7 degrees dry after 5 s, 38.3 under water after 8 s. Before (0.0.28) it stood still under water at 49.7 degrees, its lowest layer 1.7 cm above the ground, and bits lay up to 34 cm away.
+    // A heap this small, a few cells high, stands a little steeper than a large one.
+    for h, i in ends { assert(still[i] && h.count == 448 && h.angle > 30.0 && h.angle < 40.0 && h.low < 1.0); }
+    assert(abs(ends[0].angle - ends[1].angle) < 3.0);
     c_close();
 }

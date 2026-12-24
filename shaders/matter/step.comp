@@ -661,7 +661,7 @@ const float STILLS = 1.0, STILLS_BELOW = 0.4;
 // Between the bed and the water above it a gap can stay that the grid does not see: a layer that is too thin, so it is lighter than the water around it, and on a
 // slope it ran up the beach for ever (measured: 0.44 m/s) and carried water there. Where it is fuller above than at the wall, slow drops move this far toward
 // the wall in a step, in cells. Only their place changes, not their speed.
-const float SLIDES = 0.25;    // cells per second: 1.6 cm/s. Faster than this, a grain in water is not at rest. With 0.2 a heap in water comes to rest at 30 degrees, with 0.3 at 38, dry at 37 (tests/matter/heap_test.goose)
+const float SLIDES = 0.25;    // cells per second: 1.6 cm/s. Faster than this, a grain in water is not at rest. With 0.2 a heap in water comes to rest at 30 degrees, with this and with 0.3 at 38, with 0.45 it stops at 63; dry at 37 (tests/matter/heap_test.goose)
 const float CLOSES = 0.06;
 const float OWN_TIED = 0.5;   // with 0.8 a cloth gets no shorter either
 const float OWN_UNTIL = 0.6;  // so full is it where something else lies against it: there it has to follow the grid, or that would sink through. One layer alone: 0.35

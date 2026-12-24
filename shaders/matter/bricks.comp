@@ -469,35 +469,57 @@ void find_thin(int t) {
         }
     }
 }
+ivec3 along(int k) { return ivec3(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0); }
+// Does the place that corner c should see, d away against n, lie on something? Then every corner near it knows of something that is no farther. And around an edge the distance grows more than
+// away from a face: that is none either.
+bool face_lies(ivec3 c, float d, vec3 n) {
+    vec3 q = vec3(c) - d * n;
+    ivec3 b = ivec3(q.x < 0.0 ? int(q.x) - 1 : int(q.x), q.y < 0.0 ? int(q.y) - 1 : int(q.y), q.z < 0.0 ? int(q.z) - 1 : int(q.z));
+    for (int j = 0; j < 8; j++) {
+        ivec3 o = b + ivec3(j >> 2, j >> 1 & 1, j & 1);
+        if (!on_grid(o.x) || !on_grid(o.y) || !on_grid(o.z)) continue;
+        float l = land_of(o) - 0.01;
+        vec3 way = vec3(o) - q;
+        if (l > 0.0 && l * l > exact_dot(way, way)) return false;
+    }
+    for (int k = 0; k < 3; k++) {
+        if (c[k] < 9 && d + n[k] >= 0.0 && land_of(c + along(k)) > d + n[k] + 0.05) return false;
+        if (c[k] > -1 && d - n[k] >= 0.0 && land_of(c - along(k)) > d - n[k] + 0.05) return false;
+    }
+    return true;
+}
 // What a corner sees: the flat face that is nearest to it. xyz: straight away from it, w: how far. w is -1 where it sees none: inside of something, around an edge, or into a corner.
 vec4 face_from(ivec3 c) {
     float d = land_of(c);
-    if (d < 0.0 || d > 2.7) return vec4(0.0, 0.0, 0.0, -1.0);
+    vec4 none = vec4(0.0, 0.0, 0.0, -1.0);
+    if (d < 0.0 || d > 2.7) return none;
+    // The neighbour on one side of it may see another face, or lie behind this one. But the distances are exact: three neighbours that see the same face as this corner give a direction of
+    // length 1. So of the eight ways to choose them, the one that comes nearest to 1 is right, if it comes very near.
+    float up[3], down[3], best = 0.001;
+    for (int k = 0; k < 3; k++) { up[k] = c[k] < 9 ? land_of(c + along(k)) - d : 9.0; down[k] = c[k] > -1 ? d - land_of(c - along(k)) : 9.0; }
+    vec4 found_ = none;
+    for (int m = 0; m < 8; m++) {
+        vec3 n = vec3((m & 1) != 0 ? up[0] : down[0], (m & 2) != 0 ? up[1] : down[1], (m & 4) != 0 ? up[2] : down[2]);
+        float n2 = exact_dot(n, n), off = abs(n2 - 1.0);
+        if (off >= best) continue;
+        n = exact_rsq(n2) * n;
+        if (face_lies(c, d, n)) { best = off; found_ = vec4(n, d); }
+    }
+    if (found_.w >= 0.0) return found_;
+    // No neighbour sees it but along one axis: a wall that stands straight, close to a second one. The distance grows less than it should, but the direction is right.
     vec3 n;
     for (int k = 0; k < 3; k++) {
-        ivec3 e = ivec3(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0);
-        bool has_up = c[k] < 9, has_down = c[k] > -1;
-        float up = has_up ? land_of(c + e) - d : 0.0, down = has_down ? d - land_of(c - e) : 0.0;
-        if (!has_up) n[k] = down;
-        else if (!has_down) n[k] = up;
-        else if (abs(up) < 0.05 || abs(down) < 0.05) n[k] = 0.0;                    // flat to one side: to the other side there is an edge, or a second wall
-        else if (up > 0.0 && down > 0.0) n[k] = up;                                  // to the open side: the neighbour on the other side may lie in the board, or behind it
-        else if (up < 0.0 && down < 0.0) n[k] = down;
-        else n[k] = abs(up) >= abs(down) ? up : down;                                // on both sides of a board, or between two walls
+        float u = up[k], v = down[k];
+        n[k] = u > 8.0 ? v : v > 8.0 ? u : abs(u) < 0.002 || abs(v) < 0.002 ? 0.0 : u > 0.0 && v > 0.0 ? u : u < 0.0 && v < 0.0 ? v : abs(u) >= abs(v) ? u : v;
     }
-    // Beside a second wall the distance grows less than it should. Along one axis the direction is still right.
-    float n2 = exact_dot(n, n), one_ = n[axis_of(n)];
-    if (n2 > 1.15 || n2 < (n2 - one_ * one_ < 0.01 * n2 ? 0.01 : 0.85)) return vec4(0.0, 0.0, 0.0, -1.0);
-    n = exact_rsq(n2) * n;
-    for (int k = 0; k < 3; k++) {                       // around an edge it grows more
-        ivec3 e = ivec3(k == 0 ? 1 : 0, k == 1 ? 1 : 0, k == 2 ? 1 : 0);
-        if (c[k] < 9 && d + n[k] >= 0.0 && land_of(c + e) > d + n[k] + 0.1) return vec4(0.0, 0.0, 0.0, -1.0);
-        if (c[k] > -1 && d - n[k] >= 0.0 && land_of(c - e) > d - n[k] + 0.1) return vec4(0.0, 0.0, 0.0, -1.0);
-    }
-    return vec4(n, d);
+    int k = axis_of(n);
+    float n2 = exact_dot(n, n);
+    if (n2 < 0.01 || n2 > 1.15 || n2 - n[k] * n[k] > 0.00001) return none;
+    n = (n[k] > 0.0 ? 1.0 : -1.0) * vec3(along(k));
+    return face_lies(c, d, n) ? vec4(n, d) : none;
 }
-// The planes of one cell from the 64 corners around it, up to three. false: there is none. tools: the same in Python found every wall of open boxes that stand straight, down to half a cell;
-// where walls stand slanted to the grid, one place in a hundred close to an inner corner misses one of them.
+// The planes of one cell from the 64 corners around it, up to three. false: there is none. It finds every wall of an open box that stands straight, down to half a cell; where walls stand
+// slanted to the grid, a few places in a thousand close to an inner corner miss one of them (tests/matter/thin_ground_test.goose).
 bool look_for_faces(int slot, int cell) {
     ivec3 at_ = cell_local(cell);
     vec4 seen[8];                                       // the faces: xyz as above, w: how far the middle of the cell is in front of it

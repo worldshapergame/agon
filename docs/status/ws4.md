@@ -2,10 +2,16 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24, 09:30 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
-**Landed as version 0.0.28, on the word of the owner: `c58c7d9` in `freebuff-base`** (base before: `d2540573`). `138 tests, all passed, 834 s`. `Agon-v0.0.28.apk`, 9,018,192 bytes, sha256 `1fa7fe6bb45d933c06580e9093b7791ff8e6b62748f54db2abff862c0191b552`.
-It took four starts: twice `app/check` stopped it (both mended), once a crash at the end of `world/saved` after 127 green tests (not mended; see WS1 below, 2.).
-**Behind the landing, only on the branch above: what is poured finds the ground of the world, and sand and gravel sink in water.** Next part below. It makes the matter saves number 7.
+Updated: 2026-12-24, 10:15 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
+
+- **In the base since 09:29:** version 0.0.28, `c58c7d9`, `138 tests, all passed, 834 s`. `Agon-v0.0.28.apk`, 9,018,192 bytes, sha256 `1fa7fe6bb45d933c06580e9093b7791ff8e6b62748f54db2abff862c0191b552`.
+- **The base is merged into this branch:** merge `ae65a34f`. The whole suite ran once on it (state `66b9056b`, that is the merge and this file), all packages, not cut short: **`140 tests, all passed, 2020 s`**. (Two more than the base: `matter/ground` and `matter/grains`. It took longer than the landing because my own runs shared the machine.)
+- **After that run, mended and only tested with `tests/matter`:** a heap of sand under water, and thin things as ground. Next two parts. The next landing needs the whole suite again.
+
+| | Before (`66b9056b`) | Now | Test |
+| --- | --- | --- | --- |
+| Heap of sand (22 kg) under water, when it lies still | **49.7 degrees**, its lowest layer 1.7 cm above the ground, bits up to 34 cm away | **38.3 degrees**, lowest 0.7 cm, farthest 23.5 cm, asleep after 8 s. The same heap dry: 36.7 (it was that before too) | `heap` |
+| The thinnest wall and floor that hold water | **none held every drop**, not even 12.5 cm: 120 of 168 bits were left in the box after 1.5 s; with 6 cm and less mostly 0 | **1.6 cm**: every drop at three places on the grid. Turned by 0.5 radians: 177 to 184 of 184 bits | `thin_ground` |
 
 **For all workstreams, since 0.0.28 (WS4 in the base)**
 
@@ -16,7 +22,48 @@ It took four starts: twice `app/check` stopped it (both mended), once a crash at
   - **WS7:** Play mode, and *Let loose*. `src/build` always says `Mode.Build`.
   - **WS8:** the player's hand, `git apply docs/status/ws4-for-ws8-carry.patch`; and `world::fall(w, fell, hands, mine)` in `run_tick`, once WS3 has landed. `ws8-when-ws4-lands.patch` can go in now.
   - **WS6 and WS1:** `LAND = true` in `src/main/game.goose`, so that the game draws the world.
-  - **WS3:** `world::fall` leaves out the pieces in `others`; `edits_on` gives the edits of a piece. **The exact lines are written and wait for WS3 below.** (`ground_at(p)` for the chip is not needed any more.) What kept `world/again` from compiling (two `Matter` in one test) is mended.
+  - **WS3:** two things, with the exact lines: the part "For WS3" right below. What kept `world/again` from compiling (two `Matter` in one test) is mended.
+
+### For WS3: two things, exact lines
+
+**1. Who moves a loose piece.** The rule of the owner (2026-12-24): *WS3's code moves what only falls, rolls or rests. The solver takes over the moment a hand has taken the piece, and from then on only the solver moves it.* Today nothing in `world::fall` knows this. If both move a piece, it gets two places in every tick.
+`matter::movers(m, out)` says which pieces are the solver's. So `world::fall` (on WS3's branch, not in the base yet) gets one more argument, `others`: pieces that it must leave alone. In `src/world/world.goose` and `src/world/fall.goose`:
+
+```goose
+fn fall(w: World&, out: core::PieceId[>..]&, hands: const Hand[:], others: const core::PieceId[:]) { fall_all(w, out, hands, others); }      // others: pieces that somebody else moves
+fn fall_all(w: World&, out: core::PieceId[>..]&, hands: const Hand[:], others: const core::PieceId[:]) {      // only the head changes, and one line in it, below
+fn someone_elses(others: const core::PieceId[:], id: u32) -> bool { for &o in others { if o.id == id { return true; } }  return false; }
+// in fall_all, the line that collects `which`:
+for i in 0..w.pieces.len { let l .= w.pieces[i];  if l.there && l.p.loose && l.id > 16 && !someone_elses(others, l.id) && (l.calm < CALM || held(hands, l.id)) { which.push(i); } }
+```
+
+And where it is called, in `run_tick` (WS3's request to WS8 has this line without `mine`):
+
+```goose
+var mine: core::PieceId[>..] = [];
+matter::movers(m, mine);
+world::fall(w, fell, hands, mine);
+```
+
+Done when: a piece that a hand has taken and let go is moved by the solver alone; a piece that no hand ever touched is moved by `world::fall` alone.
+
+**2. A function that lists the edits of a piece.** `src/matter/loose.goose` reads `w.kept` itself, at two places, because `src/world` has no function for it. Please add to `src/world/world.goose`; then WS4 takes its two loops out:
+
+```goose
+fn edits_on(w: const World&, on: core::PieceId, out: Edit[>..]&) {      // the edits of a piece in its own frame, in their order; piece 0: the ground
+    var which: i64[>..] = [];
+    for i in 0..w.kept.len { let k .= w.kept[i];  if k.here && !k.shown && k.edit.on.id == on.id { which.push(i); } }
+    sort(which) { a, b => w.kept[a].order < w.kept[b].order };
+    for i in which { out.push(w.kept[i].edit); }
+}
+```
+
+Where: WS3's branch `freebuff/9ccea6b51ed630d667724fb5` at `b5460f44` (24 December, 09:58): `world.goose` line 163, `fall.goose` lines 272 (the head of `fall_all` gets `others` too) and 274, and the contract in `docs/ARCHITECTURE.md` line 1445 (else `contracts` stops the build). Whoever calls `world::fall` in a test gives `[]` as the last argument (`falls`, `hands`, `again`).
+**Tried in a copy of that branch, not in WS3's files:** two loose blocks 2 m high, the first one in `others`. After 120 ticks the first is still at its place, the second lies on the ground, and `edits_on` gives its two edits in their order.
+
+### For WS1: one line for the crash at the end of a test
+
+**In `native/vk/vk_device.c`, before the last `return true;` of `gfx_init` (with `<stdlib.h>`): `static bool asked; if (headless && !asked) { asked = true; atexit(gfx_close); }`** — a test that ends without `gfx_close` can crash (signal 11) after all its results are right, because the thread `shaders` still builds one; not tried, the file is WS1's.
 
 **What is poured finds the ground now** (not in 0.0.28; `shaders/matter/land.comp` and `src/matter/land.goose`, new; test `matter/ground`, new). For every new brick of the grid (8 x 8 x 8 cells) the graphics chip asks WS3's exact world, `shaders/world/edits.glsl`, how far the ground is at the corners of the cells.
 The walls of each cell come from that. So the land, hills, stones, and all that was built or dug on them hold matter, without a list of shapes. When somebody changes the world, the walls are looked for again, and what rests near the change wakes. Scenes that bring a ground of their own do not get the world as well.
@@ -33,7 +80,22 @@ Real run, landscape `hills.json`, everything through `matter::step` as in the ga
 
 Found on the way and mended: on stones and rough ground the distance of the world is only nearly one (it grows by 0.7 or 0.9 per cell, not by 1). The search for walls took that for a place between two walls and found none, and water ran up to 20 cm deep into the hill. Such a cell now gets the plane that fits its eight corners best.
 
-Not in it: what is thinner than two cells (12.5 cm) can be missed. Pieces of the world (doors, blocks that lie around) are no ground for poured matter until a hand has taken them. The light sensors and `probe` do not know the land. The time of `land.comp` on a phone is **not measured and not calculated**.
+**Thin things** (new; `bricks.comp`, PASS 2, `look_for_faces`; `land.comp` now asks one corner farther on every side, 1331 places per brick instead of 729). Between the corners of the cells the distance was read off in a straight line, so a board between two corners was not there, and in the corner of a box one of the three walls could be missing.
+Now, where something thinner than two cells is near, every corner tells which flat face it sees: the distances are exact, so three neighbours that see the same face give a direction of length 1, and nothing else does. A face and its back are kept as one wall with a thickness, and who is beyond its middle is pushed out at the back. Each cell keeps its three nearest walls.
+Bits left inside after 1.5 s, open boxes, 30 cm wide inside, 20 m up in the air, at three places on the grid, and turned:
+
+| Walls and floor | Before | Now | Turned: before | Turned: now |
+| --- | --- | --- | --- | --- |
+| 12.5 cm | 120 of 168, 113 of 182, 123 of 185 | all | 30 of 184 | 183 of 184 |
+| 9 cm | 120 of 168, 36 of 171, 0 of 162 | all | 43 of 189 | 184 of 184 |
+| 6.25 cm | 0, 8 of 169, 0 | all | 133 of 185 | 184 of 184 |
+| 4.5 cm | 0, 0, 0 | all | 141 of 184 | 182 of 184 |
+| 3 cm | 28 of 114, 0, 0 | all | 0 | 177 of 184 |
+| 1.6 cm | 28 of 114, 0, 0 | all | 0 | 180 of 184 |
+
+Left of it: in a box that stands slanted to the grid, a cell close to an inner corner can still miss one of three walls, and a few drops in a hundred get out. The limit in the test for these is 95 %. Something round and thin (the wall of a pipe) was not tried. Thinner than 1.6 cm does not exist for matter: the world makes it half a cell thick (`edits.glsl`).
+
+Not in it: pieces of the world (doors, blocks that lie around) are no ground for poured matter until a hand has taken them. The light sensors and `probe` do not know the land.
 
 **Sand and gravel sink in water now** (not in 0.0.28; `step.comp`, PASS 5; test `matter/grains`, new). Poured grains get the piece number 1, `matter::GRAINS`. Where water is between them, grains and water have a motion of their own, and each holds the other back: a single grain of 1 mm sinks with 12.6 cm/s (Ferguson and Church 2004).
 Other pieces begin with number 2. Real run, a cube of 12.5 cm on 31 cm of water; the figures are the height of its middle in cm:
@@ -44,10 +106,28 @@ Other pieces begin with number 2. Real run, a cube of 12.5 cm on 31 cm of water;
 | Gravel | 37.5 | 16.1 | 11.1 | 10.3 |
 | Sand as it was before | 37.5 | 30.5 | 30.1 | 29.9 |
 
-A dry heap is the same as before, all 768 of 768 grains. **Not right yet:** the lowest layer stops 3.2 cm above the ground, not 1.6; and a heap under water is too steep: 25 cm of sand in 37.5 cm of water still stand 28 cm high after 2.7 s, the same heap dry 14.5 cm (lab run). The reason is not found; I think water and grains do not make room for each other as they should.
+A dry heap is the same as before, all 768 of 768 grains.
+**The heap under water was too steep, for two reasons, both mended** (`step.comp`, PASS 5 and `SLIDES`; test `matter/heap`, new). First, grains and water were counted together where both are, so the sand believed it was pressed twice as hard as it is; now only grains press on grains (Terzaghi's effective stress), and the lowest layer lies on the ground. Second, sand slides in water with a few cm/s,
+slower than what counts as moving (9.4 cm/s), so after a second the heap fell asleep in the middle of sliding. Now a grain in water counts as moving from 1.6 cm/s on. That number is chosen, not taken from nature: with 1.3 cm/s the heap ends at 30.5 degrees, with 1.6 and 1.9 at 38, with 2.8 it stops at 63; dry it lies at 36.7, and in nature sand has 30 to 35, the same dry and wet. The heap is only a few cells high, that makes it a little steeper.
 Snow does not get the number: with it, snow sank by 10 cm in 1.3 s, because nothing lifts grains in this motion of their own. Without it, it floats as before (lab run in water of 1 °C).
 
-**Tests on this newer code:** all 37 of `tests/matter` green, in four parts between 08:55 and 09:12, beside the landing (lavapipe). `brush`, `grains` and `ground` ran again after the last change, which gave snow its old way back; 16 others ran only before it. The nine known numbers of `reference` did not change. SwiftShader did not run. The other packages did not run with it.
+**Tests on this newer code:** all 39 of `tests/matter` in one run, 10:05 to 10:14: `39 tests, 0 failed, 512 s` (lavapipe). The nine known numbers of `reference` did not change. SwiftShader did not run.
+
+**What pouring and sinking cost on a phone: calculated, not measured.** The virtual phone cannot say it: it draws in software on this computer (`tools/phone.py` says so itself), and in the app nothing can be poured yet. So this is the calculation of `tests/matter/cost_test.goose` for a Mali-G715 with 7 cores at 890 MHz, with the work counted in a real run.
+State: this branch after `2d9b3106`, landscape `hills.json`, a basin of granite 60 x 60 cm inside on the land, 2168 bits of water (66 l) poured in at once, then 472 bits of sand (14 l) on top. All of it was awake all the time, nothing slept. The budget for matter is 1.5 ms of the 16.7 ms that a picture may take at 60 per second.
+
+| | Particles, all awake | Bricks of the grid | Phone, per tick | Worst tick |
+| --- | --- | --- | --- | --- |
+| The water falls in and splashes, 1 s | 2168 | 16, at most 28 | 0.51 to 0.57 ms | 0.55 to 0.62 ms |
+| It sloshes, 2 s more | 2168 | 38, at most 52 | 0.55 to 0.61 ms | 0.56 to 0.63 ms |
+| Sand sinks in it, 2 s | 2640 | 67, at most 85 | 0.63 to 0.71 ms | 0.66 to 0.74 ms |
+
+Not in the table, only estimated from how much longer it takes here (llvmpipe) than the ticks above:
+- The own motion of the sand in water: about a quarter more per particle, so **0.75 to 0.9 ms** for the last row.
+- Asking the ground (`land.comp` and the search for faces): 0.01 to 0.015 ms per new brick. The tick in which the water appears has 28 new ones: **0.3 to 0.4 ms once**. Afterwards about one brick in a tick.
+- **When somebody changes the world, all bricks are asked again, not only those near it.** With 110 to 170 bricks that is about **1 to 2.5 ms in that one tick**, more than the budget. Digging beside a lot of matter will show that. Next to do: ask only the bricks near the change.
+
+So by calculation a phone like that can pour this basin at 60 pictures per second, with room left. Whether it does so, only a real phone can tell.
 
 **One loose block goes through the whole game code now: taken, held, carried, let go, it falls and lies** (`src/matter/loose.goose`, new; test `matter/carry`, new, with the real session, the real world and the real solver). The path:
 
@@ -67,41 +147,17 @@ while it is matter stays in the solver, unseen. A piece that breaks stays one pi
   piece in the middle of the screen, up to 3 m away; it follows the look and is let go with the finger, as UI_SPEC §9 says. **Not proven:** the one run of `matter/take` was stopped after 300 s, on a machine overloaded by my own compilers. By then the mouse held the block, 2.09 m away; letting go and the finger were not reached. Run that test first.
 - **WS7, `src/build`: Play mode, and *Let loose*.** `src/build` is a stand-in that always says `Mode.Build`, so nobody can walk or take anything in the game yet, and nobody can put down a loose block there.
 - **WS6 and WS1: `LAND = true`** in `src/main/game.goose`. In the base the game draws the test scene of the solver and not the world. The piece itself needs no picture of its own: the world draws it where the solver says it is.
-- **WS3, `src/world`: three things.**
-  1. `src/matter/loose.goose` reads `w.kept` itself, at two places, because no function gives the edits of a piece. Please add to `world.goose`, then I take my two loops out:
-     ```goose
-     fn edits_on(w: const World&, on: core::PieceId, out: Edit[>..]&) {      // the edits of a piece in its own frame, in their order; piece 0: the ground
-         var which: i64[>..] = [];
-         for i in 0..w.kept.len { let k .= w.kept[i];  if k.here && !k.shown && k.edit.on.id == on.id { which.push(i); } }
-         sort(which) { a, b => w.kept[a].order < w.kept[b].order };
-         for i in which { out.push(w.kept[i].edit); }
-     }
-     ```
-  2. **The shared rule needs these lines.** WS3's branch has `world::fall` (not in the base yet; WS8 is asked to call it in `run_tick`): it lets loose pieces fall and carries them on the processor, all with the same weight. A piece that is matter gets its place from the solver. If both move it, it gets two places
-     in every tick. `matter::movers(m, out)` says which pieces are mine. In `world.goose` and `fall.goose`:
-     ```goose
-     fn fall(w: World&, out: core::PieceId[>..]&, hands: const Hand[:], others: const core::PieceId[:]) { fall_all(w, out, hands, others); }      // others: pieces that somebody else moves
-     fn someone_elses(others: const core::PieceId[:], id: u32) -> bool { for &o in others { if o.id == id { return true; } }  return false; }
-     // in fall_all, the line that collects `which`:
-     for i in 0..w.pieces.len { let l .= w.pieces[i];  if l.there && l.p.loose && l.id > 16 && !someone_elses(others, l.id) && (l.calm < CALM || held(hands, l.id)) { which.push(i); } }
-     ```
-     and in WS3's request to WS8, for `run_tick`: `var mine: core::PieceId[>..] = [];  matter::movers(m, mine);  world::fall(w, fell, hands, mine);`
-  3. (Not needed any more: `shaders/world/edits.glsl` tells the graphics chip how far the ground is, and `land.comp` asks it.)
-
+- **WS3, `src/world`: two things.** See "For WS3" above.
 - **WS1, three things in files of yours.**
   1. Changed by the landing: `src/main/check.goose` waits for `g.step[1..16]` instead of `g.step[1..]` (place 16 was empty: `gfx::is_ready: needs a pipeline`; the list itself has no empty place any more on my branch), and `tests/app/report.py` expects the three new results of the solver, the same as in `tests/matter/reference_test.goose`.
-  2. **Please add: a test that ends without `gfx_close` can crash after all its results are right** (signal 11). `exit` takes the driver away while the thread `shaders` still builds one. Seen with `world/saved` in 2 of about 65 runs on the state of the landing, both on a loaded machine, and in 0 of 25 runs on 0.0.27. The gap is old, but the
-     solver has more shaders than before, so it is open for longer. It stopped the landing once. The game is not hit, `main.c` closes the chip. Eleven tests are: `world/saved`, `world/strokes`, `player/play`, `net/heir`, `net/sheets`, and `clock`, `save`, `file`, `recording`, `commands`, `crash` of `session`. **Not tried**, in `native/vk/vk_device.c`, before the last `return true;` of `gfx_init` (with `<stdlib.h>`):
-     ```c
-     static bool asked;
-     if (headless && !asked) { asked = true; atexit(gfx_close); }      // a test may end while a shader is being made
-     ```
+  2. The crash at the end of a test: the line stands above, "For WS1". What is known: seen with `world/saved` in 2 of about 65 runs on the state of the landing, both on a loaded machine, and in 0 of 25 runs on 0.0.27; not once in the 140 tests of 2026-12-24, 09:31. The gap is old, but the solver has more shaders than before, so it is open for longer. The game is not hit, `main.c`
+     closes the chip. Eleven tests are: `world/saved`, `world/strokes`, `player/play`, `net/heir`, `net/sheets`, and `clock`, `save`, `file`, `recording`, `commands`, `crash` of `session`.
   3. The first pour in the game waits for `land.comp`: 3 s here in software with an empty cache. That is mine to mend, not yours; I only say it because it may show up in your timings.
 
 **Still wrong, in the order in which I would take it.** One list, old and new:
 
-1. (Mended behind the landing: what is poured finds the ground.) Left of it: thin things, pieces as ground, light sensors and `probe`, the time on a phone.
-2. (Mended behind the landing: sand and gravel sink.) Left of it: a heap under water is too steep, and its lowest layer 1.6 cm too high.
+1. Every change of the world asks the ground for all bricks again (see the cost above). Left of the ground too: a few drops out of slanted thin boxes, pieces as ground, light sensors and `probe`.
+2. (Mended: the heap under water.) Left of it: its limit is a chosen number, see above.
 3. Glass that breaks stays standing: the pieces lie 1 to 3 cm apart and do not fly. Between 0.36 and 0.6 m a crack does not run through the block, and the first crack comes at 0.36 m, not at 0.50 m.
 4. A block that lands on the top of a wall 6 cm wide sinks through it, down to the ground, without a crack.
 5. Rubber (1100 kg/m³) goes under and hangs in the water. 1200 kg/m³ hangs 8 cm above the ground, 1350 is slow, 1500 is down after 2.7 s, 2500 after 0.6 s.
