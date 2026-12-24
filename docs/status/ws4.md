@@ -2,8 +2,12 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 @TIME@ UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
+Updated: 2026-12-24 05:50 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
 **Not in `freebuff-base` yet. The owner's order: WS1, then WS8, then WS4, then WS6. WS4 lands only when the owner sends the word.** What has to be done then: "Landing", below.
+
+**All 31 matter tests are green**, on the code of this commit: 19 in one run, then the machine was restarted, then the other 12 (`sand` to `wet`) in a second run. Not one run in one piece. The nine known numbers are new for scenes 0 and 1 (solids),
+the same for scene 2 (water), and equal on lavapipe and SwiftShader. Phone, **calculated**, 15,585 particles: 1.59 to 1.95 ms, 9,794 fit; the turn before 1.60 to 1.96 and 9,803. Nobody chased it in this turn. Slowest tests: `state` 104 s, `cloth` 104 s, `brush` 102 s
+beside another heavy build; this branch stops a test after 120 s, the base after 300.
 
 **New in this turn (2026-12-24, 05:03 to 06:00), first what WS6 asked for**
 
@@ -38,7 +42,11 @@ Why: at 3.8 m/s a block moves 1.06 cm in one step. Real bumps, below a millimetr
 **A pane does break now:** glass of 50 x 50 x 3 cm that falls flat holds from 0.75 m and breaks from 1 m (256 of 256 bits), granite from 1 m, ice from 0.75 m; a wood board holds from 3 m. That is where a flat fall breaks glass in a house.
 Whether a solid cube of 39 kg that lands perfectly flat on perfectly flat stone must break from 0.75 m is open: by hand the blow is 26 to 52 MPa of pressure and about a quarter of that as pull to the sides, below the 45 MPa that glass bears.
 
-**Landing.** @LAND@
+**Landing.** Tried in a scratch folder with `freebuff-base` of 05:32 (`f466a0e`, version 0.0.24), not in any branch:
+1. One conflict, `docs/MODDING.md`, the row `rules/`: take the row of the base, it says everything ours says and `goes_on` too.
+2. `git apply docs/status/ws4-check.patch`. Without it the game does not build: `struct Matter has no field gravity` (`src/main/check.goose`, line 515). With it the whole merged game passes the language check, 0 errors.
+3. The matter tests on the merged state: still being built when this was written.
+4. Tell the others: the number of saved matter is 5, number 0 of the materials is empty.
 
 **The number of saved matter is now 5** (`SAVE_VERSION` in `src/matter/saves.goose`; 4 before; unchanged in this turn: a save brings its own materials along): it also holds which bits belong to one piece. Older saves of matter do not load: `read` refuses them. The other workstreams have to know this.
 
@@ -462,7 +470,7 @@ of a cell each fetch the same entries again. The new way still cannot replace a 
   nothing by that. Light sensors read `Sensing.Light`, in 1/256 lux; each gets a new value every 16 to 32 ticks, and a new sensor has none until its first turn
 - **WS6:** `grass`, `gravel`, `snow`, `clear`, `see_through` and `sun_way` are ready, see the first table of this page. After WS4 has landed, `render::sun_of_day` can become `matter::sun_way(m, m.now)`
 - **WS3:** number 0 is empty, as you asked. `grass`, `gravel` and `snow` have the names of your covers
-- **WS1:** `src/main/check.goose`, function `stuff_new`: `stuff.gravity = 9.81;` has to become `stuff.rules = matter::Rules { .. };` when WS4 lands. Gravity is one of the rules now
+- **WS1:** `src/main/check.goose` needs `docs/status/ws4-check.patch` when WS4 lands: `stuff.gravity` is one of the rules now. The patch still fits version 0.0.24
 - **WS6:** solids made of particles lie on the ground and on each other without a gap, if the surface is drawn 1.56 cm (a quarter of a cell) in front of the outermost bits. The note about a slit of 6 cm between two blocks is void
 - **Whoever joins world and matter:** `rules/world.json` says `"sea_level": "0 m"` and means the water level of the terrain. `matter::Rules` takes it as a height in the world. Somebody has to convert it
 - **WS2:** `reload` asks the data layer for `matter` and for `rules/world`
