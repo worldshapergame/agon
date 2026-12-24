@@ -12,7 +12,7 @@ import world;
 namespace matter;
 
 let SAVE_MARK: u32 = 0x54414d41;               // "AMAT"
-let SAVE_VERSION: u32 = 2;
+let SAVE_VERSION: u32 = 3;
 let PATIENCE: i32 = 64;                        // so many questions without an answer, then it waits for the chip
 
 // ── What else belongs to it ─────────────────────────────────────────────────────────────
@@ -20,18 +20,18 @@ let PATIENCE: i32 = 64;                        // so many questions without an a
 struct Block { from: u64 = 0, bytes: u64 = 0 }                     // of the buffer links, a multiple of 4
 fn save_blocks(m: const Matter&, out: Block[>..]&) { out.push(Block { from: MOST as u64 * 112, bytes: m.ties_sent as u64 * TIE as u64 * 4 }); }             // which parts of links[] must come back. It may only depend on the values below
 fn save_more(m: const Matter&, out: u8[>..]&) { save_list(out, m.ties);  save_put(out, m.ties_sent);  save_list(out, m.names);
-    save_put(out, m.tells);  save_put(out, m.mirror_tick);  save_list(out, m.mirror_rows);  save_list(out, m.mirror_keys);  save_list(out, m.told);  save_list(out, m.told_later); }                  // values of the processor
+    save_put(out, m.tells);  save_put(out, m.mirror_tick);  save_list(out, m.mirror_rows);  save_list(out, m.mirror_keys);  save_list(out, m.told);  save_list(out, m.told_later);  save_list(out, m.lamps); }                  // values of the processor
 fn save_more_in(r: binary::Reader&, m: Matter&) -> bool {
     let known = save_list_in(r, m.ties, TIES as i64 * TIE_SENT) && save_get(r, m.ties_sent) && m.ties_sent >= 0 && m.ties_sent as i64 <= m.ties.len / TIE_SENT && save_list_in(r, m.names, 4096)
         && save_get(r, m.tells) && save_get(r, m.mirror_tick) && save_list_in(r, m.mirror_rows, 8 * MOST) && save_list_in(r, m.mirror_keys, REGIONS)
-        && save_list_in(r, m.told, 16) && save_list_in(r, m.told_later, 128 * MOST) && m.mirror_rows.len % 4 == 0;
+        && save_list_in(r, m.told, 16) && save_list_in(r, m.told_later, 128 * MOST) && save_list_in(r, m.lamps, LAMPS_MOST) && m.mirror_rows.len % 4 == 0;
     for t in m.told { if t.first < 0 || t.count < 0 || t.count > 2 * MOST || t.first > m.told_later.len || t.first + t.count * 4 > m.told_later.len { return false; } }
     for a in m.mirror_keys { if a.level < LOWEST || a.level >= LOWEST + LEVELS { return false; } }
     mirror_index(m);
     return known;
 }                 // the same in the same order; false: they cannot be right
 fn save_more_take(m: Matter&, n: const Matter&) { m.ties = copy(n.ties);  m.ties_sent = n.ties_sent;  m.names = copy(n.names);
-    m.tells = n.tells;  m.mirror_tick = n.mirror_tick;  m.mirror_rows = copy(n.mirror_rows);  m.mirror_keys = copy(n.mirror_keys);  mirror_index(m);  m.told = copy(n.told);  m.told_later = copy(n.told_later); }                // from the one that was read into the one that goes on
+    m.tells = n.tells;  m.mirror_tick = n.mirror_tick;  m.mirror_rows = copy(n.mirror_rows);  m.mirror_keys = copy(n.mirror_keys);  mirror_index(m);  m.told = copy(n.told);  m.told_later = copy(n.told_later);  m.lamps = copy(n.lamps); }                // from the one that was read into the one that goes on
 
 // ── Single values ───────────────────────────────────────────────────────────────────────
 fn save_put(out: u8[>..]&, v: bool) { out.push(if v { 1 } else { 0 }); }

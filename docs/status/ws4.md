@@ -76,8 +76,25 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
     One probe takes about 3 µs here. Where everything rests nothing is calculated and it still answers. `m.tells = false` turns the copy off
   - `potential` in the answer is still 0: matter carries no electricity yet (WS5)
   - **Light** is calculated, never taken from the picture (ARCHITECTURE §4.5). Unit: 1/256 lux. Sun and sky, what glows from 750 K on, and what stands in the way. Real run: open ground at noon 115,395 lux;
-    sunrise 800; night 0; in a pit below stone 0, below glass 111,219; 1.5 m from a stone of 25 cm at 1500 K 246 lux (by hand: 230 to 370), behind a pillar 0
-  - Not in it: light that comes back from surfaces, and lamps (they belong to WS5). Nearer than its `reach` a sensor sees nothing. A direction is 22 degrees wide: a thin rod can hide too much or too little
+    sunrise 800; night 0; in a pit below stone 0, below glass 111,219; 1.5 m from a stone of 25 cm at 1500 K 246 lux (by hand: 230 to 370), behind a pillar 0 (before light came back from surfaces)
+  - **Lamps and light that comes back from surfaces** (2026-12-24, second turn; test `light`). Game code sets a lamp with `matter::lamp_set(m, matter::Lamp { id, at, lumens, way, wide, reach })` and takes it away with
+    `matter::lamp_remove(m, id)`, on every device in the same tick, before `step`. `wide` is its cone in degrees, 360: to all sides. Ground and matter stand in its way, and saved worlds keep it. The right values were calculated in
+    another way, over 90,000 to 160,000 directions:
+
+    | Place, in lux | before | now | right |
+    | --- | --- | --- | --- |
+    | a lamp of 1,000 lumen in the open, at 1, 2, 4 m | 0 | **79.58, 19.89, 4.97** | 79.58, 19.89, 4.97 |
+    | the same in a cone of 60 degrees, at 2 m; beside the cone | 0 | 296.99; 0 | 296.99; 0 |
+    | in a closed white room, 2 m from the lamp | 0 | **28.2** | 27.8 |
+    | in a room of coal | 0 | 20.1 | 20.1 |
+    | in the white room behind a wall: only light that comes back | 0 | 3.0 | 2.7 |
+    | cave with a glowing stone, behind the pillar | 0 | **20.1** | 21.6 |
+    | 1 m before a white wall in the sun; a black one | not measured | 125,228; 111,929 | 128,846; 110,652 |
+    | a closed room next to a bright one | 0 | 0 | 0 |
+
+    Open ground stays at 115,395 lux, night at 0. **Not right yet:** light comes back only once, not twice; near the edge of a wall that part can be a quarter too small (3 % of the whole); at most six lamps count for a sensor, the
+    strongest; only the first 128 light sensors see what comes back; light has no color; a lamp gives no heat; nearer than its `reach` a sensor sees nothing; a direction is 22 degrees wide. **It is not cheap:** one light sensor costs
+    7.3 ms per tick here in software, 8 cost 31, 32 cost 88 (8,192 particles at rest, six lamps, a busy machine). What it costs on a phone is not known. Without light sensors it costs nothing. World code should ask only now and then
   - **For WS6:** `matter::sun_way(m, tick)` says where the sun stands (from `day_length` and `day_start` in `world.json`; highest at 60 degrees). The picture should ask there, or shadow and sensor disagree.
     New tag `clear` for glass, water and ice in our material files: light goes through
 - **Solids no longer hop higher with each landing, and none of them cracks from 6 cm** (2026-12-24, second turn; new test `hop`, written before the mend; it failed on the old solver). A block of 25 cm falls
@@ -94,7 +111,7 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   - **Cracks:** a little growth of up to 5 % no longer weakens a solid (`law_keep`): when a corner lands, the grid lets the layer above it seem 4 % larger, though it is pressed. Granite cracks from 0.0003 on (before
     0.0002), ice from 0.0004 (0.0003). From higher up they still break: stone from 1 m 150 of 512 (before 318), from 5 m 432 (488). Iron, copper: 0 from 6 cm, 1 m, 5 m
   - The same block on ground that lies a quarter, a half and three quarters of a cell higher: still from tick 53, 21 and 21, no hop higher than the last. Before, one of them flew 50 cm up
-  - **Friction on the ground is now each material's own** (new test `slide`); before, it was 0.5 for all. Pushed at 2 m/s, a block of iron stops after 0.34 m, granite 0.29, wood 0.42, rubber 0.27, glass 0.34, **ice only after 2.45 m**
+  - **Friction on the ground is now each material's own** (new test `slide`); before, it was 0.5 for all. Pushed at 2 m/s, a block of iron stops after 0.34 m, granite 0.29, wood 0.42, rubber 0.27, glass 0.34, **ice only after 2.57 m**
     (textbook for ice: 2.33). Before, each of them slid 0.74 m, ice too. It is the tangent of `friction_angle` in the material files, at most 1; a material without one keeps 0.5
   - **Still wrong:** (1) the block comes to rest 0.3 to 2.9 cm too high, depending on where the ground lies in its cell: the grid stops it, not its own surface. (2) After such a push granite and rubber tip and rock
     for some seconds, at up to 6 cm/s. (3) Glass from 1 m mostly stays whole; wood from 1 m still cracks. (4) **A block on a block floats:** iron or

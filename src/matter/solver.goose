@@ -53,7 +53,7 @@ struct Solver {                                // handles; all other state of a 
     begin: gfx::Handle[4] = [gfx::Handle { .. }; 4], finish: gfx::Handle = gfx::Handle { .. },
     brick: gfx::Handle[5] = [gfx::Handle { .. }; 5], rest: gfx::Handle[4] = [gfx::Handle { .. }; 4], change: gfx::Handle[7] = [gfx::Handle { .. }; 7],
     step: gfx::Handle[15] = [gfx::Handle { .. }; 15],              // 2 x pass + 1 when it carries heat; 8 and 9: pass 3 near the sea; 10: pass 0, 11 to 14: 6 to 9, for particles near a coarser level
-    sea: gfx::Handle[3] = [gfx::Handle { .. }; 3], tie: gfx::Handle[4] = [gfx::Handle { .. }; 4], brush: gfx::Handle[3] = [gfx::Handle { .. }; 3], feel: gfx::Handle[6] = [gfx::Handle { .. }; 6], light: gfx::Handle[4] = [gfx::Handle { .. }; 4],
+    sea: gfx::Handle[3] = [gfx::Handle { .. }; 3], tie: gfx::Handle[4] = [gfx::Handle { .. }; 4], brush: gfx::Handle[3] = [gfx::Handle { .. }; 3], feel: gfx::Handle[6] = [gfx::Handle { .. }; 6], light: gfx::Handle[6] = [gfx::Handle { .. }; 6],
     recipes_most: i32 = 0,
 }
 struct Push { tick: i32 = 0, step: i32 = 0, run: i32 = 0, flag: i32 = 0 }
@@ -138,6 +138,8 @@ fn solver_open(m: Matter&) {
     g.light[1] = gfx::compute("matter/light.comp PASS=1", push);
     g.light[2] = gfx::compute("matter/light.comp PASS=2", push);
     g.light[3] = gfx::compute("matter/light.comp PASS=3", push);
+    g.light[4] = gfx::compute("matter/light.comp PASS=4", push);
+    g.light[5] = gfx::compute("matter/light.comp PASS=5", push);
     solver_empty(m);
     g.open = true;
 }

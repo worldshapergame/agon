@@ -125,6 +125,8 @@ const int L_SENSES = L_ACTS + 1 + 4096 * 4;           // sensors, their answers,
 const int L_FELT = L_SENSES + 1 + 2048, L_EVENTS = L_FELT + 2048, EVENTS = 1024, L_BUMPS = L_EVENTS + 1 + EVENTS, L_BEFORE = L_BUMPS + BRICKS * 8;
 const int L_SKY = L_BEFORE + MOST, L_GLOW = L_SKY + 2, L_LOOKS = L_GLOW + 1024, L_MAP = L_LOOKS + 1024;      // sun and sky, light sensors, how recipes look, what each sensor sees (light.comp),
 const int L_TOLD = L_MAP + 1024 * 96;                    // and a short copy of every particle for the processor (feel.comp, pass 5)
+const int LAMPS = 7, BOUNCES = 128, WAYS = 96;          // light.comp again: the lamps of each light sensor; the first BOUNCES sensors also see light that comes back from surfaces:
+const int L_LAMPS = L_TOLD + 1 + 2 * MOST, L_SEEN = L_LAMPS + 1024 * LAMPS * 4, L_TABLE = L_SEEN + BOUNCES * WAYS * 6;       // what they see in each direction, and which of it lies where, seen from each light
 
 const uint FAULT_BRICKS = 1u, FAULT_TABLE = 2u, FAULT_USED = 4u, FAULT_POOL = 8u, FAULT_REGION = 16u, FAULT_FULL = 32u,
            FAULT_SUM = 64u;

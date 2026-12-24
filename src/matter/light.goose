@@ -5,8 +5,11 @@
 //   the sun       if neither ground nor matter is before it. It follows the rules day_length and day_start
 //   the sky       the part of it that can be seen from there
 //   what glows    from 750 K on: lava, embers, flames, hot iron; as bright as its warmth says, if nothing is before it
-// Not in it: light that comes back from surfaces, and lamps (parts of WS5 are not matter). Glass, water, ice (tag "clear") and gas let light through.
-// What is nearer to the sensor than its `reach` belongs to the sensor and is not seen.
+//   lamps         that somebody has set with lamp_set, the six that bring the most to this sensor, if nothing is before them
+//   surfaces      what they send back of all this: ground and matter, once, as much as their color is bright. Like the sky it counts as on a surface
+//                 that lies flat and faces up: walls and ceilings light a sensor, the floor below it does not. For the first 128 light sensors
+// Glass, water, ice (tag "clear") and gas let light through. What is nearer to the sensor than its `reach` belongs to the sensor and is not seen.
+import binary;
 import core;
 import gfx;
 namespace matter;
@@ -16,7 +19,11 @@ let L_GLOW: i32 = L_SKY + 2;
 let L_LOOKS: i32 = L_GLOW + 1024;
 let L_MAP: i32 = L_LOOKS + 1024;
 let L_TOLD: i32 = L_MAP + 1024 * 96;           // probe.goose
-let L_WORDS: i32 = L_TOLD + 1 + 2 * MOST;
+let LAMPS: i32 = 7;                            // per sensor: six lamps, and the brightest thing that glows (light.comp finds it)
+let BOUNCES: i32 = 128;                        // so many light sensors see what surfaces send back
+let L_LAMPS: i32 = L_TOLD + 1 + 2 * MOST;
+let L_WORDS: i32 = L_LAMPS + 1024 * LAMPS * 4 + BOUNCES * 96 * 6 + BOUNCES * (LAMPS + 2) * 128;
+let LAMPS_MOST: i64 = 4096;
 let NOON: f64 = 60.0;                          // degrees above the horizon at noon
 
 // Where the sun stands in a tick: a unit vector towards it. It rises in +x, is highest in the direction of +z and sets in -x.
@@ -36,6 +43,77 @@ fn daylight(height: f64) -> f64, f64 {         // height: sine of the angle abov
     if height <= 0.0 { return 0.0, 800.0 * core::exact_exp(53.0 * height); }           // dusk: 3 lux when the sun is 6 degrees down
     return 127500.0 * core::exact_exp(-0.21 / (height + 0.0045)), 800.0 + 15500.0 * sqrt(height);
 }
+// A lamp shines from the tick on in which it was set, until it is removed. It is part of the world: set it on every device in the same tick, before `step`.
+struct Lamp {
+    id: u32 = 0, at: core::FinePos = core::FinePos { .. }, lumens: f32 = 0.0,          // all the light that it gives off
+    way: f32[3] = [0.0, -1.0, 0.0], wide: f32 = 360.0,           // where it shines to, and how wide its cone opens, in degrees. 360: to all sides
+    reach: i32 = 0,                                              // what is nearer than this is the lamp itself and casts no shadow (cells, 16+16 bits)
+}
+fn lamp_set(m: Matter&, l: Lamp) {      // [session] a new one, or another value for the one with this id
+    var i: i64 = 0;
+    while i < m.lamps.len && m.lamps[i].id < l.id { i += 1; }
+    if i < m.lamps.len && m.lamps[i].id == l.id { m.lamps[i] = l;  return; }
+    if m.lamps.len >= LAMPS_MOST { return; }
+    m.lamps.push(l);
+    var k = m.lamps.len - 1;
+    while k > i { m.lamps[k] = m.lamps[k - 1];  k -= 1; }
+    m.lamps[i] = l;
+}
+fn lamp_remove(m: Matter&, id: u32) {          // [session]
+    var stay: Lamp[>..] = [];
+    for &l in m.lamps { if l.id != id { stay.push(l); } }
+    m.lamps.clear();
+    for &l in stay { m.lamps.push(l); }
+}
+// How bright a surface of this color is: the share of light that it sends back. The numbers of a color are not light itself; the curve is that of screens (sRGB).
+fn sends_back(color: const u8[4]&) -> f64 {
+    let much: f64[3] = [0.2126, 0.7152, 0.0722];
+    var all: f64 = 0.0;
+    for a in 0..3 { let x = color[a] / 255.0;  all += much[a] * x * (x * (x * 0.305306011 + 0.682171111) + 0.012522878); }
+    return all;
+}
+struct Shines { lamp: i64 = -1, much: f64 = 0.0 }
+fn lamps_send(m: Matter&) {                    // for each light sensor the lamps that bring the most to its place, and what they bring if nothing is before them
+    var w: u32[>..] = [];
+    for i in m.lights {
+        var best: Shines[6] = [Shines { .. }; 6];
+        let at = 4 + i as i64 * 8;
+        let p: f64[3] = [binary::f32_of_bits(m.senses[at]), binary::f32_of_bits(m.senses[at + 1]), binary::f32_of_bits(m.senses[at + 2])];
+        for k in 0..m.lamps.len {
+            let l .= m.lamps[k];
+            if l.lumens <= 0.0 { continue; }
+            let d = lamp_from(m, l, p);
+            var one = Shines { lamp: k, much: lamp_candela(l) * 256.0 / most(d[0] * d[0] + d[1] * d[1] + d[2] * d[2], 0.01) };
+            if one.much < 0.00390625 { continue; }
+            for &b in best { if one.much > b.much { let was = b;  b = one;  one = was; } }     // equally strong: the smaller id stays before
+        }
+        for b in best {
+            if b.lamp < 0 { for k in 0..16 { w.push(0); }  continue; }
+            let l .= m.lamps[b.lamp];
+            let d = lamp_from(m, l, p);
+            let far = sqrt(most(d[0] * d[0] + d[1] * d[1] + d[2] * d[2], 0.0001));
+            let long = sqrt(l.way[0] as f64 * l.way[0] + l.way[1] as f64 * l.way[1] + l.way[2] as f64 * l.way[2]);
+            let edge = cone_of(l);
+            var along: f64 = 0.0;
+            for a in 0..3 { push_real(w, (p[a] + d[a]) as f32);  if long > 0.0 { along -= d[a] / far * l.way[a] / long; } }
+            push_real(w, (lamp_candela(l) * 256.0) as f32);                            // lux from one cell away
+            for a in 0..3 { push_real(w, (if long > 0.0 { l.way[a] / long } else { 0.0 }) as f32); }
+            push_real(w, edge as f32);
+            for a in 0..3 { push_real(w, (d[a] / far) as f32); }
+            push_real(w, (far - l.reach / 65536.0) as f32);
+            push_real(w, (if edge > -1.0 && along < edge { 0.0 } else { b.much }) as f32);
+            push_real(w, (l.reach / 65536.0) as f32);  w.push(1);  w.push(0);
+        }
+        for k in 0..16 { w.push(0); }
+    }
+    if w.len > 0 { gfx::write_buffer(m.gpu.links, L_LAMPS as u64 * 16, bytes_of(w)); }
+}
+fn lamp_from(m: const Matter&, l: const Lamp&, p: const f64[3]&) -> f64[3] {           // from the sensor to the lamp, in cells
+    return [l.at.cell.x + l.at.sub[0] / 32768.0 - m.origin.x - p[0], l.at.cell.y + l.at.sub[1] / 32768.0 - m.origin.y - p[1], l.at.cell.z + l.at.sub[2] / 32768.0 - m.origin.z - p[2]];
+}
+fn cone_of(l: const Lamp&) -> f64 { return if l.wide >= 360.0 { -1.0 } else { core::exact_cos(most(l.wide, 1.0) * 0.008726646259971648) }; }
+fn lamp_candela(l: const Lamp&) -> f64 { return l.lumens / (6.283185307179586 * (1.0 - cone_of(l))); }
+
 fn lights_send(m: Matter&, tick: i64) {        // before the passes of a tick with light sensors
     let way = sun_way(m, tick);
     let sun, sky = daylight(way[1]);
@@ -46,9 +124,10 @@ fn lights_send(m: Matter&, tick: i64) {        // before the passes of a tick wi
     for i in m.lights { w.push(i as! u32);  w.push(0);  w.push(0);  w.push(0); }
     gfx::write_buffer(m.gpu.links, L_SKY as u64 * 16, bytes_of(w));
     w.clear();
-    for r in m.recipes { w.push(half_up(least(1.0, r.emissivity) * 65535.0) as! u32 | (if has_tag(r, "clear") { 65536 } else { 0 })); }
+    for r in m.recipes { w.push(half_up(least(1.0, r.emissivity) * 65535.0) as! u32 | (if has_tag(r, "clear") { 65536 } else { 0 }) | half_up(sends_back(r.color) * 4095.0) as! u32 << 17); }
     while w.len % 4 != 0 { w.push(0); }
     if w.len > 0 { gfx::write_buffer(m.gpu.links, L_LOOKS as u64 * 16, bytes_of(w[..least(w.len, 4096) as! i64])); }
+    lamps_send(m);
 }
 fn lights_run(m: Matter&, push: Push) {        // the answers of the other sensors are being added up; these get theirs in the same rows
     let g .= m.gpu;
@@ -65,6 +144,14 @@ fn lights_run(m: Matter&, push: Push) {        // the answers of the other senso
         gfx::barrier();
     }
     p.step = 0;
-    gfx::run(g.light[3], gfx::flat(p), ways);
+    let few = groups_of(least(m.lights.len, BOUNCES) as! i32 * 96);
+    gfx::run(g.light[3], gfx::flat(p), few);
+    gfx::barrier();
+    gfx::run_indirect(g.light[4], gfx::flat(p), g.work, W_ARGS * 4);
+    p.step = 1;
+    if m.rests && m.sleeps { gfx::run(g.light[4], gfx::flat(p), MOST as! u32 / 64); }
+    gfx::barrier();
+    p.step = 0;
+    gfx::run(g.light[5], gfx::flat(p), ways);
     gfx::barrier();
 }
