@@ -3,9 +3,15 @@
   "add": {
     "wood": {                             // strong along the fibre, splits along it
       "name": "Wood", "color": "#9C6B3C", "tags": "fuel", "rest_density": 600, "shear_modulus": "700 MPa", "bulk_modulus": "3 GPa",
-      "damage_threshold": 0.01, "toughness": 9000, "fatigue": 0.05, "anisotropy": 0.85, "friction_angle": 25, "grain": 0.05,
+      "damage_threshold": 0.019, "toughness": 9000, "fatigue": 0.05, "anisotropy": 0.82, "friction_angle": 25, "grain": 0.05,
       "heat_capacity": 1700, "conductivity": 0.15, "emissivity": 0.9, "melt_start": 6000, "melt_end": 6100, "boil_start": 9000, "boil_end": 9000,
       "ignition_temperature": "300 °C", "burn_heat": 15000000, "burns_to": [["ember", 0.25], ["smoke", 0.75]],
+    },
+    "cork": {                             // bark full of air: a quarter as heavy as water, soft, and it springs back. Gibson and Ashby, Cellular Solids, chapter 12
+      "name": "Cork", "color": "#C49A6C", "tags": "fuel elastic", "rest_density": 240, "shear_modulus": "5.9 MPa", "bulk_modulus": "6.7 MPa",
+      "damage_threshold": 0.05, "toughness": 200, "friction_angle": 30, "heat_capacity": 1900, "conductivity": 0.045, "emissivity": 0.9,
+      "melt_start": 6000, "melt_end": 6100, "boil_start": 9000, "boil_end": 9000,
+      "ignition_temperature": "350 °C", "burn_heat": 28000000, "burns_to": [["ember", 0.2], ["smoke", 0.8]],
     },
     "ember": {                            // charcoal: glows on, and burns to ash
       "name": "Ember", "color": "#2A2624", "tags": "fuel brittle", "rest_density": 150, "shear_modulus": "100 MPa", "bulk_modulus": "100 MPa",
@@ -25,7 +31,7 @@
     },
     "rubber": {
       "name": "Rubber", "color": "#2B2B2B", "tags": "elastic fuel", "rest_density": 1100, "shear_modulus": "500 kPa", "bulk_modulus": "50 MPa",
-      "damage_threshold": 1.2, "toughness": 10000, "friction_angle": 40, "heat_capacity": 1900, "conductivity": 0.16,
+      "damage_threshold": 5.0, "toughness": 10000, "friction_angle": 40, "heat_capacity": 1900, "conductivity": 0.16,
       "melt_start": 480, "melt_end": 560, "latent_heat_melt": 50000, "boil_start": 9000, "boil_end": 9000,
       "ignition_temperature": "350 °C", "burn_heat": 32000000, "burns_to": [["ash", 0.1], ["smoke", 0.9]],
     },

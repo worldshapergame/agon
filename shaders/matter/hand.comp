@@ -1,0 +1,111 @@
+#version 450
+// shaders/matter/hand.comp (WS4): hands: what somebody holds stays where it is held. src/matter/hands.goose. Runs once in a tick, before the steps, and only when there are any.
+// 0 every bit of what is held says where it is, how it moves and what it weighs     1 what that is together: where its middle is, and which push brings it to the hand
+// 2 every bit of it gets that push
+// A hand does not bend or press what it holds: all of its bits get the same push, as weight does.
+// A loose piece of the world that nobody holds has a row too, with FORCE 0: nothing pushes it, but the processor wants to know where it lies (loose.goose).
+// build: PASS=0,1,2
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x = 64) in;
+#include "particle.glsl"
+#include "rest.glsl"
+
+// In work[], first how many hands, then for each: piece, how strong (N; below 0: it lets go in this tick), where the middle of it belongs (cells of level 0 from the origin),
+// bits, 3 places from there on (1/256 cell), 3 motions (1/32768 cell per step), 3 turning (1/1024), distance squared (1/16), weight (1/16384 kg), 1: too long to know how it turns,
+// then what pass 1 found: 3 the push, 3 the one against turning, 3 the middle. Then again from pass 0: places times places, xx yy zz xy xz yz (1/16): how heavy it is to turn
+const int PIECE = 0, FORCE = 1, TO = 2, BITS = 5, SUM_AT = 6, SUM_V = 9, SUM_TURN = 12, SUM_FAR = 15, SUM_KG = 16, LONG = 17, GIVES = 18, TURNS = 21, MIDDLE = 24, SPREAD = 27;
+int row_of(int k) { return W_HAND + 4 + k * HAND; }
+float word(int i) { return uintBitsToFloat(work[i]); }
+vec3 words(int i) { return vec3(word(i), word(i + 1), word(i + 2)); }
+vec3 totals(int i) { return vec3(float(int(work[i])), float(int(work[i + 1])), float(int(work[i + 2]))); }
+void put_words(int i, vec3 v) { work[i] = floatBitsToUint(v.x); work[i + 1] = floatBitsToUint(v.y); work[i + 2] = floatBitsToUint(v.z); }
+vec3 crossed(vec3 a, vec3 b) { return vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); }
+float root(float x) { return x > 1.0e-20 ? x * exact_rsq(x) : 0.0; }
+const float PER_STEP = 16.0 * STEP_TIME;                // cells of level 0 per step that 1 m/s means
+const float QUICKEST = 60.0;    // m/s2: a light thing would else be thrown against what is in its way, 60 times per second
+const float TICK = float(STEPS), FALLS = 0.5 * float(STEPS + 1);        // so many times the weight of one step is what it falls behind in a tick, on average
+
+#if PASS == 1
+void main() {
+    int k = int(gl_GlobalInvocationID.x);
+    if (k >= int(work[W_HAND])) return;
+    int h = row_of(k);
+    if (work[h + BITS] == 0u) return;
+    int f = F_LOOSE + k * 24;                           // for the processor: piece, bits, 1: too long; place, motion, turning, places times places; where all that is counted from
+    found[f] = work[h + PIECE]; found[f + 1] = work[h + BITS]; found[f + 2] = work[h + LONG];
+    for (int i = 0; i < 3; i++) { found[f + 3 + i] = work[h + SUM_AT + i]; found[f + 6 + i] = work[h + SUM_V + i]; found[f + 9 + i] = work[h + SUM_TURN + i]; found[f + 18 + i] = work[h + TO + i]; }
+    for (int i = 0; i < 6; i++) found[f + 12 + i] = work[h + SPREAD + i];
+    if (word(h + FORCE) == 0.0) return;
+    float n = float(work[h + BITS]), per = exact_rcp(n), kg = float(work[h + SUM_KG]) * 0.00006103515625;
+    if (kg < 0.001) kg = 0.001;
+    vec3 away = (per * P8) * totals(h + SUM_AT), v = (per * 0.000030517578125) * totals(h + SUM_V);
+    // It should be at the hand when this tick ends. With this motion it gets there. But the hand is only so strong: where it is farther away it comes no faster than it can stop again
+    float quick_ = word(h + FORCE) * exact_rcp(kg), speeds = (quick_ > QUICKEST ? QUICKEST : quick_) * (PER_STEP * STEP_TIME), far = root(exact_dot(away, away)), goes = exact_rcp(TICK), most_ = 0.4;
+    if (far > 1.0e-6) {
+        float stops = root(1.5 * speeds * far);
+        if (stops < most_) most_ = stops;
+        most_ = most_ * exact_rcp(far);
+        if (goes > most_) goes = most_;
+    }
+    float weight = level_of(-LOWEST).weight;
+    vec3 gives = -goes * away - v;
+    gives.y = gives.y + (FALLS - TICK) * weight;        // what carries its weight for this tick, TICK x weight, is not counted: a hand that lifts it can do that much beside its force
+    float g = root(exact_dot(gives, gives)), can = TICK * speeds;
+    if (g > can) gives = (can * exact_rcp(g)) * gives;
+    gives.y = gives.y + TICK * weight;
+    // Let go: it is on its way down from the last push of the hand to where the next one would have come. That is taken away, so it begins to fall from where it is, with the motion of the hand
+    if (word(h + FORCE) < 0.0) { put_words(h + GIVES, vec3(0.0, (TICK - FALLS + 0.5) * weight, 0.0)); put_words(h + TURNS, vec3(0.0)); return; }
+    // What makes it turn is taken away, more than half of it in every tick
+    vec3 turns = 0.0009765625 * totals(h + SUM_TURN) - n * crossed(away, v);
+    float spread = 0.6667 * (0.0625 * float(work[h + SUM_FAR]) - n * exact_dot(away, away));
+    turns = work[h + LONG] == 0u && spread > 0.01 ? (-0.6 * exact_rcp(spread)) * turns : vec3(0.0);
+    put_words(h + GIVES, gives); put_words(h + TURNS, turns); put_words(h + MIDDLE, away);
+}
+#else
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= int(work[W_COUNT]) || (at[i].w & IS_ALIVE) == 0u || (at[i].w & IS_GONE) != 0u) return;
+    int piece = piece_of(state[value_of(i, 6)].y), h = -1;
+    if (piece == 0) return;
+    for (int k = 0; k < int(work[W_HAND]); k++) if (int(work[row_of(k) + PIECE]) == piece) h = row_of(k);
+    if (h < 0) return;
+#if PASS == 2
+    if (word(h + FORCE) == 0.0) return;                 // nobody holds it
+#endif
+    Bit o = bit_load(i);
+    if (held(o.wear)) return;                           // it is fixed to something
+    int region = region_of(o.kind);
+    Level here = level_of(region_level(region));
+    vec3 r = region_origin(region) + (here.cell * 16.0) * (vec3(o.pos) * P20) - words(h + TO);
+    float moves_ = here.speed * PER_STEP;               // one cell per step of its own level, in cells of level 0 per step of a tick
+#if PASS == 0
+    r = vec3(within(r.x, 200.0), within(r.y, 200.0), within(r.z, 200.0));
+    vec3 v = o.v;
+    v.y = v.y + here.weight;                            // its true motion: the weight of the next step is in it already
+    v = moves_ * v;
+    v = vec3(within(v.x, 1.0), within(v.y, 1.0), within(v.z, 1.0));
+    float d2 = exact_dot(r, r);
+    if (d2 > 4096.0) { d2 = 4096.0; atomicOr(work[h + LONG], 1u); }
+    vec3 turn = crossed(r, v);
+    turn = vec3(within(turn.x, 60.0), within(turn.y, 60.0), within(turn.z, 60.0));
+    ivec3 a = near(r * 256.0), b = near(v * 32768.0), c = near(turn * 1024.0);
+    for (int k = 0; k < 3; k++) { atomicAdd(work[h + SUM_AT + k], uint(a[k])); atomicAdd(work[h + SUM_V + k], uint(b[k])); atomicAdd(work[h + SUM_TURN + k], uint(c[k])); }
+    atomicAdd(work[h + BITS], 1u);
+    atomicAdd(work[h + SUM_FAR], uint(near(d2 * 16.0)));
+    vec3 q = vec3(within(r.x, 64.0), within(r.y, 64.0), within(r.z, 64.0));
+    a = near(q * q * 16.0); b = near(vec3(q.x * q.y, q.x * q.z, q.y * q.z) * 16.0);
+    for (int k = 0; k < 3; k++) { atomicAdd(work[h + SPREAD + k], uint(a[k])); atomicAdd(work[h + SPREAD + 3 + k], uint(b[k])); }
+    atomicAdd(work[h + SUM_KG], uint(near((float(o.mass) * P16 * 125.0) * (here.cell * here.cell * here.cell) * 16384.0)));
+#endif
+#if PASS == 2
+    vec3 turns = words(h + TURNS);
+    o.v = o.v + exact_rcp(moves_) * (words(h + GIVES) + crossed(turns, r - words(h + MIDDLE)));
+    turns = float(here.every) * turns;
+    o.G.a = o.G.a + vec3(0.0, -turns.z, turns.y);
+    o.G.b = o.G.b + vec3(turns.z, 0.0, -turns.x);
+    o.G.c = o.G.c + vec3(-turns.y, turns.x, 0.0);
+    o.wear = with_calm(o.wear, 0);                      // what is held does not sleep
+    bit_store(i, o);
+#endif
+}
+#endif

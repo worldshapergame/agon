@@ -3,25 +3,21 @@
 // The hash is a sum over all particles, so their order does not matter, and it names regions by their place in the world.
 #extension GL_GOOGLE_include_directive : require
 layout(local_size_x = 64) in;
-#include "layout.glsl"
+#include "rest.glsl"
 
 void main() {
     int i = int(gl_GlobalInvocationID.x);
     if (i >= int(work[W_COUNT])) return;
-    int s = (i + base_) * 7;
-    ivec4 g = state[s + 6];
+    int s = value_of(i, 0);
+    ivec4 g = state[s + 96];
     if (g.x <= 0) return;
     atomicAdd(work[W_ALIVE], 1u);
     int region = region_of(g.y), level = region_level(region);
-    ivec3 v = abs(state[s + 1].xyz);
+    ivec3 v = abs(state[s + 16].xyz);
     atomicAdd(found[F_LEVELS + level], 1u);
+    atomicAdd(found[(calm_of(g.z) == CALM_FULL ? F_HELD : F_AWAKE) + level], 1u);
     atomicMax(found[F_FAST + level], uint(max(v.x, max(v.y, v.z))));
     if ((flag_ & 4) == 0) return;
-    uint a = 7u, b = 77u;
-    for (int k = 0; k < 6; k++) for (int c = 0; c < 4; c++) { uint w = uint(state[s + k][c]); a = exact_stir(a, w); b = exact_stir(b, w ^ 0x9e3779b9u); }
-    for (int c = 0; c < 3; c++) { uvec2 w = region_key(region, c); a = exact_stir(exact_stir(a, w.x), w.y); b = exact_stir(exact_stir(b, w.y), w.x); }
-    uvec4 rest = uvec4(uint(g.x), uint(recipe_of(g.y)), uint(g.z), uint(g.w));
-    for (int c = 0; c < 4; c++) { a = exact_stir(a, rest[c]); b = exact_stir(b, rest[c] ^ 0x9e3779b9u); }
-    a = exact_stir(a, uint(level)); b = exact_stir(b, uint(level));
-    atomicAdd(found[F_HASH], exact_calm(a)); atomicAdd(found[F_HASH + 1], exact_calm(b));
+    uvec2 h = hash_of(i);
+    atomicAdd(found[F_HASH], h.x); atomicAdd(found[F_HASH + 1], h.y);
 }

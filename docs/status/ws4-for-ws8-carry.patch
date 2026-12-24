@@ -1,0 +1,241 @@
+diff --git a/src/player/carry.goose b/src/player/carry.goose
+new file mode 100644
+index 00000000..6afa7d29
+--- /dev/null
++++ b/src/player/carry.goose
+@@ -0,0 +1,38 @@
++// src/player/carry.goose (WS8, written by WS4): take a loose piece, carry it, let it go. docs/UI_SPEC.md §9: press and hold on a loose piece carries it; it follows the look and is let go with the finger.
++// Phone: a finger on the right side that stays where it is for 0.35 s. PC: the left mouse button. What is in the middle of the screen is taken, within an arm's reach.
++// What the hand then does to the piece: src/matter/hands.goose and loose.goose, by way of the command Hold.
++import std;
++import vec;
++import core;
++import session;
++import world;
++import .player;
++namespace player;
++
++let ARM: f32 = 3.0;                     // metres from the eyes: so far can one reach
++let LONG_PRESS: f64 = 0.35;             // seconds
++struct Carry { piece: core::PieceId = core::PieceId { .. }, grip: core::FinePos = core::FinePos { .. }, far: f32 = 0.0, tried: bool = false, since: f64 = 1.0 }
++
++fn grabs(h: const Hands&) -> bool { return h.mouse || h.presses; }
++fn carry(p: Player&, s: session::Session&, w: const world::World&, view: const core::View&, dt: f64) {              // after look_out
++    let c .= p.carry;
++    if !p.playing || !grabs(p.hands) {
++        if c.piece.id != 0 { session::submit(s, session::Command.Hold { piece: c.piece, grip: c.grip, to: c.grip, on: false }); }
++        c = Carry { .. };
++        return;
++    }
++    if c.piece.id == 0 {
++        if c.tried { return; }          // one press, one try
++        c.tried = true;
++        if !session::has(s, s.me, session::CARRY) { return; }
++        let hit, there = world::raycast(w, view.position, view.forward, ARM);
++        if !there || hit.on.id <= 16 { return; }
++        let it, is = world::piece(w, hit.on);
++        if !is || !it.loose { return; }
++        c.piece = hit.on;  c.grip = hit.at;  c.far = max(hit.t, 0.8);
++    }
++    c.since += dt;
++    if c.since < 0.0293 { return; }     // 30 times per second, like the pose
++    c.since = 0.0;
++    session::submit(s, session::Command.Hold { piece: c.piece, grip: c.grip, to: core::cell_of(view.position + view.forward * c.far, view.anchor), on: true });
++}
+diff --git a/src/player/controls.goose b/src/player/controls.goose
+index 98c925d1..485429bc 100644
+--- a/src/player/controls.goose
++++ b/src/player/controls.goose
+@@ -14,6 +14,7 @@ struct Hands {                          // what is held down now
+     stick: Finger = Finger { .. }, look: Finger = Finger { .. }, runs: bool = false, tapped: f64 = -10.0,        // the last short tap on the right side
+     mouse_x: f32 = 0.0, mouse_y: f32 = 0.0, has_mouse: bool = false, caught: bool = false, let_go: bool = false,
+     time: f64 = 0.0,
++    mouse: bool = false, presses: bool = false,         // the left mouse button is down; a finger stays where it is: carry.goose
+ }
+ 
+ fn fingers(p: Player&, u: const ui::Ui&) { for i: i32 in 0..16 { p.theirs[i] = ui::taken(u, i); } }       // before `frame`: the UI has these fingers
+@@ -50,7 +51,7 @@ fn wish_of(p: Player&, events: const host::Event[:], fov: f64, dt: f64) -> Wish
+                 h.mouse_x = m.x;  h.mouse_y = m.y;  h.has_mouse = true;
+             },
+             PointerDown t => {
+-                if t.p.tool == host::MOUSE { h.let_go = false;  continue; }
++                if t.p.tool == host::MOUSE { h.mouse = h.caught;  h.let_go = false;  continue; }        // the click that catches the mouse takes nothing
+                 if t.p.id >= 0 && t.p.id < 16 && p.theirs[t.p.id] { continue; }
+                 let f = Finger { id: t.p.id, from_x: t.p.x, from_y: t.p.y, x: t.p.x, y: t.p.y, since: h.time, .. };
+                 if t.p.x < wide * 0.45 { if h.stick.id < 0 { h.stick = f; }  continue; }
+@@ -66,6 +67,7 @@ fn wish_of(p: Player&, events: const host::Event[:], fov: f64, dt: f64) -> Wish
+                 if abs(t.p.x - h.look.from_x) + abs(t.p.y - h.look.from_y) > 12.0 { h.look.far = true; }
+             },
+             PointerUp t => {
++                if t.p.tool == host::MOUSE { h.mouse = false;  continue; }
+                 if t.p.id == h.stick.id {
+                     let x = h.stick.x - h.stick.from_x;  let y = h.stick.y - h.stick.from_y;
+                     if !t.cancelled && y < 0.0 && sqrt(x * x + y * y) >= RIM { h.runs = !h.runs; }
+@@ -80,6 +82,7 @@ fn wish_of(p: Player&, events: const host::Event[:], fov: f64, dt: f64) -> Wish
+             _ => {},
+         }
+     }
++    h.presses = h.look.id >= 0 && (h.presses || !h.look.far && h.time - h.look.since > LONG_PRESS);
+     var w = Wish { side: (if h.d { 1.0 } else { 0.0 }) - (if h.a { 1.0 } else { 0.0 }), ahead: (if h.w { 1.0 } else { 0.0 }) - (if h.s { 1.0 } else { 0.0 }), run: h.shift, sneak: h.ctrl, .. };
+     w.up = (if h.space || p.jumps { 1.0 } else { 0.0 }) - (if h.ctrl { 1.0 } else { 0.0 });
+     w.jump = jump || h.space || p.jumps;
+diff --git a/src/player/player.goose b/src/player/player.goose
+index 7c2eed03..8f9cb2f1 100644
+--- a/src/player/player.goose
++++ b/src/player/player.goose
+@@ -10,6 +10,7 @@ import ui;
+ import world;
+ import .walk;
+ import .controls;
++import .carry;
+ namespace player;
+ 
+ let STANDS: u8 = 0;   let WALKS: u8 = 1;   let RUNS: u8 = 2;   let SNEAKS: u8 = 3;   let IN_THE_AIR: u8 = 4;   let CLIMBS: u8 = 5;   let FLIES: u8 = 6;   let BUILDS: u8 = 7;       // Pose.stance
+@@ -22,6 +23,7 @@ root struct Player {
+     body: Walker = Walker { .. }, eye: f64 = 1.65,                           // eye: metres above the feet, smooth when one sneaks
+     hands: Hands = Hands { .. }, theirs: bool[16] = [false; 16],
+     placed: i64 = -1, who: u8 = 255,                                         // the last time the world put this player somewhere
++    carry: Carry = Carry { .. },                                             // what the hand holds: carry.goose
+     since: f64 = 1.0, said: bool = false, said_at: core::FinePos = core::FinePos { .. }, said_look: i16[2] = [0; 2], said_stance: u8 = 0,       // the newest Pose
+ }
+ 
+@@ -58,6 +60,7 @@ fn frame(p: Player&, s: session::Session&, w: const world::World&, view: core::V
+     }
+     if !p.playing {
+         let_go(p);
++        carry(p, s, w, view, dt);
+         if may_fly { stand_at_the_camera(p, m, view); }
+         tell(p, s, BUILDS, dt);
+         return;
+@@ -67,6 +70,7 @@ fn frame(p: Player&, s: session::Session&, w: const world::World&, view: core::V
+     let eyes = if p.body.low { max(m.eyes - m.height + tall(p.body, m), 0.1) } else { m.eyes };
+     p.eye += (eyes - p.eye) * ease(dt, 0.06);
+     look_out(p, view);
++    carry(p, s, w, view, dt);
+     tell(p, s, stance_of(p, m), dt);
+ }
+ // Two metres beside somebody, where there is room and no wall between: behind them if possible, so that one sees what they see. Else exactly where they are.
+diff --git a/tests/matter/take_test.goose b/tests/matter/take_test.goose
+new file mode 100644
+index 00000000..978933c8
+--- /dev/null
++++ b/tests/matter/take_test.goose
+@@ -0,0 +1,118 @@
++// tests/matter/take_test.goose (WS4, for src/player/carry.goose): the mouse button, or a finger that stays where it is, takes the loose block in the middle of the screen; it follows the look, and is let go
++// with the button. The real session, the real world, the real solver. In the middle of a fall the world is saved and opened again. What counts is where the world says that the piece lies, for that is what is drawn and what bodies bump into. src/matter/loose.goose.
++import core from "../../src/core";
++import data from "../../src/data";
++import gfx from "../../src/gfx";
++import host from "../../src/host";
++import logic from "../../src/logic";
++import matter from "../../src/matter";
++import session from "../../src/session";
++import solid from "../../src/solid";
++import ui from "../../src/ui";
++import world from "../../src/world";
++import std;
++import vec;
++import os;
++import .files;
++import player from "../../src/player";
++extern fn c_close() = "gfx_close";
++
++var d = data::Store { .. };  var w = world::World { .. };  var m = matter::Matter { .. };  var c = logic::Circuit { .. };  var s = session::Session { .. };
++var signals: logic::Signal[>..] = [];
++var w2 = world::World { .. };  var m2 = matter::Matter { .. };  var c2 = logic::Circuit { .. };  var s2 = session::Session { .. };        // the same, opened again
++var p = player::Player { .. };  var view = core::View { .. };  var list: host::Event[>..] = [];  var now = 0.0;
++let FILE = "take.agon";
++let COPY = "carry2.agon";                      // a file belongs to one session
++let NOBODY = core::PieceId { .. };
++fn place(x: f64, y: f64, z: f64) -> core::FinePos { return matter::as_fine([x * 16.0, y * 16.0, z * 16.0]); }              // metres
++fn fixed(cells: f64) -> i32 { return matter::half_up(cells * 65536.0); }
++fn tick() { one_tick(s, w, m, c); }
++fn one_tick(s: session::Session&, w: world::World&, m: matter::Matter&, c: logic::Circuit&) {
++    let t = s.tick;
++    s.due = 1;
++    gfx::frame_begin();
++    while !session::open_tick(s, w, m) { gfx::flush(); }
++    session::run_tick(s, w, m, c, signals);
++    gfx::frame_end();
++    signals.clear();
++    assert(s.tick == t + 1 && m.fault == 0);
++}
++fn clear(file: const u8[:]) { for end in ["", ".old", ".part"] { let old = str(file, end);  if file_exists(old) { delete_file(old); } } }
++fn slab(half: f64[3], at: core::FinePos, on: core::PieceId, recipe: u32) {
++    let e = world::Edit { op: world::EditOp.Add, shape: world::EditShape.Block { half: [fixed(half[0] * 16.0), fixed(half[1] * 16.0), fixed(half[2] * 16.0)], r: 0 }, on: on, at: at, recipe: recipe };
++    session::submit_world(s, session::Command.AddShape { id: core::EditId { id: session::reserve(s) }, edit: e }, 0);
++}
++fn new_piece(at: core::FinePos) -> core::PieceId {
++    var file: u8[>..] = [];
++    session::piece_wrap([], [], s, c, file);
++    var before: u32[>..] = [];
++    for &p in w.pieces { before.push(p.id); }
++    session::submit(s, session::Command.PlacePiece { id: NOBODY, file: session::learn(s, file), to: world::Piece { at: at, .. } });
++    tick();
++    for &p in w.pieces { if p.id > 16 && !contains(before, p.id) { return core::PieceId { id: p.id }; } }
++    assert(false);
++    return NOBODY;
++}
++fn middle(id: core::PieceId) -> f64[3] {       // metres, as the world has it
++    let p, there = world::piece(w, id);
++    assert(there);
++    let a = matter::fine_place(p.at);
++    return [a[0] / 16.0, a[1] / 16.0, a[2] / 16.0];
++}
++fn far(a: f64[3], b: f64[3]) -> f64 { return sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2])); }
++fn degrees(id: core::PieceId) -> f64 {         // how far the piece is turned from upright; 114.6: two radians, small ones only
++    let p, there = world::piece(w, id);
++    return sqrt((p.turn.q[0] as f64) * p.turn.q[0] + (p.turn.q[1] as f64) * p.turn.q[1] + (p.turn.q[2] as f64) * p.turn.q[2]) / 16384.0 * 114.6;
++}
++fn finger(what: i32, tool: u8, x: f32, y: f32) {
++    let f = host::Pointer { id: if tool == host::MOUSE { 0 } else { 1 }, x: x, y: y, tool: tool, .. };
++    if what == 0 { list.push(host::Event.PointerDown { p: f }); } else if what == 1 { list.push(host::Event.PointerMove { p: f }); } else { list.push(host::Event.PointerUp { p: f, cancelled: false }); }
++}
++fn frame() { player::frame(p, s, w, view, list, (1.0 / 60.0) as f32);  list.clear();  tick(); }
++fn ::main() {
++    assert(gfx::init(true));
++    clear(FILE);
++    var rows: data::Row<matter::MaterialRecipe>[>..] = [];
++    assert(files::read("assets/base/matter", rows));
++    matter::create(m, 20000);
++    matter::materials_take(m, rows);
++    assert(session::open(s, w, m, c, d, FILE, true));
++    if m.recipes.len < 3 { matter::materials_take(m, rows); }
++    tick();
++    session::set_role(s, session::Role.Host);
++    let granite, known = matter::find(m, "granite");
++    p.playing = true;
++    for t in 0..30 { frame(); }
++    // The block lies 1.6 m in front of the feet, on the ground; the player looks down at it
++    let feet = matter::fine_place(player::place(p.body, p.body.at));
++    let H = 0.125;
++    let from: f64[3] = [feet[0] / 16.0, H, feet[2] / 16.0 - 1.6];
++    let id = new_piece(place(from[0], from[1], from[2]));
++    slab([H, H, H], place(0.0, 0.0, 0.0), id, granite);
++    tick();
++    session::submit(s, session::Command.SetPiece { id: id, to: world::Piece { at: place(from[0], from[1], from[2]), loose: true, .. } });
++    p.pitch = -atan2(1.65 - 0.2, 1.6);
++    for t in 0..5 { frame(); }
++    for way in 0..2 {                          // first with the mouse, then with a finger
++        let tool = if way == 0 { host::MOUSE } else { host::FINGER };
++        let screen = host::screen();
++        let x = (if screen.w > 0.0 { screen.w } else { 1280.0 as f32 }) * 0.7;
++        if way == 0 { p.hands.caught = true; }
++        p.pitch = -atan2(1.65 - middle(id)[1] - 0.08, 1.6);
++        frame();
++        finger(0, tool, x, 300.0);
++        for t in 0..40 { if way == 0 { p.hands.caught = true; }  frame(); }                  // longer than the 0.35 s of a finger
++        print(if way == 0 { "mouse" } else { "finger" }, ": holds piece ", p.carry.piece.id, " at ", p.carry.far, " m; the solver has ", m.loose.len, " piece");
++        assert(p.carry.piece.id == id.id);
++        for t in 0..60 { p.pitch += 0.9 / 60.0;  frame(); }                                  // the look goes up, and the block with it
++        for t in 0..30 { frame(); }
++        let up = middle(id);
++        finger(2, tool, x, 300.0);
++        for t in 0..90 { frame(); }
++        let down = middle(id);
++        print("looked up: the block is at ", up, " m; let go: it lies at ", down, " m");
++        assert(p.carry.piece.id == 0 && up[1] > 0.6 && abs(down[1] - H) < 0.01);
++    }
++    matter::solver_close(m);
++    c_close();
++}

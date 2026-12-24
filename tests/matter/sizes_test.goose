@@ -9,6 +9,7 @@ import data from "../../src/data";
 import solid from "../../src/solid";
 import matter from "../../src/matter";
 import std;
+extern fn c_close() = "gfx_close";
 
 // A channel of 40 x 20 x 4 cells with a column of 10 x 10 x 4 cells at its left end. Returns when the front reached the middle and the end,
 // in units of square root of (height / gravity).
@@ -66,12 +67,13 @@ fn main() {
         var ticks = (4.2 * unit) as! i32 + 1;
         if ticks > 400 { continue; }
         let middle, end, first, last = dam(level as i32, ticks);
-        assert(first == last && middle > 1.05 && middle < 1.45 && end > 2.1 && end < 3.1);
         print("level ", level, ": cell ", h, " m, front in the middle after ", middle, ", at the end after ", end, " fall times (", ticks, " ticks), mass ", first, " -> ", last);
+        assert(first == last && middle > 1.05 && middle < 1.45 && end > 2.1 && end < 3.1);
     }
     print("sizes side by side: an eye over the column; cells grow with the distance");
     let middle, end, first, last = dam(0, 65, -40, true);
     print("level -1 and up: front in the middle after ", middle, ", at the end after ", end, " fall times, mass ", first, " -> ", last);
     assert(first == last && middle > 1.05 && middle < 1.45 && end > 2.0 && end < 3.1);
     print(host::now_ms() - start, " ms");
+    c_close();                                 // or a shader that is still being built in the background is cut off
 }

@@ -1,0 +1,94 @@
+#version 450
+// shaders/matter/brush.comp (WS4): brushes: what tools, parts and world code do to matter. src/matter/brushes.goose. Runs only when there are any.
+// 0 every particle goes through the list of brushes, in its order     1 marks the eighths of cells that hold something
+// 2 what was poured in stays only where there is room: not in the ground, and not where something was already
+// build: PASS=0,1,2
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x = 64) in;
+#define BRUSHES
+#include "particle.glsl"
+#include "walls.glsl"
+
+// Per brush four values: middle in cells of level 0 from the origin, radius | kind, recipe (-1: any), share in 1/65536, heat |
+// motion in m/s, charge | new mass per 1/125 of a cell full, fibre, 1 / radius, -     The head: brushes, first and last of what was poured
+const int POUR = 0, TAKE = 1, TURN = 2, HEATS = 3, CHARGES = 4, PUSH = 5, PULL = 6;
+int cell_of(int i) { return cell_in(int(at[i].x), state[value_of(i, 0)].xyz >> 20); }
+int eighth_of(ivec3 pos) { return (pos.x >> 19 & 1) * 4 + (pos.y >> 19 & 1) * 2 + (pos.z >> 19 & 1); }
+
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= int(work[W_COUNT]) || (at[i].w & IS_ALIVE) == 0u) return;
+    ivec4 head = link[L_ACTS];
+    int n = i - int(work[W_FIRST]);
+    bool poured = n >= head.y && n < head.z;
+#if PASS == 0
+    Bit o = bit_load(i);
+    int region = region_of(o.kind), level = region_level(region), first = 0;
+    if (poured) { sum[cell_of(i)].x = 0; first = o.charge; o.charge = 0; }              // whatever comes in the list after its own brush
+    Level here = level_of(level);
+    float size = here.cell * 16.0;
+    vec3 p = region_origin(region) + size * (vec3(o.pos) * P20);
+    bool other = poured;
+    for (int k = first; k < head.x; k++) {
+        ivec4 a = link[L_ACTS + 1 + k * 4], b = link[L_ACTS + 2 + k * 4], c = link[L_ACTS + 3 + k * 4], d = link[L_ACTS + 4 + k * 4];
+        if (b.x == POUR) continue;
+        vec3 to = intBitsToFloat(a.xyz) - p;
+        float r = intBitsToFloat(a.w), d2 = exact_dot(to, to);
+        if (d2 > r * r) continue;
+        if (b.y >= 0 && (b.x == TAKE) && recipe_of(o.kind) != b.y) continue;
+        if (b.z < 65536) {                              // only a share of them: chance, but the same on every device
+            uint dice = exact_calm(exact_stir(exact_stir(exact_stir(exact_stir(uint(k), uint(tick_)), uint(o.pos.x)), uint(o.pos.y)), uint(o.pos.z)));
+            if (int(dice & 0xffffu) >= b.z) continue;
+        }
+        other = true;
+        if (b.x == TAKE) {
+            int account = W_TOOK + ((recipe_of(o.kind) & (RESTS - 1)) * LEVELS + level) * 2;
+            uint old = atomicAdd(work[account], uint(o.mass));
+            if (old + uint(o.mass) < old) atomicAdd(work[account + 1], 1u);
+            state[value_of(i, 6)].x = 0;
+            at[i].w = IS_GONE;
+            return;
+        }
+        if (b.x == TURN) {                              // the same room, now full of something else
+            Law was = law_load(level, recipe_of(o.kind));
+            o.mass = near(float(o.mass) * was.room * intBitsToFloat(d.x));
+            if (o.mass < 1) o.mass = 1;
+            o.kind = kind_of(b.y, region);
+            Law now = law_load(level, b.y);
+            // As stiff, as heavy and as strong as before: only its look is another. Then it keeps its shape, its cracks and its fibre
+            bool looks = was.shape == now.shape && was.press == now.press && was.room == now.room && was.yield_ == now.yield_ && was.crack == now.crack && was.pull == now.pull;
+            if (!looks) { o.b = Sym(vec3(1.0), vec3(0.0)); o.J = 1.0; o.wear = o.wear & 0xffff0000; o.extra = d.y; }
+        }
+        if (b.x == HEATS) {
+            Law l = law_load(level, recipe_of(o.kind));
+            Warmth w = warmth_load(level, recipe_of(o.kind));
+            uint dice = exact_calm(exact_stir(exact_stir(exact_stir(exact_stir(uint(k), uint(tick_)), uint(o.pos.x)), uint(o.pos.y)), uint(o.pos.z)));
+            o.heat = fairly(l, w, warmed(l, w, o.heat, float(b.w) * P8), float(dice & 0xffffu) * P16);
+            if (o.heat < 1.0) o.heat = 1.0;
+        }
+        if (b.x == CHARGES) { float q = float(o.charge) + float(c.w); o.charge = q > 2.0e9 ? 2000000000 : q < -2.0e9 ? -2000000000 : o.charge + c.w; }
+        if (b.x >= PUSH && !held(o.wear)) {             // strongest in the middle, nothing at the rim
+            float back = intBitsToFloat(d.z), much = (1.0 - d2 * back * back) * exact_rcp(here.speed);
+            vec3 by = b.x == PUSH ? intBitsToFloat(c.xyz) : (intBitsToFloat(c.x) * back) * to;
+            o.v = o.v + much * by;
+            o.v = vec3(within(o.v.x, 0.9), within(o.v.y, 0.9), within(o.v.z, 0.9));
+        }
+    }
+    if (!other) return;
+    o.wear = with_calm(o.wear, 0);
+    bit_store(i, o);
+#endif
+#if PASS == 1
+    if (!poured) atomicOr(sum[cell_of(i)].x, 1 << eighth_of(state[value_of(i, 0)].xyz));
+#endif
+#if PASS == 2
+    if (!poured) return;
+    ivec3 pos = state[value_of(i, 0)].xyz;
+    int region = region_of(state[value_of(i, 6)].y);
+    float size = level_of(region_level(region)).cell * 16.0;
+    uvec4 shapes = rule[R_HEAD + 4];
+    if ((sum[cell_of(i)].x >> eighth_of(pos) & 1) == 0 && ground_at(region_origin(region) + size * (vec3(pos) * P20), int(shapes.y), int(shapes.x)).d > 0.1 * size) return;
+    state[value_of(i, 6)].x = 0;
+    at[i].w = IS_GONE;
+#endif
+}

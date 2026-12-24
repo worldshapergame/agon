@@ -307,7 +307,7 @@ fn files_as_items() {
 fn time_it() {                                                    // 200 materials and 20 mods that change them
     var text: u8[>..] = [];
     text.append("{ \"add\": {");
-    for i in 200 { format(text, if i > 0 { "," } else { "" }, "\"m", i, "\": { \"name\": \"Material ", i, "\", \"tags\": [\"t", i % 7, "\"], \"rest_density\": \"", i + 1, " g/cm³\", \"viscosity\": 0.5, \"conductivity\": 3, \"melt_start\": \"50 °C\", \"color\": \"#102030\" }"); }
+    for i in 200 { format(text, if i > 0 { "," } else { "" }, "\"m", i, "\": { \"name\": \"Material ", i, "\", \"tags\": [\"t", i % 7, "\"], \"rest_density\": \"", (i + 1) * 100, " kg/m³\", \"viscosity\": 0.5, \"conductivity\": 3, \"melt_start\": \"50 °C\", \"color\": \"#102030\" }"); }
     text.append("} }");
     host::storage_write("many/matter/all.json", text);
     var all: data::Source[>..] = [];

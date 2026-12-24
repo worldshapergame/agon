@@ -1,0 +1,91 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Agon data folder matter/",
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "$schema": {
+   "type": "string"
+  },
+  "add": {
+   "description": "New items",
+   "additionalProperties": {
+    "$ref": "#/definitions/item"
+   },
+   "type": "object"
+  },
+  "change": {
+   "description": "Items that exist, or tag:metal for all with this tag",
+   "additionalProperties": {
+    "$ref": "#/definitions/item"
+   },
+   "type": "object"
+  },
+  "remove": {
+   "description": "Items to take out",
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ },
+ "definitions": {
+  "number": {
+   "anyOf": [{"type": "number"}, {"type": "string"}, {"type": "object", "additionalProperties": false, "properties": {"times": {"type": ["number", "string"]}, "plus": {"type": ["number", "string"]}, "at_least": {"type": ["number", "string"]}, "at_most": {"type": ["number", "string"]}}}]
+  },
+  "item": {
+   "type": ["object", "string", "number"],
+   "additionalProperties": false,
+   "properties": {
+    "like": {"type": "string", "description": "Copy this item first"},
+    "name": {"type": ["string", "number", "array", "object"], "maxLength": 32},
+    "color": {"anyOf": [{"type": "array", "items": {"allOf": [{"$ref": "#/definitions/number"}]}, "maxItems": 4}, {"type": ["object", "number", "string"]}]},
+    "tags": {"type": ["string", "number", "array", "object"], "maxLength": 64},
+    "rest_density": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Mass of a cubic metre. a density like \"1000 kg/m³\", from 0.01 to 30000.0"},
+    "molar_mass": {"allOf": [{"$ref": "#/definitions/number"}], "description": "kg per mole: how much room it takes as a gas, from 0.001 to 1.0"},
+    "shear_modulus": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How hard it resists a change of shape; 0: it flows. a pressure like \"2 GPa\", from 0.0 to 10000000000000.0"},
+    "bulk_modulus": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How hard it resists being pressed together. a pressure like \"2 GPa\", from 1.0 to 10000000000000.0"},
+    "yield_stress": {"allOf": [{"$ref": "#/definitions/number"}], "description": "From this load on it stays bent; 0: never. a pressure like \"2 GPa\", from 0.0 to 1000000000000.0"},
+    "friction_angle": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Degrees: the slope a heap of it can hold, from 0.0 to 80.0"},
+    "cohesion": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How grains stick together. a pressure like \"2 GPa\", from 0.0 to 10000000000.0"},
+    "damage_threshold": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Stretch, as a share of its length, where it begins to crack; 0: never. a share like 0.5 or \"50 %\", from 0.0 to 10.0"},
+    "toughness": {"allOf": [{"$ref": "#/definitions/number"}], "description": "J/m2: what it takes to open a crack, from 0.0 to 10000000.0"},
+    "fatigue": {"allOf": [{"$ref": "#/definitions/number"}], "description": "What every strong load leaves behind. a share like 0.5 or \"50 %\", from 0.0 to 1.0"},
+    "grain": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Size of the pieces it breaks into. a length like \"30 cm\", from 0.0 to 10.0"},
+    "bend_stiffness": {"allOf": [{"$ref": "#/definitions/number"}], "description": "N m: how hard a thin sheet resists bending, from 0.0 to 1000000.0"},
+    "stretch_limit": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Stretch at which a thread tears; 0: it is no cloth and no rope. a share like 0.5 or \"50 %\", from 0.0 to 10.0"},
+    "viscosity": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How thick it flows as a liquid. a viscosity like \"10 Pa·s\", from 0.0 to 1000000000.0"},
+    "plastic_viscosity": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How slowly it gives way as a solid. a viscosity like \"10 Pa·s\", from 0.0 to 1000000000000.0"},
+    "fiber_dir": {"anyOf": [{"type": "array", "items": {"allOf": [{"$ref": "#/definitions/number"}]}, "maxItems": 3}, {"type": ["object", "number", "string"]}]},
+    "anisotropy": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How much weaker it is across its fibre. a share like 0.5 or \"50 %\", from 0.0 to 1.0"},
+    "heat_capacity": {"allOf": [{"$ref": "#/definitions/number"}], "description": "J/(kg K), from 1.0 to 100000.0"},
+    "conductivity": {"allOf": [{"$ref": "#/definitions/number"}], "description": "W/(m K): how fast heat runs through it, from 0.0 to 10000.0"},
+    "emissivity": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How well it glows and cools. a share like 0.5 or \"50 %\", from 0.0 to 1.0"},
+    "thermal_expansion": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Growth for every kelvin, from -0.01 to 0.01"},
+    "melt_start": {"allOf": [{"$ref": "#/definitions/number"}], "description": "0 for the boiling point: always a gas. a temperature like \"60 °C\", from 0.0 to 100000.0"},
+    "melt_end": {"allOf": [{"$ref": "#/definitions/number"}], "description": "0 for the boiling point: always a gas. a temperature like \"60 °C\", from 0.0 to 100000.0"},
+    "latent_heat_melt": {"allOf": [{"$ref": "#/definitions/number"}], "description": "J/kg to melt it, or to boil it away, from 0.0 to 1000000000.0"},
+    "boil_start": {"allOf": [{"$ref": "#/definitions/number"}], "description": "0 for the boiling point: always a gas. a temperature like \"60 °C\", from 0.0 to 100000.0"},
+    "boil_end": {"allOf": [{"$ref": "#/definitions/number"}], "description": "0 for the boiling point: always a gas. a temperature like \"60 °C\", from 0.0 to 100000.0"},
+    "latent_heat_vapor": {"allOf": [{"$ref": "#/definitions/number"}], "description": "J/kg to melt it, or to boil it away, from 0.0 to 1000000000.0"},
+    "ignition_temperature": {"allOf": [{"$ref": "#/definitions/number"}], "description": "From here on it burns; 0: never. a temperature like \"60 °C\", from 0.0 to 100000.0"},
+    "burn_heat": {"allOf": [{"$ref": "#/definitions/number"}], "description": "J/kg that burning gives, from 0.0 to 1000000000.0"},
+    "ambient_emissivity": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "burns_to": {"anyOf": [{"type": "array", "items": {"type": ["object", "array", "string", "number"], "properties": {"recipe": {"allOf": [{"$ref": "#/definitions/number"}]}, "share": {"allOf": [{"$ref": "#/definitions/number"}], "description": "Share of its mass that becomes this. a share like 0.5 or \"50 %\", from 0.0 to 1.0"}}}, "maxItems": 4}, {"type": ["object", "number", "string"]}]},
+    "reacts": {"anyOf": [{"type": "array", "items": {"type": ["object", "array", "string", "number"], "properties": {"with": {"allOf": [{"$ref": "#/definitions/number"}]}, "above": {"allOf": [{"$ref": "#/definitions/number"}], "description": "They react from this temperature on. a temperature like \"60 °C\", from 0.0 to 100000.0"}, "into": {"allOf": [{"$ref": "#/definitions/number"}]}, "heat": {"allOf": [{"$ref": "#/definitions/number"}]}}}, "maxItems": 4}, {"type": ["object", "number", "string"]}]},
+    "conductivity_e": {"allOf": [{"$ref": "#/definitions/number"}], "description": "S/m: how well current runs through it, from 0.0 to 1000000000.0"},
+    "permittivity": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "breakdown_field": {"allOf": [{"$ref": "#/definitions/number"}], "description": "V/m where a spark jumps, from 0.0 to 1000000000000.0"},
+    "carrier_heat": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "albedo": {"anyOf": [{"type": "array", "items": {"allOf": [{"$ref": "#/definitions/number"}]}, "maxItems": 3}, {"type": ["object", "number", "string"]}]},
+    "reflectance": {"anyOf": [{"type": "array", "items": {"allOf": [{"$ref": "#/definitions/number"}]}, "maxItems": 8}, {"type": ["object", "number", "string"]}]},
+    "metalness": {"allOf": [{"$ref": "#/definitions/number"}]},
+    "roughness": {"allOf": [{"$ref": "#/definitions/number"}], "description": "0: a mirror, or clear; 1: matt. a share like 0.5 or \"50 %\", from 0.0 to 1.0"},
+    "ior": {"allOf": [{"$ref": "#/definitions/number"}], "description": "How much it bends light: water 1.33, glass 1.5, diamond 2.4, from 1.0 to 3.0"},
+    "absorption": {"anyOf": [{"type": "array", "items": {"allOf": [{"$ref": "#/definitions/number"}]}, "maxItems": 8}, {"type": ["object", "number", "string"]}], "description": "What a metre of it takes of the light, from violet to red, as e to the minus this. Up to 100: see-through, from 0.0 to 10000.0"},
+    "scatter": {"anyOf": [{"type": "array", "items": {"allOf": [{"$ref": "#/definitions/number"}]}, "maxItems": 8}, {"type": ["object", "number", "string"]}], "description": "What a metre of it scatters, from violet to red: milk and mist, from 0.0 to 10000.0"},
+    "anisotropy_g": {"allOf": [{"$ref": "#/definitions/number"}]}
+   }
+  }
+ }
+}
