@@ -2,13 +2,13 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 11:06 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 11:26 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where it stands, 2026-12-24, 10:37 to 11:37 UTC (no landing in this turn)
 
 | Job | State |
 | --- | --- |
-| All tests on the merged state | running since 10:55 UTC on `69ba5aa` |
+| All tests on the merged state | **139 tests, all passed, 1,114 s, on `c334c44`** (base v0.0.28, begun 11:08, ended 11:26 UTC, one run, nothing cut short). Two of the 139, `mods/whole_phone` and `mods/whole_phone_together`, only say "not tested" when no virtual phone is on, and count as passed: they are tried afterwards with a phone.<br>A run before it, on `69ba5aa`, was stopped by me at its first failure: `app/check` still expected the store file that is no longer written. The test knows the new rule now |
 | The slow first start of 52.7 s | **the machine, not the game.** Evidence below |
 | The store when the driver hands back nothing | **done, tested:** nothing is written any more when the driver hands back up to 64 bytes. Before 163 ms in one start (middle; up to 2,720), now 1 to 2.5 ms. Table below |
 | Ready to land | **both commits are in, on 0.0.28.** `2967726` (source of TinyCC inside every APK): in, `git merge-base --is-ancestor 2967726 HEAD`. WS8's `07182ec` (worlds of 0.0.27 open again): in as `cc8672c`, the same three files, taken with `cherry-pick -x`; `tests/session/save` has the case.<br>**After WS6 has landed** I merge the base: in `native/vk/vk_pipeline.c`, `tests/render/store_test.c` and `.goose` take mine (theirs is byte for byte the form I began from), in `THIRD_PARTY.md` mine, too, `platform/sources/` goes (it is in `artifacts/` now), `images/INDEX.md` is made by the tool. Then all tests again, then land. WS6 (`6b2cfc9d`) has both commits, WS3 (`eb9beeb4`) neither, looked at 10:56 UTC |
