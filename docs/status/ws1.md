@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-23 23:15 UTC. Sound step 2 is done: 0.0.15, and 0.0.16 with a repair. Then that APK has to be looked at (commands below).
+Last update: 2026-12-24 00:10 UTC. Stopped between two pieces: 0.0.17 is landed and was looked at everywhere, everything is pushed, nothing runs.
 
 - **Where:** branch `freebuff/90148461568de874739c2f9f` (folder `/workspace/chats/90148461568de874739c2f9f`). It goes on from
   `freebuff/a5ef43ab8d5a74a400a2e6cd`. `freebuff git push <branch>` works now, so everything is on GitHub: sources, APK, pictures. The shared base is the
@@ -10,8 +10,15 @@ Last update: 2026-12-23 23:15 UTC. Sound step 2 is done: 0.0.15, and 0.0.16 with
 - **New: Agon can be heard.** Every button of the shell ticks softly, the end of *Check this phone* chimes, and the sliders *Everything* and *Effects* work (they are not
   kept yet: `data` is missing). `audio::play` gives sounds a place in the world. The loudspeaker opens with the first touch and is closed after a quiet minute, or when another app is in
   front. Checked over the samples that would reach the loudspeaker (`tests/audio/game_test.py`), never by an ear: how it sounds only the owner can say
-- **0.0.15 ends at the first tap on the virtual Android 11, 0.0.16 does not.** The mixer had one instruction (`fcvtzs s18, s7`) that the translator of that virtual phone does not know. It
-  belongs to every arm64 phone, so a real one should not mind; none had 0.0.15. No test on a PC can see this: look at every APK on that phone, and tap something
+- **0.0.17 is the one to use** (`141e64b`, all 57 tests; 0.0.16 came from WS8). **0.0.15 and 0.0.16 end at the first tap on the virtual Android 11, 0.0.17 does not.** The mixer
+  had one instruction (`fcvtzs s18, s7`) that the translator of that virtual phone does not know. It belongs to every arm64 phone, so a real one should not mind; no real phone had
+  them. No test on a PC can see this: look at every APK on that phone, and tap something
+- **Exactly the APK 0.0.17** (sha256 `31a12f1a…`) ran on the virtual Android 11: first start, the whole check with all nine sums right, closed three times in the first seconds, and the
+  loudspeaker as Android itself sees it (`tools/ws1/phonesound.py`): nobody has it before the first touch, Agon after it, nobody behind another app and after a quiet minute. The same on
+  Android 16 with the whole test (same sources, built for a PC chip). Both PC packages were unpacked and played to the end of their check, Windows in Wine, which has no
+  loudspeaker here: sound on Windows never ran. The loudspeaker took 83 and 353 ms to open on Android 11 and 1,032 ms on Android 16. No picture waits for it, but the first tick can be
+  late. If the report of the real phone says more than about 100 ms there (line *Sound*), drop ticks that are too old, or open it when Agon starts
+- **To know:** a virtual phone that is stopped with `kill -STOP` during a landing does not come back: `phone.py` gives it up, and the next script starts another one, Android 16
 - **0.0.13 is landed** (`0dcd6ed`, all 50 tests). **Exactly this APK** (sha256 `0eeafa9e…`) ran on the virtual Android 11: first start, the whole check with all nine sums right, and three times left
   in the first seconds of a first start, which Android notes as normal ends. On Android 16 the whole test passed (same sources, built for a PC chip). Both PC packages were unpacked and
   played to the end of their check, Windows in Wine. Pictures: `images/`. On no real phone yet. In it:
@@ -34,12 +41,12 @@ Last update: 2026-12-23 23:15 UTC. Sound step 2 is done: 0.0.15, and 0.0.16 with
 
 **Next, in this order**
 
-1. **A report of the real phone from 0.0.13** (*Check this phone*, *Share*): only the owner can make it. Everything about speed waits for its line *What the chip can do in a second*
+1. **A report of the real phone from 0.0.17** (*Check this phone*, *Share*): only the owner can make it. Everything about speed waits for its line *What the chip can do in a second*
 2. Speed, the top job, with that report. Is memory the slow part: `git apply tools/ws1/solver-b.patch` (another 0.2 to 0.8 ms less). Is it arithmetic: only another law helps (request to WS4 below)
 3. Sound step 3 (`docs/plans/ws1-sound.md`), when `matter` sends its first events (M3)
 
 After the next landing look at that APK again, one after the other, never two at once: `python3 tools/phone.py on android-11`, `python3 tools/ws1/phonecheck11.py Agon-v….apk`,
-`python3 tools/ws1/early.py`, `python3 tools/phone.py off`; `python3 tools/phone.py on android-16`, `python3 tests/app/phone.py`, `… off`; `python3 scripts/build_pc.py all`, `python3 tools/ws1/pkg3.py linux`,
+`python3 tools/ws1/phonesound.py`, `python3 tools/ws1/early.py`, `python3 tools/phone.py off`; `python3 tools/phone.py on android-16`, `python3 tests/app/phone.py`, `python3 tools/ws1/phonesound.py`, `… off`; `python3 scripts/build_pc.py all`, `python3 tools/ws1/pkg3.py linux`,
 `… windows`. **A virtual phone takes 5 to 8 minutes to start on this computer:** each step out of a virtual machine costs 425 microseconds here (measured), far more than usual. `phone.py`
 waits 20 minutes and takes two processor cores (`AGON_PHONE_CORES`). With other work beside it Android says "System UI isn't responding", and that box takes the taps
 

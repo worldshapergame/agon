@@ -81,8 +81,8 @@ reader for `.wav`; `stb_vorbis` for `.ogg` (public domain, pinned like the other
 `tests/audio/game_test.py`, the real game in a window, with SDL's driver that writes a file instead of playing: nothing is open before the first touch; three taps are three
 ticks of 48 ms with nothing between; a hidden window closes the loudspeaker; the next tap opens it again; *Everything* at 0 is silent; and a computer without sound plays on.
 
-`tools/ws1/phonesound.py`, on the running virtual phone, asks Android who has the loudspeaker: nobody before the first touch, Agon after it (open within 83 ms, in its own
-thread), nobody behind another app and after a quiet minute.
+`tools/ws1/phonesound.py`, on the running virtual phone, asks Android who has the loudspeaker: nobody before the first touch, Agon after it (open after 83 to 1,032 ms, in
+its own thread), nobody behind another app and after a quiet minute.
 
 On a phone the report of *Check this phone* has a line *Sound* with the driver, its speed and how long it took to open. Nobody can hear
 anything in the cloud, so how it **sounds** has to be judged by Philipi.
