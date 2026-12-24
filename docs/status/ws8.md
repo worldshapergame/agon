@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 05:58 UTC)
+## Handover (read this first; refreshed 2026-12-24, 06:05 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
@@ -28,7 +28,7 @@
 - **The merged game in two real windows** (`174a4e8`, 05:53): *Join* on the start page, *Play together* in the menu, for both. `python3 tests/net/windows.py` went through all 12 pages in 65 s: name kept after a restart, Ben finds
   *dunes*, Ana lets Ben in, both names on both pages, a copy kept, Ben blocked and not asked for again; both games ended with exit code 0. I looked at the pictures: `images/4744444-20261224-0555-merged-with-ws1-two-windows-play-together.png`.
   The base alone (0.0.24, and the same switch in 0.0.25) shows none of it: only WS1's landing is missing
-- **The whole suite on the merged state** (`174a4e8`): one run of `scripts/test.py`, began at 05:54:49. **Still running at 05:58, no result yet**
+- **The whole suite on the merged state** (`174a4e8`): one run of `scripts/test.py`, began at 05:54:49. **Still running at 06:05: 514 s of compiling, then 20 tests passed, none failed so far**
 - **After the landing:** two windows on exactly the base; `python3 tests/net/windows.py --lan` in the joined copy `build/others/all` (this branch is merged in there, `4bd1747`, type-checks, not built, not run)
 - **The whole suite before the merge** (`4cfba50`, base 0.0.24 merged in; later commits change only this note and `images/`): **112 tests, all passed, none failed**. 111 of
   them in one run, 05:21:03 to 05:48:03, 27 minutes (712 s of them compiling, because the folder was new). There the runner of the chat restarted and cut off the last test, `world/view`; I ran it alone on the same
@@ -238,7 +238,7 @@ If something else comes out, stop there: until step 8 nothing has left this comp
 **Do all of it in one turn.** When a turn begins, the system takes over git's data of every second folder, and git then refuses to work there (*dubious ownership*, seen on 24 December, 05:14). So a landing folder of the
 last turn is useless, and a landing that is still running when the next turn begins would stop with the same words (not tried).
 
-**Rehearsed on 24 December, 05:20 to 05:22, with these lines:** steps 1, 2, 5, 6, 7 here; steps 3 and 4 in a clone, with WS1's newest (`f1d26aa`, 05:19) in the place of the base, and again for real at 05:50; step 8 with `scripts/test.py` instead of
+**Rehearsed on 24 December, 05:20 to 05:22, with these lines:** steps 1, 2, 5, 6, 7 here; steps 3 and 4 in a clone, with WS1's newest (`f1d26aa`, 05:19) in the place of the base, and again for real at 05:50 (at 05:55, in a clone, an imitation of WS1's landing joined with the merged branch without any conflict); step 8 with `scripts/test.py` instead of
 `scripts/land.py`; step 10 on the landing of 0.0.24. The rehearsal found one wrong line in step 5, it is repaired. Not rehearsed: the push itself, which is what landed 0.0.24.
 
 0. In every new terminal first:
