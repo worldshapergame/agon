@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24, 14:00 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
+Updated: 2026-12-24, 14:20 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
 
 ### Tests (turn of 12:28)
 
@@ -67,7 +67,21 @@ The small scene (3,974 particles here, 6 steps), reads counted in the running so
 - Also in the report: the sums after 1 and after 10 ticks, and the number of particles. The right ones stand in the table "after 1 tick" further down
 - Still wished for from WS1: a measurement of plain reads in shared memory. And `native/exact` could warn about whole numbers above 2^24 that become decimals
 
-**For the build that Philipi checks next: `git apply docs/status/ws4-for-phone-build.patch`, on the base at 0.0.29 (`dc95afe6`).** The base still has the solver of 0.0.28. Without this patch the three sums will be wrong again, and the page cannot name the operation. In it: only the closed holes, the time cuts, the self-test, the page and their tests; nothing else of this branch. **Built and run there:** `app/check`, `matter/chip`, `matter/chips`, `matter/crowd`, `matter/reference`, all passed, same known sums as before. The other tests of the base did not run with it, and no APK was built.
+**For the plain build that Philipi tests next (the owner's decision, 24 December): my repairs for the phone go into it.** They do not wait for the landing. One command does it.
+
+- **Apply it to commit `38443c3cf`.** That is the source of `Agon-v0.0.29-TEST-plain-38443c3.apk`, on WS6's branch `freebuff/d4565e630e4e1c82f33b4191`. Its two switches (`"plain": 1`, `"report": 40`) stay on.
+- **The command,** in a folder that stands on that commit:
+
+```
+git fetch -q origin freebuff/c1ef8826e8a8e14ed3423a11 && git show FETCH_HEAD:docs/status/ws4-for-phone-build.patch | git apply --index
+```
+
+- In a chat of Freebuff the first half is `freebuff git fetch freebuff/c1ef8826e8a8e14ed3423a11`.
+- If it says nothing, it has worked: 17 files, 499 lines in, 94 out. Tried in a fresh copy of the repository.
+- It also fits, without a change: WS6's newest state (`1bb5604fe`; there both switches are off again), the base at 0.0.29 (`dc95afe6`) and the base at 0.0.30 (`79fefe06`).
+- **In it:** the closed holes, the time cuts, the self-test, the page and their tests. Nothing else of this branch. The save number stays 6.
+- **Without it** the plain build has the solver of 0.0.28: the three sums will be wrong again, and the page cannot name the operation.
+- **Built with it:** the app itself (`scripts/build_android.py --try`, 10,956,996 bytes, only a trial). WS6 makes the real one. The tests on the PC are still running.
 
 **When this branch lands:** the base is at 0.0.29 and has WS8's save repair already (`ab3fda7a`): do not apply it a second time. A trial merge had no conflicts. It was not built or tested.
 
