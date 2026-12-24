@@ -1,7 +1,7 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-24, 10:15 UTC. In the base from WS2: the workstream itself (0.0.23, commit `31e3a28`) and the licence texts (0.0.25, commit `194cff6`).
-**Not in the base yet, waiting for the owner's word, with the base 0.0.28 joined in (`-inside` still has 0.0.27):**
+Updated: 2026-12-24, 12:45 UTC. In the base from WS2: the workstream itself (0.0.23, commit `31e3a28`) and the licence texts (0.0.25, commit `194cff6`).
+**Not in the base yet, waiting for the owner's word. The base 0.0.29 (`dc95afe`) is joined into `-android10` only (`-sideways` has 0.0.28, `-inside` 0.0.27):**
 
 - `freebuff/6d31ffee3ac72679abf98ae5-inside` (`9a06872`): the compiler inside the game, whole sentences on every page, the page Mods that says what does nothing yet. Its state before the base was joined in is `ab56f7d`.
 - `freebuff/6d31ffee3ac72679abf98ae5-sideways`: all of that, and the pages for a phone held sideways and for Android's keyboard. The steps for landing: "How landings go" below.
@@ -104,6 +104,35 @@ over a drawn world, for up to a second. Now `data::read_items` remembers who has
 4. In a field that is being typed in, the end is shown.
 
 It is one function, `write_text` in `scripts/standin/ui.goose`, and all pages go through it: `app`, `mods`, `net` and the panels of mods. **WS7: the real `ui` has to keep this rule.** Checked at 07:35 UTC by `tests/mods/lines_test.py`: all 12 pages in windows of 360 x 740 and 740 x 360 points, no text ends with dots.
+
+## Mods that can be seen (base 0.0.29)
+
+Merged on 2026-12-24 at 11:55 UTC (`dc95afe`, WS6) into `…-android10`. One clash, in `tests/mods/whole_test.py`: WS6 and WS2 had both changed how the test opens the page Mods. WS6's way stays; it waits until the page has answered.
+
+**The whole suite on the code of `06b63c8`:** STILL RUNNING when this was written (begun 12:14:12 UTC). Its result goes here.
+**The arm64 app on the virtual phone (Android 11), the code of `06b63c8`: `whole_phone_test.py`, 22 checks passed, 143 s** (12:17 to 12:20 UTC, while the suite was still building beside it).
+**`whole_phone_together_test.py` with WS1's repair:** NOT RUN when this was written.
+
+**Two mods that change the world on the screen.** They come with the game (`mods/examples/`), so a player finds them in the list. Pictures of the arm64 app: `artifacts/ws2-base-0.0.29/`.
+
+| Mod | What it is | Seen on the phone |
+| --- | --- | --- |
+| `philipi.stone-block` | 10 lines of code: a block of granite, 2 m wide, 6 m in front of the player | **SEEN**: `phone-1-mod-off.png`, `phone-2-stone-block-on.png`. The second one is after closing the app and starting it again, see the fault below |
+| `philipi.red-ground` | one data file: grass gives back red light | **SEEN**: `phone-red-1-off.png`, `phone-red-2-on.png`, a few seconds after the tap. No restart needed. (The torn dark place in the second one is the stone block of the run before) |
+
+Also **SEEN** on a PC with small mods made for it: `terrain/` covered all hills with snow in the open world, and gave the grass back when it was turned off; `light/sky.json` made haze.
+**SEEN to be invisible:** a mod poured lava in front of the player. Its code ran, and the picture shows none: no shader in `shaders/render` looks at loose matter.
+**Not seen:** a shader hook for the sky (`shaders/sky.glsl`). The engine builds its shaders with it (`whole_test.py` checks that), but two pictures on a PC showed no stripe where I expected one, about 20 s after the switch. Nobody knows yet whether that was too early or a fault. Next step for WS2.
+
+**A fault for WS3 (or WS6): something newly built is torn in a large picture.** The block stands in the air above the ground, where no fine pieces of land were made before.
+
+- **SEEN** in a picture of 1080 x 2400, on the phone twice and on a PC once: right after building only shreds or half of the block are there, and it stays so for more than 60 s and 16 pictures (`phone-3-stone-block-right-after.png`)
+- **SEEN**: in a small window (420 x 760, PC) the same block is whole
+- **SEEN**: close the app and start it again, and the block is whole on the phone too. So the world is right, and the mod too; only the drawn land is not made anew everywhere
+- **READ**: `tell_edits` in `src/world/pages.goose` means to make such pieces at once ("Something new can lie where no ray has needed fine pages so far"). The cause is not found. WS3 has changed this file a lot for its next landing (`354ff8a`): try it there first
+- **To see it:** `AGON_WINDOW=1080x2400`, open a world, turn on "stone-block", close the page
+
+**`whole_phone_together_test.py` was our fault.** WS1 found it (`68b620f`): the test pressed Back once too often, and in the quick menu Back leaves the game. Their repair is in.
 
 ## What the base 0.0.28 changes
 
