@@ -79,7 +79,7 @@ export fn agon_frame_end() {
     if check::is_open() { check::frame(dt); gfx::frame_end(); hear(true); return; }
     ui::camera(u, view); player::draw(p, s, view, u);
     // Nothing of the land is calculated while nobody sees it, and the pages of `app` never wait for its shaders: a tap in that time was lost.
-    if LAND && world::warm() { session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people(); picture = render::frame(r, w, m, c, view, dt); }
+    if LAND && world::warm() && render::warm(r) { session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people(); picture = render::frame(r, w, m, c, view, dt); }
     else { check::behind(dt, app::room(g)); }
     ui::draw(u); gfx::frame_end();
     hear(false); lists.signals.clear();

@@ -194,6 +194,11 @@ fn look_around(r: Renderer&, dt: f32) {
 }
 
 // What the base game, the mods and the player want of the picture
+// All its shaders are made: `frame` waits for none of them. On the first start of a device that can take a while
+fn warm(r: const Renderer&) -> bool {
+    for &p in r.passes { let done, worked = gfx::is_ready(p.pipeline);  if !done { return false; } }
+    return true;
+}
 fn reload(r: Renderer&, d: const data::Store&) {
     read_light(d, "sky", r.sky);
     read_light(d, "sun", r.sun);
