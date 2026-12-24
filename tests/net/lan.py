@@ -190,6 +190,9 @@ def inside(which, peer, box):
     if which == 'guests':
         if done['Dan'][1].get('joins') != 2:
             wrong.append(f'Dan joined {done["Dan"][1].get("joins")} times, not 2')
+        for name in 'Ana', 'Ben', 'Dan', 'Eva':              # Dan comes while Cleo still reads the world over her slow line: that is no reason to wait
+            if done[name][1].get('join_ms', 9999) > 1500:
+                wrong.append(f'{name} has a good line and waited {done[name][1].get("join_ms")} ms at the door')
         for name in 'Ben', 'Finn':                           # a cable that was out for 5 s is no reason for the whole world again
             if done[name][1].get('worlds') != 1:
                 wrong.append(f'{name} needed {done[name][1].get("worlds")} states of the world, not 1')
