@@ -94,7 +94,7 @@ fn data_text(n: i32) -> const u8[:] { return data::text_of(paper(), n); }
 
 // ── rows ────────────────────────────────────────────────────────────────────────────────
 
-let WIDE = 44;                                                    // letters in one row of a phone: a row of the list draws one line and no more
+let WIDE = 34;                                                    // letters in one row of a phone: a row of the list draws one line and no more
 fn say_text(text: const u8[:]) {                                  // long texts take several rows
     var rest = trim(text);
     while rest.len > 0 {

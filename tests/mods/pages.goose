@@ -37,14 +37,13 @@ fn use_it(text: const u8[:]) {
 fn press(text: const u8[:]) { use_it(text); print("- ", text); page(); }
 fn enter(field: const u8[:], text: const u8[:]) { ui::enter.clear(); data::say(ui::enter, text); use_it(field); print("- ", field, " = ", text); }
 fn slide(name: const u8[:], to: f32) { ui::number = to; use_it(name); print("- ", name, " = ", to); }
-fn is_there(text: const u8[:]) -> bool {                          // a long sentence stands in several rows
+fn is_there(text: const u8[:]) -> bool {                          // a long sentence stands in several rows, each broken at a space
     for i in 0..ui::drawn.len {
         if ui::drawn[i].text.starts_with(text) { return true; }
         var whole: u8[>..] = [];
         for j in i..ui::drawn.len {
             if ui::drawn[j].what != "label" || whole.len >= text.len { break; }
-            if whole.len > 0 { whole.append(" "); }
-            whole.append(ui::drawn[j].text);
+            for word in split(ui::drawn[j].text, ' ') { if word.len > 0 { if whole.len > 0 { whole.append(" "); } whole.append(word); } }
         }
         if whole.len > 0 && whole.starts_with(text) { return true; }
     }
@@ -198,7 +197,7 @@ fn questions() {
 fn conflicts() {
     press("Conflicts and mistakes: 1");
     shows("water · boil start");
-    shows("Lava lamp sets = boil + 273.15 + size * 1000   Jars sets 40 °C");
+    shows("Lava lamp sets = boil + 273.15 + size * 1000 Jars sets 40 °C");
     shows("Now: Jars (it is later)");
     fits_on_the_screen("conflicts");
     assert(boils() == 40.0);
@@ -392,18 +391,18 @@ fn honest_about_today() {
     put("mods/ana.smoke/world.goose", "fn on_part(p: agon::Part, t: agon::Tick) { agon::pour(p.at, 0.1, \"smoke\"); }\n");
     mods::scan();
     until_shown("Ice 1.0.0");
-    shows("Does nothing in Agon yet: parts, shaders/finish.glsl");
-    shows("A part does nothing in Agon yet: parts");       // its code; there are materials here
+    shows("Does nothing yet: parts, shaders/finish.glsl");
+    shows("A part does nothing yet: parts");       // its code; there are materials here
     let begun = data::read_items("matter");
     assert(begun == "*" && data::read_items("tools").len == 0);
     press("More about Ice");
     titled("Ice");
-    shows("Does nothing in Agon yet: parts, shaders/finish.glsl");
+    shows("Does nothing yet: parts, shaders/finish.glsl");
     fits_on_the_screen("a mod that does nothing yet");
     press("Delete Ice");
     press("Delete");
     press("More about Smoke");
-    shows("A part does nothing in Agon yet: parts");
+    shows("A part does nothing yet: parts");
     press("Delete Smoke");
     press("Delete");
     print("ok      what this version has no part for is told, also for a mod that is off");

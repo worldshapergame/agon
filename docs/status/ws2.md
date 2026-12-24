@@ -65,11 +65,11 @@ was started at 05:46 UTC on the only virtual phone here that runs arm64 programs
 "fireworks: Its code does not run: the compiler of mods stopped without an answer. Turn a mod off and on to try again." The log says `agonc ended with code -11`: a crash the moment one program
 starts another. This translator does that with every program. A real phone has no translator, so it should work there, but only a real phone can show it.
 
-**The page Mods says all this now** (`src/mods/today.goose`, on the branch, **not landed**): "Does nothing in Agon yet: …" for a whole mod, "A part does nothing in Agon yet: …" for a part of it, and at the top "Agon does
+**The page Mods says all this now** (`src/mods/today.goose`, on the branch, **not landed**): "Does nothing yet: …" for a whole mod, "A part does nothing yet: …" for a part of it, and at the top "Agon does
 not show the world yet. What mods change in it cannot be seen." `scripts/check_moddable.py` compares the two lists behind it with the code. When WS4 or WS6 land, the sentences go away by themselves or the check fails.
 
 **Found by looking at the picture: long sentences were cut off.** A row of a list draws one line. So in 0.0.23 to 0.0.25 a phone shows "Its code does not run: the compiler of mods stopped" and not the rest. The log and all
-tests saw the whole sentence. Repaired on the branch: 44 letters in a row, then the next row.
+tests saw the whole sentence. Repaired on the branch: 34 letters in a row, then the next row (44 were still too many for a window of 393 points).
 
 ## For WS1: how you land, step by step
 
