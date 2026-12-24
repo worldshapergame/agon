@@ -976,7 +976,7 @@ Slots that no ray has used for the longest time are used again first.
 - **A net under all rays.** On every level the 4 × 4 × 4 pages around the eye are always there
   (`shaders/world/near.comp`). So an eye that turns fast sees something coarser for a frame, never a hole.
 - **Your own strokes are shown at once**: a preview edit exists only for the picture until the real one
-  arrives (§12.1).
+  arrives (§12.1). `session::show_own` makes and ends them, so a tool only submits its commands.
 - **Pieces that rest** are baked with the ground. **Pieces that move** have pages in their own frame, which
   stay valid while they move; the window marks the blocks they are in, and a ray there also looks into the
   piece. Their place comes straight from the GPU's newest state, blended between two ticks if the display is
@@ -1405,6 +1405,10 @@ How to read them:
 | 2026-12-23 | all contracts (version 3) | design review (`PLAN.md` §2.4): one cell size; pieces instead of bodies, islands and picked volumes; GPU results four ticks later instead of `Sensed` commands; effects are parts; `gfx` with fixed numbers, one barrier and one screen pass; no CPU copy of the solver, no helper service, no camera; quality is data | no chat had started yet |
 | 2026-12-23 | `core`, `world`, `matter`, `session`; new `solid` (version 4) | matter at any size and solids that break (requirement 13): levels for edits, bricks, regions, picks and brushes; `solid` with blocks, bonds and cracks; `Joint` and `Moved` moved there; three new recipe values; far regions stay in the file | no chat had started yet |
 | 2026-12-24 | `world` | added: `liquid` (which liquid is at a place), `liquid_recipes` (which recipes flow); `distance` goes through liquids; `read` replaces regions and changes nothing when the bytes are damaged; `add` of a stroke begins without points, as the session already expected | WS8 (swimming), WS4 and WS6 (who loads the recipes calls `liquid_recipes` and `clear_recipes`) in `docs/status/ws3.md` |
+| 2026-12-24 | `world` | added: `preview_point` (the points of a stroke that is only shown yet); `preview` and `preview_end` work | who draws with the finger (WS7, WS8) in `docs/status/ws3.md` |
+| 2026-12-24 | `world` | added: `warm` (the shaders of the land are made: until then the root program shows what it showed before, so no tap waits for them); `reload` leaves the land alone when `terrain/` did not change | WS1, whose `src/main/game.goose` asks it |
+| 2026-12-24 | `session` | added: `show_own`: every own stroke and shape that still waits for its tick is in the picture at once. Whoever draws only calls `submit` | WS7 and WS8; `src/main/game.goose` calls it |
+| 2026-12-24 | `world` | `preview` has one value more, `of`: it goes on where this real stroke ends. Numbers of previews from 2^31 on belong to `session` | WS7 |
 
 ### 10.1 `world` (WS3)
 
@@ -1456,9 +1460,11 @@ fn hash(w: const World&) -> u64;
 fn sdf(w: const World&, p: float3) -> f32;
 fn raycast(w: const World&, o: float3, d: float3, reach: f32) -> RayHit, bool;
 fn ray_from(w: const World&, from: core::FinePos, d: float3, reach: f32) -> RayHit, bool;   // p relative to from: far from the camera
-fn preview(w: World&, stroke: u32, e: const Edit&);              // only in the picture, until the real one arrives
+fn preview(w: World&, stroke: u32, e: const Edit&, of: core::EditId = core::EditId { .. });   // only in the picture, until the real one arrives; again with the same number: other values, a stroke keeps its points; of: goes on where this real stroke ends
+fn preview_point(w: World&, stroke: u32, p: const StrokePoint&);  // the stroke under the finger grows, as with `stroke_point`
 fn preview_piece(w: World&, id: core::PieceId, to: const Piece&);   // a piece under the finger, drawn here
 fn preview_end(w: World&, stroke: u32);
+fn warm() -> bool;                                               // the shaders of the land are made, so prepare_frame waits for nothing; the first call begins them
 fn prepare_frame(w: World&, view: const core::View&, hidden: core::PieceId);   // windows and pages (§6); hidden: the own body
 fn statistics(w: const World&) -> Statistics;
 struct Statistics { pages: i32 = 0, asked: i32 = 0, baked: i32 = 0 }
@@ -1770,8 +1776,9 @@ export fn agon_screen_begin() {
 export fn agon_frame_end() {
     if check::is_open() { check::frame(dt); gfx::frame_end(); hear(true); return; }
     ui::camera(u, view); player::draw(p, s, view, u);
-    world::prepare_frame(w, view, player::hidden(p, s));
-    if LAND { picture = render::frame(r, w, m, c, view, dt); } else { check::behind(dt, app::room(g)); }
+    // Nothing of the land is calculated while nobody sees it, and the pages of `app` never wait for its shaders: a tap in that time was lost.
+    if LAND && world::warm() { session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); picture = render::frame(r, w, m, c, view, dt); }
+    else { check::behind(dt, app::room(g)); }
     ui::draw(u); gfx::frame_end();
     hear(false); lists.signals.clear();
     net::flush(n, s, host::now_ms());
@@ -2006,6 +2013,7 @@ fn events(s: const Session&) -> const matter::Event[:];          // what happene
 
 // for everyone: tools, player, UI, mods
 fn submit(s: Session&, command: Command) -> u32;                 // own number, used to end the preview
+fn show_own(s: const Session&, w: world::World&);                // once in a picture: own strokes and shapes without an answer yet are shown at once
 fn may(s: const Session&, command: const Command&) -> bool;      // would my role allow this? for greying out
 fn finished(s: Session&, out: u32[>..]&, refused: Refusal[>..]&);   // own commands that took effect or were turned down
 fn history(s: const Session&, who: core::PlayerId) -> const Entry[:];   // personal undo list, newest last

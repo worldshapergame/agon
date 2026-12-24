@@ -346,6 +346,13 @@ void r_climb(float above, float t) {          // t: where the ray goes on
     r_level += above > T_TRY(2, 4.0) ? 2 : above > T_TRY(1, 1.0) ? 1 : 0;
 }
 
+// Is there matter just below a surface that is `v` metres away? Where a cut ends exactly at a surface, the value is 0 in the middle of the open
+// air. A ray that comes close to such a place goes on: without this, a door as thick as its wall is filled with a skin.
+bool t_behind(vec3 at, float v) {
+    uint what;
+    return t_value(clamp(at - p_plate_up(t_in.plate) * ((max(v, 0.0) + 0.25 * t_in.cell) / t_in.size), 0.0, 1.0), 0u, false, what) < 0.0;
+}
+
 // The next surface along the ray, between `begin` and `end` metres. False: there is none.
 bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint inside, out TraceMet met) {
     t_setup();
@@ -385,7 +392,7 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
             float enough = max(width * 0.25, cell * 0.004);
             float real = -0.02 * cell;         // light goes past a glass that it nearly touches, and through two that touch: with clear matter only what is really beyond the surface counts
             if (b.enter >= b.leave) {
-                if (b.side < 0 && t_value(start, inside, false, what) < 0.0) {         // below the plate can be matter: then the surface lies behind the ray, between two pages
+                if (b.side < 0 && t_value(start, inside, false, what) < -0.001) {      // below the plate can be matter: then the surface lies behind the ray, between two pages
                     if (!finest) { r_deeper(t); continue; }
                     there = true;
                 }
@@ -395,13 +402,13 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
                 // line between them by much: as much as the page bends, and not more than the plate is thick.
                 a = b.enter;
                 v = t_value(clamp(start + slope * a, 0.0, 1.0), inside, false, what) * cell;
-                there = v < (inside == 0u && what == 0u ? enough : real);
+                there = v < real || v < enough && inside == 0u && what == 0u && t_behind(start + slope * a, v);
                 if (!there) {
                     float n = (b.leave - a) / cell, off = min(p_page_error(t_in.word) * cell * n * n, b.thick), before = a, had = v;
                     uint what_last;
                     float last = t_value(clamp(start + slope * b.leave, 0.0, 1.0), inside, false, what_last) * cell;
                     bool even = off < max(0.4 * width, 0.25 * cell);
-                    if (last > (inside == 0u && what_last == 0u ? 0.0 : real) && (even || min(v, last) > off + enough)) a = b.leave;
+                    if ((last > (inside == 0u && what_last == 0u ? 0.0 : real) || last > real && !t_behind(start + slope * b.leave, last)) && (even || min(v, last) > off + enough)) a = b.leave;
                     else {
                         bool through = even;
                         if (even) { a = b.leave; v = last; what = what_last; }
@@ -423,7 +430,7 @@ bool trace_find(vec3 from, vec3 along, float begin, float end, float wide, uint 
                                 a = min(before + max(had * 0.95, enough), b.leave);
                                 v = t_value(clamp(start + slope * a, 0.0, 1.0), inside, false, what) * cell;
                             }
-                            if (v < (inside == 0u && what == 0u ? enough : real)) { if (v >= -enough) { there = true; break; } last = v; b.leave = a; what_last = what; through = true; }
+                            if (v < real || v < enough && inside == 0u && what == 0u && t_behind(start + slope * a, v)) { if (v >= -enough) { there = true; break; } last = v; b.leave = a; what_last = what; through = true; }
                         }
                         if (!there && a < b.leave) { r_go = a; above = 0.0; }          // not through yet: goes on from there
                     }
@@ -567,6 +574,22 @@ uint trace_recipe(vec3 p, float width) {       // what lies there; 0: air. For t
     return kind == P_HERE ? d > 0.0 ? 0u : what != 0u ? what : t_kind_at(t_in.word & P_BRICK, t_in.at) : kind == P_SOLID ? t_in.word & P_REST : 0u;
 }
 
+// Something comes near a ray of light at `q`, that is `at` in the page of the last look: is there matter, or did a cut only end there exactly at a
+// surface? Then the value is 0 in the open air, and that throws no shadow. d: the value there, in cells.
+bool t_shades(vec3 q, vec3 at, float d, bool through) {
+    uint what;
+    vec3 middle = clamp(at, vec3(0.08), vec3(0.92)), n = vec3(0.0);
+    const vec3 CORNER[4] = vec3[4](vec3(1, -1, -1), vec3(-1, -1, 1), vec3(-1, 1, -1), vec3(1, 1, 1));
+    for (int i = 0; i < 4; i++) n += CORNER[i] * t_value(middle + CORNER[i] * 0.075, 0u, through, what);
+    float long_ = dot(n, n);
+    n = long_ > 0.0001 ? n / sqrt(long_) : p_plate_up(t_in.plate);
+    TraceIn here = t_in;
+    uint kind = t_look(q - n * ((max(d, 0.0) + 0.3) * here.cell), here.level, T_NOT);           // it can lie in the page beside this one
+    bool is_ = kind == P_NOTHING || kind == P_SOLID && !(through && p_is_clear(t_in.word & P_REST)) || kind == P_HERE && t_value(t_in.at, 0u, through, what) < 0.0;
+    t_in = here;
+    return is_;
+}
+
 // Which share of a round light is seen from here: its middle lies along `along`, its radius is the angle `disc`. One ray, without
 // luck: on its way to the middle it keeps how near anything comes, beside how wide the light's cone is there. begin: where it begins, in
 // metres; it looks at nothing finer than that, so take about the width of a pixel there. through: what is clear does not stand in the way.
@@ -591,19 +614,20 @@ float trace_open(vec3 from, vec3 along, float begin, float end, float disc, bool
             Between b = r_between((t + r_go) * disc);
             above = b.above;
             uint what;
-            if (b.enter >= b.leave) { if (b.side < 0 && t_value(t_in.at, 0u, through, what) < 0.0) { if (r_level <= lowest) return 0.0; r_deeper(t); continue; } }
+            if (b.enter >= b.leave) { if (b.side < 0 && t_value(t_in.at, 0u, through, what) < -0.001) { if (r_level <= lowest) return 0.0; r_deeper(t); continue; } }
             else if (r_level > lowest && p_page_error(t_in.word) * t_in.cell > 0.3 * max(wide, begin)) { r_deeper(t); t += b.enter; continue; }
             else {
                 float a = b.enter;
                 for (int i = 0; i < 12 && a < b.leave; i++) {
                     float d = t_value(clamp(t_in.at + along * (a / t_in.size), 0.0, 1.0), 0u, through, what) * t_in.cell, x = t + a, s = x - t_before;
                     wide = max(x * disc, 1.0e-6);
-                    float m = d / wide;
+                    float m = d / wide, near_ = a, near_d = d;
                     // Between two places that were looked at, an edge can be nearer than from both: where two circles around them meet.
                     if (d > 0.0 && d_before > 0.0 && s > 0.0) {
                         float y = 0.5 * (s + (d_before * d_before - d * d) / s), r = d_before * d_before - y * y;
-                        if (y > 0.0 && y < s && r > 0.0) m = min(m, sqrt(r) / ((t_before + y) * disc));
+                        if (y > 0.0 && y < s && r > 0.0 && sqrt(r) < m * (t_before + y) * disc) { m = sqrt(r) / ((t_before + y) * disc); near_ = a - s + y; near_d = sqrt(r); }
                     }
+                    if (m < lowest_ && near_d > -0.02 * t_in.cell && !t_shades(r_from + along * (t + near_), t_in.at + along * (near_ / t_in.size), near_d / t_in.cell, through)) m = lowest_;
                     lowest_ = min(lowest_, m);
                     if (lowest_ <= -0.98) return 0.0;
                     d_before = d;

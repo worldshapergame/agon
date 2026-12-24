@@ -18,6 +18,7 @@ import .frame;
 import .pack;
 import .act;
 import .undo;
+import .shown;
 import .stroke;
 import .pick;
 import .piece;
