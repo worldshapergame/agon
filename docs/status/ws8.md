@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 06:21 UTC)
+## Handover (read this first; refreshed 2026-12-24, 06:32 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
@@ -29,7 +29,7 @@
 - **The whole suite on the merged state, two runs**
   1. `174a4e8` (WS8 and WS1), 05:54:49 to 06:17:40, 1,370 s, 514 of them compiling: **111 of 112 passed, one failed:** `mods/whole_together`, WS2's test of two whole games. It ran for the first time with my newest page:
      without *Play together* in the game it says "not tested" and counts as passed (so also in my 112 of 112 on `4cfba50`)
-  2. `c96b89b` (with the repair and the base 0.0.26), began at 06:19. **Still running at 06:21, no result yet**
+  2. `c96b89b` (with the repair and the base 0.0.26), began at 06:19. **Still running at 06:32:** 677 s of compiling, then `mods/whole_together` first: passed, 78 s
 - **What had failed, and it was my mistake:** while somebody types an address, a world comes nearby. On my new page it stands above the field, `ui` counts the widgets above a field to know it again, so the field lost the keyboard and what
   was typed went nowhere. The page in the base has no such fault. Now what stands above the field stays from the first touch on, and a world that comes later stands below it (`keep_top` in `src/net/sheets.goose`).
   `net/sheets` tries both, a world that comes and one that goes, and passed at 06:19 (89 s with compiling)
