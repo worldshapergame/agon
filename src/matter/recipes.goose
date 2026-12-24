@@ -55,8 +55,10 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
     let bulk_here = press * hard / 4.0;
     let poisson = if shear > 0.0 { most(0.0, (3.0 * bulk - 2.0 * shear) / (2.0 * (3.0 * bulk + shear))) } else { 0.5 };
     let sine = core::exact_sin(r.friction_angle * 0.017453292519943295);
-    let rub = 6.0 * sine / (3.0 - sine);       // shear that a pressure of 1 can hold (Drucker and Prager)
     let grains = r.friction_angle > 0.0 && r.yield_stress == 0.0 && r.damage_threshold == 0.0;
+    // Shear that a pressure of 1 can hold (Drucker and Prager). The pieces of broken stone slip along a plane, as a slope does: root 3 x sine. The other form is
+    // for a pillar that is pressed from above; with 45 degrees nothing would ever slip in a plane, and a crushed block would stand like a wall.
+    let rub = if grains { 6.0 * sine / (3.0 - sine) } else { 1.7320508075688772 * sine };
     let grow = if shape > 0.0 { 0.81649658092772603 * rub * bulk_here / shear_here } else { 0.0 };
 
     // A slope cannot be finer than a particle: what a layer of a quarter cell presses with always counts, or heaps would creep.
@@ -75,10 +77,19 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
     var help = 0.0;
     var tire = 0.0;
     var tough = 0.0;
+    var across = 1.0 - least(r.anisotropy, 0.9);                   // its limit across the fibre, as a share of the one along it
     if r.damage_threshold > 0.0 && shape > 0.0 && !thin {
-        let far = r.damage_threshold * sqrt(shear / shear_here);           // as far it would have to stretch here to hold as much energy as in nature
-        let share = most(r.damage_threshold, least(0.5, far));
+        // A crack begins where the stress is highest: at a scratch, a corner, the first point that touches. Beside a round flaw it is 3 times the mean (Kirsch), and
+        // nobody sees that on a grid. How much of it counts says how long a flaw must be before the material notices it: toughness / (stiffness x threshold squared)
+        // (Hillerborg). Glass notices a quarter of a millimetre, granite 3 cm. Metal yields there instead.
+        let stiff = 9.0 * bulk * shear / (3.0 * bulk + shear);
+        let notices = r.toughness / most(stiff * r.damage_threshold * r.damage_threshold, 1.0e-9);
+        let peak = if r.yield_stress > 0.0 { 1.0 } else { 1.0 + 2.0 * h / (h + notices) };
+        let far = r.damage_threshold / peak * sqrt(shear / shear_here);    // as far it would have to stretch here to hold as much energy as in nature
+        let share = most(r.damage_threshold / peak, least(0.5, far));
         crack = shape_of_stretch(share, poisson);
+        // Along the fibre wood holds more than a step can (share is cut off at 0.5). Across it, it has its own limit: a share of the real one, not of what is left of it.
+        across = most(across, shape_of_stretch(most(r.damage_threshold / peak * across, least(0.5, far * across)), poisson) / crack);
         help = 7.3 * sine;                     // pressure closes cracks: stone carries far more than it can be pulled
         if yields < crack && far > share { help = help * share / far; }              // metal: being pulled apart counts as much less as the limit is too low
         crack = crack * (1.0 + help * (1.0 - 2.0 * poisson) / (1.6329931618554521 * (1.0 + poisson)));
@@ -92,7 +103,6 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
     let liquid_flow = least(most(8.0 * r.viscosity * step / (rho * h * h), 0.01), 1.0);
     let solid_flow = least(8.0 * r.plastic_viscosity * step / (rho * h * h), 1.0);
     let wide = most(r.melt_end - r.melt_start, 1.0);
-    let across = 1.0 - least(r.anisotropy, 0.9);
     let capacity = most(r.heat_capacity, 1.0) / 4186.0;
     let coarse = 0.0625 / h;                   // heat needs longer through a larger cell
     let holds = most(rho * r.heat_capacity / 4186000.0, 0.000001);

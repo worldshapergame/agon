@@ -42,19 +42,20 @@ fn main() {
     beam(m, all, "elastic", r, 293.0);
     r = base();  r.yield_stress = 8000.0;
     beam(m, all, "yields", r, 293.0);
-    r = base();  r.damage_threshold = 0.05;  r.toughness = 10.0;
+    // How far a flawless piece stretches. At the wall, where the stress is up to three times the mean, that is reached at 0.05, 0.3 and 0.12 (recipes.goose, peak).
+    r = base();  r.damage_threshold = 0.145;  r.toughness = 10.0;
     beam(m, all, "brittle", r, 293.0);
-    r = base();  r.damage_threshold = 0.3;  r.toughness = 20.0;  r.anisotropy = 0.75;
+    r = base();  r.damage_threshold = 0.9;  r.toughness = 20.0;  r.anisotropy = 0.75;
     beam(m, all, "fibre along", r, 293.0);
     r.fiber_dir = [0.0, 1.0, 0.0];
     beam(m, all, "fibre across", r, 293.0);
-    r = base();  r.damage_threshold = 0.12;  r.toughness = 20.0;
+    r = base();  r.damage_threshold = 0.356;  r.toughness = 20.0;
     beam(m, all, "strong", r, 293.0);
     r.fatigue = 0.6;
     beam(m, all, "tires", r, 293.0);
     r = base();
     beam(m, all, "half molten", r, 550.0);
-    r = base();  r.damage_threshold = 0.05;  r.toughness = 10.0;  r.anisotropy = 0.6;
+    r = base();  r.damage_threshold = 0.145;  r.toughness = 10.0;  r.anisotropy = 0.6;
     beam(m, all, "splinters", r, 293.0);
     matter::births_mark(m);
     let start = host::now_ms();

@@ -3,7 +3,7 @@
   "add": {
     "wood": {                             // strong along the fibre, splits along it
       "name": "Wood", "color": "#9C6B3C", "tags": "fuel", "rest_density": 600, "shear_modulus": "700 MPa", "bulk_modulus": "3 GPa",
-      "damage_threshold": 0.01, "toughness": 9000, "fatigue": 0.05, "anisotropy": 0.85, "friction_angle": 25, "grain": 0.05,
+      "damage_threshold": 0.019, "toughness": 9000, "fatigue": 0.05, "anisotropy": 0.82, "friction_angle": 25, "grain": 0.05,
       "heat_capacity": 1700, "conductivity": 0.15, "emissivity": 0.9, "melt_start": 6000, "melt_end": 6100, "boil_start": 9000, "boil_end": 9000,
       "ignition_temperature": "300 °C", "burn_heat": 15000000, "burns_to": [["ember", 0.25], ["smoke", 0.75]],
     },

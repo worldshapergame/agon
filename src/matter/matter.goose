@@ -94,7 +94,8 @@ root struct Matter {
     began: i64 = -1 /* the first tick with matter */, steady: bool = false /* ticks come from step: results count four ticks later, never earlier */, needs: Need[>..] = [], came: u8[>..] = [] /* news that came with a saved world */,
     acts: u32[>..] = [], brushes: i32 = 0, poured: i32 = 0,       // brushes of this tick (brushes.goose), and particles they pour
     // sensors of this tick, those whose answers are on their way, answers and events that `late` has not given out yet (feel.goose)
-    senses: u32[>..] = [], sense_count: i32 = 0, asked: Asked[>..] = [], felt: Felt[>..] = [], happened: Happened[>..] = [], listens: bool = true /* events */, lights: i32[>..] = [] /* which of the sensors ask for light */, lamps: Lamp[>..] = [] /* by id: light.goose */,
+    senses: u32[>..] = [], sense_count: i32 = 0, asked: Asked[>..] = [], felt: Felt[>..] = [], happened: Happened[>..] = [], listens: bool = true /* events */, lights: i32[>..] = [] /* the light sensors that this tick calculates */, lit: Lit[>..] = [], shone: Shone[>..] = [] /* all of them, and what they said last: light.goose */,
+    lit_by: f64[>..] = [], lit_since: i64 = 0 /* since then neither matter, sun nor sky changed */, light_runs: i64 = 0 /* light sensors calculated so far: what they cost */, lamps: Lamp[>..] = [] /* by id: light.goose */,
     // what probe() looks into, and copies that count only later (probe.goose)
     tells: bool = true /* false: probe finds nothing; saves the copy */, mirror_tick: i64 = -1, mirror_rows: u32[>..] = [], mirror_heads: i32[>..] = [], mirror_nexts: i32[>..] = [], mirror_keys: core::RegionKey[>..] = [], told: Told[>..] = [], told_later: u32[>..] = [],
     // a save under way (saves.goose): of which tick, how often it was asked for, its first two parts, tickets, answers

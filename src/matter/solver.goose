@@ -392,7 +392,7 @@ fn rest_whole(m: Matter&, tick: i64, hash: bool) -> bool {
     if !m.rests || !m.sleeps || m.quiet < 0 || m.last.tick <= m.quiet || m.last.tick < m.changed || (hash && !m.last.hashed) { return false; }
     for &a in m.areas { if a.last >= 0 { a.last += 1; } }
     m.going_on[tick % GOING_ON] = Late1 { tick: tick, still: true, senses: m.sense_count };
-    if m.sense_count > 0 { solver_use(m);  m.going_on[tick % GOING_ON].felt = senses_run(m, Push { tick: tick as! i32, run: m.runs }); }        // sensors notice what sleeps too
+    if m.sense_count > 0 { solver_use(m);  m.going_on[tick % GOING_ON].felt = senses_run(m, Push { tick: tick as! i32, run: m.runs }, true); }        // sensors notice what sleeps too
     return true;
 }
 // Can anybody be asleep now? Only if somebody was four ticks ago, or it was time to go to bed since.
@@ -511,7 +511,7 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
     gfx::run(g.begin[1], gfx::flat(push), 1);
     gfx::barrier();
     gfx::run_indirect(g.finish, gfx::flat(push), g.work, W_ARGS * 4);
-    m.going_on[tick % GOING_ON] = Late1 { tick: tick, found: gfx::read_later(g.found, 0, F_WORDS as u64 * 4), work: gfx::read_later(g.work, 0, 256), hash: hash, felt: senses_run(m, push), events: events, senses: m.sense_count, told: told_run(m, push, tells), told_most: tells };
+    m.going_on[tick % GOING_ON] = Late1 { tick: tick, found: gfx::read_later(g.found, 0, F_WORDS as u64 * 4), work: gfx::read_later(g.work, 0, 256), hash: hash, felt: senses_run(m, push, false), events: events, senses: m.sense_count, told: told_run(m, push, tells), told_most: tells };
 }
 fn word(bytes: const u8[:], i: i64) -> u32 { return bytes[i * 4] | (bytes[i * 4 + 1] as u32) << 8 | (bytes[i * 4 + 2] as u32) << 16 | (bytes[i * 4 + 3] as u32) << 24; }
 // The results of an earlier tick. false: still on the way, or never asked for. Those of the ticks before it come first, or what follows from

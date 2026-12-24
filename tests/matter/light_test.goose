@@ -65,7 +65,7 @@ fn lamps(mixed: bool, first: i32[>..]&) {
         matter::Sense { id: 11, at: place(13.3, 1.5, 2.5), what: L, reach: cells(0.05) },     // before the wall, 20 cm from the lamp
         matter::Sense { id: 12, at: place(5.5, 1.5, 2.5), what: L, reach: cells(0.05) },      // in the ground between two rooms
     ];
-    for t: i64 in 0..10 { go(m, t, all, acts, out); }
+    for t: i64 in 0..24 { go(m, t, all, acts, out); }                                // they take turns, one in a tick
     if first.len > 0 { for i in 0..12 { assert(out[i] == first[i]); }  print("  lamps, in another order of the particles: the same to the last bit"); }
     else {
         for x in out { first.push(x); }
@@ -80,26 +80,99 @@ fn lamps(mixed: bool, first: i32[>..]&) {
         assert(abs(out[5] / 256.0 - 27.76) < 1.2 && abs(out[6] / 256.0 - 20.06) < 0.3 && abs(out[7] / 256.0 - 2.66) < 1.0);          // the wall is loose matter and still settles
         // The lamp is moved, put out, removed; then it is as dark as in the room without one
         matter::lamp_set(m, matter::Lamp { id: 10, at: place(2.5, 1.5, 2.5), lumens: 500.0 });
-        for t: i64 in 10..16 { go(m, t, all, acts, out); }
+        for t: i64 in 24..44 { go(m, t, all, acts, out); }
         print("  moved to 1 m and half as strong: ", out[5] / 256.0);
         matter::lamp_remove(m, 10);  matter::lamp_set(m, matter::Lamp { id: 11, at: place(7.5, 1.5, 2.5) });
-        for t: i64 in 16..22 { go(m, t, all, acts, out); }
+        for t: i64 in 44..64 { go(m, t, all, acts, out); }
         assert(out[5] == 0 && out[6] == 0 && abs(out[7] / 256.0 - 2.66) < 1.0);
-        // A saved world keeps its lamps
+        // A saved world keeps its lamps, whose turn it is and what the sensors said last: it is saved while half of them wait for their turn
+        matter::lamp_set(m, matter::Lamp { id: 12, at: place(13.5, 1.5, 2.5), lumens: 700.0 });
+        for t: i64 in 64..69 { go(m, t, all, acts, out); }
         var saved: u8[>..] = [];
         while !matter::write(m, saved) { gfx::flush(); }
-        for t: i64 in 22..28 { go(m, t, all, acts, out); }
         var on: i32[>..] = [];
-        for x in out { on.push(x); }
+        for t: i64 in 69..95 { go(m, t, all, acts, out);  on.append(out); }
         var n = matter::Matter { .. };
         matter::create(n, 10000);
         assert(matter::read(n, saved) && n.lamps.len == m.lamps.len);
-        for t: i64 in 22..28 { go(n, t, all, acts, out); }
-        for i in 0..12 { assert(out[i] == on[i]); }
-        print("  read again from saved bytes: the same");
+        var again: i32[>..] = [];
+        for t: i64 in 69..95 { go(n, t, all, acts, out);  again.append(out); }
+        assert(on.len == 26 * 12 && again == on);
+        print("  read again from saved bytes: the same in each of 26 ticks");
         matter::solver_close(n);
     }
     matter::solver_close(m);
+}
+// The day goes on. Here it lasts five seconds
+fn day() {
+    let acts = matter::Acts { .. };
+    var out: i32[>..] = [];
+    var m = matter::Matter { .. };
+    matter::create(m, 1000);
+    m.recipes.push(matter::test_recipe("stone"));
+    var r = m.rules;  r.day_length = 5.0;  r.day_start = 0.0;  matter::set_rules(m, r);
+    matter::ground_box(m, [-20.0, -1.0, -20.0], [20.0, 0.0, 20.0]);
+    matter::place_box(m, 0, [0, 0, 0], [8, 4, 8], 0, 293.0);
+    let sensor: matter::Sense[1] = [matter::Sense { id: 1, at: place(-3.0, 0.5, -3.0), what: matter::Sensing.Light, reach: cells(0.05) }];
+    var most_light: f64 = 0.0;  var at_most: i64 = 0;  var night: i32 = 0;
+    for t: i64 in 0..310 {
+        go(m, t, sensor, acts, out);
+        if t < 9 { continue; }
+        let of = (t - 4) % 300;                // 300 ticks are a day, tick 0 is midnight
+        if out[0] / 256.0 > most_light { most_light = out[0] / 256.0;  at_most = of; }
+        if of == 0 { night = out[0]; }
+        if of % 25 == 0 { print("    ", of * 24.0 / 300.0, " o'clock: ", out[0] / 256.0, " lux"); }
+    }
+    assert(night == 0 && abs(at_most - 150.0) < 3.0 && most_light > 90000.0 && most_light < 140000.0);
+    matter::solver_close(m);
+}
+// What light sensors cost is how many of them are calculated. 40 sensors take turns, two in a tick; in a world at rest they cost nothing.
+// The second time they stand in the opposite order, and each is calculated in all its turns, whether something changed or not: they must say the same.
+fn turns() {
+    let acts = matter::Acts { .. };
+    let w = world::World { .. };
+    var said: matter::Reading[>..] = [];  var first: i64 = 0;
+    for back in 0..2 {
+        var m = matter::Matter { .. };
+        matter::create(m, 1000);
+        m.sleeps = back == 0;
+        m.recipes.push(matter::test_recipe("stone"));
+        var r = m.rules;  r.day_start = 0.5;  r.day_length = 0.0;  matter::set_rules(m, r);
+        matter::ground_box(m, [-20.0, -1.0, -20.0], [20.0, 0.0, 20.0]);
+        matter::place_box(m, 0, [0, 0, 0], [8, 4, 8], 0, 293.0);
+        matter::lamp_set(m, matter::Lamp { id: 1, at: place(1.0, 2.0, 1.0), lumens: 1000.0 });
+        let none: matter::Sense[0] = [];
+        var out: i32[>..] = [];
+        for t: i64 in 0..200 { go(m, t, none, acts, out); }
+        assert(m.light_runs == 0 && (back == 1 || m.awake == 0));
+        var all: matter::Sense[>..] = [];
+        for i: i32 in 0..40 { let k = if back == 1 { 39 - i } else { i };  all.push(matter::Sense { id: k as! u32 + 1, at: place(-4.0 + 0.2 * k, 0.6, 1.5), what: matter::Sensing.Light, reach: cells(0.05) }); }
+        var were: i64 = 0;  var used: i64[4] = [0; 4];
+        for t: i64 in 200..360 {
+            if t == 240 { matter::lamp_set(m, matter::Lamp { id: 1, at: place(1.0, 2.0, 1.0), lumens: 2000.0 }); }
+            if t == 280 { for &s in all { if s.id == 8 { s.at = place(2.0, 0.9, 1.5); } }  matter::lamp_set(m, matter::Lamp { id: 1, at: place(1.0, 2.0, 1.0), lumens: 2000.0 }); }        // the same lamp again
+            if t == 320 { r.day_length = 100000.0;  matter::set_rules(m, r); }          // the sun creeps on
+            var late = matter::Late { .. };
+            gfx::frame_begin();
+            while !matter::late(m, t, late) { gfx::flush(); }
+            matter::step(m, w, t, acts, all, 1000);
+            gfx::frame_end();
+            for k: u32 in 1..41 { for x in late.readings { if x.id == k { said.push(x); } } }
+            assert(m.light_runs - were <= 2);
+            used[(t - 200) / 40] += m.light_runs - were;
+            were = m.light_runs;
+            if t == 203 { assert(late.readings.len == 0); }
+            if t == 224 { assert(late.readings.len == 40); }
+        }
+        print("40 light sensors, calculated within 40 ticks: at first ", used[0], ", a lamp changed ", used[1], ", one was moved ", used[2], ", the sun goes on ", used[3]);
+        if back == 0 { assert(used[0] == 40 && used[1] == 40 && used[2] == 1); }
+        assert(used[0] <= 80 && used[3] >= 76 && used[3] <= 80);
+        matter::solver_close(m);
+        if back == 0 { first = said.len; }
+    }
+    assert(said.len == 2 * first);
+    for i in 0..first { assert(said[i].id == said[first + i].id && said[i].value == said[first + i].value); }
+    print("  in the opposite order, and calculated in every turn, they say the same in every tick");
 }
 fn main() {
     assert(gfx::init(true));
@@ -140,7 +213,7 @@ fn main() {
             matter::Sense { id: 10, at: place(48.0, 0.5, -8.0), what: L, reach: cells(0.05) },                      // and before the one of coal
             matter::Sense { id: 11, at: place(15.0, 1.0, 0.0), what: L, reach: cells(0.05) },                       // in the room next door
         ];
-        for t: i64 in 0..12 { go(m, t, all, acts, out); }
+        for t: i64 in 0..28 { go(m, t, all, acts, out); }
         if !mixed {
             for x in out { first.push(x); }
             print("light, noon, in lux: open ground ", out[0] / 256.0, ", above a plate ", out[1] / 256.0, ", in the ground ", out[2] / 256.0);
@@ -163,28 +236,15 @@ fn main() {
         if !mixed {
             matter::ground_box(m, [0.1, -0.4, 0.1], [0.9, 0.2, 0.9], 0, world::EditOp.Remove);  matter::ground_box(m, [4.1, -0.4, 0.1], [4.9, 0.2, 0.9], 0, world::EditOp.Remove);
             let under: matter::Sense[2] = [matter::Sense { id: 1, at: place(0.5, -0.2, 0.3), what: L, reach: cells(0.05) }, matter::Sense { id: 2, at: place(4.5, -0.2, 0.3), what: L, reach: cells(0.05) }];
-            for t: i64 in 12..20 { go(m, t, under, acts, out); }
+            for t: i64 in 28..44 { go(m, t, under, acts, out); }
             print("  in a pit below the plate of stone ", out[0] / 256.0, " lux, below the one of glass ", out[1] / 256.0);
             assert(out[0] / 256.0 < 0.03 * out[1] / 256.0 && out[1] / 256.0 > 50000.0);
-            // The day goes on. Here it lasts five seconds
-            var q = m.rules;
-            q.day_length = 5.0;  q.day_start = 0.0;
-            matter::set_rules(m, q);
-            let sensor: matter::Sense[1] = [matter::Sense { id: 1, at: place(-3.0, 0.5, -3.0), what: L, reach: cells(0.05) }];
-            var most_light: f64 = 0.0;  var at_most: i64 = 0;  var night: i32 = 0;
-            for t: i64 in 20..320 {
-                go(m, t, sensor, acts, out);
-                if t < 25 { continue; }
-                let of = (t - 4) % 300;        // 300 ticks are a day, tick 0 is midnight
-                if out[0] / 256.0 > most_light { most_light = out[0] / 256.0;  at_most = of; }
-                if of == 0 { night = out[0]; }
-                if of % 25 == 0 { print("    ", of * 24.0 / 300.0, " o'clock: ", out[0] / 256.0, " lux"); }
-            }
-            assert(night == 0 && abs(at_most - 150.0) < 3.0 && most_light > 90000.0 && most_light < 140000.0);
         }
         matter::solver_close(m);
     }
     first.clear();
     for mixed in [false, true] { lamps(mixed, first); }
+    day();
+    turns();
     c_close();                                 // or a shader that is still being built in the background is cut off
 }

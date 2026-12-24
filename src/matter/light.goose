@@ -7,22 +7,32 @@
 //   what glows    from 750 K on: lava, embers, flames, hot iron; as bright as its warmth says, if nothing is before it
 //   lamps         that somebody has set with lamp_set, the six that bring the most to this sensor, if nothing is before them
 //   surfaces      what they send back of all this: ground and matter, once, as much as their color is bright. Like the sky it counts as on a surface
-//                 that lies flat and faces up: walls and ceilings light a sensor, the floor below it does not. For the first 128 light sensors
+//                 that lies flat and faces up: walls and ceilings light a sensor, the floor below it does not
 // Glass, water, ice (tag "clear") and gas let light through. What is nearer to the sensor than its `reach` belongs to the sensor and is not seen.
+//
+// This is a lot of work for each sensor, so they take turns: in one tick one sensor is calculated, with more than 32 of them two, with more than 64 three,
+// never more than four. Each has its turn every 16 ticks (0.27 s), or as soon as all the others have had theirs: 32 sensors every 32 ticks, 1,024 every 256.
+// Sooner, 4 ticks after its last turn: a sensor that was moved, all of them when a lamp changes or the sun has gone on by a degree.
+// Between its turns a sensor says what it said last. Before its first turn it says nothing: then `late` has no reading for it.
+// Who waits longest is next, then the smaller id. So every device calculates the same sensors in the same tick.
+// If everything rests and neither lamp, sun nor sensor changed, the answer cannot have changed either, and nothing is calculated.
 import binary;
 import core;
 import gfx;
 namespace matter;
 
+let AT_ONCE: i32 = 4;                          // light sensors that are calculated in one tick, at most
 let L_SKY: i32 = L_EVENTS + 1025 + 2048 * 8 + MOST;                // in link[]: layout.glsl
 let L_GLOW: i32 = L_SKY + 2;
-let L_LOOKS: i32 = L_GLOW + 1024;
+let L_LOOKS: i32 = L_GLOW + AT_ONCE;
 let L_MAP: i32 = L_LOOKS + 1024;
-let L_TOLD: i32 = L_MAP + 1024 * 96;           // probe.goose
+let L_TOLD: i32 = L_MAP + AT_ONCE * 96;        // probe.goose
 let LAMPS: i32 = 7;                            // per sensor: six lamps, and the brightest thing that glows (light.comp finds it)
-let BOUNCES: i32 = 128;                        // so many light sensors see what surfaces send back
+let TURN: i64 = 16;                            // ticks from one turn of a sensor to the next
+let TURN_SOON: i64 = 4;                        // and if it was moved, a lamp has changed or the sun has gone on
+let NEVER: i64 = -1000000;
 let L_LAMPS: i32 = L_TOLD + 1 + 2 * MOST;
-let L_WORDS: i32 = L_LAMPS + 1024 * LAMPS * 4 + BOUNCES * 96 * 6 + BOUNCES * (LAMPS + 2) * 128;
+let L_WORDS: i32 = L_LAMPS + AT_ONCE * (LAMPS * 4 + 96 * 6 + (LAMPS + 2) * 128);
 let LAMPS_MOST: i64 = 4096;
 let NOON: f64 = 60.0;                          // degrees above the horizon at noon
 
@@ -52,8 +62,9 @@ struct Lamp {
 fn lamp_set(m: Matter&, l: Lamp) {      // [session] a new one, or another value for the one with this id
     var i: i64 = 0;
     while i < m.lamps.len && m.lamps[i].id < l.id { i += 1; }
-    if i < m.lamps.len && m.lamps[i].id == l.id { m.lamps[i] = l;  return; }
+    if i < m.lamps.len && m.lamps[i].id == l.id { if !same_lamp(m.lamps[i], l) { m.lamps[i] = l;  lights_soon(m); }  return; }
     if m.lamps.len >= LAMPS_MOST { return; }
+    lights_soon(m);
     m.lamps.push(l);
     var k = m.lamps.len - 1;
     while k > i { m.lamps[k] = m.lamps[k - 1];  k -= 1; }
@@ -62,8 +73,78 @@ fn lamp_set(m: Matter&, l: Lamp) {      // [session] a new one, or another value
 fn lamp_remove(m: Matter&, id: u32) {          // [session]
     var stay: Lamp[>..] = [];
     for &l in m.lamps { if l.id != id { stay.push(l); } }
+    if stay.len == m.lamps.len { return; }
     m.lamps.clear();
     for &l in stay { m.lamps.push(l); }
+    lights_soon(m);
+}
+fn same_place(a: const core::FinePos&, b: const core::FinePos&) -> bool {
+    return a.cell.x == b.cell.x && a.cell.y == b.cell.y && a.cell.z == b.cell.z && a.sub[0] == b.sub[0] && a.sub[1] == b.sub[1] && a.sub[2] == b.sub[2];
+}
+fn same_lamp(a: const Lamp&, b: const Lamp&) -> bool {
+    return same_place(a.at, b.at) && a.lumens == b.lumens && a.way[0] == b.way[0] && a.way[1] == b.way[1] && a.way[2] == b.way[2] && a.wide == b.wide && a.reach == b.reach;
+}
+
+// ── Whose turn it is ────────────────────────────────────────────────────────────────────
+struct Lit {                                   // a light sensor of this tick
+    id: u32 = 0, at: core::FinePos = core::FinePos { .. }, reach: i32 = 0,
+    last: i64 = NEVER, soon: bool = true, sun: f64[3] = [0.0; 3],                      // its last turn, is it due before its time, where the sun stood then
+    done: i64 = NEVER,                         // the tick in which this chip really calculated it for the last time, as it is now. Nothing that counts may depend on it
+}
+struct Shone { id: u32 = 0, value: i32 = 0 }   // what a sensor said last
+fn lights_soon(m: Matter&) { for &l in m.lit { l.soon = true;  l.done = NEVER; } }
+fn lights_turn(m: Matter&, tick: i64, all: const Sense[:]) {
+    var now: Lit[>..] = [];
+    for &s in all {
+        if s.what != Sensing.Light { continue; }
+        var l = Lit { id: s.id, at: s.at, reach: s.reach };
+        let at = lit_of(m, s.id, now.len);
+        if at >= 0 {
+            let was .= m.lit[at];
+            let same = was.reach == s.reach && same_place(was.at, s.at);
+            l.last = was.last;  l.sun = was.sun;  l.soon = was.soon || !same;  l.done = if same { was.done } else { NEVER };
+        }
+        now.push(l);
+    }
+    m.lit.clear();
+    for &l in now { m.lit.push(l); }
+    if now.len == 0 { return; }
+    let sun = sun_way(m, tick);
+    for n in 0..least(AT_ONCE, (now.len + 31) / 32) as! i64 {
+        var next: i64 = -1;
+        for &l, i in m.lit {
+            let wait = tick - l.last;
+            if wait < TURN_SOON || (wait < TURN && !l.soon && l.sun[0] * sun[0] + l.sun[1] * sun[1] + l.sun[2] * sun[2] > 0.99985) { continue; }      // a degree
+            if next < 0 || l.last < m.lit[next].last || (l.last == m.lit[next].last && l.id < m.lit[next].id) { next = i; }
+        }
+        if next < 0 { return; }
+        let l .= m.lit[next];
+        l.last = tick;  l.soon = false;  l.sun = sun;
+    }
+}
+fn lit_of(m: const Matter&, id: u32, guess: i64) -> i64 {          // the list is nearly always the same as in the tick before
+    if guess < m.lit.len && m.lit[guess].id == id { return guess; }
+    for &l, i in m.lit { if l.id == id { return i; } }
+    return -1;
+}
+// Those whose turn it is, without those of which this chip already knows that the answer is the same as before.
+fn lights_pick(m: Matter&, tick: i64, rests: bool) {
+    let way = sun_way(m, tick);
+    let sun, sky = daylight(way[1]);
+    let by: f64[>..] = [way[0], way[1], way[2], sun, sky, m.origin.x, m.origin.y, m.origin.z];
+    if !rests || by != m.lit_by { m.lit_since = if rests { tick } else { tick + 1 };  m.lit_by = copy(by); }
+    m.lights.clear();
+    var row: i32 = 0;  var j: i64 = 0;
+    for &a in m.asked {
+        if a.tick != tick { continue; }
+        if a.what == 1 {
+            let l .= m.lit[j];
+            j += 1;
+            if a.fresh && l.done >= m.lit_since { a.fresh = false; }
+            if a.fresh { l.done = tick;  m.lights.push(row);  m.light_runs += 1; }
+        }
+        row += 1;
+    }
 }
 // How bright a surface of this color is: the share of light that it sends back. The numbers of a color are not light itself; the curve is that of screens (sRGB).
 fn sends_back(color: const u8[4]&) -> f64 {
@@ -144,8 +225,7 @@ fn lights_run(m: Matter&, push: Push) {        // the answers of the other senso
         gfx::barrier();
     }
     p.step = 0;
-    let few = groups_of(least(m.lights.len, BOUNCES) as! i32 * 96);
-    gfx::run(g.light[3], gfx::flat(p), few);
+    gfx::run(g.light[3], gfx::flat(p), ways);
     gfx::barrier();
     gfx::run_indirect(g.light[4], gfx::flat(p), g.work, W_ARGS * 4);
     p.step = 1;

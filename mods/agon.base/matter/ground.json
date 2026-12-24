@@ -20,7 +20,7 @@
     },
     "glass": {
       "name": "Glass", "color": "#CFE6E0", "tags": "brittle clear", "rest_density": 2500, "shear_modulus": "28 GPa", "bulk_modulus": "41 GPa",
-      "damage_threshold": 0.0008, "toughness": 8, "friction_angle": 30, "grain": 0.05, "heat_capacity": 840, "conductivity": 1.0,
+      "damage_threshold": 0.00064, "toughness": 8, "friction_angle": 30, "grain": 0.05, "heat_capacity": 840, "conductivity": 1.0,
       "melt_start": 1000, "melt_end": 1700, "latent_heat_melt": 100000, "boil_start": 3000, "boil_end": 3100, "latent_heat_vapor": 8000000,
     },
   },
