@@ -61,6 +61,7 @@ fn deliver() {
 
 var strokes: u32 = 0;     var strokes2: u32 = 0;      var none: u64[1] = [1];
 var acts = true;          var states: u64[>..] = [];   // of the host after each tick, from tick 0
+var stuck = false;                                      // the guest's device is too slow: it draws and hears, but no tick gets done
 var compared = 0;         var wrong: i64 = 0;         var expected = 0;       // check values that may differ
 fn frame() {
     now += 1000.0 / 60.0;
@@ -76,7 +77,7 @@ fn frame() {
     net::poll(g, s2, now);
     if acts && g.state == net::State.In && session::people(s2).len > 1 { for k in 0..rand_int(r, 3) { session::submit(s2, play::wild(s2, w2, c2, r, s2.me.slot, strokes2, none)); } }
     session::clock(s2, now, 60.0);
-    while session::open_tick(s2, w2, m2) {
+    while !stuck && session::open_tick(s2, w2, m2) {
         let t = s2.tick;
         session::run_tick(s2, w2, m2, c2, play::out);
         play::out.clear();

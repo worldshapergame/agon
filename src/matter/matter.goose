@@ -167,12 +167,12 @@ fn set_value(m: Matter&, recipe: u32, field: u16, value: f64) {     // [session]
     m.recipes_new = true;
     stir_all(m);
 }
-fn late(m: Matter&, tick: i64, out: Late&) -> bool {
+fn late(m: Matter&, tick: i64, out: Late&, wait: bool = false) -> bool {
     let of = tick - 4;
     if of < 0 { return true; }
     if m.began >= 0 && of >= m.began {
         var work = Work { .. };
-        if m.loads[of % 16].tick != of && !tick_result(m, of, false, work) { return false; }
+        if m.loads[of % 16].tick != of && !tick_result(m, of, wait, work) { return false; }
         m.awake = m.loads[of % 16].awake;
     } else { senses_read(m, of, ""); }                              // there was no matter: sensors feel the air
     told_follow(m, of);
@@ -180,7 +180,7 @@ fn late(m: Matter&, tick: i64, out: Late&) -> bool {
     late_give(m, of, out);
     loose_tell(m, out);
     return true;
-}              // [session] what the GPU found out in tick - LATE; false: still on the way
+}              // [session] what the GPU found out in tick - LATE; false: still on the way. wait: for a guest that catches up
 fn step(m: Matter&, w: const world::World&, tick: i64, acts: const Acts&, senses: const Sense[:], most_awake: i32) {     // [session] six steps of 1/360 s, solids too
     m.now = tick;
     m.limit = most_awake * STEPS;                  // a particle of the size of a cell of 6 cm acts six times in a tick

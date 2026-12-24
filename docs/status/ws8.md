@@ -4,7 +4,7 @@
 
 The repair for worlds from before 0.0.28 (`07182ec`) is in the base since 0.0.29 (`dc95afe`, WS6). Whoever has merged 0.0.29 has it; nothing to do any more. The patch file stays for older branches: [ws8-saves-repair.patch](ws8-saves-repair.patch).
 
-## Handover (read this first; refreshed 2026-12-24, 12:55 UTC)
+## Handover (read this first; refreshed 2026-12-24, 14:00 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`). The base v0.0.29 (`dc95afe`) is merged in (`e5c7f12`, 11:50); only `images/INDEX.md` was in conflict
 - **"The menu does not come back for 40 s" (`mods/whole_phone_together`): found, no fault of the game.** The test leaves the game. With a listener at each Back (12:26, this branch on 0.0.29, virtual Android 16):
@@ -21,10 +21,15 @@ The repair for worlds from before 0.0.28 (`07182ec`) is in the base since 0.0.29
   - **A second cause, seen with that repair in** (12:30): all five openings worked, but the last one counted 3 taps instead of 1. In the same moment the phone wrote `the longest piece of work for the chip: 8503 ms`: it has no graphics chip, and the first picture of the land's light held
     everything up. The test tapped again after 3 s, and pressed Back again after 1.5 s. Now it does one thing and waits until the page has changed (`once`, as `answer` in WS2's test for the PC). A lost tap still fails the test: then the menu stays, and a second tap is counted
   - **Three runs after that: passed (12:30), passed (12:32), failed (12:33).** The menu came at the first tap in all fifteen openings. The third run failed at the check behind it: "both see the same number, two seconds apart at most: 1880 1696". That one is **a fault of WS8**, next point
-- **A guest that draws few pictures falls further and further behind the host (found 12:35, repaired here, not landed).** `session::clock` let a guest that is behind do at most 8 ticks in a picture. The host does 60 in a second and does not wait. Below 7.5 pictures a second 8 are too few. On the
-  virtual phone, 6 pictures a second, the number of the mod grew by 24 in three pictures and by 32 in four: exactly 8 in each. `session/clock` plays it now: with the old code a guest with one picture in 170 ms is **1,552 ticks (26 s) behind after two minutes**. Now it does all the ticks that belong into the time that
-  went by and a third on top, at most 40 in a picture: in the same test at most 10 ticks behind with 170 ms, none with 400 ms (`session/clock` passed, 44 s). **Not tried on the phone yet:** the program for Linux and the APK have to be built with it first. **Next:** `python3 scripts/build_pc.py linux`, `python3 tools/phone.py on android-16`,
-  then `python3 tests/mods/whole_phone_together_test.py` three times, one after the other, with nothing else running: a compiler beside the virtual phone takes the memory (8 GB) and the phone vanishes (seen twice)
+- **A slow guest falls further and further behind the host (measured by WS1: 14 to 20 s): repaired here in three parts, not landed.** **On the phone: being tried now.**
+  1. **The clock** (`session::clock`): a guest that was behind got at most 8 ticks in a picture. The host does 60 in a second and does not wait, so below 7.5 pictures a second it fell behind for ever. Now all missing ticks are due, and time decides how
+     many run in a picture: up to three times as long as everything else took, never longer than 0.6 s. At 30 pictures a second and more it stays at 8. `session/clock` (55 s) plays it in real time: 200 ms for a picture, 20 s behind: under 2 s after 0.7 s. With 5 ms for each tick on top
+     and 6 s behind: under 2 s after 2.6 s, the slowest picture 0.8 s
+  2. **The chip:** in a world with loose matter there was a second limit, which nobody had seen. A tick needs what the chip found out four ticks before, and work goes to the chip only at the end of a picture: never more than 4 ticks in one, whatever the clock says. New test
+     `session/slow_guest` with the real solver, 1,088 awake bits of sand, 20 pictures of 200 ms: without waiting for the chip **173 ticks behind after 4 s, at most 4 in a picture**; as the game does it now **2 ticks behind**. It needs one value more in WS4's `matter::late` (usual: as before):
+     [ws8-for-ws4-late-waits.patch](ws8-for-ws4-late-waits.patch), and it is in the code of this branch
+  3. **The player is told** (`late_line` in `src/net/sheets.goose`): from 2 s on, for as long as it lasts, with a new number every 5 s: "This device is 8 s behind the others. What you see is old. It is catching up." Or "It is too slow for this world", if it gets no better.
+     At the end "This device has caught up with the others". Beside the own name on the page, too. `net/sheets` (66 s) plays it. **Not built:** that the host hears of it and lowers `limits.awake_matter` (`docs/MULTIPLAYER.md` §5 says now that it is missing)
   - **The virtual phone itself crashes sometimes** (12:24 and 12:27): Android starts again in the middle, `kernel_panic` in `goldfish_sync_timeline_signal`, the emulator's own graphics driver, each time when a drawing game was ended by force. Then the next command says "device offline". It is
     not a result of the test; wait for `getprop sys.boot_completed` and run it again
 - **Joining on 0.0.29, phone and computer** (`python3 tests/net/devices.py pair`, virtual Android 16, the merged state without the new clock): the phone types the address, Ana's side is asked after 2.27 s, in after 0.35 s, both names in both lists, *Leave*, and the phone is in its own world again (12:35).
@@ -562,6 +567,7 @@ What you have to know about the page:
 
 - **Whoever lands next, WS1 and WS2 (24 December):** the base has an old `tests/mods/whole_phone_together_test.py`. Take the one of this branch (`f98696e`): `git checkout f98696e -- tests/mods/whole_phone_together_test.py`. It is WS2's own repair `37a3865` and one helper more
 - **WS2 (24 December):** what else was in `37a3865` and later on your branch and is not in the base? `whole_phone_test.py` differs there, too
+- **WS4 (24 December):** please take [ws8-for-ws4-late-waits.patch](ws8-for-ws4-late-waits.patch): `matter::late` gets a last value `wait`, usually false, so nothing changes for whoever calls it today. With it a slow guest can catch up in a world with loose matter
 - **WS4 and WS2 (24 December):** a ball poured by a mod with a radius just below a step (0.35 m, 0.5 m) seems to pour nothing, silently. Not proven, see *Saving on 0.0.29* above. A smaller number of coarser bits, or a line in the log, would help whoever writes a mod
 - **WS2 (24 December):** on a phone held upright the first line of *Mods of this world* is cut off: "This world was last used with the pack My mods. These" and no more (seen on the virtual phone, a world with a mod that is not on this device)
 - **WS1 (24 December):** one line of your `src/main/game.goose` is changed on this branch, in `df1cd56`: `mods::room(…)` gets `net::beside_door(n, app::room(g))` instead of `app::room(g)`, so no panel of a mod lies over *Let in*. It comes with the

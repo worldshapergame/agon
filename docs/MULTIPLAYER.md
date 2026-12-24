@@ -101,10 +101,17 @@ calculated. In a list one byte per player is added:
   up to 8). It changes speed by at most 5 % to keep that reserve.
 - **Missing list:** the guest waits. Its screen keeps drawing, moving and previewing; matter pauses and then
   catches up, up to 8 ticks per frame.
+- **Few pictures a second:** the host does not wait for anybody. So below 30 pictures a second a guest that is behind has no
+  fixed number of ticks per picture: it runs as many as are missing, for at most three times as long as everything else in the
+  picture took, and never longer than 0.6 s. While it is behind it also waits for its chip inside a picture; without that only
+  four ticks would fit into one in a world with loose matter (`core::LATE`).
+- **Behind is said aloud:** from 2 seconds on "This device is 6 s behind the others. What you see is old. It is catching up.", with
+  a new number every 5 seconds for as long as it lasts, beside the own name on the page *Play together*, and at the end "This
+  device has caught up with the others". If it gets no better: "It is too slow for this world".
 - **A slow device** first lowers the size of its inner picture. If matter itself is too much for it, it
   reports that, and the host lowers `limits.awake_matter` by command: everyone's moving matter gets a little
   coarser at the same tick. The host may instead set a lowest value; a device that cannot keep up with it
-  falls behind and is told so.
+  falls behind and is told so. (Reporting it to the host is not built yet, being told is.)
 
 ## 6. Your own actions feel instant
 
@@ -137,7 +144,7 @@ player (`ARCHITECTURE.md` §4.7). Regions nobody is near lie in the world file o
 | 3 Basics | seed, rules, changed materials, circuits, players | 10 to 100 KB |
 | 4 Near regions | edits, pieces and stored cells near all players, yours first | 30 bytes per edit, 0.6 KB per brick |
 | 5 Moving matter | awake and parked matter, solids in motion, results on their way, at tick **S** | 40 bytes per particle |
-| 6 Catch up | the tick lists since S, up to 8 per frame | |
+| 6 Catch up | the tick lists since S, as many per frame as §5 says | |
 | 7 In | you appear; far regions follow in the background into your world file | a huge world: 10 MB and more |
 
 - At 5 Mbit/s a small world (0.3 MB) takes under a second, a busy place (3 to 4 MB) about 6 seconds; on one

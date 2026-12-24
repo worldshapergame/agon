@@ -1409,6 +1409,7 @@ How to read them:
 | 2026-12-24 | `world` | added: `preview_point` (the points of a stroke that is only shown yet); `preview` and `preview_end` work | who draws with the finger (WS7, WS8) in `docs/status/ws3.md` |
 | 2026-12-24 | `world` | added: `warm` (the shaders of the land are made: until then the root program shows what it showed before, so no tap waits for them); `reload` leaves the land alone when `terrain/` did not change | WS1, whose `src/main/game.goose` asks it |
 | 2026-12-24 | `session` | added: `show_own`: every own stroke and shape that still waits for its tick is in the picture at once. Whoever draws only calls `submit` | WS7 and WS8; `src/main/game.goose` calls it |
+| 2026-12-24 | `matter`, `session` | `late` has one value more, `wait` (usual: false, as before): a guest that is behind waits for its chip, else only four ticks fit into a picture. Added: `session::behind`, the seconds that a guest is behind | WS4, whose `late` it is, in `docs/status/ws8.md` |
 | 2026-12-24 | `world` | `preview` has one value more, `of`: it goes on where this real stroke ends. Numbers of previews from 2^31 on belong to `session` | WS7 |
 
 ### 10.1 `world` (WS3)
@@ -1512,7 +1513,7 @@ fn describe(r: const MaterialRecipe&, field: const u8[:]) -> data::Field;   // u
 
 fn new_recipe(m: Matter&, like: u32, name: const u8[:]) -> u32;  // [session]
 fn set_value(m: Matter&, recipe: u32, field: u16, value: f64);   // [session] SI value; every device rounds it alike
-fn late(m: Matter&, tick: i64, out: Late&) -> bool;              // [session] what the GPU found out in tick - LATE; false: still on the way
+fn late(m: Matter&, tick: i64, out: Late&, wait: bool = false) -> bool;     // [session] what the GPU found out in tick - LATE; false: still on the way. wait: for a guest that catches up
 fn step(m: Matter&, w: const world::World&, tick: i64, acts: const Acts&, senses: const Sense[:], most_awake: i32);   // [session] six steps of 1/360 s, solids too
 fn write(m: Matter&, out: u8[>..]&) -> bool;                     // awake and parked matter, solids in motion; false: still on the way from the GPU
 fn read(m: Matter&, from: const u8[:]) -> bool;                  // [session]
@@ -2047,6 +2048,7 @@ fn learn(s: Session&, piece: const u8[:]) -> u64;                // makes a piec
 
 // for the main loop
 fn clock(s: Session&, now_ms: f64, screen_hz: f32);              // how many ticks are due; a guest's reserve and catching up
+fn behind(s: const Session&) -> f64;                             // guest: how many seconds of the world have arrived and not run yet; 0 as usual
 fn open_tick(s: Session&, w: world::World&, m: matter::Matter&) -> bool;
                                                                  // takes in the results of tick - LATE; false: nothing due, the host's list
                                                                  // has not arrived, or the own GPU is not ready

@@ -21,6 +21,7 @@ struct Sheet {
     before: Before[..8] = [], read: bool = false, went: u8[..64] = "", noted: bool = false,       // newest first, in net/before.txt; went: the address of the world on its way
     top: WorldRow = WorldRow { .. }, touched: bool = false,                     // what stands above the field for an address (no text: no world), and whether a finger was on the page since it opened
     sure: bool = false,                                                         // one more tap undoes everything of this person
+    late_since: f64 = -1.0, late_next: f64 = 0.0, late_last: f64 = 0.0, late: bool = false,          // this device is behind the others: since when, when it is said again, how far it was the last time, whether it was said
     silent: i32 = 0,                                                            // how often the player was told that the host is not heard
     typed: u8[..120] = "", begins: u8[..24] = "", person: i64 = -1, drawn: i64 = -9, closes: bool = false, goes: bool = false, waits: bool = false,       // person: whose page is open; drawn: at which `poll` it was drawn last, counted, because on a slow device a picture may take half a second; waits: this device is on its way into a world
     address: u8[..64] = "", looked: f64 = -1.0e9, copied: bool = false,         // the own address, for others to type
@@ -113,6 +114,7 @@ fn mind_the_sheet(n: Net&, s: session::Session&) {
     }
     who_came(n, s);
     silent_line(n, s);
+    late_line(n, s);
 }
 // Guest: the host is not heard any more. The world stands still then and waits for up to a minute, so the player has to know why. Said after 3 s, and
 // again every 15 s with the time that is left.
@@ -129,6 +131,23 @@ fn silent_line(n: Net&, s: const session::Session&) {
     find_address(n);
     let left = max((KEEP_MS - silence) / 1000.0 + 0.5, 1.0) as! i32;
     tell(n, str(if p.address.len == 0 { "This device is in no network. " } else { "No answer from the host. " }, "Waiting for ", left, " s more"));
+}
+// Guest: this device needs longer for the world than the others, so what it shows is old. Said when it is more than two seconds, again every five seconds for as long as it lasts, and at the end.
+// The note of `app` stays longer than five seconds, so it is there all the time, with a new number each time.
+fn late_line(n: Net&, s: const session::Session&) {
+    let p .= n.sheet;
+    if n.hosting || n.state != State.In || s.worlds == 0 || p.silent > 0 { p.late = false;  p.late_since = -1.0;  return; }
+    let far = session::behind(s);
+    if far < (if p.late { 1.0 } else { 2.0 }) {
+        if p.late { p.late = false;  tell(n, "This device has caught up with the others"); }
+        p.late_since = -1.0;
+        return;
+    }
+    if p.late_since < 0.0 { p.late_since = n.now;  p.late_next = n.now + 500.0;  p.late_last = far; }
+    if n.now < p.late_next || p.news.len > 0 { return; }
+    let slower = n.now - p.late_since > 5000.0 && far > p.late_last - 0.5;       // no better than five seconds ago
+    p.late = true;  p.late_next = n.now + 5000.0;  p.late_last = far;
+    tell(n, str("This device is ", (far + 0.5) as! i32, " s behind the others\n", if slower { "It is too slow for this world. What you see is old." } else { "What you see is old. It is catching up." }));
 }
 fn who_came(n: Net&, s: const session::Session&) {                          // "Ana is here now", "Ana has left"
     let p .= n.sheet;
@@ -495,7 +514,7 @@ fn let_in(u: const ui::Ui&, x: const Question&, out: u8[>..]&) {
 fn describe(n: const Net&, s: const session::Session&, u: const ui::Ui&, x: const session::Person&, out: u8[>..]&) {      // "Ana", and below it "builds, 12 ms"
     format(out, shown_name(x), "\n", if x.hosting { ui::tr(u, "host") } else { ui::tr(u, role_word(x.right)) });
     if x.hosting && x.right != session::Right.Owner { format(out, ", ", ui::tr(u, role_word(x.right))); }
-    if x.who.slot == session::me(s).slot { format(out, ", ", ui::tr(u, "you")); }
+    if x.who.slot == session::me(s).slot { format(out, ", ", ui::tr(u, "you"));  let far = session::behind(s);  if far >= 1.0 { format(out, ", ", (far + 0.5) as! i32, " ", ui::tr(u, "s behind")); } }
     for &p in n.peers { if n.hosting && p.stage != Stage.Free && p.who.slot == x.who.slot { format(out, ", ");  how_far(n, u, p, out); } }
     if !n.hosting && x.hosting { format(out, ", ");  how_far(n, u, n.peers[0], out); }
 }

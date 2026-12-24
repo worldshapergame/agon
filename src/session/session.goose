@@ -144,6 +144,7 @@ root struct Session {
     fetches: Fetch[16] = [Fetch { .. }; 16], fetched: u8[>..] = [], errands: Errand[>..<] = [], hinted: u64[>..<] = [],      // files on their way: fetch.goose
 
     // the clock
+    hurries: bool = false, had: i32 = 0, from: f64 = 0.0, until: f64 = 0.0, spent: f64 = 0.0,          // guest that is behind: ticks in this picture, when they began, how long they may take, how long they took; seconds of this device, never part of the world
     due: i32 = 0, last_ms: f64 = -1.0, over: f64 = 0.0, delay: f32 = 0.0, uneven: f32 = 0.0, reserve: f64 = 2.0, since: i32 = 0, even: bool = true,
 
     // what happened: past.goose
@@ -346,10 +347,19 @@ fn clock(s: Session&, now_ms: f64, screen_hz: f32) {
     let guest = s.role == Role.Guest;
     let have = s.ahead_to - s.tick;
     let want = reserve_ticks(s);
+    let rest = clamp(passed - s.spent * 1000.0, 0.0, 1000.0);                   // milliseconds that everything but the ticks took since the last picture
+    s.hurries = false;  s.had = 0;  s.spent = 0.0;  s.from = time();
     if guest {
-        // Behind by more than usual, after a break or just joined: up to 8 ticks per frame. The host does not wait: whoever draws less than 8 pictures a second needs more, all that belong
-        // into the time that went by and a third on top. Not more than 40: ticks cost time too, and a picture should come at least twice a second.
-        if have > want + 12.0 { s.due = clamp(clamp(passed, 0.0, 1000.0) * 0.08, 8.0, 40.0) as! i32;  s.over = 0.0;  s.reserve = want;  return; }
+        // Behind by more than usual: after a break, just joined, or because this device draws only a few pictures a second. The host does not wait.
+        // At 30 pictures a second and more, 8 ticks in a picture catch up quickly, and the picture stays smooth. With fewer pictures all missing ticks are due, and time decides how many of them run
+        // now (`enough`): up to three times as long as everything else takes. A fixed number is too small for somebody: with 8 whoever drew 5 pictures a second fell behind for ever.
+        if have > want + 12.0 || ticks > 3.0 && have > want + 1.0 {
+            let few = rest > 34.0;
+            s.due = (have - want) as! i32;  if !few { s.due = min(s.due, 8); }
+            s.over = 0.0;  s.reserve = want;
+            s.hurries = true;  s.until = s.from + (if few { min(rest * 3.0, 600.0) } else { 34.0 }) / 1000.0;
+            return;
+        }
         s.reserve += (have - s.reserve) * 0.05;                                 // averaged over about a third of a second
     }
     let off = if guest { s.reserve - want } else { 0.0 };                       // how much too far behind
@@ -371,6 +381,9 @@ fn clock(s: Session&, now_ms: f64, screen_hz: f32) {
     }
     if guest && s.due > have { s.due = have as! i32; }                          // the list has not arrived: wait
 }
+fn enough(s: const Session&) -> bool { return s.hurries && s.had >= 4 && time() >= s.until; }              // the rest of the missing ticks waits for the next picture
+// Guest: seconds of the world that have arrived and have not run yet, beyond the usual reserve. What the player sees is so old.
+fn behind(s: const Session&) -> f64 { return if s.role == Role.Guest && s.ready { max(s.ahead_to - s.tick - reserve_ticks(s) - 1.0, 0.0) / 60.0 } else { 0.0 }; }
 // How many ticks a guest stays behind the newest list, on average: the two ticks of a packet, and what packets come late.
 fn reserve_ticks(s: const Session&) -> f64 { return clamp(1.5 + s.uneven * 0.24, 2.0, 8.0); }
 fn travel(s: Session&, delay_ms: f32, uneven_ms: f32) { s.delay = delay_ms;  s.uneven = uneven_ms; }      // guest: what net measured; uneven: the average difference from the average delay
@@ -387,7 +400,9 @@ fn waits_for_data(s: const Session&) -> bool { return s.no_data && s.role == Rol
 // Takes in what the chips found out LATE ticks ago and closes the list. False: nothing is due, or something is still on its way.
 fn open_tick(s: Session&, w: world::World&, m: matter::Matter&) -> bool {
     if s.arrived && !s.open { return true; }                                    // a world from a host: run_tick opens it
+    s.spent = time() - s.from;
     if !s.ready || s.open || s.due <= 0 || waits_for_data(s) { return false; }
+    if enough(s) { s.due = 0;  return false; }
     let t = s.tick + 1;
     if s.role == Role.Guest && (s.ahead_to < t || lacks_piece(s, t)) { return false; }
     if s.begun < t {
@@ -398,12 +413,14 @@ fn open_tick(s: Session&, w: world::World&, m: matter::Matter&) -> bool {
     if s.taken < t {
         late.readings.clear();  late.bricks.clear();  late.events.clear();  late.moved.clear();  late.bent.clear();  late.broken.clear();
         let there_is_one = (s.ran >> 3) & 1 != 0;                               // LATE - 1
-        if there_is_one && !matter::late(m, t, late) { return false; }
+        // The work of a tick goes to the chip at the end of a picture, so without waiting for it only four ticks could run in one: a guest that is behind would never catch up in a world with loose matter
+        if there_is_one && !matter::late(m, t, late, s.hurries) { return false; }
         take_in(s, w);
         s.taken = t;
     }
     if s.role == Role.Guest && !has_places(s, w, t) { return false; }           // it touches a region that has not arrived yet
     s.due -= 1;
+    s.had += 1;
     s.open = true;
     s.now.clear();
     if s.role == Role.Guest { take_ahead(s, t); } else { take_inbox(s, t); }

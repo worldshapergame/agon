@@ -126,6 +126,31 @@ fn few_pictures(ms: f64) {
     print("  guest with one picture in ", ms, " ms: at most ", far, " ticks behind in two minutes, at most ", most, " ticks in a picture");
     assert(far <= 40);
 }
+// The same in real time, with a picture and a tick that cost something, and already far behind, as after the first picture of the land. The host makes 60 ticks a second and does not wait.
+fn busy(ms: f64) { let until = time() + ms / 1000.0;  while time() < until {} }
+fn slow_device(picture_ms: f64, tick_ms: f64, behind_s: f64, most_s: f64) {
+    play::start(s, w, m, c, d, 1);
+    session::set_role(s, session::Role.Guest);
+    s.last_ms = -1.0;
+    session::travel(s, 40.0, 3.0);
+    let none: session::Order[..1] = [];
+    let first = s.tick;  let began = time();
+    var caught = -1.0;  var pictures = 0;  var slowest = 0.0;  var far = 0.0;  var ran = 0;
+    while time() - began < (if caught < 0.0 { most_s } else { caught + 3.0 }) {
+        let now = time() - began;
+        while s.ahead_to - first < ((now + behind_s) * 60.0) as! i64 { session::take_list(s, s.ahead_to + 1, none); }
+        session::clock(s, now * 1000.0, 60.0);
+        while session::open_tick(s, w, m) { session::run_tick(s, w, m, c, play::out);  ran += 1;  busy(tick_ms); }
+        busy(picture_ms);
+        pictures += 1;
+        slowest = max(slowest, (time() - began - now) * 1000.0);
+        let late = session::behind(s);
+        if caught < 0.0 && late < 2.0 { caught = time() - began; }
+        if caught >= 0.0 { far = max(far, late); }
+    }
+    print("  guest, ", picture_ms, " ms for a picture and ", tick_ms, " ms for a tick, ", behind_s, " s behind: under 2 s after ", caught, " s, then at most ", far, " s; ", ran, " ticks in ", pictures, " pictures, the slowest ", slowest, " ms");
+    assert(caught >= 0.0 && far < 2.0);
+}
 fn catching_up() {
     play::start(s, w, m, c, d, 1);
     session::set_role(s, session::Role.Guest);
@@ -157,5 +182,10 @@ fn ::main() {
     few_pictures(100.0);
     few_pictures(170.0);                                            // seen on the virtual phone: 6 pictures a second
     few_pictures(400.0);
+    few_pictures(900.0);
+    slow_device(200.0, 0.2, 20.0, 4.0);                             // the virtual phone: a world without loose matter
+    slow_device(200.0, 5.0, 6.0, 8.0);                              // ticks that cost something
+    slow_device(60.0, 5.0, 6.0, 8.0);
+    slow_device(10.0, 1.0, 6.0, 8.0);                               // draws well: 8 in a picture are enough
     catching_up();
 }

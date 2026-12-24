@@ -61,7 +61,7 @@ fn new_recipe(m: Matter&, like: u32, name: const u8[:]) -> u32 {
 }
 fn set_value(m: Matter&, recipe: u32, field: u16, value: f64) { if recipe < m.recipes.len { data::set(m.recipes[recipe], field, value); } }
 
-fn late(m: Matter&, tick: i64, out: Late&) -> bool {
+fn late(m: Matter&, tick: i64, out: Late&, wait: bool = false) -> bool {
     m.calls += 1;
     if slow > 0 && m.calls % slow == 0 { return false; }
     for &r in m.results {
