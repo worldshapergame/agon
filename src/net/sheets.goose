@@ -174,11 +174,11 @@ fn stand(tall: f32) -> core::Rect {
 }
 // The page with the field for an address. On a phone the keyboard comes up from below and takes up to half of the screen, and nobody tells how high it is or when it is
 // there. So there this page stands at the top, always: it does not jump when a finger touches the field. In a phone held upright what the game has to say (`app::tell`) stands above it.
+fn flat() -> bool { let screen = host::screen();  return !host::is_pc() && screen.w > screen.h; }       // a phone that lies: above its keyboard is room for a title and a field, no more
 fn stand_high(tall: f32, footed: bool) -> core::Rect {
     if host::is_pc() { return if footed { above_foot(tall) } else { stand(tall) }; }
     let all = inner();
-    let screen = host::screen();
-    let from: f32 = if screen.w > screen.h { 0.0 } else { 52.0 };
+    let from: f32 = if flat() { 0.0 } else { 52.0 };
     var r = stand(tall);
     r.y = all.y + from;
     r.h = min(tall, all.h - from - (if footed { ROW } else { 0.0 }));
@@ -332,19 +332,26 @@ fn outside(n: Net&, s: session::Session&, u: ui::Ui&) {
     let more = n.rows.len - one;
     let typed = whole_address(p);
     let none = ui::tr(u, "Looking for open worlds in the same Wi-Fi. They show up here by themselves.");
-    let tall = TITLE + (if wrong { lines_of(n.problem) + 4.0 } else { 0.0 }) + (if one > 0 { ROW } else { lines_of(none) + 4.0 }) + FIELD + (if typed.len > 0 { ROW } else { 0.0 }) + more * ROW + END;
-    let stays = ui::card(u, stand_high(tall, can), ui::tr(u, "Play together"));
+    let tall = TITLE + (if wrong { lines_of(n.problem) + 4.0 } else { 0.0 }) + (if one > 0 { ROW } else { lines_of(none) + 4.0 }) + FIELD + (if typed.len > 0 && !flat() { ROW } else { 0.0 }) + more * ROW + END;
+    let page = stand_high(tall, can);
+    let stays = ui::card(u, page, ui::tr(u, "Play together"));
     if wrong { ui::label(u, ui::tr(u, n.problem)); }
     var go: i64 = -1;
     if one == 0 { ui::label(u, none); } else if ui::button(u, n.rows[0].text) { go = 0; }
     ui::field(u, ui::tr(u, "Address of another world"), p.typed);
     var where: u8[>..] = [];
-    if typed.len > 0 && ui::button(u, ui::tr(u, "Join this address")) { where.append(typed); }
+    if typed.len > 0 && !flat() && ui::button(u, ui::tr(u, "Join this address")) { where.append(typed); }
     if more > 0 {
         let first, last = ui::list(u, "nearby", more as! i32, ROW);
         for i in first..last + 1 { if i < more && ui::button(u, n.rows[one + i].text) { go = one + i; } }
     }
     ui::card_end(u);
+    if typed.len > 0 && flat() {                                                // below the field the keyboard would cover it
+        let wide = min(page.x - 8.0 - inner().x, 200.0);
+        ui::card(u, core::Rect { x: page.x - 8.0 - wide, y: page.y, w: wide, h: 48.0 }, "");
+        if ui::button(u, ui::tr(u, "Join this address")) { where.append(typed); }
+        ui::card_end(u);
+    }
     let opens = can && foot(u, ui::tr(u, "Open this world to others"), one == 0 && typed.len == 0);
     if !stays { p.closes = true;  return; }
     var called: u8[..48] = "";

@@ -130,6 +130,11 @@ fn ::main() {
     frames(2);
     let field, join = low(lg, "Address"), low(lg, "Join this address");
     must(field > 60.0 && join > field && join < 0.45 * 844.0 && low(lh, "Open this world") > 750.0, str("on a phone the field stands at ", field, " and the button at ", join));
+    host::window.width = 844.0;  host::window.height = 390.0;
+    frames(2);
+    let flat, beside = low(lg, "Address"), low(lg, "Join this address");
+    must(flat < 170.0 && beside < flat, str("on a phone that lies the field stands at ", flat, " and the button beside it at ", beside));
+    host::window.width = 390.0;  host::window.height = 844.0;
     host::window.pc = true;
     frames(2);
     must(low(lg, "Address") > 0.6 * 844.0 && low(lg, "Join this address") > low(lg, "Address"), "on a computer it stands at the bottom");

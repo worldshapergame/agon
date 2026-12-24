@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744144-20261224-1055-phone-keyboard-below-the-address-field.png`](4744144-20261224-1055-phone-keyboard-below-the-address-field.png): Virtual phone, Android 11, 0.0.28 with the work of WS8, not landed: the page Play together stands above the keyboard; the typed address and Join this address can be seen while the keyboard is up.
 - [`4744176-20261224-1023-repaired-0028-opens-a-world-of-0027.png`](4744176-20261224-1023-repaired-0028-opens-a-world-of-0027.png): The merged 0.0.28 with the repair of WS8 (07182ec, not landed), on Linux: Continue is there again for a world that 0.0.27 saved, and the world has all 50 holes.
 - [`4744184-20261224-1015-merged-0028-does-not-open-worlds-of-0027.png`](4744184-20261224-1015-merged-0028-does-not-open-worlds-of-0027.png): The virtual phone, updated as a player does it. Left: 0.0.27 with its World 1. Middle: after the update to the landed APK 0.0.28 the start page says 'World 1 cannot be opened' and has no Continue. Right: the world is still in the list. An untouched world.
 - [`4744201-20261224-0958-landed-0027-what-the-game-says-when-joining-fails.png`](4744201-20261224-0958-landed-0027-what-the-game-says-when-joining-fails.png): Exactly 0.0.27, what a player reads when joining fails. After 3 s: looking for the world. After 15 s: nobody answers there. Right: an address with a typing mistake.
