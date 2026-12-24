@@ -25,13 +25,12 @@ fn value(w: const world::World&, s: world::Spot, level: i32) -> f64, u32 {      
     let m = world::mixed(w, world::asked, p);
     return clamp(m.d, -4.0, 4.0) * world::cells(level), m.recipe;
 }
-fn fill(w: world::World&, seed: i64, about: f64, flat_: bool) {
+fn fill(w: world::World&, seed: i64, about: f64) {
     setting::begin(seed as! u32 * 13 + 5);
     for i in 0..40 {
         var d = setting::Drawn { .. };
         let kind = setting::within(5);
-        var op = setting::any_op(flat_);
-        if (!flat_ || kind != 0 && kind != 4) && world::number_of(op) == world::FLATTEN { op = world::EditOp.Add; }          // Flatten with a block: its reach is as large as its box, which lies along the axes of the world
+        let op = if i % 4 == 1 { world::EditOp.Flatten } else { setting::any_op(true) };
         setting::any_edit(world::Spot { .. }, about * (0.1 + setting::unit()), kind, op, i % 3 == 0, d);
         d.e.on = THING;
         let id = core::EditId { id: (i + 1) as! u32 };
@@ -48,7 +47,7 @@ fn main() {
     assert(gfx::init(true));
     var bad: i64 = 0;
     // 1. The same thing lying somewhere, turned, larger or smaller: every place of it has the same value.
-    var places: i64 = 0;  var inside: i64 = 0;  var wrong: i64 = 0;  var kinds: i64 = 0;  var most = 0.0;
+    var places: i64 = 0;  var inside: i64 = 0;  var wrong: i64 = 0;  var kinds: i64 = 0;  var most = 0.0;  var rims: i64 = 0;
     for n in 0..12 {
         let about = [6.0, 40.0][n % 2];
         var own = world::World { .. };          // here it lies in the frame of the world
@@ -57,39 +56,48 @@ fn main() {
         world::create(w, 0, 1);
         setting::begin(n as! u32 + 50);
         let pose = any_pose(n);
-        let high = world::Piece { at: core::FinePos { cell: core::CellPos { x: 0, y: 900000, z: 0 }, .. }, .. };
-        world::add_piece(own, THING, high, []);
+        let high_ = world::Piece { at: core::FinePos { cell: core::CellPos { x: 0, y: 900000, z: 0 }, .. }, .. };
+        world::add_piece(own, THING, high_, []);
         if n % 3 != 0 { world::add_piece(w, THING, pose, []); }
-        let even_ = n % 6 < 4;                 // the reach of Flatten is always a power of two: at any other size it is another part of the thing
-        fill(own, n, about, even_);
-        fill(w, n, about, even_);
+        fill(own, n, about);
+        fill(w, n, about);
         if n % 3 == 0 { world::add_piece(w, THING, pose, []); }        // the edits were there before their piece
         let scale = pose.scale / 65536.0;
         setting::begin(n as! u32 + 900);
         for i in 0..1500 {
             let q = world::fine_of(setting::near(world::Spot { .. }, about * 1.8, about * 1.4, about * 1.8));
-            let a, ra = value(own, world::spot_of(session::out_of(high, q)), -3);
+            let a, ra = value(own, world::spot_of(session::out_of(high_, q)), -3);
             let there = session::out_of(pose, q);
             let back = world::into_piece(pose, world::spot_of(there));
             let off = size_of_(session::away(back).x - session::away(q).x) + size_of_(session::away(back).y - session::away(q).y) + size_of_(session::away(back).z - session::away(q).z);
             if off > 0.0005 / scale { bad += 1;  if bad < 4 { print("   into the frame of the piece: ", off, " cells beside it"); } }
-            let b, rb = value(w, world::spot_of(there), -3);
+            let b, rb = value(w, world::spot_of(there), ([-3, -3, -4, -2, -2, -5][n % 6]) as i32);           // cells as large as those of the thing, as near as it goes: what is thinner than half a cell looks thicker
             if size_of_(a) >= 0.24 || size_of_(b) >= 0.24 { if a * b < 0.0 { wrong += 1;  if wrong < 6 { print("   thing ", n, " place ", i, ": ", a, " is ", b / scale); } }  continue; }        // farther away both say only: far
             places += 1;
             if a < 0.0 { inside += 1; }
-            let d = size_of_(b / scale - a);
+            var d = size_of_(b / scale - a);
+            if d > 0.02 {                      // at the rim of a brush the value jumps: then the same value must be there not more than 1.3 mm beside it
+                var low = a;  var high = a;
+                for k in 0..6 {
+                    var by: i64[3] = [0; 3];
+                    by[k / 2] = if k & 1 == 0 { 655 } else { -655 };
+                    let beside, kind = value(own, world::moved(world::spot_of(session::out_of(high_, q)), by), -3);
+                    low = min(low, beside);  high = max(high, beside);
+                }
+                if b / scale < low { d = low - b / scale; } else if b / scale > high { d = b / scale - high; } else { d = 0.0;  rims += 1; }
+            }
             if d > most { most = d; }
             if d > 0.02 { wrong += 1;  if wrong < 6 { print("   thing ", n, " place ", i, ", size ", scale, ": ", a, " is ", b / scale); } }
             else if ra != rb && a < -0.02 { kinds += 1; }
         }
     }
-    print(places, " places near the surface of things, ", inside, " in them: ", wrong, " wrong, at most ", most * 62.5, " mm beside it, ", kinds, " of another material");
+    print(places, " places near the surface of things, ", inside, " in them: ", wrong, " wrong, at most ", most * 62.5, " mm beside it, ", kinds, " of another material; ", rims, " at a rim, where the value jumps");
     // 2. Moved a thousand times: the same bits as put down there at once, and no memory more.
     {
         var w = world::World { .. };  world::create(w, 0, 1);
         var once = world::World { .. };  world::create(once, 0, 1);
         world::add_piece(w, THING, STILL, []);
-        fill(w, 4, 20.0, true);
+        fill(w, 4, 20.0);
         setting::begin(77);
         var pose = any_pose(5);
         var after: i64 = 0;
@@ -98,7 +106,7 @@ fn main() {
         let took = (host::now_ms() - from) / 300.0;
         let words = w.mem.len;
         world::add_piece(once, THING, pose, []);
-        fill(once, 4, 20.0, true);
+        fill(once, 4, 20.0);
         var differ: i64 = 0;  var near: i64 = 0;
         setting::begin(5);
         for i in 0..4000 {
@@ -109,7 +117,7 @@ fn main() {
             if size_of_(a) < 1.9 { near += 1; }
         }
         print("moved 300 times: ", took, " ms each for 40 edits; ", differ, " of 4000 places differ from putting it down once, ", near, " near a surface; memory ", after, " words after 100, ", words, " after all");
-        if differ > 0 || words > after { bad += 1; }
+        if differ > 0 || words > after + after / 20 { bad += 1; }                     // what the table of places needs changes a little; one lost copy of the thing would be 1500 words
         for i in 0..40 {
             let id = core::EditId { id: (i + 1) as! u32 };
             var a: world::StrokePoint[>..] = [];  var b: world::StrokePoint[>..] = [];

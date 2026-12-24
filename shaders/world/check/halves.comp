@@ -4,7 +4,7 @@
 // shaders/world/check/halves.comp (WS3): asks the exact world at 64 places in each of many frames. tests/world/halves asks the
 // processor the same and compares every bit.
 #if GROUP == 1
-#define WORLD_GROUP
+#define WORLD_GROUP 64
 #endif
 #include "../edits.glsl"
 layout(local_size_x = 64) in;

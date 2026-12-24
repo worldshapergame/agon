@@ -37,6 +37,9 @@ const uint P_SWEEP = 72u, P_SWEEP_ONCE = 75u;                  // groups for swe
 const uint P_SPARE = 80u;                      // 2 stores of 8 words: bricks and lists that are free
 const uint S_COUNT = 0u, S_NEXT = 1u, S_ROOM = 2u, S_AT = 3u, S_AGE = 4u, S_LIVE = 5u;      // how many are in it; how many were taken; its size; where it lies; from this age on they were taken away; seen lately
 const uint P_COUNTS = 100u;                    // for statistics: work done in this frame: blocks, pages, bricks that were missing, lists that were missing
+const uint P_LOOK = 108u;                      // the first look after a jump, 11 words, see plan.comp. Work is counted in pages; a block is as much as 4 of them:
+const uint L_GROUPS = 0u, L_ROUND = 3u, L_ROUNDS = 4u, L_SINCE = 5u, L_MOST = 6u, L_DONE = 7u;     // groups for ask.comp (3 words); rounds so far, and how many there will be; work since the last one, and at most; 1: all of it is made
+const uint L_GIVEN = 8u, L_ROOM = 9u, L_WIDE = 10u;            // work in this hand-over so far, and at most; groups of rays side by side
 const uint P_AGES = 128u;                      // 2 x 64 words: how many bricks and lists were last seen so many frames ago
 const uint P_LEVEL = 256u, P_LEVEL_WORDS = 16u;                // per level:
 const uint V_BLOCK_LO = 0u, V_RING = 4u, V_PAGES = 7u, V_BLOCK_HI = 8u, V_LOWEST = 12u;

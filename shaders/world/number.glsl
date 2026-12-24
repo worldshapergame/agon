@@ -14,10 +14,15 @@ uvec2 w_minus(uvec2 a, uvec2 b) { uint c, lo = usubBorrow(a.x, b.x, c); return u
 uvec2 w_long(int a) { return uvec2(uint(a), uint(a >> 31)); }
 uvec2 w_times(int a, int b) { int hi, lo; imulExtended(a, b, hi, lo); return uvec2(uint(lo), uint(hi)); }
 uvec2 w_square(int a) { uint m = uint(abs(a)), hi, lo; umulExtended(m, m, hi, lo); return uvec2(lo, hi); }
-uvec2 w_left(uvec2 v, int n) { return n == 0 ? v : n < 32 ? uvec2(v.x << n, (v.y << n) | (v.x >> (32 - n))) : uvec2(0u, v.x << (n - 32)); }   // n from 0 to 63
+uvec2 w_left(uvec2 v, int n) {                 // n from 0 to 63
+    uvec2 a = n >= 32 ? uvec2(0u, v.x) : v;
+    n &= 31;
+    return uvec2(a.x << n, (a.y << n) | ((a.x >> 1) >> (31 - n)));             // in two steps: by 32 at once is not defined
+}
 uvec2 w_right(uvec2 v, int n) {                // keeps the sign
-    int hi = int(v.y);
-    return n == 0 ? v : n < 32 ? uvec2((v.x >> n) | (v.y << (32 - n)), uint(hi >> n)) : uvec2(uint(hi >> (n - 32)), uint(hi >> 31));
+    uvec2 a = n >= 32 ? uvec2(v.y, uint(int(v.y) >> 31)) : v;
+    n &= 31;
+    return uvec2((a.x >> n) | ((a.y << 1) << (31 - n)), uint(int(a.y) >> n));
 }
 
 float w_power(int n) { return intBitsToFloat((n + 127) << 23); }                       // 2^n, n from -126 to 127
