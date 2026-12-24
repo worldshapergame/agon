@@ -1,0 +1,80 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// picture only
+// shaders/world/check/look.comp (WS3): a picture straight from the exact world, without pages: slow, and exactly what is there.
+// tests/world/look draws with it. Sun with shadow, light from the sky, haze; no more. The real picture belongs to src/render/.
+#include "../edits.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+#include "shade.glsl"
+
+Spot eye() { return Spot(uvec3(lo[0], lo[1], lo[2]), ivec3(hi[0], hi[1], hi[2]), ivec3(sub[0], sub[1], sub[2])); }
+uvec2 parts(float cells) {                     // as whole 1/32768 cells
+    float big = floor(cells / 65536.0);
+    return w_plus(w_left(w_long(int(big)), 31), w_long(int((cells - big * 65536.0) * 32768.0)));
+}
+Spot along(Spot s, vec3 way) { return w_moved(s, uvec2[3](parts(way.x), parts(way.y), parts(way.z))); }
+
+float ask(Spot s, int level, out uint recipe) {
+    WorldFrame f = w_frame_of(s, level, level);
+    world_find(f);
+    return world_distance(w_way(f, s), recipe);
+}
+int level_at(float t) { return clamp(int(floor(log2(max(t * angle, 0.0001)))), finest < -100 ? -13 : finest, 31); }          // cells as large as a pixel, or up to half
+
+// Everything that is asked goes through one place, so the large function is in this shader only once: first the way to the matter,
+// then the slope there, the sky that is covered nearby, and the way to the sun.
+const vec3 CORNER[4] = vec3[4](vec3(1, -1, -1), vec3(-1, -1, 1), vec3(-1, 1, -1), vec3(1, 1, 1));
+void main() {
+    ivec2 at = ivec2(gl_GlobalInvocationID.xy) + ivec2(0, first_row);
+    if (at.x >= width || at.y >= height) return;
+    vec3 to_sun = normalize(vec3(sun[0], sun[1], sun[2])), dir = way_of(at), n = vec3(0.0);
+    Spot from = eye(), hit = from;
+    float t = 0.2, far = 4.0e7, hit_t = 0.0, cell = 1.0, open = 1.0, least = 1.0, lit = 0.0, shade = 1.0;
+    int stage = 0, i = 0, climb = 5, coarser = 0, level = 0;
+    uint stuff = 0u;
+    for (int step = 0; step < 1400; step++) {
+        vec3 way;
+        int l;
+        if (stage == 0 || stage == 3) { way = (stage == 0 ? dir : to_sun) * t; l = min(level_at(t) + coarser + climb, 31); }
+        else if (stage == 1) { way = CORNER[i] * cell * 0.7; l = level; }
+        else { way = n * max(hit_t * angle, cell) * w_power(i + 1) * 1.6; l = level + i + 1; }
+        uint recipe;
+        float d = ask(along(stage == 0 || stage == 3 ? from : hit, way), l, recipe);
+        if (stage == 0 || stage == 3) {
+            float c = w_power(l);
+            bool ended = false;
+            if (climb > 0) {
+                if (d > 1.6) { t += (d - 0.9) * c; if (d >= 3.9 && climb < 5) climb++; } else climb--;
+            } else {
+                least = min(least, max(d, 0.0) * c / (t * 0.02 + c));
+                if (abs(d) < 0.25 || step > 1200 && d < 3.0) ended = true;             // a ray that skims over the ground: as good as met
+                else { t += d * c * 0.8; if (d > 3.0) climb = 1; }
+            }
+            if (!ended && t < far) continue;
+            if (stage == 3) { shade = ended ? 0.0 : clamp(least, 0.0, 1.0); break; }
+            if (!ended) break;
+            hit_t = t;
+            stuff = recipe;
+            level = level_at(t);
+            cell = w_power(level);
+            hit = along(from, dir * t);
+            stage = 1;
+        } else if (stage == 1) {               // the slope of the distance: four places around the hit
+            n += CORNER[i++] * d;
+            if (i == 4) { n = normalize(n); stage = 2; i = 0; }
+        } else {                               // how much sky is covered nearby
+            open *= clamp(0.35 + 0.65 * d * cell / (max(hit_t * angle, cell) * 1.6), 0.35, 1.0);            // in widths of a pixel: cells get wider in steps, and one would see these
+            if (++i < 3) continue;
+            lit = max(dot(n, to_sun), 0.0);
+            if (lit <= 0.0) break;
+            from = along(hit, n * cell * 1.5);
+            t = cell;
+            far = 3.0e5;
+            coarser = 1;
+            climb = 5;
+            least = 1.0;
+            stage = 3;
+        }
+    }
+    pixel[at.y * width + at.x] = finest < -100 ? part_of(-100 - finest, lit, shade, open, n) : shaded(dir, to_sun, hit_t, stuff, n, lit, shade, open);
+}

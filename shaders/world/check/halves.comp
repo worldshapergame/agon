@@ -1,0 +1,28 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// build: GROUP=0,1
+// shaders/world/check/halves.comp (WS3): asks the exact world at 64 places in each of many frames. tests/world/halves asks the
+// processor the same and compares every bit.
+#if GROUP == 1
+#define WORLD_GROUP
+#endif
+#include "../edits.glsl"
+layout(local_size_x = 64) in;
+struct Question { uint lo[3]; int hi[3]; int sub[3]; int level; int detail; uint seed; };
+layout(std430, binding = AT_WORLD + 12) readonly buffer Questions { Question question[]; };
+layout(std430, binding = AT_WORLD + 13) writeonly buffer Answers { uint answer[]; };
+
+void main() {
+    Question q = question[gl_WorkGroupID.x];
+    WorldFrame f = w_frame_of(Spot(uvec3(q.lo[0], q.lo[1], q.lo[2]), ivec3(q.hi[0], q.hi[1], q.hi[2]), ivec3(q.sub[0], q.sub[1], q.sub[2])), q.level, q.detail);
+    world_find(f);
+    uint i = gl_LocalInvocationIndex, h = exact_calm(q.seed + i), g = exact_calm(h);
+    // Columns of eight places, so that a column is used more than once; the first and last ones lie on the border.
+    uint c = exact_calm(q.seed + 1000u + i / 8u);
+    vec3 at = vec3(i / 8u == 0u ? 0u : i / 8u == 7u ? 262144u : c & 262143u, i % 8u == 0u ? 0u : i % 8u == 7u ? 262144u : h & 262143u, i / 8u == 0u ? 262144u : c >> 14) * 0.000030517578125;
+    uint recipe;
+    float d = world_distance(at, recipe);
+    uint to = (gl_WorkGroupID.x * 64u + i) * 2u;
+    answer[to] = floatBitsToUint(d);
+    answer[to + 1u] = recipe;
+}

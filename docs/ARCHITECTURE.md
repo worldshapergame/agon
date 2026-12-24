@@ -374,7 +374,7 @@ waiting.
 ### 3.4 Regions, saves, and a world without a ceiling
 
 Unchanged terrain is never stored: a seed and a coordinate reproduce it forever. What is stored is the list
-of edits (about 75 bytes each, 8 bytes per stroke point), the pieces and the stored cells (1.8 KB per brick
+of edits (about 50 bytes each, 8 bytes per stroke point; `docs/plans/ws3-storage.md`), the pieces and the stored cells (1.8 KB per brick
 before compression).
 
 - **Stored as coarse as its surface allows.** Eight bricks that a brick of the next level describes just as
@@ -935,7 +935,7 @@ distances instead of triangles. **Trivox distant terrain is not used** (`PLAN.md
   1 m, level 20 is 4 km. There is no last level.
 - **Page**: 8³ cells of one level, stored as 9³ samples (16-bit decimals) in one 3D texture, so neighbouring
   pages meet without a gap. Beside it: up to four recipes with 2 bits per cell, and heat. About 1.7 KB in
-  total.
+  total. Its word also has a **plate**: two parallel planes that hold all of its surface.
 - **Block**: 8³ pages. For every page a word: where it lies, or that it is empty, or that nobody has needed
   it yet.
 - **Window**: for every level a cube of 32³ blocks around the camera. For every block a word: its page list,
@@ -971,7 +971,10 @@ missing, the picture is a little coarser there for a frame or two. There is neve
 Slots that no ray has used for the longest time are used again first.
 
 - **Edits.** The box of an edit marks the blocks and pages it touches, on all levels where it is not smaller
-  than half a cell. They are baked again first, so a stroke is visible in the next frame.
+  than half a cell. They are baked again first, so a stroke is visible in the next frame. Only these pages are
+  made at once, whether a ray asked for them or not.
+- **A net under all rays.** On every level the 4 × 4 × 4 pages around the eye are always there
+  (`shaders/world/near.comp`). So an eye that turns fast sees something coarser for a frame, never a hole.
 - **Your own strokes are shown at once**: a preview edit exists only for the picture until the real one
   arrives (§12.1).
 - **Pieces that rest** are baked with the ground. **Pieces that move** have pages in their own frame, which
@@ -988,8 +991,9 @@ Slots that no ray has used for the longest time are used again first.
 ### 6.3 Rays (`shaders/world/trace.glsl`)
 
 One function for all rays: from the eye, to the sun, to lamps, after a bounce, for sensors' line of sight in
-the picture. It steps by the stored distance, skips empty blocks in leaps of 1 to 8, and stops when the
-distance is smaller than a pixel's width at that place.
+the picture. It looks at a coarse page first. If it passes beside the plate, it leaves the whole page behind;
+if it meets the plate, it goes there at once and looks finer. Only on the finest level that it needs it steps
+by the stored distance, and stops when that is smaller than a pixel's width.
 
 | Ray | Detail | Steps (mean) | Per inner pixel |
 | --- | --- | --- | --- |
@@ -1004,6 +1008,10 @@ same place and up to 3 for bounce rays, which go in all directions. Arithmetic a
 and over a picture both come out about equal. So all rays of a frame are **14 to 21 million core cycles** at
 540 × 1200, 2.3 to 3.4 ms on the slowest target before cache misses. Bounce rays use pages three levels
 coarser for one reason: all of them together fit into about 16 MB, so most reads stay in the chip.
+
+The table was made before the code. Counted with the real shaders at 1200 × 540 (`docs/plans/ws3-pages.md` §6):
+5 to 9 looks for the eye and 2 to 7 for the sun per pixel, but a look costs more than a step was meant to
+(1.3 cycles). Eye and sun together come out at 2.1 to 3.3 ms; start, bounce and normals are not in that.
 
 ### 6.4 True infinite distance
 
@@ -1396,6 +1404,7 @@ How to read them:
 | 2026-12-23 | all contracts (version 2) | modding and multiplayer: `data`, `mods`, `session`, `net`, `player`; changes only through commands; C main loop with exported phases | no chat had started yet |
 | 2026-12-23 | all contracts (version 3) | design review (`PLAN.md` §2.4): one cell size; pieces instead of bodies, islands and picked volumes; GPU results four ticks later instead of `Sensed` commands; effects are parts; `gfx` with fixed numbers, one barrier and one screen pass; no CPU copy of the solver, no helper service, no camera; quality is data | no chat had started yet |
 | 2026-12-23 | `core`, `world`, `matter`, `session`; new `solid` (version 4) | matter at any size and solids that break (requirement 13): levels for edits, bricks, regions, picks and brushes; `solid` with blocks, bonds and cracks; `Joint` and `Moved` moved there; three new recipe values; far regions stay in the file | no chat had started yet |
+| 2026-12-24 | `world` | added: `liquid` (which liquid is at a place), `liquid_recipes` (which recipes flow); `distance` goes through liquids; `read` replaces regions and changes nothing when the bytes are damaged; `add` of a stroke begins without points, as the session already expected | WS8 (swimming), WS4 and WS6 (who loads the recipes calls `liquid_recipes` and `clear_recipes`) in `docs/status/ws3.md` |
 
 ### 10.1 `world` (WS3)
 
@@ -1417,7 +1426,7 @@ fn reload(w: World&, d: const data::Store&);                     // terrain/ sty
 
 // exact side: equal on every device
 fn begin_tick(w: World&, tick: i64) -> bool;                     // [session] results of tick - LATE (Smooth, folds), regions that are needed; false: still on the way
-fn add(w: World&, id: core::EditId, e: const Edit&);             // [session]
+fn add(w: World&, id: core::EditId, e: const Edit&);             // [session] a stroke begins without points; one that was removed comes back to its old place in the order
 fn set(w: World&, id: core::EditId, e: const Edit&);             // [session]
 fn remove(w: World&, id: core::EditId);                          // [session]
 fn stroke_point(w: World&, id: core::EditId, p: const StrokePoint&);   // [session] grows a stroke
@@ -1431,12 +1440,14 @@ fn remove_piece(w: World&, id: core::PieceId);                   // [session]
 fn changed(w: const World&) -> const Change[:];                  // since begin_tick: matter wakes there
 
 fn edit(w: const World&, id: core::EditId) -> Edit, bool;        fn piece(w: const World&, id: core::PieceId) -> Piece, bool;
-fn distance(w: const World&, at: core::FinePos) -> i32;          // to the solid surface, pieces too, in cells, 16+16 bits
+fn distance(w: const World&, at: core::FinePos) -> i32;          // to the solid surface, pieces too, in cells, 16+16 bits; liquids are not solid
+fn liquid(w: const World&, at: core::FinePos) -> u32;            // which liquid is at this place; 0: none
+fn liquid_recipes(w: World&, which: const u32[:]);               // the recipes that flow: whoever loads the recipes tells it, the same on every device
 fn connected(w: const World&, on: core::PieceId, from: core::FinePos, same_recipe: bool, reach: i32, out: PickedBrick[>..]&);   // for selecting
 fn piece_file(w: const World&, id: core::PieceId, out: u8[>..]&);   // as .agonpiece
 fn regions(w: const World&, out: RegionState[>..]&);             // of everything that was changed
 fn write(w: const World&, only: const core::RegionKey[:], out: u8[>..]&);   // empty list: everything in memory
-fn read(w: World&, from: const u8[:]) -> bool;                   // [session]
+fn read(w: World&, from: const u8[:]) -> bool;                   // [session] replaces the regions in these bytes; false: damaged, nothing has changed
 fn wanted(w: const World&, out: core::RegionKey[>..]&);          // regions that come near and lie in the file (§3.4)
 fn let_go(w: World&, out: u8[>..]&) -> core::RegionKey, bool;    // [session] a region nobody is near, as bytes for the file
 fn hash(w: const World&) -> u64;
