@@ -37,8 +37,8 @@
      | the host's cable stays out, others may go on | Ana led after 5.1 s, found at her own address |
 
      Two whole games (`windows.py --lan`, joined copy, 03:43, both ended with exit code 0, no world was another one): Ben sees the world of Ana by himself, types only the last number of her address and
-     is in after less than 1.7 s; his cable is out for 20 s: both pages say it, and the same world goes on; he leaves and comes back over 256 kbit/s and over Wi-Fi: 3.9 s each, 3 of them the waiting of the
-     test. Picture: `images/4744576-20261224-0343-together-cable-out.png`
+     is in after less than 1.7 s; his cable is out for 20 s: both pages say it, and the same world goes on; he leaves and comes back twice over 256 kbit/s: 3.9 s each, 3 of them the waiting of the
+     test. (I had written that the second time was Wi-Fi. It was not: `tc … change` had kept the limit of the slow line. Corrected in `lan.py` on 24 December, 03:58.) Picture: `images/4744576-20261224-0343-together-cable-out.png`
   5. **Repair only what is wrong, first half** (plan `ws8-packets-and-joining.md` §6f, `src/session/repair.goose`, `tests/net/repair_test.goose`). It needs nothing from WS4: the guest names the regions
      and the files of pieces that it has, by their hashes, and the host leaves these out. In the test one shape is wrong: 328,512 bytes instead of 624,928, right again after 0.22 s instead of 0.43 s,
      22 regions and pieces stayed. What still comes whole: matter, circuits, and what belongs to no region (300 KB of the 328 are one placed piece). If a second difference comes within 10 s, everything is

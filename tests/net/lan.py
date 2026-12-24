@@ -4,15 +4,17 @@ computer: its own address, its own cable, and a switch in the middle. A cable ca
 refused. A line can be slow: the kernel holds the packets back and drops what does not fit. Needs Linux with `ip`, `tc` and `unshare`, no rights of an
 administrator. What it cannot show: radio, routers of other people, phones.
 
-  lan.py            all of the four below, at the same time; 95 s
+  lan.py            all of the five below, at the same time; 95 s
   lan.py guests     Ana: a good line. Ben: his cable is out for 5 s. Cleo: a slow line, 256 kbit/s. Dan leaves and comes back. Eva is killed (kill -9) and starts
                     again. Finn's cable is out for 5 s, and he comes back with another address
   lan.py gone       Gil's cable stays out: his game must say so after 3 s and give up after a minute. Then he plugs it in and joins anew
   lan.py host       the host's cable is out for 8 s, nobody may go on without the owner: everybody waits, and goes on in the same world
   lan.py heir       the host's cable stays out, others may go on: the next host leads, found at its real address
+  lan.py radio      lines like radio, which this computer does not have: Ben's phone saves power, Cleo is far from the router, Dan's line is gone for 1.5 s every 8 s
   --built           takes the program of the last run as it is
 
-Every process writes down the state of its world after every tick, and they are compared as in tools/nettest.py. Exit code 0: everything is right."""
+Columns: rest, the longest time in which the world stood still; own deed, from a command to what it does in the own world, in the middle and for 19 of 20
+(the preview hides it); lost, of the packets that this guest sent. Every process writes down the state of its world after every tick, and they are compared as in tools/nettest.py. Exit code 0: everything is right."""
 import json
 import os
 import re
@@ -28,14 +30,19 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'scripts')]
 import nettest
 import test as runner
 
-SECONDS = {'guests': 50, 'host': 50, 'heir': 50, 'gone': 84}
+SECONDS = {'guests': 50, 'host': 50, 'heir': 50, 'gone': 84, 'radio': 50}
 #        what the kernel does with every packet that leaves the device, and with every one that comes to it
-LINES = {'good': 'delay 2ms 1ms', 'wi-fi': 'delay 4ms 3ms loss 1%', 'slow': 'delay 40ms 10ms rate 256kbit limit 60', 'mobile': 'delay 35ms 12ms loss 2%'}
+LINES = {'good': 'delay 2ms 1ms', 'wi-fi': 'delay 4ms 3ms loss 1%', 'slow': 'delay 40ms 10ms rate 256kbit limit 60', 'mobile': 'delay 35ms 12ms loss 2%',
+         # What radio does to phones. The numbers are assumptions, nobody has measured them with Agon yet:
+         'sleepy': 'delay 3ms 2ms slot 60ms 110ms',            # a phone that saves power listens only now and then, and gets everything in one go
+         'edge': 'delay 6ms 5ms loss gemodel 3% 25% 70% 1%',    # far from the router: losses come in bursts, about one packet in twelve
+         'gap': 'loss 100%'}                                   # looks for another router, or somebody runs the microwave
 RUNS = {
     'guests': [('Ana', 'good'), ('Ben', 'wi-fi'), ('Cleo', 'slow'), ('Dan', 'wi-fi'), ('Eva', 'good'), ('Finn', 'mobile')],
     'gone': [('Ana', 'good'), ('Gil', 'good')],
     'host': [('Ana', 'good'), ('Ben', 'mobile'), ('Cleo', 'slow')],
     'heir': [('Ana', 'good'), ('Ben', 'mobile'), ('Cleo', 'wi-fi')],
+    'radio': [('Ana', 'wi-fi'), ('Ben', 'sleepy'), ('Cleo', 'edge'), ('Dan', 'wi-fi')],
 }
 
 
@@ -63,12 +70,14 @@ class Device:
         sh(f'ip link set to{name} master switch up')
         sh(f'ip -n {name} link set lo up')
         self.plug()
-        self.becomes(line, 'add')
+        self.becomes(line, True)
 
-    def becomes(self, line, how='change'):                   # another kind of line, at once
+    def becomes(self, line, new=False):                      # another kind of line, at once. A new one: `change` would keep what is not named, for example the limit of a slow line
         self.line = line
-        for where in f'ip netns exec {self.name} tc qdisc {how} dev eth0', f'tc qdisc {how} dev to{self.name}':
-            sh(f'{where} root netem {LINES[line]}')
+        for before, port in (f'ip netns exec {self.name} ', 'eth0'), ('', f'to{self.name}'):
+            if not new:
+                sh(f'{before}tc qdisc del dev {port} root')
+            sh(f'{before}tc qdisc add dev {port} root netem {LINES[line]}')
 
     def plug(self, address=None):
         self.address = address or self.address
@@ -133,6 +142,12 @@ def inside(which, peer, box):
             x.unplug()
             at(21)
             x.plug('10.7.0.77' if name == 'Finn' else None)
+        if which == 'radio' and x.name == 'Dan':
+            for k in range(5):
+                at(10 + 8 * k)
+                x.becomes('gap')
+                at(11.5 + 8 * k)
+                x.becomes('wi-fi')
         if name == 'Eva':
             at(18)
             process.kill()
@@ -178,7 +193,7 @@ def inside(which, peer, box):
             for age, tick, state, _, _ in nettest.ticks(box / x.name / 'ticks'):
                 right.setdefault((age, tick), state)
     last = max((tick for _, tick in right), default=0)
-    print(f'{"guest":6}{"line":8}{"joined":>9}{"ticks":>7}{"equal":>7}{"checks":>7}{"rest":>8}{"worlds":>7}{"down":>12}{"up":>8}')
+    print(f'{"guest":6}{"line":8}{"joined":>9}{"ticks":>7}{"equal":>7}{"checks":>7}{"rest":>8}{"own deed":>10}{"most":>6}{"lost":>6}{"worlds":>7}{"down":>12}{"up":>8}')
     for x in guests.values():
         text, r, code = done[x.name]
         mine = []
@@ -187,7 +202,7 @@ def inside(which, peer, box):
         end = nettest.ticks(box / x.name / ('ticks-again' if (box / x.name / 'ticks-again').exists() else 'ticks'))
         equal = sum(right.get((age, tick)) == state for age, tick, state, _, _ in mine)
         alive = max(r.get('in_ms', 0) / 1000, 0.001)
-        print(f'{x.name:6}{x.line:8}{r.get("join_ms", 0):6.0f} ms{len(mine):7}{equal:7}{r.get("compared", 0):7}{r.get("longest", 0) / 60:6.1f} s{r.get("worlds", 0):7}{r.get("down", 0) / alive / 1000:7.1f} KB/s{r.get("up", 0) / alive / 1000:8.1f}')
+        print(f'{x.name:6}{x.line:8}{r.get("join_ms", 0):6.0f} ms{len(mine):7}{equal:7}{r.get("compared", 0):7}{r.get("longest", 0) / 60:6.1f} s{r.get("delay", 0):7.0f} ms{r.get("delay95", 0):6.0f}{r.get("lost", 0) * 100 / max(r.get("sent", 0), 1):4.0f} %{r.get("worlds", 0):7}{r.get("down", 0) / alive / 1000:7.1f} KB/s{r.get("up", 0) / alive / 1000:8.1f}')
         if code != 0 or not r:
             wrong.append(f'{x.name} ended with {code}: {text[-400:]}')
         if equal != len(mine):
@@ -205,6 +220,8 @@ def inside(which, peer, box):
         for name in 'Ben', 'Finn':                           # a cable that was out for 5 s is no reason for the whole world again
             if done[name][1].get('worlds') != 1:
                 wrong.append(f'{name} needed {done[name][1].get("worlds")} states of the world, not 1')
+    if which == 'radio' and any(done[name][1].get('worlds') != 1 for name in done):
+        wrong.append('somebody needed the world a second time')
     if which == 'heir':
         led = sorted((r['led_at'], name) for name, (_, r, _) in done.items() if r.get('led_at'))
         if len(led) != 1:

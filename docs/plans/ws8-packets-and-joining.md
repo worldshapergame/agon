@@ -226,7 +226,7 @@ The functions of the contract; between `session` and `net` those of §10.10 (`pa
 | --- | --- |
 | `tests/net/wire` | two ends in one program with a line that loses, doubles, delays and mixes up packets: both flows arrive whole and in order; changed, foreign, old and repeated packets are thrown away; 100,000 random packets never crash |
 | `tools/nettest.py` | separate processes: a host and 1 to 7 guests, each behind a line with its own delay and losses. Joins in the middle, a line that breaks for 5 seconds and comes back from another address, leaving. All check values equal; measured: bytes per second, delay, milliseconds per frame |
-| `tests/net/lan.py` | real processes in networks of their own on one machine (Linux: `unshare`, a switch, one cable for each device, real addresses 10.7.0.x). Cables are pulled out and put in again, one line is slow, one guest leaves and comes back, one is killed and starts again, one gets a new address, the host's own cable is out |
+| `tests/net/lan.py` | real processes in networks of their own on one machine (Linux: `unshare`, a switch, one cable for each device, real addresses 10.7.0.x). Cables are pulled out and put in again, one line is slow, one guest leaves and comes back, one is killed and starts again, one gets a new address, the host's own cable is out. `radio`: lines like Wi-Fi with phones: packets in bundles because a phone saves power, losses in bursts, gaps of 1.5 s. This is no radio: the numbers are assumptions |
 | `tools/nettest.py --spoil` | the control: one guest changes one cell. It must be noticed |
 | Later with piece C | killed host, repair, guests that come back after minutes with their own file |
 
