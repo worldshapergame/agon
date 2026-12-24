@@ -11,13 +11,13 @@ let CHIP_PLACE: u32 = 65;                      // AT_CHECK in shaders/common/bin
 let CHIP_NAMES: const u8[:][11] = ["turning large whole numbers into decimals", "turning large whole numbers without a sign into decimals", "turning large whole numbers into decimals in two exact parts",
     "adding two decimals and rounding", "multiplying and adding four decimals at once", "turning decimals into whole numbers", "counting the bits of a whole number", "storing one value of four and leaving the other three alone",
     "reading back what was just written", "reading a value that another thread clears a moment later", "making one list with many threads at once"];
-// The same for a row of the page, which holds 40 letters: "WRONG: " + 24 + ", +9 more".
-let CHIP_SHORT: const u8[:][11] = ["large whole numbers", "large whole numbers", "large whole numbers", "adding and rounding", "sums of four at once", "decimal to whole number", "counting bits", "storing 1 value of 4", "reading back own values", "values cleared by others", "lists of many threads"];
+// The same for a row of the page: at most 20 letters, for the row makes longer text too small to read.
+let CHIP_SHORT: const u8[:][11] = ["large whole numbers", "large whole numbers", "large whole numbers", "adding and rounding", "sums of four at once", "making whole numbers", "counting bits", "storing 1 value of 4", "reading back values", "values others clear", "shared lists"];
 // These may differ: Vulkan leaves them open, and the solver does not rest on them any more. They are said all the same, for they tell what this chip does.
 let CHIP_MAY: bool[11] = [true, true, false, false, false, false, false, false, false, true, false];
 
-// Adds to `out` in plain words what this chip does differently from a computer, and to `short` the first thing that must not differ and how many more, for a narrow row. false: something
-// differs that must not. Has its own buffer, so it needs no matter and touches none.
+// Adds to `out` in plain words what this chip does differently from a computer, and to `short` the first thing that must not differ, for a narrow row. false: something differs that
+// must not. Has its own buffer, so it needs no matter and touches none.
 fn chip_told(out: u8[>..]&, short: u8[>..]&) -> bool {
     let bytes = CHIP_MANY as u64 * 8 * 16;
     var nothing: u32[>..] = [];
@@ -65,16 +65,14 @@ fn chip_told(out: u8[>..]&, short: u8[>..]&) -> bool {
     format(out, "The 11 single operations of matter, this chip against a computer:");
     var fine = true;
     var any = false;
-    var more = 0;
     for k in 0..11 {
         if differ[k] == 0 { continue; }
         any = true;
         format(out, if CHIP_MAY[k] { "\n  differs, but may, matter does not rest on it: " } else { "\n  WRONG: " }, CHIP_NAMES[k], " (", differ[k], " of ", if k == 10 { 256 } else { CHIP_MANY }, " results)");
         if CHIP_MAY[k] { continue; }
-        if fine { format(short, CHIP_SHORT[k]); } else { more += 1; }
+        if fine { format(short, CHIP_SHORT[k]); }
         fine = false;
     }
-    if more > 0 { format(short, ", +", more, " more"); }
     format(out, if any { "\n" } else { " all equal\n" });
     return fine;
 }

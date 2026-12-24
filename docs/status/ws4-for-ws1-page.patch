@@ -50,7 +50,7 @@
 -    result(count == 0);
 +    var short: u8[>..] = [];
 +    let same = matter::chip_told(details, short);                                    // which single operation this chip does differently, in plain words
-+    if !same { format(rows[MATTER].text, "WRONG: ", short); }                         // 40 letters at most
++    if !same { format(rows[MATTER].text, "WRONG: ", short); }                         // 27 letters at most
 +    else if count > 0 { format(rows[MATTER].text, "WRONG in ", count, " of ", matter::SCENES); }
 +    result(same && count == 0);
  }
