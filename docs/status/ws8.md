@@ -19,12 +19,22 @@
   Both fit your `7e54447` and your `f2adfaf` (tried dry at 03:25). They ran in two real windows of the joined copy
 - **New between 02:43 and 03:15**
   1. **Blue is only the next step** (plan `ws8-sheets.md` §2c): *Join dunes*, *Join this address*, *Let in*, *Go to Ana*, *Open this world to others*. *Stop sharing*, *Leave*, *Back* are quiet
-     now and stand alone below the page. **The address field begins with the own network** (*10.7.0.*), so it is seen as a field, and only the last number has to be typed. @SHEETS@
-  2. **A silent line is said aloud** after 3 s. Found with a cable that stayed out: for 34 s the game had said nothing. @SILENT@
+     now and stand alone below the page. **The address field begins with the own network** (*10.7.0.*), so it is seen as a field, and only the last number has to be typed. `net/sheets` passed (67 s, 03:33)
+  2. **A silent line is said aloud** after 3 s. Found with a cable that stayed out: for 34 s the game had said nothing. Then every 15 s with the time that is left, and "The connection is back"; the list says "no answer for 12 s" instead of the milliseconds
   3. **A slow friend no longer holds up the others at the door.** Found with `lan.py`: Dan on Wi-Fi waited 2.7 to 2.9 s, because the host waited until Cleo (256 kbit/s) had read her whole
-     state. Now up to 6 states lie side by side (`Session.images`, `tests/session/door_test.goose`). @DOOR@
+     state. Now up to 6 states lie side by side (`Session.images`, `tests/session/door_test.goose`). Now Dan is in after 0.2 s while Cleo reads. In the test five guests come to a world of 603 KB, the slow one
+     first; each opens the state of its tick, all equal to the host's
   4. **Real networks:** `tests/net/lan.py` (processes) and `tests/net/windows.py --lan` (two whole games). Each device has a network of its own in the kernel: an address, a cable, a switch.
-     @LAN@
+    
+     | `lan.py`, 24 December 03:31, four runs at the same time, 87 s | Result: every tick of every guest equal to the host's (or to the next host's), nobody needed the world a second time |
+     | --- | --- |
+     | Ben's cable out for 5 s; Finn's too, and he comes back with another address | the world rested 5.1 and 5.5 s, then went on |
+     | Cleo, 256 kbit/s | in after 2.0 s, never more than 0.7 s of rest, 7.1 KB/s |
+     | Dan leaves and comes back; Eva is killed (`kill -9`) and starts again | in again after 0.2 s each |
+     | Gil's cable stays out | told after 3.0 s, again every 15 s, over after a minute; plugged in, joined again after 0.2 s |
+     | the host's cable out for 8 s | all three waited 8.0 to 8.1 s, same world |
+     | the host's cable stays out, others may go on | Ana led after 5.1 s, found at her own address |
+
   5. **Repair only what is wrong, first half:** @REPAIR@
 - **Numbers of 01:35 to 02:45** (each from a run on 24 December, on 4 cores, debug build; *joined copy* is a trial copy of the
   game made of everybody's newest branches: 14 real packages)

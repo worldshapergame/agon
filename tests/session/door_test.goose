@@ -17,8 +17,9 @@ var w2 = world::World { .. };     var m2 = matter::Matter { .. };   var c2 = log
 var r = rng { 5 };
 var states: u64[>..] = [];                      // of the host after each tick
 var strokes: u32 = 0;
-var got: u8[>..][8] = [[]; 8];                  // for each slot the parcels it has, one behind the other, and where each ends
-var ends: i64[>..][8] = [[]; 8];
+struct Got { slot: u8 = 0, from: i64 = 0, size: i64 = 0 }
+var got: Got[>..] = [];                         // the parcels that have arrived, for all slots, and their bytes
+var bytes: u8[>..] = [];
 let none: u64[1] = [1];
 
 fn go(ticks: i64) {                             // the host plays on; as in the game, saving gets a turn after each tick
@@ -36,8 +37,8 @@ fn read(who: core::PlayerId) -> bool {          // one part of the state arrives
     var one: u8[>..] = [];
     let what, there = session::parcel(s, who, 0, one);
     assert(there && one[0] == 1);
-    got[who.slot].append(one);
-    ends[who.slot].push(got[who.slot].len);
+    got.push(Got { slot: who.slot, from: bytes.len, size: one.len });
+    bytes.append(one);
     session::posted(s, what.id);
     return true;
 }
@@ -46,8 +47,7 @@ fn open(who: core::PlayerId) -> i64 {
     let k = who.slot;
     session::forget(s2);
     session::set_role(s2, session::Role.Guest);
-    var from = 0;
-    for end in ends[k] { assert(session::take_parcel(s2, core::PlayerId { slot: 0 }, got[k][from..end]));  from = end; }
+    for &x in got { if x.slot == k { assert(session::take_parcel(s2, core::PlayerId { slot: 0 }, bytes[x.from..x.from + x.size])); } }
     assert(s2.arrived);
     session::follow(s2, w2, m2, c2);
     assert(s2.me.slot == k && s2.tick + 1 == session::first_list(s, who));
