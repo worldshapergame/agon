@@ -245,7 +245,7 @@ var wants: core::Hash[>..] = [];      var peer = false;                   var jo
 struct Blob { hash: core::Hash, at: i64, len: i64 }
 var blobs: Blob[>..] = [];            var blob_bytes: u8[>..] = [];       var damage = 0;                 var sent: i64 = 0;
 struct Word { text: u8[..64] = "" }
-var words: Word[>..] = [];            var name: u8[..24] = "";
+var words: Word[>..] = [];            var name: u8[..24] = "";        var double_key = core::Hash { .. };
 extern fn wire_take(out: u8[>..]&) -> i32 = "wire_take";
 extern fn wire_send(kind: i32, bytes: const u8[:]) = "wire_send";
 fn numbers(v: u64) -> u8[>..] { var b: u8[>..] = []; data::raw(v, b); return b; }
@@ -298,6 +298,7 @@ TOGETHER = {
         'host_open': 'double_state = State.Hosting; session::double_role = session::Role.Host; return true;',
         'join': 'double_state = State.Joining; has_text = false; wire_send(74, ""); return true;', 'leave': 'go_away(s);',
         'set_manifest': 'text_now.clear(); text_now.append(bytes); has_text = true; if peer { wire_send(77, bytes); }',
+        'host_key': 'return double_key, has_text;',
         'manifest': 'if !has_text { return false; } out.append(text_now); return true;',
         'wanted': 'out.append(wants); wants.clear();',
         'offer': 'sent += bytes.len; print("sent a file"); var b: u8[>..] = []; data::raw(hash, b); b.append(bytes); wire_send(79, b);',
@@ -310,6 +311,7 @@ TOGETHER = {
 }
 
 
+NOT_IN_BLOCK = {'net': {'host_key': '\nfn host_key(n: const Net&) -> core::Hash, bool { return core::Hash { .. }, false; }\n'}}      # real since WS8's 0.0.16, the document does not name it yet
 REAL = ('core', 'data', 'host', 'gfx', 'mods')                     # as they are, also in a program with doubles
 
 
@@ -321,6 +323,7 @@ def sources(contracts, bodies, silent=False):
         package = file.split('/')[1]
         if package not in (*REAL, 'main'):
             text = contracts.working(package, contracts.StandIn(package, block).source())
+            text += ''.join(more for name, more in NOT_IN_BLOCK.get(package, {}).items() if f'fn {name}(' not in text)
             files[file] = with_doubles(package, text, silent, bodies) if package in bodies else text
     return files
 

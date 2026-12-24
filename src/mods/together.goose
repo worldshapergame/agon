@@ -281,6 +281,7 @@ var said_ready: u8[..16] = "";    var said_on: u8[..16] = "";     var said_net =
 var switch_now = false;           var said_yes = false;           // said_yes: the player waits, so the page tells how far it is
 struct Agreed { hash: u8[..64] = "", engine: bool = false }
 var agreed: Agreed[>..] = [];                                     // mods with graphics or engine code that the player said yes to: exactly these files
+var asked_by: u8[..64] = "";      var trust_on = false;           // the key of the host whose mods the page asks about, and its switch "Always trust"
 var visit_wrong: u8[..200] = "";                                  // why it did not work
 var visit_chosen: Chosen[>..] = [];                               // the player's own settings for mods of the host, for this visit
 
@@ -318,8 +319,12 @@ fn look_at_set(all: Reach&) {
     if !read_set(coming, text) { give_up(all, t(all, "set_damaged", "The list of mods from this world cannot be read.")); return; }
     if coming.id == before && stage != Stage.Nothing { return; }  // only its world hash is new
     if visiting && coming.id == used.id { used.world = coming.world; stage = Stage.Used; return; }
-    said_yes = false;
-    stage = if has_question() { Stage.Asking } else { Stage.Fetching };
+    asked_by = key_of_host(all);
+    trust_on = false;
+    let trusted = is_trusted(asked_by);
+    let asks = has_question(trusted);
+    said_yes = !asks && !visiting && trusted;                     // nobody was asked, but there may be a lot to fetch: the page shows it
+    stage = if asks { Stage.Asking } else { Stage.Fetching };
 }
 // The mods of a host are on already, and its world is not here yet: the player's own world is still open, and world code of others must not touch it.
 fn on_the_way(all: Reach&) -> bool { return visiting && session::role(all.s) != session::Role.Guest && net::status(all.n).state != net::State.Hosting; }
@@ -331,9 +336,31 @@ fn is_warned(i: const Item&) -> bool {                            // graphics an
     for &a in agreed { if a.hash == i.hash { return false; } }
     return !runs_here(i);
 }
-fn has_question() -> bool {                                       // before the first visit: when anything is new. Later: only when it may do more than before
-    for &i in coming.items { if is_warned(i) || (!visiting && !is_here(i)) { return true; } }
+fn has_question(trusted: bool) -> bool {                          // before the first visit: when anything is new. Later: only when it may do more than before
+    for &i in coming.items { if is_warned(i) || (!visiting && !trusted && !is_here(i)) { return true; } }
     return false;
+}
+// "Always trust mods from this host". A name is easy to copy, so a host is known by its key: only it has the secret half (net::host_key).
+fn key_of_host(all: Reach&) -> u8[..64] {                         // "" when nobody can say for certain who it is
+    var text: u8[..64] = "";
+    let key, known = net::host_key(all.n);
+    let nobody = core::Hash { .. };
+    if known && hex(key) != hex(nobody) { data::say(text, hex(key)); }
+    return text;
+}
+fn is_trusted(key: const u8[:]) -> bool { for &h in book.trusted { if key.len == 64 && h.key == key { return true; } } return false; }
+fn trust(key: const u8[:], name: const u8[:]) {
+    if key.len != 64 || is_trusted(key) { return; }
+    var h = Trusted { .. };
+    data::say(h.key, key);
+    data::say(h.name, name);
+    book.trusted.push(h);
+    write_book();
+}
+fn trust_no_more(key: const u8[:]) {
+    var i = 0;
+    while i < book.trusted.len { if book.trusted[i].key == key { book.trusted.remove_at(i); } else { i += 1; } }
+    write_book();
 }
 fn twin_of(i: const Item&) -> i32 { for k in installed.len { if installed[k].id == i.id && hash_of_mod(k as! i32) == i.hash { return k as! i32; } } return -1; }
 fn is_here(i: const Item&) -> bool { return i.here || twin_of(i) >= 0; }                 // perhaps as an example, or as an own mod
@@ -689,6 +716,10 @@ fn rows_visit(all: Reach&) {                                      // docs/MULTIP
             if i.shaders { say_text(with(t(all, "warn_shaders", "{1} uses its own graphics code."), i.name)); }
         }
         say_text(t(all, "visit_home", "Your own mods come back when you leave."));
+        if !visiting && asked_by.len > 0 && !is_trusted(asked_by) {
+            put_toggle(Act.Trust, with(t(all, "visit_trust", "Always trust mods from {1}"), if coming.host.len > 0 { coming.host[..] } else { "?" }), trust_on);
+            if trust_on { say_text(t(all, "visit_trust_but", "Mods with graphics code of their own, or that change the engine, still ask.")); }
+        }
     }
     let end = widgets.len;
     let yes: u8[>..] = if visiting { t(all, "visit_stay", "Go on") } else { t(all, "visit_join", "Join") };
@@ -700,6 +731,7 @@ fn rows_visit(all: Reach&) {                                      // docs/MULTIP
 fn answer_visit(all: Reach&, yes: bool) {
     if !yes { stage = Stage.Nothing; clear_set(coming); net::refuse(all.n); return; }
     for &i in coming.items { if is_warned(i) { agreed.push(Agreed { hash: i.hash, engine: i.patches }); } }
+    if trust_on && key_of_host(all) == asked_by { trust(asked_by, if coming.host.len > 0 { coming.host[..] } else { "?" }); }
     said_yes = true;
     stage = Stage.Fetching;
 }

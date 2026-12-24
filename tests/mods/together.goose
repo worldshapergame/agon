@@ -76,6 +76,8 @@ export "together_step" fn step() -> i32 {
         if word == "told" { let x = mods::told_id; print("told ", x); }                               // the set that the world itself named last
         if word == "leave" { net::leave(n, s); }
         if word == "hand" { var all_of: u8[>..] = []; net::wire_send(72, all_of); }                  // the guest takes over
+        if word == "key" { let h, _ = mods::unhex(rest); net::double_key = h; }                      // who the host is, for certain; without one nobody can say
+        if word == "go" { if rest == "packs" { mods::go(mods::View.Packs); } }
         if word == "damage" { let v, _ = parse_int(rest); net::damage = v; }
         if word == "open" { open = rest == "yes"; if open { mods::go(mods::View.Mods); } }
         if word == "look" { mods::show_mod(rest); }

@@ -374,7 +374,41 @@ kept
     return 'a world remembers its pack, asks once, and only when mods of it are off'
 
 
-ALL = [visit, takes_over, harm, remembers]
+def trusts():
+    """"Always trust mods from this host": only for this very host, only for mods without graphics and engine code, and it can be taken back."""
+    def mod(name, brings=''):
+        return "{ 'id': 'eve.%s', 'version': '1.0.0', 'hash': 'b2:%s', 'bytes': 10, 'name': '%s', 'author': 'Eve', 'brings': '%s' }" % (name, name.encode().hex().ljust(64, '0'), name, brings)
+    fake = lambda *mods: "fake { 'name': 'Eve', 'mods': [" + ', '.join(mods) + "], 'choices': {} }\n"
+    eve, twin = 'ab' * 32, 'cd' * 32
+    away = 'leave\nframe 3\n'
+    script = (f'say == nobody\n{fake(mod("one", "code"))}until shown The world of Eve\npage\npress Not now\nframe 3\n'          # nobody can say who the host is
+              f'key {eve}\nsay == no\n{fake(mod("one", "code"), mod("two"))}until shown The world of Eve\npress Always trust mods from Eve\nframe 2\npage\npress Not now\nframe 3\n'      # ticked, but then no
+              f'say == yes\n{fake(mod("one", "code"))}until shown The world of Eve\npage\npress Always trust mods from Eve\nframe 2\npress Join\nuntil shown Fetching mods\n{away}'
+              f'say == trusted\n{fake(mod("three", "code"))}until shown Fetching mods\npage\n{away}'
+              f'say == warned\n{fake(mod("four", "code shaders"))}until shown The world of Eve\npage\n{away}{fake(mod("five", "patches"))}until shown The world of Eve\npage\n{away}'
+              f'key {twin}\nsay == twin\n{fake(mod("six", "code"))}until shown The world of Eve\npage\n{away}frame 60\nfile mods.json\n')
+    box, program = begin('trust', 'Ben', script, {})
+    first, _, wrong = end('trust', 'Ben', box, program)
+    assert not wrong, wrong
+    script = (f'key {eve}\nsay == again\n{fake(mod("seven", "code"))}until shown Fetching mods\npage\n{away}'
+              f'open yes\ngo packs\nframe 3\npage\npress Stop trusting the mods of Eve\nframe 3\nsay == back\npage\nopen no\n{fake(mod("eight", "code"))}until shown The world of Eve\npage\n{away}frame 60\nfile mods.json\n')
+    box, program = begin('trust', 'Ben', script, {}, keep=True)
+    second, _, wrong = end('trust', 'Ben', box, program)
+    assert not wrong, wrong
+    at = {mark: '\n'.join(after(said, f'== {mark}')) for said, marks in ((first, ('nobody', 'no', 'yes', 'trusted', 'warned', 'twin')), (second, ('again', 'back'))) for mark in marks}
+    tick, still = '  | toggle Always trust mods from Eve', 'still ask.'
+    assert tick not in at['nobody'], 'a name alone is easy to copy'
+    assert f'{tick} (on)' in at['no'] and still in at['no'] and tick in at['yes'] and f'{tick} (on)' not in at['yes'], at['yes']
+    assert 'The world of' not in at['trusted'] and 'Fetching mods. Still missing: 1' in at['trusted'] and 'fetches a file' in at['trusted'], at['trusted']
+    assert 'four uses its own graphics code.' in at['warned'] and 'five changes the engine.' in at['warned'] and tick not in at['warned'] and 'fetches a file' not in at['warned'], at['warned']
+    assert tick in at['twin'] and 'fetches a file' not in at['twin'], 'another host with the same name'
+    assert eve in at['twin'] and twin not in at['twin'], at['twin']
+    assert 'The world of' not in at['again'].split('button Stop trusting')[0] and 'fetches a file' in at['again'], at['again']
+    assert 'you are asked about new mods again' in at['back'] and 'button Stop trusting' not in at['back'] and tick in at['back'] and eve not in at['back'], at['back']
+    return 'a trusted host is not asked about again: only this very host, never for graphics or engine code, also after a restart, and it can be taken back'
+
+
+ALL = [visit, takes_over, harm, remembers, trusts]
 
 if __name__ == '__main__':
     try:

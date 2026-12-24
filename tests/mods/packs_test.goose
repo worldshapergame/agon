@@ -327,13 +327,15 @@ fn files_and_notes() {
     assert(mods::labels_of("ana.tea") == "my-tests favourite");
     mods::label("ana.tea", "my tests", false);
     mods::book.chips.push(mods::Chip { name: "Hot \"ones\"", words: "tag:heat is:on" });
-    let host_name: u8[..32] = "Philipi";
-    mods::book.trusted.push(host_name);
+    let key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    mods::trust(key, "Philipi");
+    mods::trust(key, "somebody else");                             // the same key: the same host
+    mods::trust("0123", "no key");
     mods::write_book();
     let used = mods::used_at("ana.tea");
     let before = read("mods.json");
     mods::first_look();
-    assert(mods::labels_of("ana.tea") == "favourite" && mods::book.chips.len == 1 && mods::book.chips[0].name == "Hot \"ones\"" && mods::book.trusted[0] == "Philipi" && mods::used_at("ana.tea") == used);
+    assert(mods::labels_of("ana.tea") == "favourite" && mods::book.chips.len == 1 && mods::book.chips[0].name == "Hot \"ones\"" && mods::book.trusted.len == 1 && mods::book.trusted[0].name == "Philipi" && mods::is_trusted(key) && mods::used_at("ana.tea") == used);
     mods::write_book();
     assert(read("mods.json") == before);
     put("mods.json", "{ 'pack': 'gone'");                         // damaged: the game starts with My mods

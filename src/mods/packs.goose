@@ -343,7 +343,8 @@ fn take_pack(text: const u8[:]) -> u8[..64] {
 
 struct Note { id: u8[..48] = "", labels: u8[..120] = "", used: i64 = 0 }                      // labels with spaces between; used: when it was turned on last
 struct Chip { name: u8[..32] = "", words: u8[..120] = "" }                                    // a saved search
-root struct Book { pack: u8[..64] = "", notes: Note[>..] = [], chips: Chip[>..] = [], trusted: u8[..32][>..] = [] }                // trusted: hosts whose code needs no question
+struct Trusted { key: u8[..64] = "", name: u8[..32] = "" }                                    // a host whose mods need no question. The key tells who it is, the name is only for the player
+root struct Book { pack: u8[..64] = "", notes: Note[>..] = [], chips: Chip[>..] = [], trusted: Trusted[>..] = [] }
 var book = Book { .. };
 
 fn read_book() {
@@ -371,7 +372,13 @@ fn read_book() {
         data::say(c.words, data::text_of(d, data::member(d, m, "search")));
         book.chips.push(c);
     };
-    data::each(d, data::member(d, root, "trusted")) { m => var t: u8[..32] = []; data::say(t, data::text_of(d, m)); book.trusted.push(t); };
+    data::each(d, data::member(d, root, "trusted")) { m =>
+        var h = Trusted { .. };
+        data::say(h.key, data::text_of(d, data::member(d, m, "key")));
+        data::say(h.name, data::text_of(d, data::member(d, m, "name")));
+        let _, whole = unhex(h.key);
+        if whole { book.trusted.push(h); }
+    };
 }
 fn write_book() {
     var t: u8[>..] = [];
@@ -385,8 +392,8 @@ fn write_book() {
     data::js(t, "\n  },\n  'filters': [");
     for i in book.chips.len { data::js(t, str(if i > 0 { "," } else { "" }, "\n    { 'name': ", quote(book.chips[i].name), ", 'search': ")); format(t, quote(book.chips[i].words), " }"); }
     data::js(t, "\n  ],\n  'trusted': [");
-    for i in book.trusted.len { format(t, if i > 0 { ", " } else { "" }, quote(book.trusted[i])); }
-    t.append("]\n}\n");
+    for i in book.trusted.len { data::js(t, str(if i > 0 { "," } else { "" }, "\n    { 'key': '", book.trusted[i].key, "', 'name': ", quote(book.trusted[i].name), " }")); }
+    data::js(t, "\n  ]\n}\n");
     host::storage_write_later("mods.json", t);
 }
 fn note_of(id: const u8[:]) -> i64 {                              // makes one when there is none

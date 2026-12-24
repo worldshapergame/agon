@@ -33,7 +33,7 @@ enum Act {
     Nothing, Go, Back, Typed, NextSort, Word, KeepSearch, UseChip, DropChip, Switch, OpenMod, Select, SelectMany, Import,
     ManyOn, ManyOff, ManyLabel, ManyShare, ManyDelete, ShareMod, ShareNow, CopyMod, AddLabel, DropLabel, PutInto, UseVersion, DeleteMod, Setting, Choose, Restart,
     OpenPack, UsePack, NewPack, PastePack, SharePack, SharePackText, DeletePack, TakeOut, Update, UndoUpdate, Pick, Earlier, Later, SortForMe,
-    Prefer, PreferOriginal, PreferLater, BringBack, NewMod, Yes, No, Take, TakeAndUse, AfterStart, VisitYes, VisitNo, VisitOver, KeepMod, WorldPack,
+    Prefer, PreferOriginal, PreferLater, BringBack, NewMod, Yes, No, Take, TakeAndUse, AfterStart, VisitYes, VisitNo, VisitOver, Trust, TrustNoMore, KeepMod, WorldPack,
 }
 struct Widget {
     look: Look = Look.Label, act: Act = Act.Nothing, to: View = View.Mods, text: u8[..240] = "", arg: u8[..160] = "", n: i64 = 0,
@@ -776,6 +776,7 @@ fn rows_packs(all: Reach&) {
     put_button(Act.NewPack, t(all, "pack_from_now", "Make it from what is on now"), "", 1);
     put_button(Act.NewPack, t(all, "pack_empty", "Make it empty"), "", 0);
     put_button(Act.PastePack, t(all, "paste_pack", "Take a pack from the clipboard"));
+    for &h in book.trusted { put_button(Act.TrustNoMore, with(t(all, "trust_no_more", "Stop trusting the mods of {1}"), h.name), h.key); }
     let end = widgets.len;
     put_way(View.Mods, t(all, "mods", "Mods"));
     put_way(View.Make, t(all, "make_new", "Make a mod"));
@@ -947,6 +948,8 @@ fn perform(all: Reach&, w: const Widget&) {
         VisitYes => { answer_visit(all, true); },
         VisitNo => { answer_visit(all, false); },
         VisitOver => { visit_wrong.clear(); },
+        Trust => { trust_on = w.on; },
+        TrustNoMore => { for &h in book.trusted { if h.key == w.arg { tell_text(with(t(all, "trust_ended", "The next time you visit {1}, you are asked about new mods again."), h.name)); } } trust_no_more(w.arg); },
         WorldPack => { answer_world(all, w.n == 1); },
         KeepMod => { let at = shown_mod(w.arg); if at >= 0 && keep_guest(at) { tell_text(with(t(all, "visit_kept", "{1} stays on this device."), name_of(w.arg))); } },
         Go => { go(w.to); },
