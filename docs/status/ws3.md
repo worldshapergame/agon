@@ -160,7 +160,7 @@ Nobody here has a real phone, and ten APKs by hand would take the phone's owner 
 
 ### For the owner of the phone: a few taps, then wait
 
-The file: [`artifacts/Agon-v0.0.27-SEARCH-not-the-base-ws3.apk`](https://github.com/worldshapergame/agon/raw/freebuff/9ccea6b51ed630d667724fb5/artifacts/Agon-v0.0.27-SEARCH-not-the-base-ws3.apk), 9,875,324 bytes,
+The file: [`Agon-v0.0.27-SEARCH-not-the-base-ws3.apk`](https://github.com/worldshapergame/agon/raw/eb9beeb495d17214ed1917a3201f93a117da72fd/artifacts/Agon-v0.0.27-SEARCH-not-the-base-ws3.apk) (out of the branch since v0.0.29 landed, still to be had at this link), 9,875,324 bytes,
 sha256 `459509068d9f6088048e46b2f0e2e9bcfad35b862c8f0ab388dac26baa14b0ba`. It is only for this search, never for the base. In it: v0.0.27, WS6 `bf2d5fb`, WS4 `cc8ef49`, WS3 `7e21b8f`, and [`ws3-search.patch`](ws3-search.patch) (in the patch is one more small change, only for pretended crashes on a PC).
 
 1. Delete the old Agon from the phone (its worlds go with it). Then open the link, allow the browser to install apps, tap *Install*.

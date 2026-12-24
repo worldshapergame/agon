@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Draws one scene with the game's own renderer, without a window, and makes a picture to look at. Owner: WS6.
 
-    python3 tests/render/picture.py <scene> <width> <height> <frames> [--exposure <per cd/m2>] [--out <name>] [walk] [moves] [last <n>]
+    python3 tests/render/picture.py <scene> <width> <height> <frames> [--exposure <per cd/m2>] [--out <name>] [walk] [moves] [day <tick> <ticks a frame>] [last <n>] [count]
 
 <scene> is a file of tests/render/golden/ without its ending. Writes build/pictures/<name>.pfm (the light, for
 tests/render/truth/compare.py) and .png (the screen). Needs what scripts/test.py needs, and nothing else.

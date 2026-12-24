@@ -50,5 +50,6 @@ fn load(r: render::Renderer&, path: const u8[:]) -> core::View {
     r.looks_changed = true;
     r.stand_in_changed = true;
     r.air_made = false;
+    r.follows_day = false;
     return view;
 }

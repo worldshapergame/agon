@@ -59,9 +59,34 @@ fn main() {
         near("face by curves", render::clear_back(row[0], render::straight_of(row[1])), row[3], 1.0e-6);
     }
     for row in specter::INSIDE { near("face from inside", render::dielectric(row[0], 1.0 / row[1]), row[2], 1.0e-6); }
-    for row in specter::THROUGH { for v, i in render::WATER.takes { near("through water", exp(-v * row[0]), row[1 + i], 1.0e-6); } }
+    // (Water is not Specter's: its measurement takes too much blue. These are red, green and blue of daylight behind so many metres by all 71 numbers
+    // of Pope and Fry, 1997: tests/render/study/water.py)
+    for row in [[1.0, 0.7370, 0.9545, 0.9998], [3.0, 0.3849, 0.8653, 0.9960], [8.0, 0.0116, 0.6704, 0.9753]] {
+        var left: render::Bands = [0.0; 8];
+        for v, i in render::WATER.takes { left[i] = exp(-v * row[0] as f32); }
+        let c = render::color_of(left);
+        near("red through water", c.x, row[1], 0.01); near("green through water", c.y, row[2], 0.01); near("blue through water", c.z, row[3], 0.01);
+    }
     for row in specter::PARTED { for i in 0..8 { near("index", render::parted(row[0], 1.0, i), row[1 + i], 1.0e-5); } }
     done("clear things");
+    // Where the sun stands: seconds from noon to noon, time of day at the start, tick; then what matter::sun_way of WS4 gave for these on 2026-12-24
+    for row in [
+        [1200.0, 0.35, 0.0, 0.8090169943749475, 0.509036960455127, 0.29389262614623657],
+        [1200.0, 0.35, 1.0, 0.8089656973547685, 0.5090980999546991, 0.2939279250527726],
+        [1200.0, 0.35, 7000.0, 0.3255681544571569, 0.8188431062190855, 0.4727592877996585],
+        [1200.0, 0.35, 30000.0, -0.9945218953682734, -0.09052430460833609, -0.05226423163382654],
+        [1200.0, 0.35, 123457.0, 0.39530504031022073, -0.7954875510207566, -0.45927495171883015],
+        [1200.0, 0.9, 0.0, -0.5877852522924732, -0.7006292692220366, -0.4045084971874738],
+        [1200.0, 0.9, 30000.0, 0.913545457642601, 0.3522442655536469, 0.20336832153790013],
+        [600.0, 0.0, 7000.0, 0.9396926207859084, -0.2961981327260238, -0.17101007166283438],
+        [600.0, 0.0, 123457.0, 0.4294080598373299, 0.7821167039579547, 0.45155528956782814],
+        [0.0, 0.5, 0.0, 6.123233995736766e-17, 0.8660254037844386, 0.5000000000000001],
+        [0.0, 0.5, 7000.0, 6.123233995736766e-17, 0.8660254037844386, 0.5000000000000001],
+    ] {
+        let way = render::sun_of_day(row[0], row[1], row[2] as! i64);
+        for i in 0..3 { near("the sun of a day", way[i] as f32, row[3 + i] as f32, 1.0e-7); }
+    }
+    done("the sun of a day");
     for row in specter::GLOSS { for v, i in render::gloss_entry(row[0] as i64, row[1] as i64) { near("gloss", v, row[2 + i], 0.004); } }
     done("rough faces");
     // An eye that comes from the sun into the shade, then into a dark room

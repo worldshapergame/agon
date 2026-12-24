@@ -4,6 +4,12 @@
 #include <stdlib.h>
 
 enum { BLOCK_BYTES = 64 << 20 };
+// A chip with less than 1 GB gets smaller blocks: of 128 MB, three blocks of 64 with hardly anything in them would leave nothing for the picture.
+static uint64_t block_bytes(void) {
+    uint64_t heap = 0;
+    for (uint32_t i = 0; i < vk.memory.memoryHeapCount; i++) if (vk.memory.memoryHeaps[i].size > heap) heap = vk.memory.memoryHeaps[i].size;
+    return heap && heap / 16 < BLOCK_BYTES ? (heap / 16 < (4 << 20) ? 4 << 20 : heap / 16) : BLOCK_BYTES;
+}
 struct Block {
     Block *next;
     VkDeviceMemory memory;
@@ -77,6 +83,11 @@ static int find_type(uint32_t allowed, Purpose purpose) {
     return -1;
 }
 
+static bool room_for(uint64_t bytes) {                   // tests: a chip with little memory (weak_read in vk_device.c)
+    if (!vk.weak.memory) return true;
+    for (const Block *b = blocks; b; b = b->next) bytes += b->bytes;
+    return bytes <= vk.weak.memory;
+}
 bool memory_take(VkMemoryRequirements needs, Purpose purpose, Piece *out) {
     int type = find_type(needs.memoryTypeBits, purpose);
     if (type < 0) { host_logf(3, "vulkan: no memory of the right kind"); return false; }
@@ -90,12 +101,15 @@ bool memory_take(VkMemoryRequirements needs, Purpose purpose, Piece *out) {
     }
     Block *b = calloc(1, sizeof *b);
     if (!b) return false;
-    b->bytes = needs.size > BLOCK_BYTES / 2 ? needs.size : BLOCK_BYTES;
+    b->bytes = needs.size > block_bytes() / 2 ? needs.size : block_bytes();
     b->type = (uint32_t)type;
     b->purpose = purpose;
     VkMemoryAllocateInfo info = { .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .allocationSize = b->bytes, .memoryTypeIndex = b->type };
-    VkResult r = vkAllocateMemory(vk.device, &info, NULL, &b->memory);
-    if (r < 0 && b->bytes > needs.size) { b->bytes = info.allocationSize = needs.size; r = vkAllocateMemory(vk.device, &info, NULL, &b->memory); }
+    VkResult r = room_for(b->bytes) ? vkAllocateMemory(vk.device, &info, NULL, &b->memory) : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    if (r < 0 && b->bytes > needs.size) {
+        b->bytes = info.allocationSize = needs.size;
+        r = room_for(b->bytes) ? vkAllocateMemory(vk.device, &info, NULL, &b->memory) : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    }
     if (!vk_ok(r, "taking memory")) { free(b); return false; }
     if (purpose >= FOR_WRITING && !vk_ok(vkMapMemory(vk.device, b->memory, 0, VK_WHOLE_SIZE, 0, (void **)&b->mapped), "opening memory")) {
         vkFreeMemory(vk.device, b->memory, NULL); free(b); return false;
@@ -111,7 +125,7 @@ void memory_give(Piece *p) {
     Block *b = p->block;
     ranges_give(&b->ranges, p->at, p->bytes);
     used -= p->bytes;
-    if (--b->pieces == 0 && b->bytes != BLOCK_BYTES) {   // big single things give their memory back at once
+    if (--b->pieces == 0 && b->bytes != block_bytes()) {   // big single things give their memory back at once
         Block **at = &blocks;
         while (*at != b) at = &(*at)->next;
         *at = b->next;

@@ -23,6 +23,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_source
 import fetch_toolchain
 import program
 import steps
@@ -151,6 +152,7 @@ def pack(target, abi, version, simulation):
             add(f'lib/{abi}/{name}', file.read_bytes())
         for name, file in sorted(program.packed().items()):
             add(f'assets/{name}', file.read_bytes())
+        add(check_source.INSIDE, program.mod_source(OUT / 'agonmod-source.zip').read_bytes(), zipfile.ZIP_STORED)      # THIRD_PARTY.md §4: whoever passes on this APK passes on the source, too
         add('AI_READ_FIRST.md', READ_FIRST.format(version=version, simulation=simulation).encode())
     aligned = OUT / f'aligned-{abi}.apk'
     steps.run([tool('zipalign'), '-f', '-P', '16', '4', loose, aligned], 'zipalign')
@@ -189,6 +191,10 @@ def check(apk, abi, version):
             said = steps.run([read, '-lW', file], 'reading a library')
             if any(int(a, 16) < 16384 for a in re.findall(r'^\s*LOAD\s.*?(0x[0-9a-f]+)$', said, re.M)):
                 raise steps.Failed(f'{name} does not fit phones with pages of 16 KB:\n{said}')
+    try:
+        print(check_source.check(apk))
+    except check_source.Missing as problem:
+        raise steps.Failed(f'TinyCC: {problem}')
 
 
 # ── The debug key ───────────────────────────────────────────────────────────────────────
@@ -293,8 +299,9 @@ def main():
                     target = steps.BUILD / 'Agon-try.apk'
                 else:
                     target = ROOT / f'Agon-v{version}.apk'
-                    for old in ROOT.glob('Agon-v*.apk'):
-                        if old != target:
+                    source = program.mod_source(ROOT / f'agonmod-source-v{version}.zip')          # the same file as inside
+                    for old in (*ROOT.glob('Agon-v*.apk'), *ROOT.glob('agonmod-source-v*.zip')):
+                        if old not in (target, source):
                             old.unlink()
                 if not target.exists() or target.read_bytes() != made.read_bytes():
                     shutil.copyfile(made, target)

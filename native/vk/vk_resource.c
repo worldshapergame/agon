@@ -208,8 +208,8 @@ bool resources_again(void) {
     for (uint32_t i = 1; i < things_used; i++) {
         Thing *t = &things[i];
         Handle h = { i, t->generation };
-        if (t->kind == BUFFER && !make_buffer(t)) return false;
-        if (t->kind == TEXTURE && !make_texture(t)) return false;
+        // One that finds no room any more is gone, like one that was destroyed. Its owner makes a smaller one; the game does not end for it.
+        if ((t->kind == BUFFER && !make_buffer(t)) || (t->kind == TEXTURE && !make_texture(t))) { host_logf(3, "graphics: no memory for a thing of %u kB any more", (unsigned)(t->bytes >> 10)); thing_end(h); continue; }
         if (t->kind == PIPELINE) pipeline_again(t->pipeline);
         if (!t->copy) continue;
         Bytes all = { t->copy, (int64_t)t->bytes };

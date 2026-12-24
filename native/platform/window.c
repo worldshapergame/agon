@@ -407,18 +407,19 @@ void host_poll(Out out) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) switch (e.type) {
         case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: case SDL_EVENT_TERMINATING: closing = true; break;
-        case SDL_EVENT_WILL_ENTER_BACKGROUND:
+        // A phone shows another app, and later this one again. SDL puts the events that are called so (WILL_ENTER_BACKGROUND, DID_ENTER_FOREGROUND) into no queue,
+        // only watchers get them (SDL_SendAppEvent). These two come through the queue at the same moments. (WS6)
+        case SDL_EVENT_WINDOW_MINIMIZED: case SDL_EVENT_WINDOW_HIDDEN:
+            if (!info.pc && in_front) { let_go(out); add(out, (RawEvent){ .kind = RAW_FOCUS }); }
             in_front = false;
-            let_go(out);
-            add(out, (RawEvent){ .kind = RAW_FOCUS });
             break;
-        case SDL_EVENT_DID_ENTER_FOREGROUND:
+        case SDL_EVENT_WINDOW_RESTORED: case SDL_EVENT_WINDOW_SHOWN: case SDL_EVENT_WINDOW_MAXIMIZED:
+            if (!info.pc && !in_front) {
+                surface_age++;                               // Android took the old surface away
+                add(out, (RawEvent){ .kind = RAW_FOCUS, .flags = FLAG_FOCUSED });
+            }
             in_front = true;
-            surface_age++;                               // Android took the old surface away
-            add(out, (RawEvent){ .kind = RAW_FOCUS, .flags = FLAG_FOCUSED });
             break;
-        case SDL_EVENT_WINDOW_MINIMIZED: case SDL_EVENT_WINDOW_HIDDEN: in_front = false; break;
-        case SDL_EVENT_WINDOW_RESTORED: case SDL_EVENT_WINDOW_SHOWN: case SDL_EVENT_WINDOW_MAXIMIZED: in_front = true; break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             if (info.pc) { let_go(out); add(out, (RawEvent){ .kind = RAW_FOCUS }); }
             break;
