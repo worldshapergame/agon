@@ -47,6 +47,8 @@ fn frame(p: Player&, s: session::Session&, w: const world::World&, view: core::V
         put(p.body, me.at);
         p.yaw = me.look[0] * 0.00009587379924285257;  p.pitch = me.look[1] * 0.00009587379924285257;
         p.said = false;
+        p.eye = m.eyes;
+        look_out(p, view);                                                  // in Build mode, too: else the body would go back to where the camera still is, perhaps inside of a hill
     }
     let may_fly = session::has(s, s.me, session::FLY);
     if s.visits < 16 {

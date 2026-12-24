@@ -182,6 +182,11 @@ fn ::main() {
 }
 // "Go to Ana" of the page Play together: two metres beside her, with a view of what she sees, and never behind a wall.
 fn visits() {
+    // Build mode, too: whoever is put somewhere (a new world, a visit, world code) looks from there, and does not go back to where the camera was.
+    let put = core::FinePos { cell: core::CellPos { x: 1 << 39, y: 480, z: 9 }, .. };
+    session::submit_world(s, session::Command.MovePlayer { who: core::PlayerId { slot: 0 }, to: put }, 0);
+    frames(20);
+    must(!p.playing && me().at.cell == put.cell && view.anchor.x == put.cell.x && near(view.position.y + view.anchor.y * 0.0625, 31.65, 0.01), "the camera of Build mode goes along");
     let ana = core::PlayerId { slot: 1 };
     let there = core::FinePos { cell: core::CellPos { x: -(1 << 41), y: 0, z: 5000 }, .. };
     must(!session::visit(s, ana), "nobody is there yet");
