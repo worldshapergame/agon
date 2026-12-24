@@ -91,8 +91,8 @@ export fn agon_frame_end() {
     if check::is_open() { check::frame(dt); gfx::frame_end(); hear(true); return; }
     ui::camera(u, view); player::draw(p, s, view, u);
     // Nothing of the land is calculated while nobody sees it, or while its shaders are still being made: it would be work in every picture, 69 MB, and taps lost while the first picture waits.
-    frames += 1;                                              // the page stands on the screen before anybody asks for the big shaders: a driver may do nothing else while it makes one
-    let ready = LAND && frames > 4 && world::warm() && render::warm(r) && app::in_world(g);          // (asked on the start page too: it begins to make them)
+    frames += 1;
+    let ready = LAND && made() && app::in_world(g);           // (asked on the start page too: it begins to make them)
     // Without a graphics chip the first picture of the land holds everything up for seconds. So there a page keeps what was behind it before.
     let covered = app::shown(g) != app::Page.None && render::by_processor();
     if !w.ready { world::create(w, w.style, w.seed); }        // as prepare_frame does it: whoever asks for places in the world gets an answer, also before the first picture
@@ -121,8 +121,14 @@ fn reload_all() {
 }
 // A world is open, no page lies over it, and the shaders of its picture are still being made: the first time that takes seconds on a fast phone and may
 // take minutes on a slow one. So the processor draws the land until then (src/render/early.goose), and a line says what is going on. Never a black screen.
-fn early() -> bool { return LAND && app::in_world(g) && app::shown(g) == app::Page.None && !(world::warm() && render::warm(r) && (r.frame > 0 || render::early_seen(r.early))); }
-var frames: i64 = 0;              var entered = false;              var began_at = 0.0;               var opened_at = 0.0;              var drawn: i64 = 0;                var waited = false;               var counted: i64 = -1;
+fn early() -> bool { return LAND && app::in_world(g) && app::shown(g) == app::Page.None && !(made() && (r.frame > 0 || render::early_seen(r.early))); }
+// The shaders of the first real picture are made. Nobody asks for the big ones of the world before something stands on the screen: with a chip that is the start page. A driver without a chip
+// may do nothing else while it makes one (that of the virtual phone: 3 s for each of the two), so there it is the land that the processor has drawn.
+fn made() -> bool {
+    if !asked { asked = if render::by_processor() { r.early.shows > 1 } else { frames > 4 }; }
+    return asked && world::warm() && render::warm(r);
+}
+var asked = false;                var frames: i64 = 0;              var entered = false;              var began_at = 0.0;               var opened_at = 0.0;              var drawn: i64 = 0;                var waited = false;               var counted: i64 = -1;
 fn wait_begins() { opened_at = host::now_ms();  entered = false;  drawn = 0;  counted = -1;  waited = false;  if LAND { render::early_again(r.early); } }
 fn say_wait() {
     let all = host::screen(); let made, many = render::made(r); let seconds = floor((host::now_ms() - opened_at) / 1000.0) as! i64;
