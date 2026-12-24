@@ -2,13 +2,13 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24, 13:18 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
+Updated: 2026-12-24, 13:46 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
 
 ### Tests (turn of 12:28)
 
 - **Before the lists were cut (`51b9136f`): the whole suite, `145 tests, all passed, 2517 s`,** 12:29 to 13:11, nothing left out. In it all 42 matter tests, so also the 16 that had not run before. It took long because I compiled beside it.
 - **`matter/state` completely alone,** on the final code: 58.6 s (its limit is 300). In the suite above, without a build beside it: 83 s.
-- **The final code (`062663e0`: the lists, the self-test in plain words, the new test `crowd`): the whole suite is running since 13:17.**
+- **The final code (`062663e0`: the lists, the self-test in plain words, the new test `crowd`): all 43 matter tests passed; the other packages still run (since 13:17).**
 
 ### A real phone has run it: Adreno 810 (24 December)
 
