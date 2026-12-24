@@ -87,9 +87,7 @@ class Side:
         self.tap(field)
         time.sleep(1.5)
         if self.phone:
-            self.game.device.shell(f'input text {text}')
-            time.sleep(1.5)
-            self.game.key('BACK')                                    # the keyboard covers the button (docs/status/ws8.md, repairs)
+            self.game.device.shell(f'input text {text}')             # the keyboard stays: the field and the button have to stand above it
         else:
             for _ in range(24):
                 self.game.key('BackSpace')
@@ -114,6 +112,7 @@ def visit(host, guest, address=None, stay=8):
     lines = {s.name: len(s.game.lines) for s in (host, guest)}
     if address:
         guest.types('Address', address)
+        pictures(what + '-0-typed', guest)
     tap = guest.tap('Join this address' if address else 'Join World 1')
     host.wait(lambda: host.has('Let in'), 'the question at the door', 40)
     asked = time.time() - tap

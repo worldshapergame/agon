@@ -66,7 +66,7 @@ export fn agon_screen_begin() {
     let link = net::status(n);
     let asked = app::frame(g, u, d, picture, link);  if asked != app::Wish.Stay { wish = asked; }
     if app::shown(g) == app::Page.Mods { mods::frame(); if mods::closes() { app::back(g); } }                  // its cross
-    mods::room(if app::shown(g) == app::Page.Together { core::Rect { .. } } else { app::room(g) });             // no panel of a mod covers a page
+    mods::room(if app::shown(g) == app::Page.Together { core::Rect { .. } } else { net::beside_door(n, app::room(g)) });      // no panel of a mod covers a page or a question
     if app::shown(g) == app::Page.Together { net::frame(n, s, u); }
     net::door(n, s, u);                                       // somebody wants to come in
     together();

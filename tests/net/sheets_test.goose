@@ -53,6 +53,7 @@ fn find(l: const Shown&, text: const u8[:]) -> f32, f32, bool {
     }
     return 0.0, 0.0, false;
 }
+fn low(l: const Shown&, text: const u8[:]) -> f32 { let x, y, there = find(l, text);  must(there, str("\"", text, "\" can be seen"));  return y; }
 // The page shows this person, with this below the name. `ui` writes down only the first line of a button, so the second one is asked for.
 fn person_row(l: const Shown&, n: const net::Net&, u: const ui::Ui&, s: const session::Session&, name: const u8[:], below: const u8[:]) -> bool {
     for &x in session::people(s) {
@@ -90,6 +91,15 @@ fn comes(yes: bool) {                                                   // the h
     wait_for(lh, if lh.page { "Let in Ana" } else { "Let in" }, 200);
     frames(20);
     must(sees(lg, "Cancel"), "the guest can still go back");
+    if !lh.page {                                                       // no panel of a mod may stand over the question, but beside it there is room
+        let free = net::beside_door(pair::h, host::screen());
+        for c in uh.cards { must(free.y >= c.y + c.h, "the panels of mods begin below the question"); }
+        must(free.w == 390.0 && free.h > 500.0, "and have the rest of the screen");
+        host::window.width = 1280.0;  host::window.height = 720.0;
+        let side = net::beside_door(pair::h, host::screen());
+        host::window.width = 390.0;  host::window.height = 844.0;
+        must(side.x == 0.0 && side.w > 268.0 && side.w <= 460.0 && side.h == 720.0, "in a wide window they stay at the left of it");
+    }
     tap(lh, eh, if yes { "Let in" } else { "Not now" });
 }
 
@@ -115,6 +125,18 @@ fn ::main() {
     frames(20);
     must(session::history(pair::s, pair::s.me).len == 1 && play::look(pair::w, pair::c) != empty, "the host has built a shape");
     must(sees(lh, "Open this world") && !sees(lh, "Join this address") && sees(lg, "Address"), "the first page");
+    // On a phone the keyboard takes the lower half: what somebody needs to type an address stands above it. On a computer the page stands at the bottom, as all others.
+    pair::g.sheet.typed = "192.168.1.20";
+    frames(2);
+    let field, join = low(lg, "Address"), low(lg, "Join this address");
+    must(field > 60.0 && join > field && join < 0.45 * 844.0 && low(lh, "Open this world") > 750.0, str("on a phone the field stands at ", field, " and the button at ", join));
+    host::window.pc = true;
+    frames(2);
+    must(low(lg, "Address") > 0.6 * 844.0 && low(lg, "Join this address") > low(lg, "Address"), "on a computer it stands at the bottom");
+    host::window.pc = false;
+    pair::g.sheet.typed = "";
+    frames(2);
+    must(net::beside_door(pair::h, host::screen()) == host::screen(), "nobody asks: the panels of mods have the whole screen");
     // The field for an address begins with the own network; alone that is nothing to join. A whole address behind it counts alone.
     let f .= pair::g.sheet;
     for x in [["", "", ""], ["192.168.1.", "192.168.1.", ""], ["192.168.1.", " 192.168.1.20 ", "192.168.1.20"], ["192.168.1.", "192.168.1.20:41721", "192.168.1.20:41721"],

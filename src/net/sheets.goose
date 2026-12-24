@@ -172,6 +172,18 @@ fn stand(tall: f32) -> core::Rect {
     let h = min(tall, if wide { all.h } else { max(all.h * 0.78, 300.0) });
     return core::Rect { x: if wide { all.x + all.w - w } else { all.x + (all.w - w) * 0.5 }, y: all.y + all.h - h, w: w, h: h };
 }
+// The page with the field for an address. On a phone the keyboard comes up from below and takes up to half of the screen, and nobody tells how high it is or when it is
+// there. So there this page stands at the top, always: it does not jump when a finger touches the field. In a phone held upright what the game has to say (`app::tell`) stands above it.
+fn stand_high(tall: f32, footed: bool) -> core::Rect {
+    if host::is_pc() { return if footed { above_foot(tall) } else { stand(tall) }; }
+    let all = inner();
+    let screen = host::screen();
+    let from: f32 = if screen.w > screen.h { 0.0 } else { 52.0 };
+    var r = stand(tall);
+    r.y = all.y + from;
+    r.h = min(tall, all.h - from - (if footed { ROW } else { 0.0 }));
+    return r;
+}
 // One button below the page, always at the same place under the thumb. Blue is only the next step; the way back and the end of something are quiet. `ui` paints the
 // last button of a page blue, or the first one of a card without a title, but never one in a list.
 fn above_foot(tall: f32) -> core::Rect { let r = stand(tall + ROW);  return core::Rect { x: r.x, y: r.y, w: r.w, h: r.h - ROW }; }
@@ -321,7 +333,7 @@ fn outside(n: Net&, s: session::Session&, u: ui::Ui&) {
     let typed = whole_address(p);
     let none = ui::tr(u, "Looking for open worlds in the same Wi-Fi. They show up here by themselves.");
     let tall = TITLE + (if wrong { lines_of(n.problem) + 4.0 } else { 0.0 }) + (if one > 0 { ROW } else { lines_of(none) + 4.0 }) + FIELD + (if typed.len > 0 { ROW } else { 0.0 }) + more * ROW + END;
-    let stays = ui::card(u, if can { above_foot(tall) } else { stand(tall) }, ui::tr(u, "Play together"));
+    let stays = ui::card(u, stand_high(tall, can), ui::tr(u, "Play together"));
     if wrong { ui::label(u, ui::tr(u, n.problem)); }
     var go: i64 = -1;
     if one == 0 { ui::label(u, none); } else if ui::button(u, n.rows[0].text) { go = 0; }
@@ -555,17 +567,34 @@ fn as_guest(n: Net&, s: session::Session&, u: ui::Ui&) {
 // ── At the door ─────────────────────────────────────────────────────────────────────────
 
 // In every frame, also while no page is open: somebody wants to come in, and the host wants to be asked. The page itself shows it, too.
-fn door(n: Net&, s: session::Session&, u: ui::Ui&) {
-    if !n.hosting || (n.sheet.drawn == n.polls && n.sheet.person < 0) { return; }
-    var asks: Question[>..] = [];
+fn asked(n: Net&, asks: Question[>..]&) -> bool {                               // the question has to stand there now
+    if !n.hosting || (n.sheet.drawn == n.polls && n.sheet.person < 0) { return false; }
     questions(n, asks);
-    if asks.len == 0 { return; }
-    let x .= asks[0];
+    return asks.len > 0;
+}
+fn door_place() -> core::Rect {
     let all = inner();
     let w = min(360.0, all.w);
+    return core::Rect { x: all.x + (all.w - w) * 0.5, y: all.y, w: w, h: TITLE + LINE + 4.0 + 2.0 * ROW + END };
+}
+// What is left of a part of the screen beside the question: the root program gives it to the panels of mods. They came over it, and a tap on Let in pressed the button of a mod.
+fn beside_door(n: Net&, free: core::Rect) -> core::Rect {
+    var asks: Question[>..] = [];
+    if !asked(n, asks) { return free; }
+    let d = door_place();
+    let low = free.y + free.h;
+    let below = max(free.y, d.y + d.h + 8.0);
+    let left = min(free.x + free.w, d.x - 8.0);
+    if left - free.x >= 280.0 { return core::Rect { x: free.x, y: free.y, w: left - free.x, h: free.h }; }       // a panel is 260 points wide and begins at the left: it can stay where it is
+    return core::Rect { x: free.x, y: below, w: free.w, h: max(low - below, 0.0) };
+}
+fn door(n: Net&, s: session::Session&, u: ui::Ui&) {
+    var asks: Question[>..] = [];
+    if !asked(n, asks) { return; }
+    let x .= asks[0];
     var title: u8[>..] = [];
     format(title, if x.name.len > 0 { x.name[..] } else { ui::tr(u, "Somebody") }, " ", ui::tr(u, "wants to join"));
-    let open = ui::card(u, core::Rect { x: all.x + (all.w - w) * 0.5, y: all.y, w: w, h: TITLE + LINE + 4.0 + 2.0 * ROW + END }, title);
+    let open = ui::card(u, door_place(), title);
     var t: u8[>..] = [];
     format(t, ui::tr(u, "Both screens show"), " ", number_of(x.picture));
     ui::label(u, t);

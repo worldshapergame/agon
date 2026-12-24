@@ -282,7 +282,8 @@ def visit(host, guest):
     """The guest joins the host's world, both carve. Leaves both in it, on the page of the world."""
     into_world(host)
     host.page('Play together', 'Open this world')
-    host.wait(lambda: host.has('Stop sharing'), 'an open world')     # stays on this page: in the world the card of the mod lies over the question
+    host.wait(lambda: host.has('Stop sharing'), 'an open world')
+    into_world(host)                                                 # the question comes there, and the card of the mod makes room for it
     into_world(guest)
     guest.page('Play together')
     begun = time.time()
@@ -294,6 +295,7 @@ def visit(host, guest):
     host.wait(lambda: host.has('Let in'), 'the question at the door', 30)
     asked = time.time() - begun
     host.picture(f'{guest.name}-2-door')
+    assert not host.has('Carve a hole'), 'the card of the mod lies over the question'
     begun = finger(host, 'Let in')
     question = 0.0
     while not free(guest):
@@ -306,7 +308,7 @@ def visit(host, guest):
         time.sleep(0.02)
     print(f'{guest.name} joins {host.name}: finds the world after {found:.1f} s, the host is asked after {asked * 1000:.0f} ms, in the world {time.time() - begun - question:.2f} s after "Let in"'
           + (f' (without the {question:.1f} s in which the question about mods was answered)' if question else ', no question about mods'), flush=True)
-    into_world(host)
+    host.wait(lambda: free(host), 'the card of the mod, back again after the answer', 5)
     before = sees(host)
     assert before == (0, 0), f'nothing is carved yet: {before}'
     since = {p.name: len(p.game.lines) for p in (host, guest)}

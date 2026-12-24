@@ -10,7 +10,7 @@
  fn person(s: const Session&, who: core::PlayerId) -> const Person? {
 --- a/src/session/session.goose
 +++ b/src/session/session.goose
-@@ -369,6 +369,14 @@
+@@ -380,6 +380,14 @@
  var late = matter::Late { .. };                                                 // only filled and emptied inside open_tick
  var acts = matter::Acts { .. };                                                 // only inside run_tick
  
@@ -25,7 +25,7 @@
  // Guest: the host's mods have changed, and this device has not read the new data yet. No tick runs with other data than at the host. The host itself
  // never waits, else everybody would stand still: it orders UseMods only when it has the data.
  fn waits_for_data(s: const Session&) -> bool { return s.no_data && s.role == Role.Guest; }
-@@ -493,6 +501,7 @@
+@@ -504,6 +512,7 @@
              if !there || !held.loose { seat.holds = false;  continue; }
              acts.joints.push(solid::Joint { b: seat.piece, kind: solid::JointKind.Hand, at: seat.to, to: seat.grip, force: s.rules[STRENGTH] as! i32, .. });
          }
@@ -35,7 +35,7 @@
      }
 --- a/tests/session/toy/matter/matter.goose
 +++ b/tests/session/toy/matter/matter.goose
-@@ -36,18 +36,21 @@
+@@ -36,7 +36,9 @@
  struct Result { tick: i64 = 0, kind: u8 = 0, id: u32 = 0, at: core::FinePos = core::FinePos { .. }, value: i64 = 0 }     // 0 reading, 1 brick, 2 event, 3 moved, 4 broken, 5 bent
  struct Sum { tick: i64 = -1, value: u64 = 0 }
  
@@ -45,6 +45,7 @@
      awake: i32 = 0, recipes: MaterialRecipe[>..] = [], grains: Grain[>..<] = [], results: Result[>..<] = [], sums: Sum[16] = [Sum { .. }; 16],
      budget: i32 = 0, calls: i64 = 0, asked: i64 = 0, shot: u8[>..] = [], steps: i64 = 0,
  }
+@@ -44,11 +46,12 @@
  var slow = 0;                                                       // every so many calls the answer is still on its way
  
  fn create(m: Matter&, most_awake: i32) {
