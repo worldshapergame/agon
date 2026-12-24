@@ -23,10 +23,11 @@ fn main() {
     }
     let quick, a = side_after(1.0, 1000);
     let middle, b = side_after(6.0, 1000);
-    let slow, c = side_after(40.0, 1000);
-    let edge, e = side_after(4.7, 20000);
-    print("pixels along the short side: ", quick, " (", a, " changes), ", middle, " (", b, "), ", slow, " (", c, "), ", edge, " (", e, ")\n");
-    assert(quick == 1080 && middle == 900 && slow == 540 && a == 1 && b == 0 && c == 2 && e < 20);
+    let slow, c = side_after(39.0, 60);
+    let slowest, f = side_after(200.0, 20);
+    let edge, e = side_after(5.1, 20000);
+    print("pixels along the short side: ", quick, " (", a, " changes), ", middle, " (", b, "), ", slow, " (", c, "), ", slowest, " (", f, "), ", edge, " (", e, ")\n");
+    assert(quick == 1080 && a == 2 && middle == 720 && b == 0 && slow == 540 && c == 1 && slowest == 432 && f == 1 && e < 20);          // a slow chip has its size after one step and a few pictures
 
     gfx::headless_width = WIDE as! u32;
     gfx::headless_height = HIGH as! u32;
@@ -48,6 +49,7 @@ fn main() {
     let view = setting::view_of(at, camera, 1600);
     let m = matter::Matter { .. };
     let circuit = logic::Circuit { .. };
+    r.plain.skip = 1000;                                                            // for now it keeps its size
     var chip: u8[>..] = [];   var took = render::Stats { .. };
     for i in 0..30 {
         gfx::frame_begin();
@@ -60,7 +62,7 @@ fn main() {
     print("the plain picture: ", r.outer[0], " x ", r.outer[1], ", ", round(took.gpu_ms * 10.0) / 10.0, " ms on this driver\n");
     // This driver is slow, so the next size is a smaller one. It changes between two pictures, and the land looks the same
     var smaller: u8[>..] = [];
-    r.plain.side = 1;  r.plain.skip = 0;  r.plain.count = render::PLAIN_COUNTS - 1;  r.plain.sum = 100.0 * r.plain.count;
+    r.plain.skip = 0;  r.plain.count = render::PLAIN_COUNTS - 1;  r.plain.sum = 25.0 * r.plain.count;  r.care.took = 25.0;
     assert(r.outer == [WIDE, HIGH]);
     for i in 0..4 {
         gfx::frame_begin();
@@ -70,7 +72,7 @@ fn main() {
         gfx::frame_end();
         if i == 3 { assert(gfx::read(shot, smaller, true)); }
     }
-    assert(r.outer[0] == 540 && r.outer[1] == 900 && r.plain.side == 0);
+    assert(r.outer[0] == 540 && r.outer[1] == 900 && r.plain.side == 1);
     var change: f64 = 0.0;
     for v, i in smaller { change += abs(v as f64 - chip[i]) / chip.len; }
     print("one size smaller: ", round(change * 100.0) / 100.0, " of 255 apart\n");

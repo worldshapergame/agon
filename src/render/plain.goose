@@ -19,15 +19,37 @@ import .spectral;
 import .weak;
 namespace render;
 
-let PLAIN_SIDES: i32[] = [540, 720, 900, 1080];                 // pixels along the short side: never coarser than the first
-let PLAIN_SLOW: f32 = 18.0;                                     // milliseconds of the chip for a picture: more than this, and the next is smaller
-let PLAIN_COUNTS: i64 = 40;                                     // so many pictures are looked at before it changes
+let PLAIN_SIDES: i32[] = [432, 540, 640, 720, 900, 1080];       // pixels along the short side
+let PLAIN_COUNTS: i64 = 40;                                     // so many pictures are looked at before the size changes, or fewer slow ones: 0.5 s of the chip's work
 struct Plain {
     on: bool = false,
     other: bool = false,                                       // from the next picture on it has another size
-    side: i64 = 2,                                             // which of PLAIN_SIDES
+    side: i64 = 3,                                             // which of PLAIN_SIDES
     skip: i64 = 8, sum: f32 = 0.0, count: i64 = 0,             // so many pictures are not counted, those of the size before; the others
     down: i64 = -1, calm: i64 = 0,                             // this size was too much before; so many rounds of pictures ago
+}
+// So many milliseconds of the chip may a picture of this size take. Up to 540 a sharper picture is worth more than a quicker one
+fn plain_most(side: i64) -> f32 { return if PLAIN_SIDES[side] > 540 { 18.0 } else { 40.0 }; }
+// Its time in another size, if it is `ms` in this one: so many rays more or fewer
+fn plain_time(ms: f32, side: i64, other: i64) -> f32 { let k = PLAIN_SIDES[other] as f32 / PLAIN_SIDES[side];  return ms * k * k; }
+
+// `ms`: what the chip needed for a picture. True: the pictures get another size from now on
+fn plain_fit(p: Plain&, ms: f32) -> bool {
+    if ms <= 0.0 { return false; }
+    if p.skip > 0 { p.skip -= 1;  return false; }
+    p.sum += ms;  p.count += 1;
+    if p.count < PLAIN_COUNTS && (p.count < 6 || p.sum < 500.0) { return false; }
+    let mean = p.sum / p.count;
+    p.sum = 0.0;  p.count = 0;  p.calm += 1;
+    let was = p.side;
+    if mean > plain_most(p.side) {                              // at once to the size that fits
+        p.down = p.side;  p.calm = 0;
+        while p.side > 0 { p.side -= 1;  if plain_time(mean, was, p.side) <= plain_most(p.side) { break; } }
+    }
+    else if p.side < PLAIN_SIDES.len - 1 && plain_time(mean, was, was + 1) < 0.8 * plain_most(was + 1) && (p.down != was + 1 || p.calm > 30) { p.side += 1; }          // (what was too much is tried again only after a long while)
+    if p.side == was { return false; }
+    p.skip = 5;
+    return true;
 }
 struct PlainLight { sun: f32[4], sky: f32[4], ground: f32[4], zenith: f32[4], horizon: f32[4] }
 

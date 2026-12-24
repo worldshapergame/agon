@@ -1,13 +1,14 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 12:46 UTC)
+## Handover (read this first; refreshed 2026-12-24, 12:55 UTC)
 
-**A plain picture for Philipi's phone (11:31 to 12:46 UTC), not landed.** Base v0.0.29 (`dc95afe`), branch `freebuff/d4565e630e4e1c82f33b4191`. The app: `artifacts/Agon-v0.0.29-TEST-plain-<commit>.apk`, made from the commit in its name.
+**A plain picture for Philipi's phone (11:31 to 12:55 UTC), not landed.** Base v0.0.29 (`dc95afe`), branch `freebuff/d4565e630e4e1c82f33b4191`. The app: `artifacts/Agon-v0.0.29-TEST-plain-<commit>.apk`, made from the commit in its name.
 In that commit two switches in `mods/agon.base/light/weak.json` are on, `"plain": 1` and `"report": 40`; the commit after it sets both to 0 again, so nothing of it is on by default.
 
 - **The plain picture** (`src/render/plain.goose`, `shaders/render/plain.comp`; `"plain": 1`, read when Agon starts): one ray for each pixel, then its colour, the sun, the sky and haze by one short formula. No wavelengths, no shadows, no light from other surfaces,
   no light that is learned, no lines of light, nothing remembered from picture to picture. Water and glass let the ray straight through and mirror only the sky. It asks for 4 shaders of the renderer instead of 22 (with those of the land 14 instead of 32), and for 3 images instead of 20
-- **Its size follows the chip**: 540, 720, 900 or 1080 pixels along the short side, never less than 540. It begins with 900. More than 18 ms for a picture (the mean of 40): one size less; a size that would stay below 14 ms: one more (`plain_fit`)
+- **Its size follows the chip**: 432, 540, 640, 720, 900 or 1080 pixels along the short side. It begins with 720. After 40 pictures, or 0.5 s of the chip's work, it goes at once to the size that fits: at most 18 ms for a picture, up to 540 at most 40 ms (`plain_fit`).
+  One ray for each pixel at 900 x 2000 costs the driver without a chip about as much as the whole full light at 1080 x 2400, which follows only 540 x 1200 rays. So a chip that is far too slow for the full light ends at 540 or 432 here, and the edges look soft, not blocky
 - **The step-down is honest now** (`care_warm`, `care_picture` in `src/render/weak.goose`): slow pictures count only in a warm game. Warm means: all shaders are made, also those that come later, the first look at the land near the eye is done, and 10 s have passed since (`settle`).
   Leaving Agon begins the 10 s anew. A chip that gives up still counts at once. The log says when the game got warm and how many slow pictures did not count
 - **The card with the log has two buttons** (it comes 40 s after the first picture in the TEST app): *Download* puts `agon-log <date> <time>.txt` into the phone's Downloads folder (no permission needed; on a PC into the user's Downloads folder), *Share* opens Android's share page. In a test build the card comes back 3 minutes after a download
@@ -25,9 +26,9 @@ In these runs `"software": 1` judges the driver without a chip like a real one (
 
 - Pictures: `images/*-render-weak-phone-cold-start-keeps-full-light.png` (the 78 s run) and `images/*-render-weak-phone-true-first-start-keeps-full-light.png` (after 185 s)
 - One more run broke off when this machine stood still from 12:16 to 12:39 UTC; it counts for nothing
-- **Download, by hand on the same phone:** the card came, a tap on *Download*, and Android's own list of downloads has `agon-log 2026-12-24 11-54.txt`, 2,618 bytes, owner `com.brainiac.agon`, not pending. Picture: `images/*-main-phone-download-the-log.png`
+- **Download, on the same phone, twice:** the card came, a tap on *Download*, and Android's own Downloads page shows `agon-log 2026-12-24 12-46.txt`, 3,102 bytes, owner `com.brainiac.agon`, not pending. Pictures: `images/*-main-phone-download-seen-in-androids-downloads.png`, `images/*-main-phone-download-the-log.png`
 - **The plain picture** on the phone: the one of the download, and `images/*-render-plain-beside-the-processors-picture.png` from the test. On this driver without a chip a picture of 900 x 2000 takes 0.3 to 0.5 s, so it says nothing about a real chip
-- **Tests touched, each run once at the end:** `render/plain` (new, 41.6 s), `render/weak` (31.1 s), `render/light` (6.7 s): 3 tests, all passed, 353 s; the schema of the data: 0 wrong. The whole suite was not run: nothing lands this turn
+- **Tests touched, each run once at the end:** `render/plain` (new), `render/weak` (31.1 s), `render/light` (6.7 s): 3 tests, all passed, 353 s; the schema of the data: 0 wrong. The whole suite was not run: nothing lands this turn
 
 **What I changed in files of others for this, and why** (the owner asked for the button)
 - **WS1, `platform/android/java/AgonActivity.java`** (`download`: MediaStore, the way since Android 10), **`native/platform/android.c`, `main.h`** (`android_download`), **`window.c`, `native/abi.h`, `src/host/host.goose`, the contract in `docs/ARCHITECTURE.md`** (`host::download(name, as_name, mime) -> bool`), **`src/main/game.goose`** (the card, `write_log`, `download_log`, the lines *warm* and *pace*)
