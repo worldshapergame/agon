@@ -1,0 +1,65 @@
+From 07182ecb8d495cc9b966428e19293bab62059828 Mon Sep 17 00:00:00 2001
+From: Freebuff <cloud@freebuff.local>
+Date: Thu, 24 Dec 2026 10:21:41 +0000
+Subject: [PATCH] WS8: worlds from before 0.0.28 open again: an empty part for
+ matter means no matter, not a damaged file (not landed)
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ src/session/save.goose                | 2 +-
+ tests/session/save_test.goose         | 7 +++++++
+ tests/session/toy/matter/matter.goose | 2 ++
+ 3 files changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/src/session/save.goose b/src/session/save.goose
+index d06f3c7..4b4d6e7 100644
+--- a/src/session/save.goose
++++ b/src/session/save.goose
+@@ -497,7 +497,7 @@ fn load_state(s: Session&, w: world::World&, m: matter::Matter&, c: logic::Circu
+     bytes.clear();
+     if !part_of(s, "logic", NOWHERE, bytes) || !logic::read(c, bytes) { return false; }
+     bytes.clear();
+-    if !part_of(s, "matter", NOWHERE, bytes) || !matter::read(m, bytes) { return false; }
++    if !part_of(s, "matter", NOWHERE, bytes) || (bytes.len > 0 && !matter::read(m, bytes)) { return false; }      // empty: up to 0.0.27 nobody could have matter, and it wrote nothing
+     for k in 0..s.sections.len {
+         let x = s.sections[k];
+         bytes.clear();
+diff --git a/tests/session/save_test.goose b/tests/session/save_test.goose
+index bc920ce..de572eb 100644
+--- a/tests/session/save_test.goose
++++ b/tests/session/save_test.goose
+@@ -134,4 +134,11 @@ fn ::main() {
+     print("strokes under way in saves: ", live, ", ticks with regions waiting for the next save: ", stashed, ", most regions away at once: ", most_away);
+     assert(busy > 0 && paused > 0 && coming > 5 && moving > 5 && away > 5 && live > 5 && stashed > 50 && most_away > 20);
+     print("tick ", s.tick, ": ", w.items.len, " shapes in memory, ", s.sections.len, " sections, file of ", s.end, " bytes; every tick of the second world was equal");
++    // A world from before 0.0.28: nobody could have matter then, and that part of its file is empty. It opens, and everything else is there.
++    matter::mute = true;
++    session::save(s, w, m, c);
++    matter::mute = false;
++    assert(open());
++    assert(s2.tick == s.tick && world::hash(w2) == world::hash(w) && logic::hash(c2) == logic::hash(c) && play::own(s2) == play::own(s) && m2.grains.len == 0);
++    print("a file whose part for matter is empty opens: ", w2.items.len, " shapes in memory, ", s2.sections.len, " sections");
+ }
+diff --git a/tests/session/toy/matter/matter.goose b/tests/session/toy/matter/matter.goose
+index 83ece64..40bc8b7 100644
+--- a/tests/session/toy/matter/matter.goose
++++ b/tests/session/toy/matter/matter.goose
+@@ -40,6 +40,7 @@ root struct Matter {
+     awake: i32 = 0, recipes: MaterialRecipe[>..] = [], grains: Grain[>..<] = [], results: Result[>..<] = [], sums: Sum[16] = [Sum { .. }; 16],
+     budget: i32 = 0, calls: i64 = 0, asked: i64 = 0, shot: u8[>..] = [], steps: i64 = 0,
+ }
++var mute = false;                                                   // writes nothing, like the game up to 0.0.27
+ var slow = 0;                                                       // every so many calls the answer is still on its way
+ 
+ fn create(m: Matter&, most_awake: i32) {
+@@ -141,6 +142,7 @@ fn hash(m: Matter&, tick: i64) -> u64, bool {
+ 
+ // The state at the first call; the answer comes some calls later, as from a graphics chip.
+ fn write(m: Matter&, out: u8[>..]&) -> bool {
++    if mute { return true; }
+     if m.asked == 0 {
+         m.shot.clear();
+         binary::write_u32le(m.shot, m.recipes.len as! u32);
+-- 
+2.43.0
+

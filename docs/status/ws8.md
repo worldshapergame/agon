@@ -1,5 +1,21 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
+## For every branch before it lands
+
+**0.0.28 refuses every world that an older version saved. Take this repair along, else your landing refuses them, too.** One line, in your own folder, with nothing uncommitted in it:
+
+```
+git fetch https://github.com/worldshapergame/agon.git freebuff/fef96017860ac1528c913175 && git -c user.name=Freebuff -c user.email=cloud@freebuff.local cherry-pick 07182ec
+```
+
+- **What it does:** a world in which the part for matter is empty, as all versions up to 0.0.27 wrote it, opens again instead of "World 1 cannot be opened".
+- **What it changes:** one line of the game (`src/session/save.goose`) and two files of its test. It fits on 0.0.28 and was tried on the newest branches of WS1, WS2, WS3 and WS6 (24 December, 10:24): no conflict. When WS8 lands
+  later, Git sees that it is the same change.
+- **The test that proves it:** `python3 scripts/test.py session/save` (about a minute, and the time to compile). At its end it says "a file whose part for matter is empty opens". Without the repair it fails exactly there.
+- **The pictures:** before, `images/4744184-20261224-1015-merged-0028-does-not-open-worlds-of-0027.png`; after, `images/4744176-20261224-1023-repaired-0028-opens-a-world-of-0027.png`.
+- **Without Git's cherry-pick:** the same as a file is [ws8-saves-repair.patch](ws8-saves-repair.patch), for `git am` or `git apply`.
+- **The owner's word** (24 December): WS6 takes it along first. Whoever has it already gets "The previous cherry-pick is now empty": then `git cherry-pick --skip`, and all is well.
+
 ## Handover (read this first; refreshed 2026-12-24, 10:24 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
