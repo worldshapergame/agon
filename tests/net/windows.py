@@ -7,11 +7,14 @@ It needs the program with the page (docs/status/ws8-for-ws1.patch) and with the 
   windows.py                 upright, like a phone; the pictures lie in build/windows/tall
   windows.py --wide          a wide window
   windows.py --memory        a mod of Ana counts; her game closes, and that of Ben goes on counting. Needs the world code of mods (WS2)
-  windows.py --memory --kill the same with kill -9: Ben is alone then, so he waits a minute"""
+  windows.py --memory --kill the same with kill -9: Ben is alone then, so he waits a minute
+  windows.py --lan           each game in a network of its own, with an address and a cable (tests/net/lan.py): Ben types the address, his cable is out for
+                             20 s, his line becomes slow (256 kbit/s), he leaves and comes back. Pictures in build/windows/lan"""
 import os
 import re
 import shutil
 import signal
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -21,20 +24,24 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'scripts')]
 import screenshot
 
 PROGRAM = ROOT / 'build/pc/linux/agon'
-WIDE, MEMORY, KILL = ('--' + x in sys.argv for x in ('wide', 'memory', 'kill'))
-OUT = ROOT / 'build/windows' / ('memory' if MEMORY else 'wide' if WIDE else 'tall')
+WIDE, MEMORY, KILL, LAN = ('--' + x in sys.argv for x in ('wide', 'memory', 'kill', 'lan'))
+OUT = ROOT / 'build/windows' / ('lan' if LAN else 'memory' if MEMORY else 'wide' if WIDE else 'tall')
 begun = time.time()
 
 
 class Player:
     def __init__(self, name, again=False):
-        self.name, self.files = name, OUT / f'files-{name}'
+        self.name, self.files, self.program = name, OUT / f'files-{name}', PROGRAM
+        if LAN:                                                      # the game in the network of this device; the window stays reachable, it needs none
+            self.program = OUT / f'agon-{name}'
+            self.program.write_text(f'#!/bin/sh\nexec ip netns exec {name} {PROGRAM} "$@"\n')
+            self.program.chmod(0o755)
         if not again:
             shutil.rmtree(self.files, ignore_errors=True)
         self.start()
 
     def start(self):
-        self.game = screenshot.Game((1280, 720) if WIDE else (390, 844), 1.0, self.files, program=PROGRAM)
+        self.game = screenshot.Game((1280, 720) if WIDE else (390, 844), 1.0, self.files, program=self.program)
 
     def has(self, text):
         return any(x.startswith(text) for x in self.game.buttons())
@@ -153,6 +160,72 @@ def pages():
     print(f'two windows: every page was there, both ended with exit code 0. Now look at the pictures in {OUT.relative_to(ROOT)}')
 
 
+def lan():
+    import lan as cables
+    cables.switch()
+    cables.Device('ana', 1, 'good')
+    cable = cables.Device('ben', 11, 'wi-fi')
+    ana, ben = named('ana'), named('ben')
+
+    def read(p, text, seconds=30):                                   # until the page of p shows it; how long that took
+        start = time.time()
+        p.wait(lambda: any(text in x for x in p.game.buttons()), f'"{text}"', seconds)
+        return time.time() - start
+    ana.tap('New world')
+    ana.types('Name', 'dunes', 12)
+    ana.tap('Create')
+    ana.wait(ana.calm, 'her new world')
+    ana.page('Play together', 'Open this world')
+    ana.wait(lambda: ana.has('Address 10.7.0.1'), 'her real address')
+    ana.picture('1-host')
+    ben.tap('Join')
+    ben.wait(lambda: ben.has('Join dunes'), 'the world that calls through the switch')
+    ben.picture('2-nearby')
+    ben.types('Address', '1', 0)                                     # the field has the beginning already: 10.7.0.
+    ben.picture('3-typed')
+    ben.tap('Join this address')
+    ana.tap('Let in')
+    start = time.time()
+    ben.wait(ben.calm, 'the world of ana', 120)
+    print(f'by address, on Wi-Fi: in the world after {time.time() - start:.1f} s (the last 1.5 s of it only to be sure)')
+    ben.page('Play together')
+    ben.wait(lambda: ben.has('ana') and ben.has('ben'), 'both names')
+
+    cable.unplug()
+    out = time.time()
+    print(f'the cable of ben is out: after {read(ben, "no answer for"):.1f} s his page says so, after {read(ana, "no answer for") + time.time() - out:.1f} s at most that of ana')
+    ben.picture('4-cable-out-guest')
+    ana.picture('5-cable-out-host')
+    time.sleep(max(0.0, out + 20 - time.time()))
+    cable.plug()
+    back = time.time()
+    ben.wait(lambda: not any('no answer for' in x for x in ben.game.buttons()), 'the connection', 60)
+    print(f'the cable was out for {back - out:.1f} s. In again: {time.time() - back:.1f} s later the game hears the host')
+    ben.picture('6-back')
+    assert ben.has('ana') and ana.has('ben'), 'both are still in the same world'
+
+    for line in 'slow', 'wi-fi':
+        cable.becomes(line)
+        ben.tap('Leave')
+        ben.wait(lambda: ben.has('Join dunes'), 'the list')
+        time.sleep(2)
+        start = time.time()
+        ben.tap('Join dunes')
+        time.sleep(0.8)
+        ben.picture(f'7-loading-{line}')
+        ben.wait(ben.calm, 'the world of ana once more', 120)
+        print(f'left, and joined again on a line of the kind {line}: {time.time() - start:.1f} s, at least 3 of them only this test')
+        assert not ana.has('Let in'), 'whoever was let in is not asked for again'
+        ben.page('Play together')
+        ben.wait(lambda: ben.has('ana') and ben.has('ben'), 'both names')
+        ben.picture(f'8-in-{line}')
+    time.sleep(3)                                                    # some more check values
+    ben.close()
+    time.sleep(1)
+    ana.close()
+    print(f'two games, each in its own network: right, no world was another one. Now look at the pictures in {OUT.relative_to(ROOT)}')
+
+
 # The mod of Ana. Its number lies in State, so only a device that runs the world code can go on with it.
 COUNTS = '''
 struct State { n: i64 = 0 }
@@ -208,4 +281,6 @@ if __name__ == '__main__':
     if not PROGRAM.exists():
         sys.exit('first: python3 scripts/build_pc.py linux')
     OUT.mkdir(parents=True, exist_ok=True)
-    memory() if MEMORY else pages()
+    if LAN and '--inside' not in sys.argv:                           # once more, in a network of our own, which is gone at the end
+        sys.exit(subprocess.run(['unshare', '-Urnm', '--propagation', 'private', sys.executable, *sys.argv, '--inside']).returncode)
+    lan() if LAN else memory() if MEMORY else pages()

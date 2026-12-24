@@ -46,6 +46,15 @@ def sh(command, good=True):
     return run.stdout
 
 
+def switch():
+    """The place where all cables end. Only inside of `unshare -Urnm`, where the network is our own."""
+    sh('mount -t tmpfs none /run')
+    Path('/run/netns').mkdir()
+    sh('ip link set lo up')
+    sh('ip link add switch type bridge')
+    sh('ip link set switch up')
+
+
 class Device:
     def __init__(self, name, number, line):
         self.name, self.line, self.address = name, line, f'10.7.0.{number}'
@@ -54,7 +63,11 @@ class Device:
         sh(f'ip link set to{name} master switch up')
         sh(f'ip -n {name} link set lo up')
         self.plug()
-        for where in f'ip netns exec {name} tc qdisc add dev eth0', f'tc qdisc add dev to{name}':
+        self.becomes(line, 'add')
+
+    def becomes(self, line, how='change'):                   # another kind of line, at once
+        self.line = line
+        for where in f'ip netns exec {self.name} tc qdisc {how} dev eth0', f'tc qdisc {how} dev to{self.name}':
             sh(f'{where} root netem {LINES[line]}')
 
     def plug(self, address=None):
@@ -88,11 +101,7 @@ def said(process, seconds=60):
 def inside(which, peer, box):
     """In a network of our own, which is gone when this program ends."""
     seconds = SECONDS[which]
-    sh('mount -t tmpfs none /run')
-    Path('/run/netns').mkdir()
-    sh('ip link set lo up')
-    sh('ip link add switch type bridge')
-    sh('ip link set switch up')
+    switch()
     shutil.rmtree(box, ignore_errors=True)
     host = Device('Host', 1, 'good')
     guests = {name: Device(name, 11 + i, line) for i, (name, line) in enumerate(RUNS[which])}
