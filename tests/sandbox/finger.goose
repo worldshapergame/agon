@@ -12,6 +12,7 @@ var bits: matter::Bit[>..] = [];   var words: i32[>..] = [];
 fn frame(events: const host::Event[:] = []) {
     gfx::frame_begin();
     sandbox::frame_begin(s);
+    if !free { s.plain = slow; }
     if !s.paused && !free { s.due = 1.0;  s.rate = if slow { 12.0 } else { 60.0 }; }          // one tick with every picture, however slow this computer is
     sandbox::input(s, events);
     while sandbox::tick_open(s) { sandbox::tick_run(s); }
@@ -19,6 +20,25 @@ fn frame(events: const host::Event[:] = []) {
     gfx::frame_end();
 }
 fn frames(n: i64) { for i in 0..n { frame(); } }
+fn run(n: i64) {                               // so many ticks without a picture: much faster on this computer
+    for i in 0..n {
+        gfx::frame_begin();
+        sandbox::frame_begin(s);
+        s.due = 1.0;  s.rate = 60.0;  s.plain = false;
+        sandbox::input(s, []);
+        while sandbox::tick_open(s) { sandbox::tick_run(s); }
+        sandbox::bounds(s);
+        gfx::screen_begin();
+        gfx::frame_end();
+    }
+}
+fn look(far: f64, x: f64, y: f64, z: f64) { s.eye.far = far;  s.eye.at = [x, y, z];  frame(); }
+fn places(name: const u8[:], out: f64[3][>..]&) {        // where every particle of this material is, in cells of the tray
+    let id = sandbox::recipe_of(sandbox::stuff, name);
+    matter::look(sandbox::stuff, bits, words);
+    out.clear();
+    for &b in bits { if b.recipe == id { var p: f64[3] = [0.0; 3];  for a in 0..3 { p[a] = b.at[a] * 16.0 - sandbox::TRAY[a]; }  out.push(p); } }
+}
 fn picture(name: const u8[:]) {
     let shot = gfx::screenshot();
     frame();

@@ -1,22 +1,22 @@
 # Project status
 
-Updated: 2026-12-24 (0.0.31: the APK is the matter sandbox)
+Updated: 2026-12-24 (0.0.32: matter in the sandbox looks like matter, not like cubes)
 
 | Item | State |
 | --- | --- |
 | Stage | **The matter sandbox** is the whole job for now, as Philipi asked: an APK that opens straight into the unified matter system. Worlds, land, light and building rest; what exists of them is in the repository, and `python3 scripts/build_android.py --game` still builds it. |
-| Version | `0.0.31` |
-| Latest APK in the root | `Agon-v0.0.31.apk`, the same file as `artifacts/Agon-v0.0.31-matter.apk` |
-| What it shows | One tray with real matter: water in a basin, a column of sand, a rubber block, a small wood fire. 25 materials to pour, throw, heat, cool, grab and erase; pause, one step, reset, clear, no gravity. No start page, no world list. Plan, decisions and everything that was measured: `docs/plans/matter-sandbox.md`. |
-| Not tested | On a real phone: how fast it is there, how long the very first start takes the driver, and how it feels under a finger. All tests ran in software: `docs/plans/matter-sandbox.md`, "Measured". |
-| PC builds | `python3 scripts/build_pc.py all` makes `Agon-v0.0.31-windows-x64.zip` and `Agon-v0.0.31-linux-x64.tar.gz`. They are not in Git. |
+| Version | `0.0.32` |
+| Latest APK in the root | `Agon-v0.0.32.apk`, the same file as `artifacts/Agon-v0.0.32-matter.apk` |
+| What it shows | One tray with real matter: water in a basin, a column of sand, a rubber ball, a small wood fire. From 0.0.32 on every material has a smooth common surface, and smoke, steam and fire are soft clouds; 0.0.31 drew cubes. 25 materials to pour, throw, heat, cool, grab and erase; pause, one step, reset, clear, no gravity. No start page, no world list. Plan, decisions and everything that was measured: `docs/plans/matter-sandbox.md`. |
+| Not tested | On a real phone: how fast it is there with the new picture (calculated: about 2 ms for a picture beside 5 to 7 ms for a tick, of 16.7 ms), how long the very first start takes the driver, and how it feels under a finger. All tests ran in software: `docs/plans/matter-sandbox.md`, "Measured". |
+| PC builds | `python3 scripts/build_pc.py all` makes `Agon-v0.0.32-windows-x64.zip` and `Agon-v0.0.32-linux-x64.tar.gz`. They are not in Git. |
 | Screenshots | `images/INDEX.md`, newest first. |
 | Docs | All agree with `ARCHITECTURE.md`, contracts version 4. |
 | Common base | Branch `freebuff-base`. Every new chat starts from it, `scripts/land.py` brings work into it. |
 | Open decisions for Philipi | 8 items in `docs/PLAN.md` §10, all with a default that is used. None blocks the work. |
 
 **Needed from Philipi:** install the APK, play with it for a few minutes, and say whether the matter feels right. The small line at the top left
-says how many pictures per second the phone shows, how many particles there are, and `time x0.7` when time runs slower so that it stays smooth: a
+says how many pictures per second the phone shows (it should stay near 60), how many particles there are, and `time x0.7` when time runs slower so that it stays smooth: a
 screenshot of it with the first scene is the most useful report.
 
 ## What exists in the repo

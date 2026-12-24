@@ -105,7 +105,7 @@ Directory map (owner in brackets, full list in `WORKSTREAMS.md`):
 | Path | Contents |
 | --- | --- |
 | `src/main/` [WS1] | `game.goose` root program with the exported phases, `game.build` sidecar; `sandbox.goose`, the matter sandbox: the program that the APK holds from 0.0.31 on |
-| `src/sandbox/`, `shaders/sandbox/` | The matter sandbox: a tray with real matter, a finger, two shaders for the picture (`docs/plans/matter-sandbox.md`) |
+| `src/sandbox/`, `shaders/sandbox/` | The matter sandbox: a tray with real matter, a finger, and its picture: a round blob for each particle, all of them with one common surface (`docs/plans/matter-sandbox.md`) |
 | `src/core/` [WS1] | Shared contracts: units, places, ids, camera, exact sin, cos, exp and log |
 | `src/host/` [WS1] | Window, input, time, storage, files, haptics, back, log (Goose side of SDL3) |
 | `src/gfx/` [WS1] | GPU API in Goose: buffers, textures, pipelines, running shaders, the screen |
@@ -851,6 +851,7 @@ fn texture(info: TextureInfo) -> Handle;       // read with filtering and writte
 fn compute(shader: const u8[:], push_bytes: u32 = 0) -> Handle;            // "world/bake.comp", from the embedded shaders
 fn graphics(vert: const u8[:], frag: const u8[:], push_bytes: u32 = 0) -> Handle;
 fn graphics_deep(vert: const u8[:], frag: const u8[:], push_bytes: u32 = 0) -> Handle;      // the nearer of two things stays; only after deep_screen
+fn graphics_soft(vert: const u8[:], frag: const u8[:], push_bytes: u32 = 0) -> Handle;      // smoke and soft edges: hidden behind what graphics_deep drew, blended over the rest, hides nothing itself
 fn deep_screen(red: f32, green: f32, blue: f32);                           // before init: the screen has a depth buffer, and this colour behind everything. Only the matter sandbox asks for it
 fn compute_from_spirv(spirv: const u8[:], push_bytes: u32 = 0) -> Handle;  // for mods; built in the background
 fn is_ready(pipeline: Handle) -> bool, bool;                               // finished; worked
@@ -1433,6 +1434,7 @@ How to read them:
 | 2026-12-24 | `session` | added: `show_own`: every own stroke and shape that still waits for its tick is in the picture at once. Whoever draws only calls `submit` | WS7 and WS8; `src/main/game.goose` calls it |
 | 2026-12-24 | `world` | `preview` has one value more, `of`: it goes on where this real stroke ends. Numbers of previews from 2^31 on belong to `session` | WS7 |
 | 2026-12-24 | `gfx`, `matter` | added: `deep_screen` and `graphics_deep` (a depth buffer for a program that asks for it), `Matter.lean` and `solver_made` (only the shaders that a small scene needs). Nothing changes for who does not call them | only `src/sandbox` uses them |
+| 2026-12-24 | `gfx` | added: `graphics_soft` (blending behind a depth buffer) | only `src/sandbox` uses it |
 
 ### 10.1 `world` (WS3)
 

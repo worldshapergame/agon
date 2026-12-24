@@ -31,6 +31,7 @@ extern fn c_texture(width: u32, height: u32, depth: u32, format: u32, out: Handl
 extern fn c_compute(shader: const u8[:], push_bytes: u32, out: Handle&) = "gfx_compute";
 extern fn c_graphics(vert: const u8[:], frag: const u8[:], push_bytes: u32, out: Handle&) = "gfx_graphics";
 extern fn c_graphics_deep(vert: const u8[:], frag: const u8[:], push_bytes: u32, out: Handle&) = "gfx_graphics_deep";
+extern fn c_graphics_soft(vert: const u8[:], frag: const u8[:], push_bytes: u32, out: Handle&) = "gfx_graphics_soft";
 extern fn c_deep_screen(red: f32, green: f32, blue: f32) = "gfx_deep_screen";
 extern fn c_compute_from_spirv(spirv: const u8[:], push_bytes: u32, out: Handle&) = "gfx_compute_from_spirv";
 extern fn c_is_ready(pipeline: const Handle&, worked: bool&) -> bool = "gfx_is_ready";
@@ -91,6 +92,12 @@ fn graphics(vert: const u8[:], frag: const u8[:], push_bytes: u32 = 0) -> Handle
 fn graphics_deep(vert: const u8[:], frag: const u8[:], push_bytes: u32 = 0) -> Handle {
     var h = Handle { .. };
     c_graphics_deep(vert, frag, push_bytes, h);
+    return h;
+}
+// Smoke and soft edges in the same screen: hidden behind what `graphics_deep` drew before it, blended over the rest like `graphics`, and it hides nothing itself.
+fn graphics_soft(vert: const u8[:], frag: const u8[:], push_bytes: u32 = 0) -> Handle {
+    var h = Handle { .. };
+    c_graphics_soft(vert, frag, push_bytes, h);
     return h;
 }
 fn deep_screen(red: f32, green: f32, blue: f32) { c_deep_screen(red, green, blue); }             // and the colour of the background

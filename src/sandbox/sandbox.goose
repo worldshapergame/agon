@@ -34,7 +34,7 @@ root struct Sandbox {
     shows: f64 = 0.0 /* the recorded beginning: how many ticks of it were shown */, hands_at: f64 = 0.0 /* when the solver takes over */, first: bool = true, hints: bool = true, settled: bool = false,
     // time
     due: f64 = 0.0, rate: f64 = TICKS, ran: i64 = 0, paused: bool = false, one: bool = false, floats: bool = false,
-    last_ms: f64 = 0.0, frame_ms: f64 = 16.7, late_for: f64 = 0.0, good_for: f64 = 0.0, wait: f64 = 1.0, raised: f64 = 100.0 /* s since time was last made faster */, since: f64 = 0.0 /* s since the scene began */, away: bool = false, frames: i64 = 0,
+    last_ms: f64 = 0.0, frame_ms: f64 = 16.7, late_for: f64 = 0.0, good_for: f64 = 0.0, wait: f64 = 1.0, raised: f64 = 100.0 /* s since time was last made faster */, since: f64 = 0.0 /* s since the scene began */, plain: bool = false /* pictures were late: the blobs are drawn in a cheaper way */, away: bool = false, frames: i64 = 0,
     // how many places of the solver's list have to be looked at
     poured: i64[8] = [0; 8], poured_at: i64[8] = [0; 8] /* in which tick */, tops: Asked[>..] = [], top_ticks: i64[>..] = [], top: i64 = 0, top_tick: i64 = -1,
     // fingers and buttons
@@ -90,7 +90,7 @@ fn begin(s: Sandbox&, empty: bool = false) {
     if !empty { scene_fill(m, s.small); }
     s.tick = 0;  s.due = 1.0 /* the first tick comes with the same picture: before it there is nothing to see */;  s.since = 0.0;  s.top = 0;  s.top_tick = -1;  s.tops.clear();  s.top_ticks.clear();  s.poured = [0; 8];  s.poured_at = [0; 8];
     s.poured[7] = m.births.len / matter::WORDS;    // until the solver itself says how many there are, four ticks later
-    s.work = Work { .. };  s.asked.clear();
+    s.work = Work { .. };  s.asked.clear();  s.plain = false;
     if s.floats { float(s); }
 }
 fn float(s: Sandbox&) { var r = stuff.rules;  r.gravity = if s.floats { 0.0 } else { 9.81 };  matter::set_rules(stuff, r); }
@@ -121,7 +121,8 @@ fn frame_begin(s: Sandbox&) {
         s.due = min(s.due + (if even { 1.0 } else { ms / 1000.0 * s.rate }), 2.0);
         if !s.settled && all_made() { s.settled = true;  s.since = 0.0;  quiet(s); }
         if s.settled { s.since += ms / 1000.0; }
-    } else if s.worker >= 0 && s.work.known { s.due = min(s.due + ms / 1000.0 * SLOWEST, 1.0); }             // while time stands still, it runs slowly for as long as a finger works: else nothing would happen under it
+    } else if s.worker >= 0 { if s.work.known { s.due = min(s.due + ms / 1000.0 * SLOWEST, 1.0); } }         // while time stands still, it runs slowly for as long as a finger works: else nothing would happen under it
+    else { s.due = 0.0; }                      // and stops with the finger, also when the chip was late with the last tick
 }
 // The first pictures: the recorded beginning, until the solver's shaders are made.
 fn rises(s: Sandbox&, ms: f64) {
@@ -157,17 +158,19 @@ fn pace(s: Sandbox&, ms: f64) {
     s.raised += t;
     let least = wants * (if s.rate > 0.55 * TICKS { 1.18 } else { 1.6 });                                    // 50 pictures in a second, or, before time gets slower than half as fast as nature, 38
     if s.frame_ms > least { s.late_for += t;  s.good_for = 0.0; } else { s.late_for = 0.0;  if s.frame_ms < wants * 1.08 { s.good_for += t; } }
-    if s.late_for > 0.35 && s.rate > SLOWEST {
-        s.rate = max(SLOWEST, s.rate * 0.82);  s.late_for = 0.0;
+    if s.late_for > 0.35 && (!s.plain || s.rate > SLOWEST) {
+        if s.plain { s.rate = max(SLOWEST, s.rate * 0.82); }                                                // first the blobs lose their soft edges; only when that is not enough, time runs slower
+        s.plain = true;  s.late_for = 0.0;
         if s.raised < 4.0 { s.wait = min(s.wait * 2.0, 30.0); }
         s.raised = 100.0;
     }
     if s.good_for > s.wait && s.rate < TICKS { s.rate = min(TICKS, s.rate * 1.25);  s.good_for = 0.0;  s.raised = 0.0; }
+    else if s.good_for > 3.0 * s.wait && s.plain { s.plain = false;  s.good_for = 0.0;  s.raised = 0.0; }
     // The scene as it begins is too much for this phone: next time there is less of it
     if s.since > 9.0 && s.since < 11.0 && s.first && s.small < 2 && s.rate < 0.7 * TICKS && !host::is_pc() { s.small += 1;  s.first = false;  host::storage_write(NOTE, [s.small as! u8 + '0']);  say(s, "the scene is made smaller from the next beginning on"); }
 }
 // From now on the driver makes no more shaders, which takes time from everything: what was learned about this phone before that is forgotten.
-fn quiet(s: Sandbox&) { s.rate = TICKS;  s.frame_ms = 16.7;  s.late_for = 0.0;  s.good_for = 0.0;  s.wait = 1.0;  s.raised = 100.0; }
+fn quiet(s: Sandbox&) { s.rate = TICKS;  s.plain = false;  s.frame_ms = 16.7;  s.late_for = 0.0;  s.good_for = 0.0;  s.wait = 1.0;  s.raised = 100.0; }
 
 // All shaders of the solver are made, also those that a scene needs only later. Before that the driver takes time from everything, and nothing should be measured.
 fn all_made() -> bool { let made, many = matter::solver_made(stuff, true);  return made == many; }
@@ -229,26 +232,39 @@ fn draw(s: Sandbox&) {
     gfx::put(AT_RECORD, if rec.pictures > 0 { rec.buffer } else { pic.looks });                                // every number that a shader names must hold something
     if stuff.gpu.rules.index == 0 { gfx::put(gfx::AT_MATTER + 8, pic.looks); }                                 // the solver makes it with its first tick
     if s.lives { ask(s, awake + beds); }
-    gfx::screen_begin();
+    gfx::put(AT_GRID, pic.grid);  gfx::put(AT_FIELD, pic.field);
     let sees = s.sees;
     if s.lives {
         var g = grain_of(sees, TRAY);
-        g.eye[3] = if s.paused || s.rate > 58.0 { 0.0 } else { (min(s.due, 1.0) * matter::STEPS) as f32 };
-        gfx::draw(pic.grain, gfx::flat(g), 18, awake);
-        if beds > 0 { g.kind = ASLEEP;  gfx::draw(pic.grain, gfx::flat(g), 18, beds); }
-        g.a = [TRAY[1] as f32, 1.0, 0.0, 0.0];  g.colour = SHADE;
-        g.kind = LIVE;  gfx::draw(pic.grain, gfx::flat(g), 18, awake);
-        if beds > 0 { g.kind = ASLEEP;  gfx::draw(pic.grain, gfx::flat(g), 18, beds); }
+        if s.plain { g.soft = 2; }
+        let steps = if s.paused || s.rate > 58.0 { 0.0 } else { min(s.due, 1.0) * matter::STEPS };
+        g.eye[3] = steps as f32;
+        field_make(pic, sees, TRAY, steps, awake + beds);
+        gfx::screen_begin();
+        blobs(g, awake, beds);
+        tray_draw(pic, sees);
+        g.soft |= 1;
+        blobs(g, awake, beds);
     } else if rec.pictures > 0 {
         let first, many = record_picture(rec, clamp((moment(s.shows, record_length(rec)) / rec.every) as! i64, 0, rec.pictures - 1));
         var g = grain_of(sees, RECORD_BASE);
         g.kind = RECORDED;  g.first = first as! i32;
-        gfx::draw(pic.grain, gfx::flat(g), 18, many);
-        g.a = [RECORD_BASE[1] as f32, 1.0, 0.0, 0.0];  g.colour = SHADE;
-        gfx::draw(pic.grain, gfx::flat(g), 18, many);
+        field_make(pic, sees, RECORD_BASE, 0.0, many, g.first);
+        gfx::screen_begin();
+        blobs(g, many);
+        tray_draw(pic, sees);
+        g.soft |= 1;
+        blobs(g, many);
+    } else {
+        gfx::screen_begin();
+        tray_draw(pic, sees);
     }
-    tray_draw(pic, sees);
     marks(s);
+}
+fn blobs(g: const Grain&, many: u32, beds: u32 = 0) {
+    let with = if (g.soft & 1) == 1 { pic.soft } else { pic.grain };
+    gfx::draw(with, gfx::flat(g), 6, many);
+    if beds > 0 { var b = g;  b.kind = ASLEEP;  gfx::draw(with, gfx::flat(b), 6, beds); }
 }
 fn marks(s: Sandbox&) {
     pic.marks.clear();

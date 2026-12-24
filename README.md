@@ -15,7 +15,7 @@ how the sandbox is made in [docs/plans/matter-sandbox.md](docs/plans/matter-sand
 
 ## Try it
 
-- **Phone (Android 10 or newer, 64 bit):** install `Agon-v0.0.31.apk` from this folder and open it. Drag on the tray to pour the chosen
+- **Phone (Android 10 or newer, 64 bit):** install `Agon-v0.0.32.apk` from this folder and open it. Drag on the tray to pour the chosen
   material, drag beside it to turn the view, pinch to zoom.
 - **PC:** `python3 scripts/build_pc.py all` makes the Windows and the Linux package of the whole game. It fetches every tool it needs by
   itself, into the folder for temporary files.
@@ -86,7 +86,7 @@ The docs are updated on every turn, so the APK always describes the exact build 
 | --- | --- |
 | Planning | Complete, third version: the engine simplified, matter at any size, solids that break. |
 | Implementation (8 chats, WS1–WS8) | WS1 has built the ground: program start, graphics, start screen, build and tests. WS2 to WS8 build on it. See `docs/WORKSTREAMS.md` §2 for the order and `docs/STATUS.md` for the state. |
-| APK | `Agon-v0.0.31.apk` in this folder. Every later one is called `Agon-v<version>.apk`, with the version from `version.txt`. |
+| APK | `Agon-v0.0.32.apk` in this folder. Every later one is called `Agon-v<version>.apk`, with the version from `version.txt`. |
 
 ## Build
 

@@ -34,7 +34,7 @@ fn main() {
     print("begins with ", sandbox::stuff.births.len / matter::WORDS, " particles");
     var times: gfx::PassTime[>..] = [];
     let began = host::now_ms();
-    for t in [1, 30, 60, 120, 240, 420] {
+    for t in [1, 30, 60, 120, 240, 420, 600] {
         while s.tick < t { frame([]); }
         var name: u8[>..] = "scene-";  format(name, t, ".png");
         picture(name);
@@ -44,5 +44,11 @@ fn main() {
         for x in times { print("   ", x.name, " ", x.ms); }
         assert(l.faults == 0);
     }
+    // The rubber ball lies still by now, and is whole. One that was wider trembled until it tore
+    var bits: matter::Bit[>..] = [];   var words: i32[>..] = [];   var rubber = 0;   var torn = 0;
+    matter::look(sandbox::stuff, bits, words);
+    for &b in bits { if b.recipe == sandbox::recipe_of(sandbox::stuff, "rubber") { rubber += 1;  if b.damage > 0.1 { torn += 1; } } }
+    print("rubber: ", rubber, " bits, ", torn, " of them torn");
+    assert(rubber > 200 && torn == 0);
     c_close();
 }

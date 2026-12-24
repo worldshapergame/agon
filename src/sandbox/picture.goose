@@ -1,4 +1,4 @@
-// src/sandbox/picture.goose (sandbox): the camera, the few things that are drawn, and the ray under a finger. Two shaders in all: shaders/sandbox/grain and the letters of gfx.check.
+// src/sandbox/picture.goose (sandbox): the camera, the few things that are drawn, and the ray under a finger. Its shaders: shaders/sandbox/grain, field, and the letters of gfx.check.
 import std;
 import vec;
 import host;
@@ -7,8 +7,9 @@ import gfx.check;
 import matter;
 namespace sandbox;
 
-let AT_LOOKS: u32 = 32;   let AT_RECORD: u32 = 33;   let AT_PICKED: u32 = 34;          // AT_PICTURE of shaders/common/bindings.glsl: this program has no renderer
-let LIVE: i32 = 0;   let ASLEEP: i32 = 1;   let RECORDED: i32 = 2;   let BOX: i32 = 3;  // shaders/sandbox/grain.vert
+let AT_LOOKS: u32 = 32;   let AT_RECORD: u32 = 33;   let AT_PICKED: u32 = 34;   let AT_GRID: u32 = 35;   let AT_FIELD: u32 = 36;     // AT_PICTURE of shaders/common/bindings.glsl: this program has no renderer
+let LIVE: i32 = 0;   let ASLEEP: i32 = 1;   let RECORDED: i32 = 2;   let BOX: i32 = 3;  // shaders/sandbox/places.glsl
+let NODES: u32[3] = [28, 44, 24];                                                       // shaders/sandbox/field.glsl
 
 struct Eye { yaw: f64 = 0.62, pitch: f64 = 0.70, far: f64 = 57.0, at: f64[3] = [12.0, 3.0, 9.0], middle: f64 = 0.0 }     // at: what it looks at, in cells of the tray; middle: where that stands on the screen, -1 to 1 down
 struct Sight { eye: f64[3] = [0.0; 3], ahead: f64[3] = [0.0; 3], right: f64[3] = [0.0; 3], up: f64[3] = [0.0; 3], wide: f64 = 0.3, high: f64 = 0.6, middle: f64 = 0.0, far: f64 = 57.0 }
@@ -40,12 +41,12 @@ fn ray_at(s: const Sight&, x: f32, y: f32) -> Ray {
 }
 
 struct Grain {                                 // the push constants of grain.vert
-    view: f32[16] = [0.0; 16], eye: f32[4] = [0.0; 4], a: f32[4] = [0.0; 4], b: f32[4] = [0.0; 4], kind: i32 = 0, colour: u32 = 0, first: i32 = 0, spare: u32 = 0,
+    view: f32[16] = [0.0; 16], eye: f32[4] = [0.0; 4], a: f32[4] = [0.0; 4], b: f32[4] = [0.0; 4], kind: i32 = 0, colour: u32 = 0, first: i32 = 0, soft: i32 = 0,
 }
-fn grain_of(s: const Sight&, base: f64[3]) -> Grain {      // base: where the corner of the tray lies in the numbers that are drawn
+fn grain_of(s: const Sight&, base: f64[3] = [0.0; 3]) -> Grain {      // base: where the corner of the tray lies in the numbers of the particles
     var g = Grain { .. };
-    var e: f64[3] = [0.0; 3];
-    for a in 0..3 { e[a] = s.eye[a] + base[a];  g.eye[a] = e[a] as f32; }
+    let e = s.eye;
+    for a in 0..3 { g.eye[a] = e[a] as f32;  g.b[a] = base[a] as f32; }
     let near: f64 = max(2.0, s.far - 60.0);  let far: f64 = s.far + 420.0;       // the depth has 16 bits: as close around the tray as possible
     let k = far / (far - near);
     for a in 0..3 {
@@ -62,9 +63,18 @@ fn grain_of(s: const Sight&, base: f64[3]) -> Grain {      // base: where the co
     return g;
 }
 
-root struct Picture { grain: gfx::Handle = gfx::Handle { .. }, letters: gfx::CheckLetters = gfx::CheckLetters { .. }, looks: gfx::Handle = gfx::Handle { .. }, marks: gfx::CheckMark[>..] = [] }
+struct Fullness { base: f32[4] = [0.0; 4], far: i32[4] = [0; 4] }                      // the push constants of field.comp
+root struct Picture {
+    grain: gfx::Handle = gfx::Handle { .. }, soft: gfx::Handle = gfx::Handle { .. }, fill: gfx::Handle[4] = [gfx::Handle { .. }; 4], grid: gfx::Handle = gfx::Handle { .. }, field: gfx::Handle = gfx::Handle { .. },
+    letters: gfx::CheckLetters = gfx::CheckLetters { .. }, looks: gfx::Handle = gfx::Handle { .. }, marks: gfx::CheckMark[>..] = [],
+}
 fn picture_open(p: Picture&) {
     p.grain = gfx::graphics_deep("sandbox/grain.vert", "sandbox/grain.frag", 128);
+    p.soft = gfx::graphics_soft("sandbox/grain.vert", "sandbox/grain.frag", 128);
+    p.fill[0] = gfx::compute("sandbox/field.comp STAGE=0", 32);  p.fill[1] = gfx::compute("sandbox/field.comp STAGE=1", 32);
+    p.fill[2] = gfx::compute("sandbox/field.comp STAGE=2", 32);  p.fill[3] = gfx::compute("sandbox/field.comp STAGE=3", 32);
+    p.grid = gfx::buffer(NODES[0] as u64 * NODES[1] * NODES[2] * 12);
+    p.field = gfx::texture(gfx::TextureInfo { width: NODES[0], height: NODES[1], depth: NODES[2], format: gfx::Format.Rgba8 });
     gfx::check_letters_open(p.letters);
     p.looks = gfx::buffer(4096 * 16);
 }
@@ -77,19 +87,38 @@ fn mixed(c: u32, to: u32, much: f64) -> u32 {
 fn picture_dress(p: Picture&, m: const matter::Matter&) {              // how each material looks: its colour from mods/agon.base/matter
     var rows: u32[>..] = [];
     for &r in m.recipes {
-        let gas = matter::has_tag(r, "gas");  let liquid = matter::has_tag(r, "liquid");
+        let gas = matter::has_tag(r, "gas");  var liquid = matter::has_tag(r, "liquid");
         var c = colour_of(r.color);  var cold = c;
         if r.name == "Water" { c = 0xffc9803a;  cold = 0xfff0dcc8; }                        // alpha, blue, green, red. Frozen water is ice
         if r.name == "Lava" { c = 0xff2c323e;  cold = 0xff30343c; }                         // it shines by its heat; cold it is rock
         if r.name == "Rubber" { c = 0xff5a3ce0; }                                           // black rubber is a hole in a picture without light: here it is a red ball's colour
         if r.name == "Smoke" { c = 0xff6e6a66; }
-        rows.append([c, cold, if liquid { r.melt_start as! u32 } else { 0 }, if gas { 2 } else if liquid { 1 } else { 0 }]);
+        var melts = if liquid { r.melt_start as! u32 } else { 0 };
+        if r.name == "Ice" { c = 0xffc9803a;  melts = 273;  liquid = true; }                // melted it is water, and looks like it
+        let cracks = !gas && (r.name == "Ice" || !liquid && !matter::has_tag(r, "grains") && !matter::has_tag(r, "thin"));
+        let boils = if r.boil_start > 0.0 { min(r.boil_start, 65000.0) as! u32 } else { 65535 };
+        rows.append([c, cold, melts | boils << 16, (if gas { 2 } else if liquid { 1 } else { 0 }) | (if cracks { 4 } else { 0 })]);
     }
     if rows.len > 0 { gfx::write_buffer(p.looks, 0, bytes_of(rows)); }
 }
 
 let BACK: f32[3] = [0.20, 0.245, 0.30];        // red, green, blue behind everything; the others are alpha, blue, green, red
-let FLOOR: u32 = 0xffb4aca2;   let SHADE: u32 = 0xff8d857c;   let WALL: u32 = 0xff9a9288;   let EDGE: u32 = 0xffd8d2ca;
+let FLOOR: u32 = 0xffb4aca2;   let WALL: u32 = 0xff9a9288;   let EDGE: u32 = 0xffd8d2ca;
+// How full every cell of the tray is, for the common surface of the blobs. places: so many of the solver's list have to be looked at; or so many particles of a recorded picture, from the first one on
+fn field_make(p: const Picture&, s: const Sight&, base: f64[3], steps: f64, places: u32, first: i32 = -1) {
+    var f = Fullness { .. };
+    for a in 0..3 { f.base[a] = base[a] as f32; }
+    f.base[3] = steps as f32;
+    f.far = [if s.eye[0] > SIZE[0] * 0.5 { 1 } else { 2 }, max(first, 0), if s.eye[2] > SIZE[2] * 0.5 { 1 } else { 2 }, if first >= 0 { places as! i32 } else { matter::W_SLEEP + 1 }];
+    gfx::pass("blobs");
+    gfx::barrier();
+    gfx::run(p.fill[0], gfx::flat(f), (NODES[0] * NODES[1] * NODES[2] * 3 + 63) / 64);
+    gfx::barrier();
+    gfx::run(p.fill[if first >= 0 { 2 } else { 1 }], gfx::flat(f), (places + 63) / 64);
+    gfx::barrier();
+    gfx::run(p.fill[3], gfx::flat(f), NODES[0] / 4, NODES[1] / 4, NODES[2] / 4);
+    gfx::barrier();
+}
 fn box_draw(p: const Picture&, g: const Grain&, lo: f64[3], hi: f64[3], colour: u32) {      // in cells of the tray
     var b = g;
     b.kind = BOX;  b.colour = colour;
@@ -97,7 +126,7 @@ fn box_draw(p: const Picture&, g: const Grain&, lo: f64[3], hi: f64[3], colour: 
     gfx::draw(p.grain, gfx::flat(b), 18);
 }
 fn tray_draw(p: const Picture&, s: const Sight&) {
-    let g = grain_of(s, [0.0, 0.0, 0.0]);
+    let g = grain_of(s);
     let w = SIZE[0];  let d = SIZE[2];
     box_draw(p, g, [-0.7, -1.4, -0.7], [w + 0.7, 0.0, d + 0.7], FLOOR);
     box_draw(p, g, [POOL[0], 0.0, POOL[2] - 1.0], [POOL[1] + 1.0, RIM, POOL[2]], WALL);

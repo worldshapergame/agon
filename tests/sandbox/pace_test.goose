@@ -5,7 +5,7 @@ import data from "../../src/data";   import world from "../../src/world";   impo
 import sandbox from "../../src/sandbox";
 import std;
 
-struct Told { rate: f64 = 0.0, frame: f64 = 0.0, worst: f64 = 0.0, back: f64 = 0.0 }
+struct Told { rate: f64 = 0.0, frame: f64 = 0.0, worst: f64 = 0.0, back: f64 = 0.0, plain: f64 = 0.0 /* so much of the last ten seconds in the cheaper picture */ }
 fn phone(name: const u8[:], tick_ms: f64, picture_ms: f64, stall: f64, seconds: f64) -> Told {   // stall: for so many seconds everything takes 45 ms, as while a driver makes shaders
     var s = sandbox::Sandbox { .. };
     s.lives = true;
@@ -27,20 +27,20 @@ fn phone(name: const u8[:], tick_ms: f64, picture_ms: f64, stall: f64, seconds: 
         shown[3] = seen;
         let next = max(t + 1.0, shown[1]);     // three pictures are under way at most: then the program waits
         ms = next - t;  t = next;
-        if ends { frames += 1;  last_part += ms;  o.worst = max(o.worst, ms); }
+        if ends { frames += 1;  last_part += ms;  if s.plain { o.plain += ms / 10000.0; }  o.worst = max(o.worst, ms); }
         if s.rate < 59.0 { o.back = t / 1000.0; }
     }
     o.rate = ticks / 10.0;  o.frame = last_part / frames;
-    print(name, ": ", round(o.rate), " ticks and ", round(1000.0 / o.frame), " pictures in a second at the end, full speed again after ", round(o.back * 10.0) / 10.0, " s");
+    print(name, ": ", round(o.rate), " ticks and ", round(1000.0 / o.frame), " pictures in a second at the end, full speed again after ", round(o.back * 10.0) / 10.0, " s, plain pictures ", round(o.plain * 100.0), " %");
     return o;
 }
 fn main() {
     let fast = phone("a tick in 7 ms", 7.0, 3.0, 0.0, 20.0);
-    assert(fast.rate > 59.0 && fast.back == 0.0);
+    assert(fast.rate > 59.0 && fast.back == 0.0 && fast.plain == 0.0);
     let stalled = phone("the same, but busy for the first 4 s", 7.0, 3.0, 4.0, 40.0);
-    assert(stalled.rate > 59.0 && stalled.back < 16.0);
+    assert(stalled.rate > 59.0 && stalled.back < 16.0 && stalled.plain == 0.0);        // and the full picture is back too
     let slow = phone("a tick in 24 ms", 24.0, 3.0, 0.0, 60.0);
-    assert(slow.rate > 26.0 && slow.frame < 21.0);         // time runs slower, the pictures keep coming
+    assert(slow.rate > 26.0 && slow.frame < 21.0 && slow.plain > 0.8);         // time runs slower, the pictures keep coming
     let near = phone("a tick in 15 ms", 15.0, 3.0, 0.0, 60.0);
     assert(near.rate > 42.0 && near.frame < 21.0);
     let weak = phone("a tick in 60 ms", 60.0, 5.0, 0.0, 60.0);

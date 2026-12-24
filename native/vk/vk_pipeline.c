@@ -15,7 +15,7 @@ struct Pipeline {
     uint32_t *code[2];
     uint64_t words[2];
     ShaderNeeds needs[2];                               // compute: only the first; else vertex, fragment
-    bool graphics, deep;                                // deep: what is nearer covers what is farther, and nothing shines through
+    bool graphics, deep, soft;                          // deep: what is nearer covers what is farther, and nothing shines through; soft: it shines through, but not through what is deep
     uint8_t used[NUMBERS], use[NUMBERS];                // the numbers this pipeline touches, and as what
     int used_count;
     uint32_t push_bytes;
@@ -94,8 +94,8 @@ static bool make(Pipeline *p) {
             .srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE, .dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, .colorWriteMask = 15,
         };
         VkPipelineColorBlendStateCreateInfo blend = { .sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 1, .pAttachments = &over };
-        if (p->deep) over = (VkPipelineColorBlendAttachmentState){ .colorWriteMask = 15 };
-        VkPipelineDepthStencilStateCreateInfo depth = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO, .depthTestEnable = p->deep, .depthWriteEnable = p->deep, .depthCompareOp = VK_COMPARE_OP_LESS };
+        if (p->deep && !p->soft) over = (VkPipelineColorBlendAttachmentState){ .colorWriteMask = 15 };
+        VkPipelineDepthStencilStateCreateInfo depth = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO, .depthTestEnable = p->deep, .depthWriteEnable = p->deep && !p->soft, .depthCompareOp = VK_COMPARE_OP_LESS };
         static const VkDynamicState moving[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
         VkPipelineDynamicStateCreateInfo dynamic = { .sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 2, .pDynamicStates = moving };
         VkGraphicsPipelineCreateInfo info = {
@@ -349,19 +349,21 @@ void gfx_compute(Bytes shader, uint32_t push_bytes, Handle *out) {
     begin(p, take_embedded(p, 0, shader, STAGE_COMPUTE), out);
 }
 
-static void graphics(Bytes vert, Bytes frag, uint32_t push_bytes, bool deep, Handle *out) {
+static void graphics(Bytes vert, Bytes frag, uint32_t push_bytes, bool deep, bool soft, Handle *out) {
     Pipeline *p = calloc(1, sizeof *p);
     if (!p) return;
     SDL_snprintf(p->name, sizeof p->name, "%.*s + %.*s", (int)vert.len, vert.data, (int)frag.len, frag.data);
     p->push_bytes = push_bytes;
     p->graphics = true;
     p->deep = deep && screen_deep;
+    p->soft = soft;
     const char *problem = take_embedded(p, 0, vert, STAGE_VERTEX);
     if (!problem) problem = take_embedded(p, 1, frag, STAGE_FRAGMENT);
     begin(p, problem, out);
 }
-void gfx_graphics(Bytes vert, Bytes frag, uint32_t push_bytes, Handle *out) { graphics(vert, frag, push_bytes, false, out); }
-void gfx_graphics_deep(Bytes vert, Bytes frag, uint32_t push_bytes, Handle *out) { graphics(vert, frag, push_bytes, true, out); }
+void gfx_graphics(Bytes vert, Bytes frag, uint32_t push_bytes, Handle *out) { graphics(vert, frag, push_bytes, false, false, out); }
+void gfx_graphics_deep(Bytes vert, Bytes frag, uint32_t push_bytes, Handle *out) { graphics(vert, frag, push_bytes, true, false, out); }
+void gfx_graphics_soft(Bytes vert, Bytes frag, uint32_t push_bytes, Handle *out) { graphics(vert, frag, push_bytes, true, true, out); }
 
 void gfx_compute_from_spirv(Bytes spirv, uint32_t push_bytes, Handle *out) {
     Pipeline *p = calloc(1, sizeof *p);
