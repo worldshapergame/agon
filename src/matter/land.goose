@@ -37,22 +37,28 @@ fn land_follow(m: Matter&, w: const world::World&) {
 
 struct Box { lo: i64[3] = [0; 3], hi: i64[3] = [0; 3] }                 // whole cells of level 0
 // What matter knows of one edit of the world: where it lies, and how far around it older matter counts for it (a fillet, or making flat), in cells of level 0.
-struct Known { there: bool = false, sum: u64 = 0, box: Box = Box { .. }, wide: i64 = 0 }
+struct Known {
+    there: bool = false, sum: u64 = 0, box: Box = Box { .. }, wide: i64 = 0,
+    head: u64 = 0, parts: i64 = 0,             // of a stroke: its number without its points, and of how many entries it consists
+}
 
-fn known_of(w: const world::World&, slot: i64) -> Known {
+fn known_of(w: const world::World&, slot: i64, from: i64 = 0) -> Known {      // from: only its entries from this one on count for the box
     var o = Known { .. };
     let k .= w.kept[slot];
     if !k.here || k.shown || !k.seen { return o; }                       // not there, only in the picture, or on a piece that is not there
     var e = k.first;
     while e != 0 {
-        let r = world::reach_of(w, e);
-        let one = Box { lo: r.from.cell, hi: [r.to.cell[0] + 1, r.to.cell[1] + 1, r.to.cell[2] + 1] };
-        o.box = if o.there { both(o.box, one) } else { one };
-        o.there = true;
-        o.wide = larger(o.wide, world::need_of(w, e, 0) as i64);
+        if o.parts >= from {
+            let r = world::reach_of(w, e);
+            let one = Box { lo: r.from.cell, hi: [r.to.cell[0] + 1, r.to.cell[1] + 1, r.to.cell[2] + 1] };
+            o.box = if o.there { both(o.box, one) } else { one };
+            o.there = true;
+            o.wide = larger(o.wide, world::need_of(w, e, 0) as i64);
+        }
+        o.parts += 1;
         e = w.mem[e + world::E_NEXT] as i64;
     }
-    if o.there { o.sum = k.sum; }
+    if o.there { o.sum = k.sum;  o.head = world::number_of(k); }
     return o;
 }
 fn both(a: Box, b: Box) -> Box {                                         // the smallest box around two
@@ -88,6 +94,17 @@ fn ground_follow(m: Matter&, w: const world::World&) {
         let old = m.known[i];
         let k .= w.kept[i];
         if k.group == 0 && old.there == (k.here && !k.shown) && (!old.there || old.sum == k.sum) { continue; }        // the same as before. Pieces can lie elsewhere with the same sum: they are looked at
+        // A stroke that only became longer, as while a finger draws: all but its last entry is as before, so only the ground from there on counts. Not for making flat: there every point counts for all
+        if k.group == 0 && old.there && k.here && !k.shown && old.head == world::number_of(k) && k.edit.op != world::EditOp.Flatten {
+            let more = known_of(w, i, old.parts - 1);
+            if more.there {
+                ask_there(m, more.box);
+                all = if some { both(all, more.box) } else { more.box };
+                some = true;
+                m.known[i] = Known { there: true, sum: more.sum, box: both(old.box, more.box), wide: larger(old.wide, more.wide), head: more.head, parts: more.parts };
+                continue;
+            }
+        }
         let new = known_of(w, i);
         if new == old { continue; }
         m.known[i] = new;
