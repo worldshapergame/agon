@@ -1,0 +1,56 @@
+diff --git a/src/main/check.goose b/src/main/check.goose
+index 8272e937..945d1c07 100644
+--- a/src/main/check.goose
++++ b/src/main/check.goose
+@@ -7,6 +7,7 @@ import gfx;
+ import gfx.check;
+ import audio;
+ import matter;
++import matter.chip;
+ import vec;
+ import std;
+ namespace check;
+@@ -501,6 +502,7 @@ var ran: i64 = 0;                              // ticks of this scene
+ var got: i64 = 0;                              // and those whose results are here
+ var seen = matter::Work { .. };                // the last of them
+ var faults: u32 = 0;
++var early: u64[2] = [0; 2];                     // the sums after 1 and after 10 ticks: do they differ at once, or only later?
+ var large = false;                             // the scene at work: first about 3,800 particles, as many as surely fit into 1.5 ms, then the goal of 15,500
+ var small_ms: f32 = 0.0;
+ var work_ms: f32[3] = [0.0; 3];                // of the chip, for each part of a tick
+@@ -522,10 +524,15 @@ fn stuff_new() {                               // as matter::check_in begins
+     faults = 0;
+ }
+ fn stuff_ticks(many: i64, hash_at: i64) {
+-    for i in 0..many { stuff.now = ran;  matter::tick_run(stuff, ran, ran == hash_at);  ran += 1; }
++    for i in 0..many { stuff.now = ran;  matter::tick_run(stuff, ran, ran == hash_at || (step == MATTER && (ran == 0 || ran == 9)));  ran += 1; }
+ }
+ fn stuff_fetch(must: i64) {                    // in their order; waits only for ticks before `must`
+-    while got < ran && matter::tick_result(stuff, got, got < must, seen) { faults = faults | seen.faults;  got += 1; }
++    while got < ran && matter::tick_result(stuff, got, got < must, seen) {
++        faults = faults | seen.faults;
++        if step == MATTER && got == 0 { early[0] = seen.hash; }
++        if step == MATTER && got == 9 { early[1] = seen.hash; }
++        got += 1;
++    }
+ }
+ fn same_matter() {
+     if !stuff_there() { rows[MATTER].text = "getting ready"; return; }
+@@ -540,12 +547,16 @@ fn same_matter() {
+     format_uint(details, seen.hash, 16, 16, '0');
+     if faults != 0 { format(details, ", faults ", faults); }
+     format(details, if fine { " ok\n" } else { " WRONG\n" });
++    format(details, "  after 1 tick ");  format_uint(details, early[0], 16, 16, '0');
++    format(details, ", after 10 ");       format_uint(details, early[1], 16, 16, '0');
++    format(details, ", ", seen.particles, " particles\n");
+     if !fine { count += 1; }
+     ran = 0;
+     reference += 1;
+     if reference < matter::SCENES { return; }
+     rows[MATTER].text.clear();
+-    if count > 0 { format(rows[MATTER].text, "WRONG in ", count, " of ", matter::SCENES); }
++    if !matter::chip_told(details) { count += 1; }                                   // which single operation this chip does differently
++    if count > 0 { format(rows[MATTER].text, "WRONG in ", count, " of ", matter::SCENES + 1); }
+     result(count == 0);
+ }
+ fn matter_at_work() {

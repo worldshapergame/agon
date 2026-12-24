@@ -216,14 +216,13 @@ ivec3 r = ivec3(0);
 bool still_ = false;
 int marks_ = 0;
 uint rough_ = 0u;                                      // its uppermost seven bits: 1 + 126 x friction of the roughest solid in one piece around the node; 0: there is none
-// All 27 cells lie in the eight bricks around this corner. at_: which of these bricks (upper half), and the cell in it, added up from three axes
-void take(uvec4 near_, int at_, uint now, int k) {      // what this cell counts for its node k
-    int b = at_ >> 16;
-    uint slot = (b < 4 ? (b < 2 ? near_.x : near_.y) : b < 6 ? near_.z : near_.w) >> ((b & 1) * 16) & 0xffffu;
-    if (slot == 0u) return;
-    uint used = list[CELLS + int(slot) * 512 + (at_ & 0xffff)];
-    if ((used & ~INDEX) != now) return;
-    int q = int(used & INDEX), line = sum_of(q, 27 + k / 3 * 3), z = k % 3;
+// The 64 nodes of a block need the same 6 x 6 x 6 cells, each of them 27. So the group looks them up once, all threads together. Before, each thread did that for itself: 27 of its
+// 50 reads. at_: place in that cube, added up from three axes
+shared int cube_[216];                                  // number of the used cell, -1: nothing is in it
+void take(int at_, int k) {                             // what this cell counts for its node k
+    int q = cube_[at_];
+    if (q < 0) return;
+    int line = sum_of(q, 27 + k / 3 * 3), z = k % 3;
     m += sum[sum_of(q, k)];
     ivec4 full = sum[line];
     r.x += full[z]; still_ = still_ || (full.w >> z & 1) != 0; marks_ |= full.w; rough_ = max(rough_, uint(full.w));
@@ -232,15 +231,11 @@ void take(uvec4 near_, int at_, uint now, int k) {      // what this cell counts
 #endif
 }
 // Written out, not a loop: with fixed numbers a phone needs less than half of the arithmetic, and its compiler does not see that by itself.
-uint pieces_at(uvec4 near_, int at_, uint now) {          // highest and lowest piece in this cell
-    int b = at_ >> 16;
-    uint slot = (b < 4 ? (b < 2 ? near_.x : near_.y) : b < 6 ? near_.z : near_.w) >> ((b & 1) * 16) & 0xffffu;
-    if (slot == 0u) return 4096u;
-    uint used = list[CELLS + int(slot) * 512 + (at_ & 0xffff)];
-    if ((used & ~INDEX) != now) return 4096u;
-    return uint(sum[sum_of(int(used & INDEX), 28)].w);
+uint pieces_at(int at_) {                                 // highest and lowest piece in this cell
+    int q = cube_[at_];
+    return q < 0 ? 4096u : uint(sum[sum_of(q, 28)].w);
 }
-#define TAKE(k) take(c.near, x[(k) / 9] + y[(k) / 3 % 3] + z[(k) % 3], now, k);
+#define TAKE(k) take(at_ - (k) / 9 * 36 - (k) / 3 % 3 * 6 - (k) % 3, k);
 #define TAKE9(k) TAKE(k) TAKE(k + 1) TAKE(k + 2) TAKE(k + 3) TAKE(k + 4) TAKE(k + 5) TAKE(k + 6) TAKE(k + 7) TAKE(k + 8)
 int nth(uint bits, int n) {                             // place of the bit number n of those that are set
     int at_ = 0, k = bitCount(bits & 0xffffu);
@@ -259,21 +254,22 @@ void main() {
     // One thread takes the two words and empties them, and tells the others in shared memory. If each thread read them for itself, a chip might read for some of them after they
     // are empty: barrier() only orders shared memory, not this one.
     if (t == 0) { low_ = work[W_NEEDED + block * 2]; high_ = work[W_NEEDED + block * 2 + 1]; work[W_NEEDED + block * 2] = 0u; work[W_NEEDED + block * 2 + 1] = 0u; }
+    ivec3 corner = ivec3(block >> 2 & 1, block >> 1 & 1, block & 1) * 4;
+    Corner c = corner_of(slot, corner);
+    uint now = stamp_of(run_, step_);
+    for (int k = t; k < 216; k += 64) {
+        int cell = cell_at(c, corner + ivec3(k / 36, k / 6 % 6, k % 6) - 1);
+        uint used = cell < 0 ? 0u : list[CELLS + cell];
+        cube_[k] = cell >= 0 && (used & ~INDEX) == now ? int(used & INDEX) : -1;
+    }
     barrier();
     uint low = low_, high = high_;
     int first = bitCount(low), all = first + bitCount(high);
     if (t == 0) atomicAdd(work[W_NODES + step_], uint(all + 15) & ~15u);
     if (t >= all) return;
     t = t < first ? nth(low, t) : 32 + nth(high, t - first);
-    ivec3 l = ivec3(block >> 2 & 1, block >> 1 & 1, block & 1) * 4 + ivec3(t >> 4, t >> 2 & 3, t & 3);      // z runs fastest in memory
-    Corner c = corner_of(slot, l);
-    uint now = stamp_of(run_, step_);
-    ivec3 x, y, z;                                      // the cell behind the node, at it and before it
-    for (int k = 0; k < 3; k++) {
-        ivec3 p = l + 1 - k, b = (p >> 3) + 1 - c.upper;
-        p = p & 7;
-        x[k] = b.x << 18 | p.x << 6; y[k] = b.y << 17 | p.y << 3; z[k] = b.z << 16 | p.z;
-    }
+    ivec3 l = corner + ivec3(t >> 4, t >> 2 & 3, t & 3);      // z runs fastest in memory
+    int at_ = ((t >> 4) + 2) * 36 + ((t >> 2 & 3) + 2) * 6 + (t & 3) + 2;               // the cell behind the node
     TAKE9(0) TAKE9(9) TAKE9(18)
     int n = slot * 512 + l.x * 64 + l.y * 8 + l.z;
     float per = real(rule[R_HEAD + 2].x);
@@ -300,7 +296,7 @@ void main() {
     // Two solids that are not one piece reach this node: each gets a motion of its own here (PASS 5).
     if ((rough_ >= 1u << 25 || (marks_ & 8) != 0) && (brick[slot * BRICK + 1].x & AROUND_PIECES) != 0u) {
         uint high = 0u, low = 4096u;
-        for (int k = 0; k < 27; k++) { uint two = pieces_at(c.near, x[k / 9] + y[k / 3 % 3] + z[k % 3], now); high = max(high, two >> 13); low = min(low, two & 8191u); }
+        for (int k = 0; k < 27; k++) { uint two = pieces_at(at_ - k / 9 * 36 - k / 3 % 3 * 6 - k % 3); high = max(high, two >> 13); low = min(low, two & 8191u); }
         if (high > low) {
             uint q = atomicAdd(work[W_PAIR + step_], 1u);
             if (q < uint(PAIRS)) {
@@ -703,8 +699,12 @@ void main() {
             g2 = gather(int(place.y), f2, corner_of(int(place.y) >> 9, cell_local(int(place.y))), 1.0 + FULLER * level_of(level + 1).weight, mine);
         }
     }
-    Bit o = bit_load(i);
+    Bit o = bit_load_some(i);
     Law l = law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16);
+    // Not in the first step: there it may freeze or melt. What it is after that stays for the rest of the tick.
+    bool flows = EDGE == 0 && HEAT == 0 && l.shape == 0.0 && !tied(o.extra) && !held(o.wear);
+    int next = step_ + here.every, was_wear = o.wear;
+    if (!flows) bit_load_rest(i, o);
     vec3 v = o.v;
     Mat G = o.G;
     float fill = -1.0, warm = 0.0, low = 1.0;
@@ -802,9 +802,12 @@ void main() {
     if (o.mass <= 0) { bit_store(i, o); at[i].w = 0u; return; }
     l = law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16);
 #endif
-    bit_store(i, o);
+    if (flows && next < STEPS) bit_store_some(i, o, was_wear);
+    else {                                              // the last step of the tick leaves everything in order
+        if (flows) o.charge = state[value_of(i, 5)].w;
+        bit_store(i, o);
+    }
     if (EDGE == 1) at[i] = place; else at[i].x = place.x;         // the rest did not change, so it does not have to wait in slow memory
-    int next = step_ + here.every;
     if (fill >= 0.0) alone_ = thinned(fill);
     if (next < STEPS) announce(i, o, place, l, level, here, next);
 }

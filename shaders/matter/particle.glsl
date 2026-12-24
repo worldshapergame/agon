@@ -20,9 +20,33 @@ Bit bit_load(int i) {
     o.charge = f.w; o.mass = g.x; o.kind = g.y; o.wear = g.z; o.extra = g.w;
     return o;
 }
+// A liquid or a gas has no shape, and how its motion changes from place to place comes anew from the grid in every step. So between the steps of a tick it needs only three of its seven
+// values: place and volume, motion and heat, and what it is. Half of what a drop moved through the big memory in a step was the rest.
+Bit bit_load_some(int i) {
+    int s = value_of(i, 0);
+    ivec4 a = state[s], b = state[s + 16], g = state[s + 96];
+    Bit o;
+    o.pos = a.xyz; o.J = float(a.w) * P22; o.v = vec3(b.xyz) * P24; o.heat = float(b.w) * P8;
+    o.G.a = vec3(0.0); o.G.b = vec3(0.0); o.G.c = vec3(0.0); o.b.d = vec3(1.0); o.b.o = vec3(0.0);
+    o.charge = 0; o.mass = g.x; o.kind = g.y; o.wear = g.z; o.extra = g.w;
+    return o;
+}
+void bit_load_rest(int i, inout Bit o) {
+    int s = value_of(i, 0);
+    ivec4 c = state[s + 32], d = state[s + 48], e = state[s + 64], f = state[s + 80];
+    o.G.a = vec3(c.xyz) * P23; o.G.b = vec3(d.xyz) * P23; o.G.c = vec3(e.xyz) * P23;
+    o.b.d = vec3(f.xyz) * P22; o.b.o = vec3(float(c.w), float(d.w), float(e.w)) * P22;
+    o.charge = f.w;
+}
 float within(float x, float most) { return x < -most ? -most : x > most ? most : x; }
 int whole(float x, float most, float unit) { return near(within(x, most) * unit); }
 ivec3 whole(vec3 v, float most, float unit) { return ivec3(whole(v.x, most, unit), whole(v.y, most, unit), whole(v.z, most, unit)); }
+void bit_store_some(int i, Bit o, int wear) {            // wear: as it was
+    int s = value_of(i, 0);
+    state[s] = ivec4(o.pos, whole(o.J, 3.9, 4194304.0));
+    state[s + 16] = ivec4(whole(o.v, 0.99, 16777216.0), whole(o.heat, 65535.0, 256.0));
+    if (o.wear != wear) state[s + 96].z = o.wear;
+}
 void bit_store(int i, Bit o) {
     int s = value_of(i, 0);
     state[s] = ivec4(o.pos, whole(o.J, 3.9, 4194304.0));
