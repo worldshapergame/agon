@@ -165,6 +165,8 @@ fn ::main() {
             if n.state == net::State.In && joined_at < 0.0 { joined_at = now;  took_to_join = max(took_to_join, (now - asked_at) * 1000.0); }
             if n.state == net::State.Lost { problem = n.problem;  break; }
             if n.state == net::State.In { in_ms += 1000.0 / 60.0; }
+            var line: u8[>..] = [];                                         // what the player reads at the top of the screen
+            if net::news(n, line) { print("news ", (time() * 1000.0) as! i64, " ", line);  flush_stdout(); }
         }
         if spoils >= 0 && since >= spoils && w.items.len > 0 && s.differed.len == 0 && s.compared > 0 { let x .= w.items[0];  x.e.recipe = x.e.recipe ^ 1;  spoils = -1; }
         if number("piece", 0) > 0 && piece == 0 && since >= number("piece_at", 5) && session::person(s, s.me) != null && (!guest || n.state == net::State.In) { place_a_piece(number("piece", 0)); }

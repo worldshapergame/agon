@@ -167,7 +167,7 @@ player (`ARCHITECTURE.md` §4.7). Regions nobody is near lie in the world file o
 - **Somebody comes back:** a device is known by its key, so it gets its old place and its old role. If it has
   missed no more than 30 seconds, it goes on in its own world and only gets what is missing.
 - **Whoever the host sends away** does not go on, not even alone, and does not learn where the others are.
-- **Without the meeting server** (§15) the guests must be able to reach each other: in the same network they
+- **There is no meeting server** (§15): the guests must be able to reach each other: in the same network they
   can, over the internet only if their routers let them.
 - **Whose world is it?** The owner's. When the owner comes back, **Take it back** returns the newest state
   to the owner's save. Copies on other devices are removed at the end unless the owner allowed them.
@@ -257,7 +257,7 @@ Built with WS7's UI toolkit, one sheet, the same on phone and PC. Quick menu →
 ```
 ┌────────────────────────────────────────────────┐
 │  Playing together                            ✕ │
-│   Code   K7P 4QX      [ Share link ] [ Copy ]  │
+│   Address  192.168.1.20               [ Copy ] │
 │  People nearby can see this world       [on ]  │
 │  Ask me before someone joins            [on ]  │
 │  New people may        ( Watch  Play  Build )  │
@@ -277,14 +277,18 @@ Built with WS7's UI toolkit, one sheet, the same on phone and PC. Quick menu →
 │  Nearby                                        │
 │   ▣  Philipi's island      2 of 8 · 5 mods     │
 │   ▣  Lava lab  (PC)        1 of 8              │
-│  [ Code or address …                        ]  │
+│  [ Address: 192.168.1.                      ]  │
 │  Played before                                 │
 │   ▣  Ana's castle          not open now        │
 └────────────────────────────────────────────────┘
 ```
 
 - **Nearby** fills itself on the same Wi-Fi or on a phone's hotspot, without internet.
-- **One field** takes a code (six characters without look-alikes), an address, or a pasted invitation.
+- **One field** takes an address. It begins with the first three numbers of the own network, so often only the last one is missing. There are no codes (§15).
+- **Blue is only the next step**: *Join dunes*, *Join this address*, *Let in*, *Go to Ana*, or *Open this world to others* when there is nothing to join. The way back
+  and the end of something (*Back*, *Leave*, *Stop sharing*) are quiet, below the page, always at the same place.
+- **A silent line is said aloud**: after 3 seconds "No answer from the host. Waiting for 57 s more" (or "This device is in no network."), again every 15 seconds, beside
+  the name on the page, and "The connection is back".
 - **A link** (`agon://join/…`) opens the game and joins directly. On a PC, `agon --join CODE` and
   `agon --host FILE`.
 - **Ask me before someone joins** means somebody new. Whoever was let in once comes back without a question as long as this world is shared: after a broken
@@ -293,8 +297,8 @@ Built with WS7's UI toolkit, one sheet, the same on phone and PC. Quick menu →
 - There is no QR code: people in one room see the world in the list, people elsewhere get a link.
 - While sharing, a small badge with the number of players sits on the status pill.
 - **Plain messages:** "Philipi has a newer version of Agon (0.6.2). Update to join." · "This Wi-Fi does not
-  let devices talk to each other. Open a hotspot on one phone." · "Philipi said not now." · "Codes over the
-  internet are not available yet. Use the same Wi-Fi, a hotspot or an address."
+  let devices talk to each other. Open a hotspot on one phone." · "Philipi said not now." · "Agon has no codes.
+  Type the address that the host reads on its own page."
 
 ## 15. Network protocol
 
@@ -326,8 +330,7 @@ and `src/net/` (everything else, in Goose).
 - **Handshake:** hello (version, temporary key, join token) → retry with a cookie, so that forged senders
   cannot cause work → hello with cookie → welcome (temporary key, proof with the host's own key, mod list
   hash). Keys: X25519, mixed with BLAKE2b. Library: Monocypher.
-- **Trust:** a link carries the host's public key, so nobody can step in between. For a typed code the
-  meeting server delivers it. For *Nearby*, both screens show the same small picture during the question
+- **Trust:** a link carries the host's public key, so nobody can step in between. For *Nearby* and for a typed address, both screens show the same small picture during the question
   "Ana wants to join".
 - **Must be equal to play together:** protocol version, *simulation id* (hash of all simulation code and
   shaders, `ARCHITECTURE.md` §9.2) and mod world hash. Phone and PC builds of one version have the same
@@ -341,12 +344,12 @@ and `src/net/` (everything else, in Goose).
 | --- | --- | --- |
 | Nearby, hotspot | the host sends a small UDP beacon every second to the local network | nothing |
 | Address | type `192.168.1.20` or a host name | reachable address |
-| Code or link over the internet | a *meeting server* tells both sides each other's address, both send at once so that home routers let the packets through | meeting server |
-| Relay | if a direct way is impossible, packets go through the relay, still encrypted end to end | relay server |
+| Over the internet | the same address way, with the address that the host's router has outside | the host lets UDP port 41720 through its router, or both are in the same private network (VPN) |
 
-The meeting and relay server is one small program, `tools/relay/`. **It is not needed before M3 and no work
-goes into it until Philipi has decided where it runs** (`PLAN.md` §10). Until then nearby, hotspot and
-address work fully.
+**There is no extra server.** Philipi decided this on 2026-12-24: the device of the host does the part of the meeting itself, and players join the host's address. So
+friends can play, nothing has to be rented, and no third machine stands in between. The price: a home router keeps strangers' packets out, so over the internet
+the host has to open the port once. A rented server that lets two such routers meet (codes, links, a relay) may come later, for playing with people who are not friends;
+`tools/relay/` stays empty until then.
 
 **Phone specifics (WS1 provides, WS8 uses)**
 
@@ -408,7 +411,7 @@ several players run on one machine, in every build:
 | M0 | The session runs commands and ticks for one player; two processes exchange encrypted packets |
 | M1 | Replays are exact; phone and PC on one Wi-Fi see each other's hands and shape edits |
 | M2 | Host and join screens, joining mid-game, roles, personal undo, pack sync for data mods |
-| M3 | Internet with code and address (relay if decided); players 1,000 km apart; reconnect; code and shader mods sync |
+| M3 | Internet with an address, without an extra server (§15); players 1,000 km apart; reconnect; code and shader mods sync |
 | M4 | Moving matter of every size and breaking solids are equal on phone and PC for 10 minutes; joining into a flood; repair |
 | M5 | Circuits, world code, handover of the host, going back in time |
 | M6 | 8 players for 30 minutes, phone hosting, within budgets; crash takeover; all messages checked |

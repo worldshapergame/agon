@@ -1,11 +1,82 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 02:45 UTC)
+## Handover (read this first; refreshed 2026-12-24, 06:46 UTC)
 
-- **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
-  `publish.py` is not needed any more
-- **Rules of the owner since 23:30:** commit and push every 20 minutes; after 80 minutes stop and write the report; landing into `freebuff-base` needs their yes. **They said yes for this branch on 24 December, 02:43**, once `app/check` passes on the newest base: it did on 0.0.19 (75 s, `app/shell` 34 s)
-- **Numbers now** (each from a run between 01:35 and 02:45 on 24 December, on 4 cores, debug build, with base 0.0.18 merged into this branch; *joined copy* is a trial copy of the
+- **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
+- **Landed in `freebuff-base` as 0.0.21** (`dacae25`, 24 December, 03:27, with the owner's yes): everything up to 02:43. What is new since then is on this branch only.
+  Before that `app/check` and `app/shell` passed on the plain base 0.0.19 (75 and 34 s), and `app/check` on 0.0.20 with my work (60 s). Three runs: the first was stopped by me at 02:54, because WS3 landed 0.0.20
+  meanwhile; the second stopped at `world/clear` (a time limit, see *Requests*); the third: **88 tests, all passed, 834 s**, and the APK. The last push I made by hand, with exactly the commit of the
+  script: see the request to WS1 about `land.py`
+- **Rules of the owner:** commit and push after each piece, at least every 20 minutes; after 70 minutes stop and write the report
+- **Order of landings, set by the owner on 24 December (03:52):** (1) the repaired `land.py`, alone and small; (2) WS1, and nobody else during that time; (3) then this branch, after the whole suite on its newest
+  state. The yes for (3) is given. State of (1), branch `<this branch>-landpy`, four runs:
+
+  | Began | What happened |
+  | --- | --- |
+  | 03:56 | 53 tests passed, then WS3 landed 0.0.22: stopped |
+  | 04:08 | `world/clear` stopped by the time limit after 131 s beside another test. Nothing wrong found; 84 s alone, says WS2. Since 0.0.23 the limit is 300 s |
+  | 04:26 | **92 tests, all passed, 940 s**, the APK built; in that minute WS2 landed 0.0.23. The new script saw it and pushed nothing, as it should |
+  | 04:42 | **landed at 05:12 as 0.0.24 (`f466a0e`): 110 tests, all passed, 1,670 s**, and the APK. The script did its own push from a second folder; my own folder stayed as it was |
+
+- **No landing without the owner's word.** WS1 has landed: 0.0.26 (`6981ac3`, 06:08), exactly the commit `0976cae` that I had merged. After the word: *Landing WS8, step by step* below
+- **Ready to land: `c96b89b`.** All 112 tests passed on it. It is WS8, WS1 and the base 0.0.26 in one. Nothing of the base is missing in it, and outside of WS8's own files only `docs/MULTIPLAYER.md` differs from the base. Later commits change only this note
+  and `images/`
+- **WS1's branch is merged in here already** (owner's order, 24 December, 05:50): WS1's `0976cae` (05:49, with the base 0.0.25) and this branch are commit `421b061`; the tested state is **`174a4e8`** (one line more, in
+  `tests/net/windows.py`). Only `images/INDEX.md` was in conflict; all 33 pictures of both sides are in it. Not one of WS1's files is another one than on its branch
+- **The merged game in two real windows** (`174a4e8`, 05:53): *Join* on the start page, *Play together* in the menu, for both. `python3 tests/net/windows.py` went through all 12 pages in 65 s: name kept after a restart, Ben finds
+  *dunes*, Ana lets Ben in, both names on both pages, a copy kept, Ben blocked and not asked for again; both games ended with exit code 0. I looked at the pictures: `images/4744444-20261224-0555-merged-with-ws1-two-windows-play-together.png`.
+  The base alone showed none of it then (0.0.24, the same switch in 0.0.25): only WS1's landing was missing. It is in since 06:08
+- **The whole suite on the merged state, two runs**
+  1. `174a4e8` (WS8 and WS1), 05:54:49 to 06:17:40, 1,370 s, 514 of them compiling: **111 of 112 passed, one failed:** `mods/whole_together`, WS2's test of two whole games. It ran for the first time with my newest page:
+     without *Play together* in the game it says "not tested" and counts as passed (so also in my 112 of 112 on `4cfba50`)
+  2. **`c96b89b`** (with the repair and the base 0.0.26), 06:19:17 to 06:44:33, 1,516 s, 677 of them compiling: **112 tests, all passed, in one run.** `mods/whole_together` really ran, 78 s. After it, on the same build,
+     `python3 tests/net/windows.py`: all 12 pages again, 60 s, both games ended with exit code 0
+- **What had failed, and it was my mistake:** while somebody types an address, a world comes nearby. On my new page it stands above the field, `ui` counts the widgets above a field to know it again, so the field lost the keyboard and what
+  was typed went nowhere. The page in the base has no such fault. Now what stands above the field stays from the first touch on, and a world that comes later stands below it (`keep_top` in `src/net/sheets.goose`).
+  `net/sheets` tries both, a world that comes and one that goes, and passed at 06:19 (89 s with compiling)
+- **After the landing:** two windows on exactly the base; `python3 tests/net/windows.py --lan` in the joined copy `build/others/all` (this branch is merged in there, `4bd1747`, type-checks, not built, not run)
+- **The whole suite before the merge** (`4cfba50`, base 0.0.24 merged in; later commits change only this note and `images/`): **112 tests, all passed, none failed**. 111 of
+  them in one run, 05:21:03 to 05:48:03, 27 minutes (712 s of them compiling, because the folder was new). There the runner of the chat restarted and cut off the last test, `world/view`; I ran it alone on the same
+  state at 05:49: passed, 13.9 s. So the run has no summary line of its own. Slowest: `world/building` 94 s, `session/replay_tool` 79 s; the limit is 300 s
+- **Not run:** `windows.py --lan` with the four kinds of lines, a real Wi-Fi card, real phones
+- **Is anything in the base a copy of work that its owner had not landed?** Looked at every file and every long line of the base 0.0.23 (04:43): no. `native/platform/compile.c` is the same as on WS1's branch, but WS2 wrote
+  it (its patch of 23 December, 22:44), and WS1 had taken this patch early. In the game two comment lines in `rules/world.json` were written first by WS4; WS8 took them over on 23 December, 22:09
+- **Decided by the owner on 24 December:** there is no extra server. The host's device does the meeting part, players join its address. A rented server may come later, for playing with
+  strangers. And the grey land (no. 8 below) is not WS8's any more: the list of what it is not went to the Architect and to WS6
+- **WS1 has taken both patches of WS8** (`65e653a`, 04:22: the name stays after a restart, names over heads). Nothing to do for WS1 here any more
+- **New between 02:43 and 03:50** (on this branch, not in the base)
+  1. **Blue is only the next step** (plan `ws8-sheets.md` §2c): *Join dunes*, *Join this address*, *Let in*, *Go to Ana*, *Open this world to others*. *Stop sharing*, *Leave*, *Back* are quiet
+     now and stand alone below the page. **The address field begins with the own network** (*10.7.0.*), so it is seen as a field, and only the last number has to be typed. `net/sheets` passed (67 s, 03:33).
+     Two real windows went through all pages (62 s, exit code 0). Before and after: `images/4744582-20261224-0337-together-blue-next-step.png`
+  2. **A silent line is said aloud** after 3 s. Found with a cable that stayed out: for 34 s the game had said nothing. Then every 15 s with the time that is left, and "The connection is back"; the list says "no answer for 12 s" instead of the milliseconds
+  3. **A slow friend no longer holds up the others at the door.** Found with `lan.py`: Dan on Wi-Fi waited 2.7 to 2.9 s, because the host waited until Cleo (256 kbit/s) had read her whole
+     state. Now up to 6 states lie side by side (`Session.images`, `tests/session/door_test.goose`). Now Dan is in after 0.2 s while Cleo reads. In the test five guests come to a world of 603 KB, the slow one
+     first; each opens the state of its tick, all equal to the host's
+  4. **Real networks:** `tests/net/lan.py` (processes) and `tests/net/windows.py --lan` (two whole games). Each device has a network of its own in the kernel: an address, a cable, a switch.
+    
+     | `lan.py`, 24 December 03:31, four runs at the same time, 87 s | Result: every tick of every guest equal to the host's (or to the next host's), nobody needed the world a second time |
+     | --- | --- |
+     | Ben's cable out for 5 s; Finn's too, and he comes back with another address | the world rested 5.1 and 5.5 s, then went on |
+     | Cleo, 256 kbit/s | in after 2.0 s, never more than 0.7 s of rest, 7.1 KB/s |
+     | Dan leaves and comes back; Eva is killed (`kill -9`) and starts again | in again after 0.2 s each |
+     | Gil's cable stays out | told after 3.0 s, again every 15 s, over after a minute; plugged in, joined again after 0.2 s |
+     | the host's cable out for 8 s | all three waited 8.0 to 8.1 s, same world |
+     | the host's cable stays out, others may go on | Ana led after 5.1 s, found at her own address |
+
+     Two whole games (`windows.py --lan`, joined copy, 03:43, both ended with exit code 0, no world was another one): Ben sees the world of Ana by himself, types only the last number of her address and
+     is in after less than 1.7 s; his cable is out for 20 s: both pages say it, and the same world goes on; he leaves and comes back twice over 256 kbit/s: 3.9 s each, 3 of them the waiting of the
+     test. (I had written that the second time was Wi-Fi. It was not: `tc … change` had kept the limit of the slow line. Corrected in `lan.py` on 24 December, 03:58.) Picture: `images/4744576-20261224-0343-together-cable-out.png`
+  5. **Repair only what is wrong, first half** (plan `ws8-packets-and-joining.md` §6f, `src/session/repair.goose`, `tests/net/repair_test.goose`). It needs nothing from WS4: the guest names the regions
+     and the files of pieces that it has, by their hashes, and the host leaves these out. In the test one shape is wrong: 328,512 bytes instead of 624,928, right again after 0.22 s instead of 0.43 s,
+     22 regions and pieces stayed. What still comes whole: matter, circuits, and what belongs to no region (300 KB of the 328 are one placed piece). If a second difference comes within 10 s, everything is
+     sent. Found on the way: equal regions of two devices have equal hashes, but not equal bytes (another order), so only the hash counts
+     **No radio:** this computer has no Wi-Fi card (one virtual cable card, no `ieee80211`, no rights to load a driver), so nobody has tried Agon over Wi-Fi yet. Instead `lan.py radio` (03:58, 04:00): lines that behave
+     like it, with assumed numbers. Two runs, every tick equal, nobody needed the world a second time. A phone that saves power (packets in bundles every 60 to 110 ms): in after 0.7 to 1.0 s, an own deed acts after
+     233 ms (300 for 19 of 20), before 84 on a good line; far from the router, 9 % lost in bursts: 181 ms (317); a gap of 1.5 s every 8 s: the world rests 1.6 s each time and goes on
+  6. **Checked on this newest state** (03:29 to 03:52, base 0.0.21 merged in): `net/sheets`, `net/wire`, `net/heir`, `net/pieces`, `net/repair` (new), `session/door` (new), `session/save`, `session/recording`,
+     `session/replay`, `session/hostile`: passed. `lan.py`: 4 of 4 right, twice. `nettest.py --spoil`: 36 wrong ticks after a change by hand, then right again. **Not run on it:** the whole suite, `net/land`,
+     `net/mods`, `nettest.py --short/--away/--pieces`, `windows.py --wide`, WS2's test of two games with mods. The two real windows ran without the repair (no. 5): it came a few minutes later
+- **Numbers of 01:35 to 02:45** (each from a run on 24 December, on 4 cores, debug build; *joined copy* is a trial copy of the
   game made of everybody's newest branches: 14 real packages)
 
   | Check | Result |
@@ -24,16 +95,16 @@
 
   | No. | What is wrong | Who can cure it |
   | --- | --- | --- |
-  | 1 | The game of the base does not show *Play together* at all (`HAS_NET = false`, also in 0.0.18) | WS1 has put `ws8-for-ws1.patch` into its branch (`731badf`), an older form of it. Still missing there: `ws8-for-ws1-rest.patch` |
-  | 2 | Name, volume and layout of the controls are lost with every start | name: `ws8-for-ws1-rest.patch`; the others: WS1 and WS2 |
-  | 3 | Names over heads are not drawn: `ui::text_at` is empty in the stand-in | WS1 or WS7: `ws8-names-over-heads.patch`, tried in two real windows; fits WS1's `731badf`, too |
+  | 1 | The base 0.0.26 has *Play together* since WS1's landing, but with WS8's older pages (not looked at in two windows yet) | WS8's landing |
+  | 2 | Name, volume and layout of the controls are lost with every start | the name is cured since 0.0.26; the others: WS1 and WS2 |
+  | 3 | Names over heads are not drawn: `ui::text_at` is empty in the stand-in | cured since 0.0.26 |
   | 4 | The host's whole **device** is gone (switched off, out of the Wi-Fi) and only one guest is left: it waits for a minute. When only the game died: 5 s | on purpose: one alone cannot know whether its own line is broken |
-  | 5 | A world that differs comes again as a whole, not only the wrong part | WS8, waits for `matter::write` for single regions (WS4) |
+  | 5 | A world that differs: the matter, and what belongs to no region, come again as a whole | WS4: `matter::write` for single regions, plan `ws8-packets-and-joining.md` §6f, half 2 |
   | 6 | Gravity, air, heat and sea of a saved world do not reach the matter | patch `ws8-when-ws4-lands.patch` is ready, waits for WS4 in the base |
   | 7 | Whoever joins while a piece is being placed waits for its file, 2.7 s for 100 KB on a bad line. The page says so | WS8 |
-  | 8 | **With `LAND = true` nobody sees hills or other players' bodies in the game,** only a flat grey plane under a sky, in my trial copy. Tried twice: with WS6's `dec7fa8`, which still drew a stand-in world, and at 02:32 with their newest `b07a911`, which reads WS3's real land, and WS3's `7a1443c`: the same picture. Checked: the players stand on the ground to 4 mm, 214 to 239 m below zero, the camera is with them. WS6's note says that its own test of the land passes. **The cause is not found.** Not the reason: the anchor of the camera far away at 0/0/0; with an anchor beside the player it is the same (02:40). Not measured: whether the pages of the land were ready. This computer has no graphics chip, the picture had about a minute, and it may only have needed longer: to try first, with `world::statistics(w)` in the log of every picture | WS6 with WS3, or whoever switches `LAND` on |
-  | 9 | Nobody has tried it on real phones, on Windows or in a real network | the owner, WS1 |
-- **New in this turn (24 December, 01:33 to 02:50)**
+  | 8 | With `LAND = true` nobody sees hills or other players' bodies in the game, only a flat grey plane under a sky, in my trial copy. **Not WS8's any more** (owner, 24 December). What it is not: the anchor of the camera, the height of the players (4 mm above the ground), WS6's `dec7fa8` or `b07a911`. Not measured: whether the pages of the land were ready | Architect, WS6 |
+  | 9 | Nobody has tried it on real phones, on Windows or over radio (Wi-Fi). The networks of `lan.py` are real for the program (addresses, cables, a switch, lost packets), but they lie in one computer | the owner, WS1 |
+- **New on 24 December, 01:33 to 02:43**
   1. **Go to Ana** (plan `ws8-sheets.md` §2b no. 6): from the page of a person, for the host and for guests; two metres beside her, never behind a wall
   2. **Clearer words on the page.** Seen in the pictures: nothing said that a tap on *dunes* joins it, and the big button *Open this world* right below looked like the way in. Now: *Join dunes*,
      *Open this world to others*, *Address of another world*
@@ -46,8 +117,8 @@
      Control: without this line `net/sheets` fails at exactly that place
   7. **My branch and WS1's newest (`731badf`) fit together** (02:26): only `images/INDEX.md` conflicts, and that file is made by a tool (`python3 tools/screenshot.py --index`). With
      `ws8-for-ws1-rest.patch` and `ws8-names-over-heads.patch` the whole program type-checks. It was not run in this form. These two patches need my branch: `net::to_world` is new
-- **How the pages look** (pictures `images/4744659-…`): clean, readable, in one line, everything in reach of the thumb, upright and wide. Not good yet: the only blue button is always the last one,
-  so *Stop sharing* and *Back* catch the eye most (this comes from WS1's stand-in of `ui`); and the empty field for an address is hardly to be seen as a field
+- **How the pages look** (picture `images/4744582-…`): clean, readable, in one line, everything in reach of the thumb, upright and wide. The first blue thing the eye meets is now what most people came for.
+  Still not perfect: the button alone below the page has its text at the left, the others below a page of WS1 in the middle (that is how the stand-in of `ui` paints a quiet button)
 - **New since 0.0.16 (on my branch only; the owner has said: do not merge into the base)**
   1. **What mods remember goes to the next host** (plan §6e, `src/session/memory.goose`, `tests/net/heir_test.goose`). Every 10 s what has changed goes to every guest; whoever is
      handed the world gets the newest at once. In the test, on a line that loses one packet in 20: 200 KB arrived everywhere; the host vanished: the next one remembered everything up to
@@ -143,8 +214,8 @@
   1. When WS4 is in the base: `patch -p1 < docs/status/ws8-when-ws4-lands.patch`. Then `session` hands gravity, the warmth of the air, `heat_speed` and the sea to the matter before a step,
      when one of them has changed: by the command `Rule`, by undo, or because a saved world has others. Without it WS4's matter keeps what it read from the data. Tested with the toy matter
      in the joined copy (`session/commands`); it does not build without WS4's `matter::Rules`
-  2. Sending and repairing one region alone. **Waits for WS4:** `matter::write` gives only the whole matter, and a region without its matter would be wrong again at once. What I need:
-     `matter::write(m, only: RegionKey[:], out)`, like `world` has it. Until then the whole world comes once more, as today (right again after about half a second)
+  2. Repairing only what is wrong, second half. **Waits for WS4:** `matter::write(m, only: RegionKey[:], out)`, like `world` has it, and how many regions around belong to it. Until then all
+     matter comes once more (1.1 MB for 8,704 particles). Also open: placed pieces belong to no region, so they come again, too; the same list of hashes could spare whoever comes back later most of the world
   3. ~~*Jump to them*~~: done, *Go to Ana*
 - **To go on:** (two real windows, once the patch for WS1 is in: `python3 tests/net/windows.py`, with `--wide`, `--memory`, `--memory --kill`)
   ```bash
@@ -155,6 +226,7 @@
   python3 scripts/test.py session net player            # my 20 tests, 5 to 11 minutes on 4 cores
   python3 tools/nettest.py --short                      # a host and three guests as real processes, 25 s (without --short: seven guests, 45 s)
   python3 tools/nettest.py --spoil                      # the control: a guest with a changed world must be noticed
+  python3 tests/net/lan.py                              # real networks: cables out, a slow line, leaving and coming back; 90 s. In the joined copy: tests/net/windows.py --lan, two whole games
   python3 tools/nettest.py --pieces                     # everybody places a saved piece that only it has; 45 s
   python3 tools/nettest.py --away                       # the host is killed, another one goes on, the owner comes back; 36 s. These modes may run at the same time
   python3 tools/replay.py --make /tmp/a.agonplay && python3 tools/replay.py /tmp/a.agonplay     # a recording with the real packages
@@ -162,6 +234,94 @@
   python3 scripts/land.py --check                       # merges the base, tests everything, builds the APK; without --check it also lands. Change no file meanwhile
   freebuff git push freebuff/fef96017860ac1528c913175
   ```
+
+## Landing WS8, step by step
+
+For the day WS1 is in the base **and** the owner has sent the word. Before that: nothing of this. Plan 45 minutes in one turn, 30 of them are waiting. Copy the lines as they are; behind `→` stands what must come out.
+If something else comes out, stop there: until step 8 nothing has left this computer except my own branch.
+
+**Do all of it in one turn.** When a turn begins, the system takes over git's data of every second folder, and git then refuses to work there (*dubious ownership*, seen on 24 December, 05:14). So a landing folder of the
+last turn is useless, and a landing that is still running when the next turn begins would stop with the same words (not tried).
+
+**Rehearsed on 24 December, 05:20 to 05:22, with these lines:** steps 1, 2, 5, 6, 7 here; steps 3 and 4 in a clone, with WS1's newest (`f1d26aa`, 05:19) in the place of the base, and again for real at 05:50 (at 05:55, in a clone, an imitation of WS1's landing joined with the merged branch without any conflict); step 8 with `scripts/test.py` instead of
+`scripts/land.py`; step 10 on the landing of 0.0.24. The rehearsal found one wrong line in step 5, it is repaired. Not rehearsed: the push itself, which is what landed 0.0.24.
+
+0. In every new terminal first:
+   ```bash
+   cd /workspace/chats/fef96017860ac1528c913175
+   ME=freebuff/fef96017860ac1528c913175;  GH=https://github.com/worldshapergame/agon;  LOG=/tmp/ws8-land.log
+   G="git -c user.name=Freebuff -c user.email=cloud@freebuff.local"
+   ```
+1. Is my folder clean?
+   ```bash
+   git status -sb
+   ```
+   → one line, `## freebuff/fef96017860ac1528c913175`
+2. Is WS1 in the base?
+   ```bash
+   git fetch -q $GH +refs/heads/freebuff-base:refs/agon/base
+   git log --format='%h %cd %s' -1 refs/agon/base
+   git show refs/agon/base:src/app/app.goose | grep -c HAS_NET
+   ```
+   → `6981ac3 … Agon v0.0.26: WS1: …`, then `0` (seen at 06:13). Another title: somebody else has landed since; go on only if the owner knows it
+3. Take the base into my branch:
+   ```bash
+   $G merge --no-edit refs/agon/base
+   ```
+   → `Already up to date.`, because 0.0.26 is merged here since 06:13. If somebody else has landed since and `images/INDEX.md` is in conflict all the same, a tool makes it (else leave this line out):
+   ```bash
+   python3 tools/screenshot.py --index && git add images/INDEX.md && $G commit --no-edit
+   ```
+   Then always:
+   ```bash
+   python3 scripts/contracts.py check;  python3 scripts/check_docs.py
+   ```
+   → `whole program type-checks, every package matches its block` and `documents: … are right`. Another file in conflict: solve it, and run its tests before going on
+4. Give the landing its name. The first line of the last commit becomes the title in the base:
+   ```bash
+   $G commit --allow-empty -m "WS8: Play together: blue is only the next step, a silent line is said, no waiting behind a slow friend, repairs send half" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+   freebuff git push $ME
+   ```
+   → `"ok":true`
+5. Make the second folder anew. The first and the last line keep what is compiled already (without it about 5 minutes more); they may say *No such file*, then there was nothing to keep:
+   ```bash
+   mv build/others/land/build build/others/land-build
+   git worktree remove build/others/land
+   git worktree add build/others/land $ME-land
+   git -C build/others/land merge --ff-only $ME
+   mv build/others/land-build build/others/land/build
+   ```
+   → `HEAD is now at …`, then `Fast-forward`. If it says *missing but already registered*: `git worktree add -f …`. Never `git worktree prune`: the other chats' folders are in the same list
+6. **The commit that I expect to land:** both must say the same. Write it down, it is `TESTED`:
+   ```bash
+   git rev-parse HEAD;  git -C build/others/land rev-parse HEAD;  git -C build/others/land status -sb
+   ```
+   → twice the same commit, then one line, `## …-land`. The base below it: `git diff --stat c96b89b HEAD` shows only `docs/status/ws8.md` and `images/`: then it is what the suite has tested. Two different ones: stop, the wrong state would be tested (it happened in the rehearsal of 24 December)
+7. Is the machine free, and is the new `land.py` there?
+   ```bash
+   grep -c only_made build/others/land/scripts/land.py;  uptime
+   ```
+   → `2`, and a load below 1
+8. Land. From here on change nothing in `build/others/land`:
+   ```bash
+   (cd build/others/land && exec setsid python3 -u scripts/land.py) > $LOG 2>&1 < /dev/null & echo $! > $LOG.pid;  sleep 20;  ps -o pid,args -p $(cat $LOG.pid);  cat $LOG
+   ```
+9. Look at it every few minutes:
+   ```bash
+   grep "^──\|^FAILED\|tests,\|another chat\|landed" $LOG;  grep -c "^ok" $LOG;  git ls-remote $GH refs/heads/freebuff-base
+   ```
+   → at the end, after about 30 minutes: `112 tests, all passed`, the APK with the next version (`Agon-v0.0.27.apk`), `landed … in freebuff-base on GitHub`.
+   Between `── APK` and `landed` do not commit or push in my own folder: for these seconds its HEAD points to the landing.
+   `FAILED`: the base is untouched; read the lines behind it. `another chat was faster`, or `ls-remote` shows another commit than step 2: somebody else landed. Stop with
+   `kill -TERM -- -$(cat $LOG.pid)`, tell the owner, begin again at step 2. For a second try the landing gets a new branch, because the old one may hold a commit of the first try. In step 5 this line stands
+   for both lines with `$ME-land` (tried, too): `git worktree add -b $ME-land2 build/others/land $ME`
+10. Is it really in, and only what was tested?
+    ```bash
+    git fetch -q $GH +refs/heads/freebuff-base:refs/agon/base
+    git log --format='%h %s' -1 refs/agon/base;  git rev-parse refs/agon/base^;  git diff --stat refs/agon/base^ refs/agon/base;  git status -sb
+    ```
+    → `Agon v0.0.27: WS8: Play together: …`; then exactly `TESTED` of step 6; then four files: the APK, `README.md`, `docs/STATUS.md`, `version.txt`; then my own branch as in step 1
+11. Afterwards: `$G merge --no-edit refs/agon/base`, the numbers into this handover, push. Then two windows on exactly the base: *Play together* must be there and work
 
 ## What was measured
 
@@ -294,6 +454,13 @@ What you have to know about the page:
 - **WS3:** level 127 holds what belongs to no region and the table of all regions with their hashes; which regions are in memory follows from the
   exact state alone; equal state gives equal region hashes; `begin_tick` says no until the regions near players are there; a way to say which
   regions an edit needs; taking a `detach` back; places on a piece are `at + turn × (scale × place)`
+- **WS1: `scripts/land.py` is repaired** (24 December, on the owner's order, by WS8; test `tests/app/land_test.py`, 13 cases, 12 s; the old script passes 2 of them). `freebuff git push <branch>` always sends
+  the HEAD of the chat's own folder. From a second folder the old script therefore sent something else, and untested work got into the base if that folder held the newest base. Now: (1) that HEAD points to the
+  tested commit for the seconds of the push, under git's own lock, no file changes; (2) the commit goes to the own branch first, and the base moves only when exactly this commit has arrived on GitHub; (3) an
+  edit or a commit in the folder of the landing while the tests run stops the landing (before, `git add -A` took it along untested). Looked back at all landings: since 0.0.12 the last commit of each holds only
+  files of the build. Three of 0.0.3 (23 December, 17:57 to 18:11) hold more: `src/matter/scenes.goose`, `tests/matter/cost_test.goose`, two notes of WS4; every full run since then has tested them
+- **WS1, WS3:** `world/clear` hit the limit of two minutes in my first landing on 0.0.20 (beside another test, while others used the machine), and passed in 69.8 s in the second. It needs a line in
+  `LONGER`, or fewer rays
 - **WS4:** `matter::hash` should answer "0, there" for a tick in which no matter ran (now it never answers in a world without matter; the session goes on
   without that part); `matter::write` takes the state at its first call and also arrives when it is called again and again inside one frame; what `Brush.move` means;
   how `Take` can be undone better
@@ -302,10 +469,10 @@ What you have to know about the page:
 - **WS6:** where the sun stands: I will make it follow from the tick and two rules, so that it is the same for everybody
 - **WS7:** the first `StrokePoint` has step 0; a stroke without points is a tap; who sends `Use` and `Hold` in Play?
 
-## Open decision (Philipi)
+## The meeting server: decided
 
-The meeting server for games over the internet (`tools/relay/`) is not started: `docs/PLAN.md` §10 leaves open where it runs. Without it, games in
-the same network work, and by address where the router allows it.
+The owner on 24 December: no extra server. Whoever opens the world does the meeting part on its own device, players join its address. In the same network worlds are found by themselves; from outside by
+address, where the router allows it. `tools/relay/` stays empty. `docs/PLAN.md` §10 row 3 still calls this open: that file is not mine, whoever keeps it may write the decision in.
 
 ## Where the documents do not fit
 

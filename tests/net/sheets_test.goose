@@ -115,6 +115,14 @@ fn ::main() {
     frames(20);
     must(session::history(pair::s, pair::s.me).len == 1 && play::look(pair::w, pair::c) != empty, "the host has built a shape");
     must(sees(lh, "Open this world") && !sees(lh, "Join this address") && sees(lg, "Address"), "the first page");
+    // The field for an address begins with the own network; alone that is nothing to join. A whole address behind it counts alone.
+    let f .= pair::g.sheet;
+    for x in [["", "", ""], ["192.168.1.", "192.168.1.", ""], ["192.168.1.", " 192.168.1.20 ", "192.168.1.20"], ["192.168.1.", "192.168.1.20:41721", "192.168.1.20:41721"],
+              ["192.168.1.", "192.168.1.10.0.0.7", "10.0.0.7"], ["192.168.1.", "192.168.1.K7P 4QX", "K7P 4QX"], ["192.168.1.", "192.168.1.fe80::1", "fe80::1"], ["192.168.1.", "10.0.0.7", "10.0.0.7"], ["192.168.1.", "192.1", "192.1"]] {
+        f.begins = x[0];  f.typed = x[1];
+        must(net::whole_address(f) == x[2], str("typed \"", x[1], "\" means \"", net::whole_address(f), "\""));
+    }
+    f.begins = "";  f.typed = "";
     lg.page = false;
     tap(lh, eh, "Open this world");
     frames(10);
@@ -161,6 +169,23 @@ fn ::main() {
     frames(30);
     must(sees(lh, "Stop sharing") && sees(lg, "Leave"), "both are at the list again");
     print("go to: one tap on the name, one on \"Go to Ana\"");
+
+    // The line is cut for 20 seconds. Both can read it: the guest at the top of the screen, twice, and both beside the name. Then it goes on.
+    lg.news = "";
+    pair::cut = true;
+    frames(170);
+    must(lg.news.len == 0, "a short silence is nobody's business");
+    frames(1030);
+    must(has(lg.news, "Waiting for 57 s more|") && has(lg.news, "Waiting for 42 s more|") && !has(lg.news, "back"), str("the guest is told: ", lg.news));
+    must(person_row(lg, pair::g, ug, pair::s2, "Philomena", "host, owner, no answer for 1") || person_row(lg, pair::g, ug, pair::s2, "Philomena", "host, no answer for 1"), "beside the name of the host");
+    must(person_row(lh, pair::h, uh, pair::s, "Ana", "builds, no answer for 1"), "beside the name of the guest");
+    pair::cut = false;
+    for i in 0..600 { if has(lg.news, "The connection is back|") { break; }  frames(1); }
+    must(has(lg.news, "The connection is back|"), "the guest is told that it goes on");
+    frames(60);
+    must(pair::s2.worlds == 1 && pair::wrong == 0 && person_row(lh, pair::h, uh, pair::s, "Ana", "builds, "), "the same world goes on");
+    print("cut for 20 s: \"", lg.news, "\"");
+    lg.news = "";
 
     // The disk of the host is full: whoever waits is told so, and does not wait for ever. (A folder that is not there does the same to the file.)
     lg.page = true;
@@ -345,6 +370,31 @@ fn ::main() {
     net::leave(pair::h, pair::s);
     frames(5);
 
+    // Somebody types an address. A world that comes nearby meanwhile, or goes, must not take the keyboard away: the field stays the same one.
+    for there in 0..2 {
+        lg.page = false;  frames(3);
+        pair::g.found.clear();
+        let meadow = net::Nearby { mark: 100, address: net::Address { port: 7 }, name: "Meadow", host: "Kim", players: 1, most: 8, heard: pair::g.now };
+        if there == 1 { pair::g.found.push(meadow); }
+        lg.page = true;  frames(4);
+        must(sees(lg, "Join Meadow") == (there == 1), "opened anew");
+        tap(lg, eg, "Address of another world");
+        let field = ug.focus;
+        must(field != 0, "the field has the keyboard");
+        if there == 1 { pair::g.found.clear(); } else { pair::g.found.push(meadow); }
+        frames(4);
+        must(ug.focus == field, if there == 1 { "a world went away, and the keyboard is still there" } else { "a world came nearby, and the keyboard is still there" });
+        must(sees(lg, "Join Meadow"), "the new world can be seen, and one that was above the field stays");
+        pair::g.sheet.typed = "192.168.1.21";
+        frames(4);
+        must(ug.focus == field && sees(lg, "Join this address"), "what was typed can be joined");
+        pair::g.sheet.typed = "";
+    }
+    pair::g.found.clear();
+    lg.page = false;  frames(3);  lg.page = true;  frames(3);
+    must(!sees(lg, "Join Meadow"), "opened anew: only what is there now");
+    print("typing an address: a world comes and one goes, the field keeps the keyboard");
+
     // A slow picture: press and release in the same frame that opens the page. The tap must not press what lies at the same place.
     assert(net::host_open(pair::h, pair::s, false));
     lh.page = true;
@@ -367,7 +417,7 @@ fn ::main() {
     pair::g.sheet.typed = "K7P 4QX";
     frames(2);
     tap(lg, eg, "Join this address");
-    must(pair::g.state == net::State.Lost && has(pair::g.problem, "Codes over the internet"), "a code is not possible yet");
+    must(pair::g.state == net::State.Lost && has(pair::g.problem, "Agon has no codes"), "there are no codes");
     lg.page = true;
     // Cancel while looking.
     pair::g.sheet.typed = "192.168.1.21";
