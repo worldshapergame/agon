@@ -139,6 +139,29 @@ fn misses() {
         if moved == 0 { none += 1; }
         before.slots = copy(forced.slots);  before.keys = copy(forced.keys);  before.sums = copy(forced.sums);
     }
+    // A soft ball beside a puddle, and an older ball farther away that is taken away: the fillet between them changes, so the soft ball itself has to be asked again
+    let stone, there = matter::find(m, "granite");
+    var soft = 0;  var soft_missed = 0;
+    for k in 0..4 {
+        let x = [-36, -18, 18, 36][k];  let z = 18;
+        let y = matter::whole_below(setting::ground_at(w, x, z, -2)) as! i64 + 1;
+        for i in 0..2 {
+            id += 1;
+            let e = world::Edit { op: world::EditOp.Add, shape: world::EditShape.Ball { r: setting::fixed(3.0) },
+                at: core::FinePos { cell: core::CellPos { x: x + (if i == 0 { 16 } else { 3 }), y: y + 1, z: z }, .. }, blend: if i == 0 { 0 } else { setting::fixed(14.0) }, recipe: stone, .. };
+            world::add(w, core::EditId { id: id }, e);
+        }
+        m.ground_new = true;
+        tick(m, w, now, acts, before, true);
+        world::remove(w, core::EditId { id: id - 1 });
+        tick(m, w, now, acts, after, true);
+        m.ground_new = true;
+        tick(m, w, now, acts, forced, true);
+        var both = 0;
+        soft_missed += compare(after, forced, both);  soft += compare(before, forced, both);
+    }
+    print("a soft ball whose older neighbour is taken away, four times: ", soft, " bricks came out differently, ", soft_missed, " missed");
+    assert(soft_missed == 0 && soft > 0);
     print(CHANGES, " changes at random: ", bricks, " bricks in all, ", asks, " asked again, ", changed, " came out differently, ", missed, " missed; ", none, " changes touched no brick; compared ", compared);
     matter::solver_close(m);
     assert(missed == 0 && changed > 100 && asks * 2 < bricks);
