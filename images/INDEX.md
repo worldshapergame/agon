@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744643-20261224-0236-together-mods-list.png`](4744643-20261224-0236-together-mods-list.png): Two real games with WS2's mods in a trial copy: Ben waits for the host's yes, Ben is in the world, and the question about the mods of Ana's world. The land behind is a flat grey plane, a known fault
 - [`4744659-20261224-0220-together-clearer-words.png`](4744659-20261224-0220-together-clearer-words.png): The pages of Play together with the new words, from two real games: a world nearby, the host alone, the host with Ben, the page of Ben, and Ben after he was blocked
 - [`4744659-20261224-0220-together-names-over-heads.png`](4744659-20261224-0220-together-names-over-heads.png): Two real games in a trial copy of everybody's newest branches: Ana alone, Ben joins, Ben has tapped Go to ana, Ana has tapped Go to ben. The names hang over the heads. No hills and no bodies to see: the renderer still draws its own stand-in world, not the real land the players stand on
 - [`4744751-20261224-0048-together-wide.png`](4744751-20261224-0048-together-wide.png): Two real games side by side in wide windows, joined copy of all branches: ben finds dunes of ana; ana's page with both names; ben's page with both names; dunes as played before, after ben was blocked. The water behind the pages is only decoration

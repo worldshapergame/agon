@@ -17,8 +17,8 @@
   | `net/sheets` | passed after the last change, 58 s: also a tap while three other worlds come nearby |
   | Two real windows, joined copy, upright and wide, with the new words | every page, exit code 0 both times; I looked at the pictures |
   | Two real windows, *Go to ana* and *Go to ben*, joined copy | they stand 2 m from each other on the ground and look the same way; the names hang over the heads |
-  | The whole suite, `scripts/test.py` | started at 02:22, still running at this commit |
-  | WS2's test of two whole games with mods, joined copy | 12 of 12 with the code of yesterday; not run again yet with the new words |
+  | The whole suite, `scripts/test.py` | **not finished:** 87 tests, stopped after 16 for lack of time. Instead every test that my changes can touch, each on its newest state: all 6 of `net`, all 13 of `session`, both of `player`, `world/regions`, `world/saved`, `app/app`, `app/lost`, `app/shell`: passed. `app/desktop` failed once beside other work and passed alone afterwards. **`app/check` failed twice:** it taps 1.5 s after the start, and with 0.0.18 the game then still waits 3 to 5 s for a shader. WS1 has cured that on its branch (`731badf`). Not run: `matter`, `render`, `host`, most of `world` and `gfx` |
+  | WS2's test of two whole games with mods (`whole_together_test.py --pictures`, `AGON_SLOW=4`), joined copy, new words | 15 of 15 checks passed at 02:35: Ben is asked, gets the files, compiles them, both see the same counter, a file that Ana changes is in both games after 5.8 s, no tick was another one |
 - **Faults and gaps now** (first the ones that a player meets)
 
   | No. | What is wrong | Who can cure it |
