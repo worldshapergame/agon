@@ -181,7 +181,10 @@ Kept law_keep(Mat G, Kept k, float fill, vec3 fibre, Law l) {
     if (l.open > 0.0) {
         // Pressure closes cracks, pulling apart opens them. What the load is over the limit opens the crack by as much, and
         // an open crack carries less: so the stretch gathers in the weakest place and runs from there by itself.
-        float limit = l.crack - l.help * (k.J - 1.0);
+        // A little growth does not count: when a corner lands, the grid lets the layer above it seem 4 % larger, though it is pressed.
+        float grown = k.J - 1.0;
+        if (grown > 0.0) grown = grown > 0.05 ? grown - 0.05 : 0.0;
+        float limit = l.crack - l.help * grown;
         if (limit < 0.0) limit = 0.0;
         if (l.tire > 0.0 && load > 0.5 * limit) {
             float before2 = size2_of(shifted(k.b, -1.0)), before = before2 > 1.0e-12 ? before2 * exact_rsq(before2) : 0.0;

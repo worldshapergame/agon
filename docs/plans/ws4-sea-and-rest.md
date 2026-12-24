@@ -134,5 +134,28 @@ ticks it really calculated (`run_`). 2. The last tick before all sleep must stil
 - It is not the rule in `wall_stop` that a stopped drop did not grow: without that rule it is worse (-11 cm), and applied in both directions it changes nothing
 - It is not the density of the copies below the ground either. Water is denser at depth, and the copies are only as dense as the drops they mirror. Correcting that (0.7 %) changes nothing: 298 instead
   of 305 mm/s after 8 s
-- **Next try:** a small box with a sloping floor and nothing else. Measure the push on one layer of drops: from the copies behind the wall, from the volume, from the weight. The three must cancel. Look
-  first at the kink where the slope begins, and at the cells that the slope cuts
+
+**The cause, measured on 2026-12-24** (a small box with a flat bed that turns into a slope, test `slope`; a copy of it in C that notes every push). Three faults:
+
+1. **Nodes in the ground.** Where drops leave a gap at the bed, the node of the grid below them moves away from the wall, by 0.7 to 1.0 of the weight in each step. In front of the wall the mirror image of that
+   node should pull the drops in again, but there the grid has no node. So the drops above are pushed off, the pressure at the bed is 8 to 17 % too high, and the water is driven up every slope. Sum of all pushes
+   along the slope on the lowest half cell, in thousandths of the weight: pressure +245, shear +69, mixing -92, weight -188: **+34 are left over**. In the second layer +22, in the third to eighth about +1
+2. **The search for walls.** At the kink no cell knew both the flat bed and the slope. In narrow channels some cells never found the slope
+3. **Fullness was capped at 1.** So the uppermost cell and a half of water never pushes back, and calm water sinks together. That is why every earlier try lost 5 to 10 cm
+
+Mean speed up the slope in the small box after 2, 4, 8 s: with nothing mended 47, 14, 52 mm/s and rising; slope alone with the new search 16, 88, 313; with all three mended **8, 13, 14**.
+
+The bay with these mends. The storm is the same everywhere. "Current" is the mean speed of all water, not the current up the slope as in the table above:
+
+| Tried | current after the storm | who rests then | run-up | level (particles; before the storm 19,958) |
+| --- | --- | --- | --- | --- |
+| old search for walls, nodes in the ground, a little more than full allowed | 30 to 40 mm/s, 12 to 21 s after | up to 4,025 of 19,722 for a moment, then 304 | **30.7 m** | +4.3 cm (19,955): **it keeps its level** |
+| the same with the new search | 10 mm/s after 12 s, **then 0** | about 10,480 of 19,680; the other half still trembles too much | **40.0 m, up to the end of the beach** | +1.4 to +2.1 cm (19,993): **it keeps its level** |
+
+- **Neither is in the code.** The first does not rest and costs as much as before. The second lets thin water run up the whole beach, and the test `hole` fails, because water gets out of the ditch. With both, `water` ends with 80 drops
+  over the low edge where the test wants more than 80. All nine known numbers would be new
+- Better with both: water in a basin stands at 24.87 cm (right: 25.0; today 24.6) and really stops, 0.01 cm/s
+- Both are kept in `docs/status/ws4-bay.patch`, together with the tests `slope` and `sealong`. `git apply docs/status/ws4-bay.patch` gives the second; with `--exclude=shaders/matter/bricks.comp` the first
+- A calm bay that had fallen asleep slept through the start of a storm, because the swell grows by only 1 % per tick. Seen by hand in a trial, not measured with today's code. The patch mends it (`solver.goose`)
+- **Next try:** keep the new search for walls; it is what brings rest. Then give fast, thin water on the ground a real friction, and measure it by the run-up alone. A rough estimate for a smooth beach of 1 in 5 is 35 to
+  36 m. So 29.8 m may be too short itself, and come from walls that were not found

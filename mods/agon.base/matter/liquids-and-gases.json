@@ -9,7 +9,7 @@
     },
     "ice": {                              // stiff and brittle; from 0 °C on it is water
       "like": "water", "name": "Ice", "color": "#BFDDEB", "tags": "brittle clear", "rest_density": 917, "shear_modulus": "3.5 GPa", "bulk_modulus": "8.8 GPa",
-      "damage_threshold": 0.0003, "toughness": 120, "friction_angle": 5, "conductivity": 2.2, "heat_capacity": 2100,
+      "damage_threshold": 0.0004, "toughness": 120, "friction_angle": 5, "conductivity": 2.2, "heat_capacity": 2100,
     },
     "steam": {
       "name": "Steam", "color": "#E8EEF2", "tags": "gas", "like": "water", "rest_density": 0.6, "bulk_modulus": "140 kPa", "boil_start": 0, "boil_end": 0,

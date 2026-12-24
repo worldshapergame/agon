@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 00:44 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
+Updated: 2026-12-24 01:20 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
 **Not in `freebuff-base` yet: the owner asked to wait until the sea is finished.**
 
 **The exact numbers.** "Before rest" is commit `c45d0f4`; since then matter that stands still falls asleep, and that changes the sea a little.
@@ -12,13 +12,13 @@ Updated: 2026-12-24 00:44 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it h
 | waves run up the beach to | x = 30.0 m | x = 29.8 m | not known; 26.6 m was too short |
 | water left after the storm | 19,924 of 19,958 particles | 19,929 of 19,958 | 19,958 |
 | a ditch of 25 m³ is full after | 3.0 s | 3.0 s | less than 2 s |
-| full run of all matter tests | 12 of 12 green | **20 of 20 green, 230 s**; the 14 older tests alone took 228 s before the image cut and 135 s after it | |
+| full run of all matter tests | 12 of 12 green | **23 of 23 green, 622 s** while three other programs ran beside it; 20 tests alone took 230 s | |
 | `cost`, worst tick, limit 1.5 ms (calculated for a phone) | 1.503 ms, 0.003 too much; so the scene was cut on purpose to 3,812 particles: 1.476 ms | **1.012 ms**, same 3,812 particles, passes in every full run. **Since the image cut and with the new sand 0.908 ms** | |
-| 15,580 particles at once, limit 1.5 ms (calculated for a phone) | 1.6 to 3.9 ms, calculated the old way | **1.57 to 1.90 ms, worst tick 1.75 to 2.16: does not fit yet** (before the image cut 2.04 to 2.30, worst about 2.55) | |
+| 15,580 particles at once, limit 1.5 ms (calculated for a phone) | 1.6 to 3.9 ms, calculated the old way | **1.57 to 1.91 ms, worst tick 1.76 to 2.17: does not fit yet** (before the image cut 2.04 to 2.30, worst about 2.55) | |
 
 Two flaws are known: squashed bottom drops in deep water, and a channel over a step that runs at half speed. Which one shows: next table but one.
 
-- **Done:** the whole solver, the sea (piece a), rest (piece b), 21 base materials, twenty tests, all green in one full run (table below). The nine known numbers are new
+- **Done:** the whole solver, the sea (piece a), rest (piece b), 21 base materials, 23 tests, all green in one full run (table below). The nine known numbers are new
   and equal on lavapipe and SwiftShader. Heat 60 times faster is `heat_speed` in WS8's `mods/agon.base/rules/world.json`; there is only one
   `world` item now. `matter::reload` reads it, and the materials, as soon as WS2's data layer is in the base; until then the same values stand in `matter::Rules`
 - **Rest: matter that does not move costs nothing** (`shaders/matter/rest.glsl`, `rest.comp`; how it works: `docs/plans/ws4-sea-and-rest.md` §2).
@@ -80,10 +80,22 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   - Not in it: light that comes back from surfaces, and lamps (they belong to WS5). Nearer than its `reach` a sensor sees nothing. A direction is 22 degrees wide: a thin rod can hide too much or too little
   - **For WS6:** `matter::sun_way(m, tick)` says where the sun stands (from `day_length` and `day_start` in `world.json`; highest at 60 degrees). The picture should ask there, or shadow and sensor disagree.
     New tag `clear` for glass, water and ice in our material files: light goes through
-- **Iron and copper no longer crack** (test `metal`): from 6 cm, 1 m and 5 m 0 of 512 particles; before, 16 to 36 of 512 from 6 cm. Rubber: 0, before 16. Three causes, all mended:
+- **Iron and copper no longer crack, but they hop: see the next point** (test `metal`): from 6 cm, 1 m and 5 m 0 of 512 particles; before, 16 to 36 of 512 from 6 cm. Rubber: 0, before 16. Three causes, all mended:
   (1) a block that rings after a blow added up small errors, until bits inside it believed that they were 2.6 times as large. Now a solid forgets volume that the grid cannot see (`law_keep`; costs 0.3 %);
   (2) metal bends about 900 times too easily here, because stiffer is not stable, and every bit of that bending counted as damage in full. Now it counts 900 times less (`resolve`: `easier`);
   (3) the same for being pulled apart. So iron cracks at the energy at which it cracks in nature. The other side: from a fall it now practically never cracks, and under a heavy load it still bends too easily
+- **Metal does not come to rest: a fault that is still open** (found 2026-12-24 at the end). A block of iron of 25 cm that falls 6 cm hops, and for three seconds each hop is higher. Its middle, in cm above the
+  ground (it starts at 18.8; lying still would be about 12.5):
+
+  | after | 0.5 s | 1 s | 1.5 s | 3 s | 5 s | 10 s | damage after 10 s |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | before 2026-12-24 | 15.9 | 16.8 | 18.2 | 18.9 | 19.2 | 20.2 | 26 %: it went on cracking |
+  | now | 15.9 | 19.3 | 23.4 | 25.2 | 18.5 | 19.3 | 3 % |
+
+  So the fault is old. Before, the cracks took up a part of the motion; now nothing does. In both it is pulled long, up to 42 cm, and never sleeps. Rubber and ember do the same in a weaker form (1.2 s after a
+  fall of 6 cm their middle stands at 21.8 and 22.3 cm, before 20.8 and 18.5; they start at 18). No test checks it yet. Tried, one run each: loss in shear of 2, 6 and 20 %: no change. `DAMP` at a half and a quarter: no change; at twice and four times the block flies up 1 m. 30 % softer: slower, but the same. The rule for
+  what the wall stops (`wall_stop`) never takes effect here. What takes a tenth of its speed away as it leaves the ground: smaller hops, but it still rises. **Next try:** the mirror images behind the ground: they must not
+  give back more than they took
 - **A fault that the test `probe` found:** when eight fine particles of a solid joined, the damage of one of them counted, whichever stood first in the list. Two devices could have drifted apart. Now it is the mean of all
 - **Materials, cloth, brushes, saving, sensors, events** (piece 4 of 4). Each part and the test that proves it:
 
@@ -119,7 +131,7 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   - A place on a piece counts as a place in the world until WS5's pieces are there
   - Cloth weighs 15 kg/m2, as a carpet does. There are 16,384 numbers for threads and they are not used again. What a brush pours has no threads. What threads and events cost on a phone is not in the
     calculated figure; events by hand about 0.03 to 0.05 ms for 10,000 particles, and `m.listens = false` turns them off
-  - Second graphics driver (SwiftShader), 2026-12-24: `cloth` gives the same 34 lines as lavapipe, to the last digit. `brush` too, 10 lines. `feel`, `state` and `materials` ran on lavapipe only
+  - Second graphics driver (SwiftShader), 2026-12-24: `brush` gives the same 10 lines as lavapipe, to the last digit. `cloth` did too, but with the older threads; the new ones have not run to the end there yet. `feel`, `state` and `materials` ran on lavapipe only
   - **A fault that is mended now:** what a tick found out took effect as soon as somebody asked for it (`hash`, `write`). Two devices could have drifted apart that way. Now it takes effect four ticks later on every device
 - **What was cut before that; no result changed** (every number of every test is the same as before, to the last digit):
   - every 16th tick the particles are sorted by cell. So neighbours stand together, and a graphics chip fetches what they share only once
@@ -133,7 +145,7 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   "held"; a sum of heat that ran over where a wave hits a wall, so that cold water boiled there (`docs/plans/ws4-sea-and-rest.md`, "Learned")
 - **Changed in tests:** `wet` measures how much the wood cools after the water came (253 K in 5 s), no longer the temperature at the end: without false walls
   the fire burns hotter before (849 instead of 761 K). The scene "as much as surely fits on a phone" has 3,800 particles instead of 4,000
-- **All twenty tests pass in one full run** (`python3 scripts/test.py --show matter`), no special cases. `cost` passes in it too: the scene was cut
+- **All 23 tests pass in one full run** (`python3 scripts/test.py --show matter`), no special cases. `cost` passes in it too: the scene was cut
   on purpose from 4,000 to 3,812 particles; its worst tick is 0.908 ms, limit 1.5. This number is counted work, not a stopwatch: a busy machine cannot change it
 - **`water` measured wrongly:** it took the mean of the highest drop of every column, so a few drops that lay on the rim, 40 cm higher, lifted "the surface". Now the
   column in the middle counts, and the right height follows from the water that is really left in the basin (31.6 cm; it stands at 33.7). The limit is 2.5 cm now, it was 2:
@@ -146,7 +158,7 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
 | Flaw | Will it show? |
 | --- | --- |
 | **Squashed bottom drops in deep water.** Once deep water has moved, 400 of the 512 drops of the lowest 50 cm lie in the lowest 12 cm, with an almost empty strip above them (bay, x = 10 to 18 m). Amount, level and pressure are right | **Yes, clearly, wherever deep water is seen from the side or from below the surface:** a glass wall, a dug bank, a diver. A dark or empty band would run along the ground. From above it does not show. Whoever draws water first must know this. **Tried again on 2026-12-23, not solved:** next row |
-| **After a storm the bay does not come to rest.** Along the sloping ground a current runs up at 0.2 to 0.4 m/s, and back on top, for ever. **New:** it is the cause of the crowded drops, not their result. A calm bay that is forbidden to rest builds it by itself within 8 s | **Hardly to see, but it costs:** the bay goes on costing its 20 to 24 ms here, as in the storm. A bay that never had a storm rests and costs nothing |
+| **After a storm the bay does not come to rest.** Along the sloping ground a current runs up at 0.2 to 0.4 m/s, and back on top, for ever. **The cause is known since 2026-12-24:** nodes of the grid that lie in the ground push the drops off the bed, and at the kink no cell knows both walls. Two mends are measured, both keep the water's level, neither is good enough yet (`docs/plans/ws4-sea-and-rest.md` §3, `docs/status/ws4-bay.patch`) | **Hardly to see, but it costs:** the bay goes on costing its 20 to 24 ms here, as in the storm. A bay that never had a storm rests and costs nothing |
 | **A narrow channel behind a step fills too slowly.** With cells of 50 cm water runs over the step at 52 % of nature's speed, with 25 cm at 64 %. Without a step it is right | **A little:** a ditch takes 3 s where nature needs less than 2. It looks lazy, not wrong. Near the player cells are finer, and there it is better |
 | The bay sinks up to 30 cm for some seconds while a large ditch fills | **Yes, for some seconds,** as a dip near the ditch. In nature there is one too, but smaller |
 
@@ -194,10 +206,11 @@ python3 scripts/build_android.py --try       # build/Agon-try.apk
 **Next, in this order**
 
 1. **Next cut for speed: slow memory.** A step of a particle keeps 208 bytes there. Calculated gain up to 0.24 ms; then about 1.5 to 1.7 ms in the mean are left
-2. **The false push at a sloping ground under water** (then the drops lie evenly, and the bay rests after a storm). Six ways were measured, table and next try in `docs/plans/ws4-sea-and-rest.md` §3.
-   Two of them bring the bay to rest and spread the drops, but the water then stands 5 to 10 cm too low. That breaks the rule that a level keeps its water, so none is in the code
-3. Cloth that hangs right in larger sizes, and rests. Then iron that does not crack from 6 cm
-4. `probe`; what threads and events cost, into the `cost` test; the other new tests on SwiftShader
+2. **The bay at rest after a storm.** The cause is found and measured (`docs/plans/ws4-sea-and-rest.md` §3). With `git apply docs/status/ws4-bay.patch` the water stands still after a storm and keeps its level, but
+   waves then run up the whole beach (40.0 m instead of 29.8) and only half of the drops rest. Next: friction for fast, thin water on the ground, measured by the run-up alone
+3. What threads and events cost, into the `cost` test
+4. **Metal that gains motion with each landing** (above), then a test for it. After that granite, glass, ice and wood, which still crack a little from 6 cm (100, 36, 63 and 44 of 512): perhaps the same cause
+5. The run of `cloth` on SwiftShader with the new threads
 
 **Commands**
 
@@ -253,15 +266,15 @@ Software graphics chip (lavapipe); the milliseconds are real, but of this machin
 | `budget` | 48,384 particles poured in, limit 4,000 | settles at 4,695 larger ones, 59 % of the allowed work, 0 units of mass lost | 28 |
 | `cost` | everything at once, 15,578 particles / 3,812 particles | see below | 52 to 71 / 16 to 33; eight ticks sent together 14 to 26 |
 
-**The same numbers everywhere.** All nine hashes of 2026-12-23 were equal on two graphics drivers that share no code for this: lavapipe (LLVM)
+**The same numbers everywhere.** All nine hashes, those of 2026-12-24 too, are equal on two graphics drivers that share no code for this: lavapipe (LLVM)
 and SwiftShader (Subzero), both on x86-64. The numbers before the sea were also equal when lavapipe had to do without wide registers and without fused
 multiply-add (`LP_NATIVE_VECTOR_WIDTH=128`, processor features down to SSE2): four numbers at a time, as on a phone's processor.
 Not proven yet: an ARM processor, a real phone chip.
 
 | Scene | after 1 tick | 10 ticks | 40 ticks |
 | --- | --- | --- | --- |
-| 0 water, rubber, sand | `daaffce305af7fde` | `0e21a513a5fe2576` | `d5c73cf1f61a6449` |
-| 1 fire, steam, beam | `f0c42de8e6a24f59` | `d8d0fa829f314b3c` | `220136103c03b469` |
+| 0 water, rubber, sand | `daaffce305af7fde` | `6f42e061a0194468` | `9c8010b2ec1b4ed6` |
+| 1 fire, steam, beam | `0521d7a1126faccf` | `5e0a7a23d2d388b1` | `2cf9f840f5064355` |
 | 2 three sizes of cells | `59442edf0f1b7acb` | `6a3f86dc09050934` | `714ab7ae81e6c69b` |
 
 **Cost on a phone: a calculation, not a measurement.** For a Mali-G715 with 7 cores at 890 MHz. The limit is 1.5 ms per frame.
