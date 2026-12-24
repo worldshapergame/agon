@@ -97,7 +97,7 @@ export fn agon_frame_end() {
     let covered = app::shown(g) != app::Page.None && render::by_processor();
     if !w.ready { world::create(w, w.style, w.seed); }        // as prepare_frame does it: whoever asks for places in the world gets an answer, also before the first picture
     w.anchor = view.anchor;
-    if LAND && render::make_more(r) { var line: u8[>..] = []; format(line, "land: the last shaders are made, ", round((host::now_ms() - began_at) / 100.0) / 10.0, " s after the program began"); host::log(1, line); }
+    if LAND && asked && render::make_more(r) { var line: u8[>..] = []; format(line, "land: the last shaders are made, ", round((host::now_ms() - began_at) / 100.0) / 10.0, " s after the program began"); host::log(1, line); }
     if early() {
         let had = r.early.whole;
         if render::early_work(r, r.early, w, view, m.now, if had { 8.0 } else { 60.0 }) && !had { var line: u8[>..] = []; format(line, "land: first drawn by the processor, ", round(host::now_ms() - opened_at), " ms after Start, ", r.early.rays, " rays"); host::log(1, line); }
