@@ -90,7 +90,7 @@ export fn agon_frame_end() {
     let covered = app::shown(g) != app::Page.None && render::by_processor();
     if early() {
         let had = r.early.whole;
-        if render::early_work(r, r.early, w, view, m.now, 8.0) && !had { var line: u8[>..] = []; format(line, "land: first drawn by the processor, ", round(host::now_ms() - opened_at), " ms after the world was asked for, ", r.early.rays, " rays"); host::log(1, line); }
+        if render::early_work(r, r.early, w, view, m.now, if had { 8.0 } else { 60.0 }) && !had { var line: u8[>..] = []; format(line, "land: first drawn by the processor, ", round(host::now_ms() - opened_at), " ms after the world was asked for, ", r.early.rays, " rays"); host::log(1, line); }
         render::early_show(r.early);
     }
     else if ready && !covered {
@@ -120,7 +120,7 @@ fn say_wait() {
     if seconds < 1 { return; }                                // a phone that has them all needs no text
     waited = true;
     if unwanted { return; }
-    var text: u8[..200] = ""; format(text, made, " of ", many, " parts are ready after ", seconds, " s. You can already look around.");
+    var text: u8[..200] = ""; format(text, made, " of ", many, " parts ready, ", seconds, " s. You can look around.");
     let wide = min(440.0, all.w - 24.0); let edges = host::safe_insets();
     if ui::card(u, core::Rect { x: (all.w - wide) * 0.5, y: edges.y + 12.0, w: wide, h: 82.0 }, "The light is loading") { ui::label(u, text); ui::card_end(u); } else { unwanted = true; }
 }
