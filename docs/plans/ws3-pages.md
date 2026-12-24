@@ -80,7 +80,9 @@ out to have no surface gives its brick back.
 
 **After a jump** (start, teleport) all windows are empty. Then `ask.comp` sends one ray per 8 × 8 pixels through the picture and the
 passes run, a few times over, before the first picture. So not even the first frame has holes.
-This first look goes to the chip in 48 pieces of work, each as heavy as a usual frame, and the rays ask before every fourth (`look_around`). As one piece it took seconds, and drivers of phones end a piece that takes too long.
+This first look goes to the chip in small hand-overs (`look_around`), because the driver of a phone gives up on a piece of work of about two seconds. How much there is to do only the chip knows, so `plan.comp` counts it (a block is as much as
+4 pages), stops when a hand-over has enough, and lets the rays ask again as soon as nothing is left. How much is enough, the processor says: what the chip can do in 250 ms, measured from the time for one page. In a game the hand-overs are spread over
+frames while the coarse land is seen; in tests all of it is made at once. The look is as wide as the picture and a quarter more. Numbers: "The newest version of WS6 in four worlds" in [ws3.md](../status/ws3.md).
 
 **After a crash of the graphics driver** Agon opens the chip again, and everything that shaders had calculated is gone. `make_pages` sees it by `gfx::renewals()` and begins anew, as after a jump (test `world/lost`).
 

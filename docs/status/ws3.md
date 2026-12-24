@@ -2,17 +2,16 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 11:13 UTC. The owner said: **do not land** until they give the word. WS4 has landed (v0.0.28, `c58c7d9`, with `cc8ef49` in it), so the order is now WS6, then WS3.
+Updated: 2026-12-24 11:38 UTC. The owner said: **do not land** until they give the word. WS6 has landed (**v0.0.29, `dc95afe`**), so WS3 is next.
 
-**State: ready to land on the word, after WS6.** The base **v0.0.28 (`c58c7d9`) is merged in** (`f6c2ced`, no conflict). **38 of 38 world tests passed** on it (10:04 to 10:13, 559 s). The tests of the other packages did not run; a landing runs them all.
-`src/world/pages.goose` now has the first look exactly as the newest WS6 has it (`62d4c2e`: 192 small pieces, spread over frames, short ones handed over together) and the repair after a crash (`renewed`). When both meet, take the file of this branch. The 38 of 38 ran before that last take-over; after it the 12 world tests that draw the land ran again (10:42 to 10:47): **12 of 12 passed** (`flush live look lost memory moved pages pages_edits regions sharp thin view`).
-**A trial merge with WS6's newest (`62d4c2e`):** only `images/INDEX.md` conflicts, and that file is generated. **Rehearsed in a copy before that:** WS6 `e6cb773` + v0.0.28 + this branch: conflicts only in `pages.goose` (solved as said) and `images/INDEX.md` (the landing makes it again); the whole game translates with 0 errors, the APK builds and draws the land on the virtual phone.
-**Before landing:** `git rm artifacts/Agon-v0.0.27-SEARCH-not-the-base-ws3.apk`. Until then it stays: its run on the real phone is still open.
+**State: ready to land on the word.** The base v0.0.29 is merged in (`2dc6f3f`). Conflicts were only `images/INDEX.md` (made again) and `src/world/pages.goose` (the file of this branch stays: it has all of WS6's plus the cure below). Against the base this branch changes only the folders of WS3.
+**Both repairs that were asked for are in the base already:** the save repair (`07182ec`; its three files are the same there) and the source of TinyCC (`2967726`). Nothing had to be picked.
+**Tests on this state:** all world tests are running now (11:37); 8 of 8 land tests passed on a test copy with nearly this code before.
+**The search app for the real phone** has left the branch; it can still be had at the link in "One APK that searches by itself".
 
-**Read first: WS6's newest version (`6b2cfc9`) can still lose the chip while it makes the land** ("WARNING" below). The cure is being measured.
-**What kills the Adreno 810** is not proven, but there is a strong suspect now. The first real picture went to the chip as one piece of work. On the slow virtual phone that piece takes 2.0 to 8.3 s, by world; the Adreno's driver ends a piece after 2 s. In small pieces (WS6 `e6cb773`, already in this branch for the land) it is 0.4 to 0.9 s, and the picture stays: "The same crash on the virtual phone" below. Only a run on the real phone decides.
-**All numbers of the virtual phone were measured with `e6cb773`.** WS6 has shortened the wait since (`ab4d694`: a frame may use 200 instead of 120 ms, short pieces go together up to 60 ms); on the slow virtual phone that was not measured here.
-**Next for WS3:** one more cut in `make_pages`, because the `pages` pass of a usual picture is the longest land piece left (0.4 to 0.9 s here); and the four worlds once more with WS6's newest version (with `e6cb773` the first real picture came up to 19 s later than in one piece).
+**Read first: v0.0.29 can still lose the chip while it makes the land.** On the slow virtual phone world 5 loses it at a limit of 2.0 s, in both starts: empty pieces fool the guess, and 48 pieces go as one. This branch has the cure, and the first real picture comes sooner than ever before in small pieces: "The newest version of WS6 in four worlds" below. **So this landing is worth having before the next test app for the real phone.**
+**What kills the Adreno 810** is still not proven. The first real picture went to the chip as one piece of work; on the slow virtual phone that takes 2.0 to 8.3 s, by world, and the Adreno's driver ends a piece after 2 s. Only a run on the real phone decides.
+**Next for WS3:** a look at what somebody sees who turns quickly in the first moment (the first look is narrower now), and the same numbers with the screen held sideways. **For WS6:** `primary` in strips.
 `LAND = true` alone in the base does not draw the land: dropped ("The phone", point 8).
 Still open on WS6's branch (step 4 of the material list): water stays as hard as stone for a body, because nobody calls `world::liquid_recipes`. That stops no test.
 
@@ -192,14 +191,69 @@ In the first pictures of try 0 the pass `learn 1` takes seconds on the virtual p
 - **The first look goes to the chip in 192 small pieces**, as WS6 built it (`look_around`, `keep_pace`, `allow` in `pages.goose`). In the game they are spread over frames (`at_leisure`); where nobody asks for that, as in tests, all are made in one frame.
   This morning this branch had 48 pieces in one frame; WS6's way is better, because the game goes on meanwhile. **38 of 38 world tests passed** with it (`b5460f4`, 559 s; `world/live` with its jumps 54.9 s).
 
-### WARNING: WS6's newest version (`6b2cfc9`) can still lose the chip while it makes the land (2026-12-24, 10:52 to 10:57)
+### The newest version of WS6 in four worlds, and the first look made anew (2026-12-24, from 10:52)
 
-Measured with `6b2cfc9` + this branch on the slow virtual phone (one core), limit 2.0 s, first start: **world 5: the chip was lost after 35.5 s, world 6: after 61.3 s, both in the pass `pages`, before the first real picture.** The older `e6cb773` had survived world 6 with the same limit.
-**The cause** is in `keep_pace` of `src/world/pages.goose` (new since `ab4d694`): short pieces are handed over together, and how many is guessed from the time of the last ones. At the end of a round nothing is left to make, so the pieces take 0 ms. Then the number goes 1, 4, 16, 64, and 48 pieces go to the chip as **one**. In the middle of them the next round begins, with full work.
-From the log of world 5: `pieces 1 next 16 together 16 chip 0 ms`, then `next 64 together 48 chip 0 ms`, then 1174 ms, then lost. A line for world 6 reads the same.
-**The smallest cure until the better one is ready:** `let HAND_MS: f32 = 60.0;` cannot help, because the guess is wrong, not the number. In `look_around` never more than 4 together: in `keep_pace` `pages.together = fitting(HAND_MS / one, pages.together, 48);` becomes `… , 4);` (not measured yet).
-**The better one, being measured now:** the chip counts the work of a hand-over itself (`plan.comp`) and stops at a limit. It also asks again as soon as nothing is left, so no empty pieces are made. And the first look is as wide as the real picture: before, it was 2.2 times as wide as high, and on a phone held upright most of the land was made for places outside the screen. All of that is in WS3's folders.
-First run (world 7, one core, 11:11): real picture on the screen after **29.5 s** (`e6cb773`: 54.1 s; in one piece: 35.2 s), longest piece 0.59 s. The table of settings follows.
+**In one sentence:** WS6's newest version (`6b2cfc9`) can still lose the chip while it makes the land; the first look of this branch cannot, and the first real picture comes sooner than with any of the versions in small pieces before.
+
+**How it was measured.** The virtual Android 11 with one processor core (it does the work of the game and of the chip), 1280 x 2772, all data of the app deleted before every start, limit 2.0 s (`AGON_WEAK=2000`). Nothing else ran beside it.
+**"First start" needs a word of care:** this driver translates a shader when it is *used* for the first time, inside the piece of work. On a phone switched on for the first time the first piece took 14 s, and the very first starts lost the chip in one pass after the other (`pages`, `primary`, `bounce`, `mirror`), whatever the version. The drivers of phones usually translate earlier, when the shader is made; for the Adreno 810 that is not known. So one round without a limit ran before all numbers here.
+
+| World | version | rough view | shaders ready | first real picture on the screen | **wait** between the two that this code decides | longest piece, and where | limit 2.0 s | tick while the pieces run | tick after |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4711 | WS6 `6b2cfc9` (now v0.0.29) | 15.1 s | 25.2 s | 31.3 s | 5.2 s | 0.41 s, `pages` | not run | 12 (lowest 7) | 9 (lowest 4) |
+| 4711 | **new** (with 200 ms in a frame) | 14.6 s | 21.7 s | **25.7 s** | **3.1 s** | **0.34 s**, `pages` | stayed | 10 (lowest 7) | 9 (lowest 4) |
+| 5 | WS6 `6b2cfc9` (now v0.0.29) | 14.6 s | 23.5 s | 35.2 s | 10.4 s | 2.02 s, `pages` | **gave up after 35.6 s** in `pages` | 6 (lowest 2) | 8 (lowest 2) |
+| 5 | **new** | 14.5 s | 21.9 s | **29.2 s** | **5.9 s** | **0.66 s**, `primary` | stayed | 8 (lowest 8) | 9 (lowest 3) |
+| 6 | WS6 `6b2cfc9` (now v0.0.29) | 18.3 s | 27.3 s | 36.7 s | 8.0 s and 7.0 s | 1.39 s, `pages` | stayed | 7 (lowest 2) | 9 (lowest 3) |
+| 6 | **new** | 16.6 s | 24.2 s | **29.1 s** | **3.6 s** | **0.40 s**, `primary` | stayed | 6 (lowest 5) | 9 (lowest 3) |
+| 7 | WS6 `6b2cfc9` (now v0.0.29) | 16.5 s | 28.3 s | 42.8 s | 13.0 s and 11.0 s | 0.97 s, `pages` | stayed | 9 (lowest 1) | 10 (lowest 2) |
+| 7 | **new** | 13.6 s | 20.5 s | **28.6 s** | **6.7 s** | **0.61 s**, `primary` | stayed | 8 (lowest 7) | 10 (lowest 2) |
+
+- **WS6's version (it has landed as v0.0.29) loses the chip in world 5, in both starts** (35.5 and 35.6 s after *Start*; beside the first one a build ran on this computer, beside the second one nothing). Without a limit the piece that does it takes 2.02 s.
+- **Its pieces over 1 s are all `pages`,** the first look at the land: world 5 2.02 s, world 6 1.39 and 1.28 s, world 7 1.04 and 0.97 s (two runs each). World 6 was lost once, too, but then a build ran beside it on this computer; in a quiet round it stayed. The log of that version names a new longest piece only when it is 25 % longer, so these numbers can be a little too small.
+- **They can be shorter.** Nothing about the work needs such a piece; only the grouping was wrong (below). With the new first look no piece is over 1 s in any of the four worlds: 0.66 s at most, and that one is a pass of the light (`primary`).
+- The picture of WS6's version came after 35.1 s (world 6) and 37.0 s (world 7) in the second round.
+
+**What was wrong** (`keep_pace`, new in WS6 since `ab4d694`): short pieces go to the chip together, and how many was guessed from the time of the last ones. At the end of a round nothing is left to make, those pieces take 0 ms, and the number went 1, 4, 16, 64. Then 48 pieces went as **one**, and in the middle of them the next round began with full work.
+
+**What is new** (only in WS3's folders: `src/world/pages.goose`, `shaders/world/plan.comp`, `ask.comp`, `pages.glsl`):
+
+1. **The chip counts the work of a hand-over itself** and stops at a limit (`L_GIVEN`, `L_ROOM`). The processor only says how large the limit is; it gets that from the time for one page. A wrong guess can no longer make a large piece.
+2. **No empty pieces:** as soon as nothing is left to make, the rays ask again at once. Before, every round had 16 pieces, full or not.
+3. **The look is as wide as the picture** (and a quarter more, for somebody who turns). Before, it was 2.2 times as wide as high. On a phone held upright most of the land was made for places outside the screen. On a screen held sideways nothing changes.
+4. **The usual work of a frame** goes to the chip in several pieces during the first look, and later too while it takes more than 100 ms. World 6: the longest piece fell from 0.80 to 0.40 s. On a quick chip nothing changes.
+
+**The settings.** "In that time" is from the moment the shaders are ready until the first real picture begins; that is the part this code decides:
+
+| Setting | a hand-over aims at | a frame may use | world | from "shaders ready" to the first real picture | picture on the screen | longest piece of the land in that time | longest piece at all | tick meanwhile |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| counted, no empty pieces, only as wide as the picture | 250 ms | 200 ms | 7 | 7.8 s | 32.0 s | 0.22 s | 0.60 s | 10 (lowest 7) |
+| counted, no empty pieces, only as wide as the picture | 250 ms | 200 ms | 5 | 7.6 s | 34.3 s | 0.25 s | 0.59 s | 9 (lowest 7) |
+| smaller hand-overs | 60 ms | 200 ms | 7 | 7.6 s | 31.7 s | 0.16 s | 0.69 s | 12 (lowest 7) |
+| **what I ship** | 250 ms | 500 ms | 7 | 7.2 s | 33.5 s | 0.27 s | 0.65 s | 8 (lowest 4) |
+| **what I ship** | 250 ms | 500 ms | 7 | 6.7 s | 28.6 s | 0.27 s | 0.61 s | 8 (lowest 7) |
+| **what I ship** | 250 ms | 500 ms | 5 | 6.0 s | 31.2 s | 0.25 s | 0.61 s | 8 (lowest 7) |
+| **what I ship** | 250 ms | 500 ms | 5 | 5.9 s | 29.2 s | 0.24 s | 0.66 s | 8 (lowest 8) |
+| large hand-overs | 800 ms | 800 ms | 7 | 5.4 s | 28.9 s | 0.53 s | 0.61 s | 6 (lowest 4) |
+| more work in a frame | 250 ms | 1000 ms | 7 | 6.2 s | 32.6 s | 0.30 s | 0.69 s | 5 (lowest 4) |
+| the land begins before the shaders of the light are ready | 250 ms | 500 ms | 7 | 8.2 s | 43.9 s | 0.27 s | 0.69 s | 7 (lowest 2) |
+| counted, no empty pieces, but the look as wide as before (2.2 times the height) | 250 ms | 200 ms | 7 | 13.4 s | 35.5 s | 0.27 s | 0.70 s | 10 (lowest 7) |
+| counted, no empty pieces, but the look as wide as before (2.2 times the height) | 250 ms | 200 ms | 5 | 13.9 s | 42.8 s | 0.25 s | 0.66 s | 9 (lowest 4) |
+| the same, more work in a frame | 250 ms | 1000 ms | 7 | 10.4 s | 32.4 s | 0.27 s | 0.67 s | 6 (lowest 4) |
+
+Rows with the same setting are different runs; the second one of *what I ship* has also the cut for ordinary pictures (point 4), and that is the version on this branch.
+**Read the wait, not the last seconds:** when the shaders are ready changes from run to run (20 to 28 s after *Start*, no work of this code), and "picture on the screen" with it. A difference of one second between two settings is chance.
+
+**What I ship: 250 ms for a hand-over, 500 ms in a frame, only as wide as the picture.** The wait is 6 to 7 s where it was 13 to 14, and the land pieces stay below 0.4 s. Hand-overs of 800 ms save about one second more, but one of them already took 0.53 s, and a chip three times slower would come near 2 s. That second is not worth it.
+**What helped most** is not the size of the pieces: it is to make less. Only as wide as the picture: 13.4 s of waiting became 7.8 (world 7), 13.9 became 7.6 (world 5). On a screen held sideways that part gives nothing.
+To begin before the shaders of the light are ready made it slower (8.2 s of waiting, picture after 43.9 s): on one core both want the same time.
+
+**The way back down,** picture on the screen: world 7: in one piece 35.2 s (loses the chip), `e6cb773` 54.1 s, v0.0.29 42.8 and 37.0 s, **now 28.6 s**. World 5: 31.4 s (loses the chip), 42.0 s, 35.2 s (loses the chip), **now 29.2 s**.
+**What is the longest now:** `primary`, one single pass of the light (`src/render/render.goose`): 0.4 to 0.7 s. To make it shorter it has to be drawn in strips (lines for WS6 below).
+**The tick** while the pieces run is 6 to 8 a second, about as with v0.0.29 (6 to 12), and less than with one piece (19 to 22, but that one loses the chip). One core does the work of the game and of the chip here; a real phone has a chip of its own. Not cured.
+
+**Checked:** being run now.
+**Not checked:** no real phone. The screen held sideways was not measured. Whoever turns quickly in the first moment sees coarser land at the edges until it is made, as with every quick turn; that was not looked at in the game.
 
 ### The same crash on the virtual phone, and what keeps it away (2026-12-24, from 10:03)
 
@@ -266,15 +320,16 @@ All pictures of the tries were looked at: the ones that stayed show the land wit
 
 | Where (`e6cb773`) | What it does | Without it | With it |
 | --- | --- | --- | --- |
-| `src/world/pages.goose` 264 `look_around`, called at 231; `at_leisure = true` in `src/main/game.goose` 29 | the first look at the land in 192 pieces, spread over frames | land alone 1.2 to 1.3 s in one piece (tries 4 and 17) | part of the 0.37 s below |
+| `src/world/pages.goose` `look_around`, `at_leisure = true` in `src/main/game.goose` | the first look at the land in small hand-overs, spread over frames. **New in this branch, measured on v0.0.29:** the chip counts their work itself | land alone 1.2 to 1.3 s in one piece (tries 4 and 17) | part of the 0.37 s below |
 | `src/render/render.goose` 329 `hand_over(r, find_pass(r, name))` in `run_pass`, and 420; `first_pictures: 90` in `mods/agon.base/light/weak.json` 21 | every pass of the light by itself for the first 90 pictures | light alone 1.25 to 1.43 s in one piece (tries 2 and 3) | part of the 0.37 s below |
 | both together (try 0) | | 2.0 s: **the driver gives up at 1.7 s** (try 1) | **0.37 s** (0.43 s in the round without a limit) |
 
 - **Neither half may go.** With only one of them the picture stays at a limit of 1.7 s, but one piece of 1.2 to 1.4 s is left. A chip half as fast loses that too.
-- **What is the longest piece now:** the pass `pages` of the usual pictures after the first look: 0.37 to 0.43 s in world 4711, 0.75 s in world 6 (the pieces of the first look itself: 0.14 s at most). That is WS3's own code; cutting it with one more `gfx::flush()` in `make_pages` is WS3's next step, not done yet. In world 5 **one single pass, `primary`** (`src/render/render.goose` 467, `run_pass(r, "primary", iw8, ih8)`): 0.54 and 0.78 s in the first real pictures. That is the next one to cut, if the real phone still gives up with `e6cb773`.
-  A way (**not built, not tried**): start it four times with a quarter of `ih8`, the first row in a push number, and `+ ivec2(0, row)` at `pixel` in `shaders/render/primary.comp` 20.
+- **What is the longest piece now** (v0.0.29 + this branch, limit 2.0 s, five to six pictures in each of the four worlds): **one single pass, `primary`** (`src/render/render.goose`, `run_pass(r, "primary", iw8, ih8)`): 0.61 to 0.66 s in worlds 5 and 7, 0.40 s in world 6. The land's own pieces stay below 0.4 s (WS3 has cut them: nothing to do for WS6).
+  It is below 1 s, so it is not urgent. A chip three times slower than this one would lose it. A way (**not built, not tried**): start it four times with a quarter of `ih8`, the first row in a push number, and `+ ivec2(0, row)` at `pixel` in `shaders/render/primary.comp` 20.
+- **The first use of a shader:** the virtual phone's driver translates it inside the piece of work. On a freshly started phone `pages`, `primary`, `bounce` and `mirror` went over 2 s one after the other for that reason alone. If the Adreno's driver does the same, no cutting helps. A way (**not built, not tried**): run every shader of the light once with one group, each by itself, while the loading line is seen.
 - **Do not lower the light, the history, the bounces or the screen-sized images because of this crash.** Alone, none of them kept the chip (tries 11 to 16). They are good for the frame rate only.
-- **One line in `src/world/pages.goose` is new and stays when both branches meet:** `if pages.renewed != gfx::renewals() { … limits(pages.limits); }` in `make_pages`. Without it the land never comes back after a loss. The rest of the file is exactly the one of `62d4c2e`.
+- **One line in `src/world/pages.goose` is new and stays when both branches meet:** `if pages.renewed != gfx::renewals() { … limits(pages.limits); }` in `make_pages`. Without it the land never comes back after a loss. The first look in that file is new too, see above.
 - **The card:** `e6cb773` already has its own ("Send the log?"). Of `ws3-for-ws1-lost.patch` two things are worth taking: `kept_once` (saves the world just before the first real picture, so nothing is lost), and `to_start` (*Back to the start page* says "Continue", not "A new world"). The patch as a whole fits `bf2d5fb` only.
 - **Still open for both of us:** the pretended driver shows what happens *if* the Adreno counts the length. It does not prove that it does. Only a run on the real phone does.
 
