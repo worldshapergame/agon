@@ -93,11 +93,16 @@ fn log_problems(d: const data::Store&) {
     told = data::changes(d);
     let all .= data::problems(d);
     var lines: u8[>..] = [];
+    var told_now: i64 = 0;
+    var more: i64 = 0;
     for &p, i in all {
-        if i == MOST_TOLD { format(lines, "and ", all.len - i, " more mistakes in data\n"); break; }
+        if p.source == 0 && data::is_unread(d, i) { continue; }   // a field of the game itself: who reads it may not be there yet, and scripts/check_moddable.py looks at all of them
+        if told_now == MOST_TOLD { more += 1; continue; }
+        told_now += 1;
         let who = if p.source > 0 { str(name_of(data::source(d, p.source).id)) } else { str("Agon itself") };
         format(lines, who, ": ", place_of(p), p.text, "\n");
     }
+    if more > 0 { format(lines, "and ", more, " more mistakes in data\n"); }
     if lines == told_lines { return; }                            // another file changed, and these mistakes are still the same
     for line in split(lines, '\n') { if line.len > 0 { host::log(2, line); } }
     told_lines.clear();

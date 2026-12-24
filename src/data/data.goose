@@ -80,6 +80,7 @@ fn version(d: const Store&, kind: const u8[:]) -> u32 {           // grows when 
 }
 fn changes(d: const Store&) -> u32 { return d.changes; }          // grows whenever any kind changed
 fn problems(d: const Store&) -> const Problem[:] { return noted; }
+fn is_unread(d: const Store&, problem: i64) -> bool { return notes[problem].path != 0; }     // problems()[problem] is about a field that no reader knows so far; one may still come
 fn conflicts(d: const Store&) -> const Conflict[:] { return d.conflicts; }
 fn world_hash(d: const Store&) -> u64 { return d.world; }    fn screen_hash(d: const Store&) -> u64 { return d.screen; }
 fn source(d: const Store&, i: i32) -> Source { return if i >= 0 && i < d.sources.len { d.sources[i] } else { Source { .. } }; }
