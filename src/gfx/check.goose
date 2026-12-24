@@ -181,11 +181,11 @@ fn check_scene_block(out: i32[>..]&, x: i32, y: i32, z: i32, nx: i32, ny: i32, n
     } } }
 }
 
-// The arrangement for the chips of phones (shaders/common/check/fast.comp), with three ways to add up the particles of a cell.
-let CHECK_WAYS: i64 = 3;
-let CHECK_WAY_NAMES: u8[..16][3] = ["nine nodes", "three nodes", "not sorted"];
+// The arrangement for the chips of phones (shaders/common/check/fast.comp), with four ways to add up the particles of a cell.
+let CHECK_WAYS: i64 = 4;
+let CHECK_WAY_NAMES: u8[..16][4] = ["nine nodes", "three nodes", "not sorted", "columns"];
 struct CheckScene {
-    state: Handle = Handle { .. }, others: Handle[8] = [Handle { .. }; 8], sort: Handle[3] = [Handle { .. }; 3], start: Handle = Handle { .. }, cells: Handle[3] = [Handle { .. }; 3],
+    state: Handle = Handle { .. }, others: Handle[8] = [Handle { .. }; 8], sort: Handle[3] = [Handle { .. }; 3], start: Handle = Handle { .. }, cells: Handle[4] = [Handle { .. }; 4],
     nodes: Handle = Handle { .. }, particles: Handle = Handle { .. }, way: i64 = 0, step: i32 = 0, tick: i32 = 0,
 }
 fn check_ready(shaders: const Handle[:]) -> bool {         // they are compiled, or never will be: nobody has to wait for them
@@ -196,7 +196,7 @@ fn check_scene_ready(s: const CheckScene&) -> bool { return check_ready([s.start
 fn check_scene_open(s: CheckScene&) { check_scene_shaders(s); check_scene_begin(s); }
 fn check_scene_shaders(s: CheckScene&) {                  // returns at once, they are compiled beside the game
     s.start = compute("common/check/fast.comp PASS=0", 12);
-    s.cells = [compute("common/check/fast.comp PASS=1", 12), compute("common/check/fast.comp PASS=4", 12), compute("common/check/fast.comp PASS=5", 12)];
+    s.cells = [compute("common/check/fast.comp PASS=1", 12), compute("common/check/fast.comp PASS=4", 12), compute("common/check/fast.comp PASS=5", 12), compute("common/check/fast.comp PASS=6", 12)];
     s.nodes = compute("common/check/fast.comp PASS=2", 12);
     s.particles = compute("common/check/fast.comp PASS=3", 12);
     s.sort = [compute("common/check/sort.comp PASS=0", 8), compute("common/check/sort.comp PASS=1", 8), compute("common/check/sort.comp PASS=2", 8)];
@@ -227,7 +227,7 @@ fn check_scene_step(s: CheckScene&, named: bool = false, record: bool = true) {
     let groups = (CHECK_COUNT as u32 + 63) / 64;
     let sorts = s.step == 0;                              // once in a tick, beside the passes for the cells and the nodes, which do not touch it
     if sorts { if named { pass("sort"); } run(s.sort[0], sort_push, groups); barrier(); }
-    if named { pass("cells"); }
+    if named { var name: u8[..24] = "";  format(name, "cells ", s.way);  pass(name); }        // the time of each way for itself
     if sorts { run(s.sort[1], sort_push, 1); }
     run(s.cells[s.way], push, 512);
     barrier();

@@ -1,11 +1,12 @@
 #version 450
-// build: PASS=0,1,2,3,4,5
+// build: PASS=0,1,2,3,4,5,6
 // shaders/common/check/fast.comp (WS1): the reference scene of solver.comp, arranged for the chips of phones: the same law from
 // solver.glsl, the same bits, a fraction of the work. Why it looks like this: docs/plans/ws1-speed.md.
 // PASS 0 enters all particles once at the start. Then three passes for each step:
 // 1 cells: one group adds up all particles of a block of 4 x 4 x 4 cells, 2 nodes: joins the blocks and divides, 3 particles.
 // 4 and 5 do the same as 1 in other ways, and which one is fastest depends on the chip: 1 takes nine nodes in each walk over the
-// particles of a cell, 4 three (fewer registers), and both sort the walks by their length; 5 takes nine and does not sort.
+// particles of a cell, 4 three (fewer registers), and both sort the walks by their length; 5 takes nine and does not sort. 6 takes all 27 and
+// walks down whole columns of cells, without any sum that two threads share: for chips where such sums are dear, and registers are not.
 #if PASS == 4
 #define NODES 3
 #else
@@ -14,11 +15,18 @@
 #if PASS != 5
 #define SORTED
 #endif
+#if PASS == 6
+#define COLUMNS
+#endif
 #if PASS > 3
 #undef PASS
 #define PASS 1
 #endif
+#ifdef COLUMNS
+layout(local_size_x = 16) in;
+#else
 layout(local_size_x = 64) in;
+#endif
 #extension GL_GOOGLE_include_directive : require
 #include "../bindings.glsl"
 const int BLOCKS = 8;                          // per side of the grid
@@ -69,14 +77,23 @@ const int ALL = BLOCKS * BLOCKS * BLOCKS, IN_IT = ALL, REACHED = 2 * ALL, SPILL 
 int planes(int p) { return min(min(p, N - 1 - p), 3); }
 
 #if PASS == 1
-shared ivec4 momentum[WINDOW];                                    // and mass
-shared ivec2 rest[WINDOW];                                        // fill, heat
-shared int unit[576], units, bucket[10], place_of[10];
-
 // One entry on one node, on three nodes in a row, on nine nodes of a plane. Every product is rounded as in solver.comp; its factors 2^20,
 // 2^17 and 2^8 stand in the first numbers here (weight, mass, heat), because a power of two never changes how a product is rounded.
+#ifdef COLUMNS
+// int(x) without a conversion. A graphics chip has one instruction for it, but the software driver (Mesa's llvmpipe) needs about 90, one thread after the other.
+// The same number, always, however a chip rounds: a decimal from 0 to 2^23 plus 2^23 becomes a whole number beside it, which stands in the lowest bits of the sum. If
+// that is more than there was, one goes away. The largest here: weight 0.422 x 2^17 x mass 16 = 0.9 million; times a motion of the limits in `advance` 2.5 million;
+// times heat below 8 7.1 million. Allowed are 8.4.
+int whole_up(float x) { float s = x + 8388608.0; return floatBitsToInt(s) - 0x4B000000 - int(s - 8388608.0 > x); }
+int whole_of(float x) { int b = floatBitsToInt(x), sign = b >> 31; return (whole_up(intBitsToFloat(b & 0x7FFFFFFF)) ^ sign) - sign; }
+#define WHOLE(x) whole_of(x)
+#define UP(x) whole_up(x)
+#else
+#define WHOLE(x) int(x)
+#define UP(x) int(x)
+#endif
 #define NODE(M, R, wz_, pz_) { vec3 u = v + (pxy + pz_); float w = wxy * wz_, q = w * mass; \
-    M += ivec4(int(q * u.x), int(q * u.y), int(q * u.z), int(q)); R += ivec2(int(w), int(q * heat)); }
+    M += ivec4(WHOLE(q * u.x), WHOLE(q * u.y), WHOLE(q * u.z), UP(q)); R += ivec2(UP(w), UP(q * heat)); }
 #define ROW(wy_, oy_, M0, M1, M2, R0, R1, R2) { vec3 pxy = px + dy * (oy_ - f.y); float wxy = wx * wy_; \
     NODE(M0, R0, wz.x, pz0) NODE(M1, R1, wz.y, pz1) NODE(M2, R2, wz.z, pz2) }
 #define PLANE(wx_, ox_, P) { float wx = wx_ * 131072.0; vec3 px = dx * (ox_ - f.x); \
@@ -85,6 +102,64 @@ shared int unit[576], units, bucket[10], place_of[10];
     ivec2 P##a = ivec2(0), P##b = P##a, P##c = P##a, P##d = P##a, P##e = P##a, P##f = P##a, P##g = P##a, P##h = P##a, P##i = P##a;
 #define ADD(at, row, P) add(at, P##0, P##a); add(at + 1, P##1, P##b); add(at + 2, P##2, P##c); at += row; add(at, P##3, P##d); add(at + 1, P##4, P##e); \
     add(at + 2, P##5, P##f); at += row; add(at, P##6, P##g); add(at + 1, P##7, P##h); add(at + 2, P##8, P##i);
+#ifdef COLUMNS
+// Each thread has one column of four cells and all nodes around it: three planes, three rows, six along z. It keeps the sums of the 27 nodes that the
+// cell reaches where it is, and moves on by one node with each cell. Only then the columns are joined, each node by one thread: no sum is ever shared.
+const int LINE = 6, COLUMN = 9 * LINE;
+shared ivec4 column_m[16 * COLUMN];
+shared ivec2 column_r[16 * COLUMN];
+#define LET(P, plane) { int to = base + (turned ? plane : plane * 3) * LINE + l, row = (turned ? 3 : 1) * LINE; column_m[to] = P##0; column_r[to] = P##a; \
+    column_m[to + row] = P##3; column_r[to + row] = P##d; column_m[to + 2 * row] = P##6; column_r[to + 2 * row] = P##g; }
+#define NEXT(P) P##0 = P##1; P##1 = P##2; P##2 = ivec4(0); P##3 = P##4; P##4 = P##5; P##5 = ivec4(0); P##6 = P##7; P##7 = P##8; P##8 = ivec4(0); \
+    P##a = P##b; P##b = P##c; P##c = ivec2(0); P##d = P##e; P##e = P##f; P##f = ivec2(0); P##g = P##h; P##h = P##i; P##i = ivec2(0);
+void main() {
+    int block = int(gl_WorkGroupID.x), t = int(gl_LocalInvocationIndex);
+    if (live[IN_IT + block] == 0) { if (t == 0) live[block] = 0; return; }
+    ivec2 at = ivec2(block >> 6, block >> 3 & 7) * 4 + ivec2(t >> 2, t & 3);
+    bool turned = planes(at.y) < planes(at.x);
+    int base = t * COLUMN, spills = ALL * 64;
+    SUMS(A) SUMS(B) SUMS(C)
+    for (int l = 0; l < 6; l++) {
+        int cell = block * 64 + t * 4 + l, all = l < 4 ? count[cell] : 0, j = -1;
+        for (int e = 0; e < all; e++) {
+            int from = cell * 16 + e;
+            if (e >= 16) { j = chain[e == 16 ? cell : spills + j]; from = SPILL + j; }
+            Entry e_ = entry[from];
+            vec3 f = intBitsToFloat(e_.at.xyz), v = intBitsToFloat(e_.v.xyz), wx3 = weights(f.x), wy = weights(f.y), wz = weights(f.z);
+            vec3 dx = intBitsToFloat(ivec3(e_.a.x, e_.b.x, e_.v.w)), dy = intBitsToFloat(ivec3(e_.a.y, e_.b.y, e_.a.w)), dz = intBitsToFloat(ivec3(e_.a.z, e_.b.z, e_.b.w));
+            float mass = float(uint(e_.at.w) >> 23 << 8) * (P16 * 8.0), heat = float(e_.at.w & 8388607) * P20;
+            vec3 pz0 = dz * (-0.5 - f.z), pz1 = dz * (0.5 - f.z), pz2 = dz * (1.5 - f.z);
+            PLANE(wx3.x, -0.5, A)
+            PLANE(wx3.y, 0.5, B)
+            PLANE(wx3.z, 1.5, C)
+        }
+        if (all > 0) count[cell] = 0;                              // the lists of this step are done
+        LET(A, 0) LET(B, 1) LET(C, 2)
+        NEXT(A) NEXT(B) NEXT(C)
+    }
+    barrier();
+    int to = block * PART;
+    for (int i = t; i < WINDOW; i += 16) {
+        int x = (i * 57) >> 11, yz = i - x * 36, y = (yz * 43) >> 8, z = yz - y * 6;
+        ivec4 m = ivec4(0);
+        ivec2 r = ivec2(0);
+        for (int cx = max(x - 2, 0); cx <= min(x, 3); cx++) for (int cy = max(y - 2, 0); cy <= min(y, 3); cy++) {
+            int from = (cx * 4 + cy) * COLUMN + ((x - cx) * 3 + y - cy) * LINE + z;
+            m += column_m[from]; r += column_r[from];
+        }
+        window[to + i] = m;
+        if ((i & 1) == 0) window[to + WINDOW + (i >> 1)].xy = r; else window[to + WINDOW + (i >> 1)].zw = r;
+    }
+    if (t == 0) { live[block] = 1; live[IN_IT + block] = 0; }
+    for (int i = t; i < 27; i += 16) {                             // the window reaches over into all blocks around
+        ivec3 n = ivec3(block >> 6, block >> 3 & 7, block & 7) + ivec3(i / 9, i / 3 % 3, i % 3) - 1;
+        if (all(greaterThanEqual(n, ivec3(0))) && all(lessThan(n, ivec3(BLOCKS)))) atomicOr(live[REACHED + (n.x * BLOCKS + n.y) * BLOCKS + n.z], 1);
+    }
+}
+#else
+shared ivec4 momentum[WINDOW];                                    // and mass
+shared ivec2 rest[WINDOW];                                        // fill, heat
+shared int unit[576], units, bucket[10], place_of[10];
 void add(int i, ivec4 m, ivec2 r) {
     atomicAdd(momentum[i].x, m.x); atomicAdd(momentum[i].y, m.y); atomicAdd(momentum[i].z, m.z); atomicAdd(momentum[i].w, m.w);
     atomicAdd(rest[i].x, r.x); atomicAdd(rest[i].y, r.y);
@@ -169,6 +244,7 @@ void main() {
     }
 }
 
+#endif
 #elif PASS == 2
 // A node takes from its own block, and at the edge of the block from up to seven others whose windows reach over to it. That are 216 numbers
 // for 64 nodes, from one to eight each. So the threads share them out evenly instead of each caring for its own node.
