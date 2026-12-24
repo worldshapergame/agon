@@ -1,0 +1,10 @@
+{
+  "name": "Small game",
+  "about": "Heat the iron ball before the time is over. Alone or together.",
+  "api": 1,
+  "tags": ["code", "game"],
+  "settings": {
+    "seconds": { "name": "Seconds for one round", "slider": [10, 300], "start": 60, "for": "everyone" },
+    "degrees": { "name": "How hot it has to be, in °C", "slider": [0, 500], "start": 60, "for": "everyone" },
+  },
+}

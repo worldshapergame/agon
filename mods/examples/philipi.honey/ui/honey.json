@@ -1,0 +1,16 @@
+// mods/philipi.honey/ui/honey.json
+{
+  "add": {
+    "honey_panel": {
+      "title": "Honey", "opens_from": "quick_menu",
+      "rows": [
+        { "slider": "setting:stickiness" },
+        { "button": "Pour a jar", "sends": "pour_jar" },      // arrives in world.goose
+      ],
+    },
+  },
+  "change": {
+    "theme": { "accent": "#E8A317" },
+    "pie_paint": { "slices": { "append": ["honey_brush"] } },
+  },
+}

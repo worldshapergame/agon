@@ -1,0 +1,14 @@
+// The rules of the world and of players. They count for everybody in the world.
+{
+  "change": {
+    "world": {
+      "gravity": "3.7 m/s²",          // as on Mars. The Earth has 9.81
+      "air_temperature": "-20 °C",
+      "day_length": "8 min",          // from noon to noon
+    },
+    "player": {
+      "jump_height": "2.5 m",
+      "run_speed": { "times": 1.5 },
+    },
+  },
+}

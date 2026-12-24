@@ -33,6 +33,7 @@ export fn agon_frame_begin() -> bool {
     gfx::frame_begin();                                       // waits for a free slot first, so that the input is fresh
     if gfx::renewals() != renewals { renewals = gfx::renewals(); again(); }
     lists.events.clear(); host::poll(lists.events); dt = host::frame_time();
+    mods::steps(lists.events, app::shown(g) == app::Page.Mods);                // Back and Esc go through its own pages first
     let asked = app::events(g, lists.events);  if asked != app::Wish.Stay { wish = asked; }
     keys();
     if check::is_open() && check::events(lists.events) { let done, exact = check::outcome(); app::leave_check(g, done, exact); }
@@ -63,7 +64,8 @@ export fn agon_screen_begin() {
     });
     let link = net::status(n);
     let asked = app::frame(g, u, d, picture, link);  if asked != app::Wish.Stay { wish = asked; }
-    if app::shown(g) == app::Page.Mods { mods::frame(); }
+    if app::shown(g) == app::Page.Mods { mods::frame(); if mods::closes() { app::back(g); } }                  // its cross
+    mods::room(if app::shown(g) == app::Page.Together { core::Rect { .. } } else { app::room(g) });             // no panel of a mod covers a page
     if app::shown(g) == app::Page.Together { net::frame(n, s, u); }
     mods::sync();                                             // the host's set for guests, consent page
     for o in session::talk(s) {                               // messages and notes for mods: the bridge; pings: build

@@ -1,0 +1,7 @@
+{
+  "add": {
+    "splash": { "noise": "white", "low_pass": "4 kHz", "attack": "2 ms", "decay": "120 ms" },
+    "on_pour": { "water": "splash" },
+    "on_hit": {},
+  },
+}

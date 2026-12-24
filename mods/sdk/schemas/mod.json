@@ -1,0 +1,123 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Agon mod.json",
+ "type": "object",
+ "additionalProperties": false,
+ "properties": {
+  "$schema": {
+   "type": "string"
+  },
+  "name": {
+   "type": "string",
+   "maxLength": 48,
+   "description": "What players read"
+  },
+  "version": {
+   "type": "string",
+   "pattern": "^\\d+\\.\\d+\\.\\d+$",
+   "description": "Three numbers: breaking . new . fixes"
+  },
+  "author": {
+   "type": "string",
+   "maxLength": 32,
+   "description": "Who made it"
+  },
+  "api": {
+   "type": "number",
+   "description": "Number of the mod API it was written for: 1"
+  },
+  "about": {
+   "type": "string",
+   "description": "One or two sentences"
+  },
+  "tags": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "description": "Search words"
+  },
+  "game": {
+   "type": "string",
+   "description": "Versions of the game it works with, like \">=0.4\""
+  },
+  "needs": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "string",
+    "description": "\">=1.2\", \"^1.2\" (1.2 or newer, below 2), \"1.2.x\" or \"*\""
+   },
+   "description": "Mods that must be on. They are loaded first. { \"someone.jars\": \"^1.2\" }"
+  },
+  "likes": {
+   "type": "object",
+   "additionalProperties": {
+    "type": "string",
+    "description": "\">=1.2\", \"^1.2\" (1.2 or newer, below 2), \"1.2.x\" or \"*\""
+   },
+   "description": "Mods it works with, but does not need"
+  },
+  "clashes": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "description": "Mods that can never be on at the same time"
+  },
+  "after": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "description": "Mods that should be loaded before it"
+  },
+  "permissions": {
+   "type": "array",
+   "items": {
+    "enum": ["shaders", "engine"]
+   },
+   "description": "Only for own graphics code (shaders) and changed engine functions (engine)"
+  },
+  "settings": {
+   "type": "object",
+   "description": "The settings page of this mod",
+   "additionalProperties": {
+    "$ref": "#/definitions/setting"
+   }
+  },
+  "opens": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "description": "New data folders that other mods may fill"
+  },
+  "license": {
+   "type": "string",
+   "description": "Like \"CC0-1.0\""
+  },
+  "link": {
+   "type": "string"
+  },
+  "based_on": {
+   "type": "string"
+  }
+ },
+ "definitions": {
+  "setting": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "name": {"type": "string", "description": "What players read"},
+    "slider": {"type": "array", "maxItems": 2, "items": {"type": "number"}, "description": "A number: its smallest and largest value, [0, 10]"},
+    "switch": {"type": "boolean", "description": "On or off, and how it starts"},
+    "choice": {"type": "array", "items": {"type": "string"}, "description": "One of these words"},
+    "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{3,8}$", "description": "A colour, and which one it starts with"},
+    "text": {"type": "string", "description": "A line of text, and how it starts"},
+    "key": {"type": "string", "description": "A key of the keyboard"},
+    "start": {"type": ["number", "string"], "description": "The value it starts with: a number, or a word of choice"},
+    "for": {"enum": ["everyone", "me"], "description": "everyone: the value of the host counts for all. me: everybody has an own one"}
+   }
+  }
+ }
+}

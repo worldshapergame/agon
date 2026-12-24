@@ -1,0 +1,12 @@
+// mods/philipi.hot-springs/matter/water.json
+{
+  "change": {
+    "water": {
+      "boil_start": "60 °C",
+      "viscosity": { "times": 2 },         // also: plus, at_least, at_most
+    },
+    "tag:metal": {                         // every material with the tag "metal"
+      "conductivity": { "times": 1.5 },
+    },
+  },
+}

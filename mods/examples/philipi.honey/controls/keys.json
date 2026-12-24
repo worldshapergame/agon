@@ -1,0 +1,2 @@
+// mods/philipi.honey/controls/keys.json
+{ "add": { "pour_jar": { "name": "Pour a jar", "key": "J", "sends": "pour_jar" } } }
