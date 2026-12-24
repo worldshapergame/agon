@@ -135,6 +135,9 @@ fn probes() {
     let start = host::now_ms();
     while i < 100000 { x += look(m, 2.125, 0.125 + (i % 7) * 0.0625, 0.125).fill;  i += 1; }
     print("one probe takes ", (host::now_ms() - start) * 1000.0 / 100000.0, " millionths of a second here (", x, ")");
+    let again = host::now_ms();
+    for k in 0..100 { matter::mirror_index(m); }
+    print("putting ", m.mirror_rows.len / 4, " particles in order for it takes ", (host::now_ms() - again) / 100.0, " ms here, once in four ticks");
     matter::solver_close(m);  matter::solver_close(o);  matter::solver_close(c);
 }
 fn main() {

@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 00:11 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
+Updated: 2026-12-24 00:44 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11` (it holds GitHub's `freebuff-base` and all earlier WS4 work).
 **Not in `freebuff-base` yet: the owner asked to wait until the sea is finished.**
 
 **The exact numbers.** "Before rest" is commit `c45d0f4`; since then matter that stands still falls asleep, and that changes the sea a little.
@@ -69,6 +69,22 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   Two faults in the law for grains, both in `law_keep`: (1) every tremble opened the heap a little for nothing, and closing it again counted as pressure, so the heap pushed itself apart. Now grains
   remember how far they came apart, and first close up again. (2) Grains that lay too far apart to touch still pushed and clung. The cube's heap is still a fifth wider than it should be. It costs
   2 % more arithmetic for each step of a particle
+- **`probe` and light** (2026-12-24; tests `probe` and `light`):
+  - `probe(m, w, at)` says what is in a cell of 6 cm: recipe, solid or not, temperature, pressure, speed, how full. The answer comes at once, from a short copy of all matter that is 4 to 7
+    ticks old. Every device uses the same copy in the same tick, so world code may build on it. The copy goes into saved worlds too. Real run: falling sand −4.406 m/s (right −4.4145); water 90 cm
+    deep 8,132 Pa; a stone of 400 K after 2.5 s 398.2 K; what rests has speed 0; 25,704 cells compared in 14 ticks: another order of the particles and a world read from saved bytes say the same.
+    One probe takes about 3 µs here. Where everything rests nothing is calculated and it still answers. `m.tells = false` turns the copy off
+  - `potential` in the answer is still 0: matter carries no electricity yet (WS5)
+  - **Light** is calculated, never taken from the picture (ARCHITECTURE §4.5). Unit: 1/256 lux. Sun and sky, what glows from 750 K on, and what stands in the way. Real run: open ground at noon 115,395 lux;
+    sunrise 800; night 0; in a pit below stone 0, below glass 111,219; 1.5 m from a stone of 25 cm at 1500 K 246 lux (by hand: 230 to 370), behind a pillar 0
+  - Not in it: light that comes back from surfaces, and lamps (they belong to WS5). Nearer than its `reach` a sensor sees nothing. A direction is 22 degrees wide: a thin rod can hide too much or too little
+  - **For WS6:** `matter::sun_way(m, tick)` says where the sun stands (from `day_length` and `day_start` in `world.json`; highest at 60 degrees). The picture should ask there, or shadow and sensor disagree.
+    New tag `clear` for glass, water and ice in our material files: light goes through
+- **Iron and copper no longer crack** (test `metal`): from 6 cm, 1 m and 5 m 0 of 512 particles; before, 16 to 36 of 512 from 6 cm. Rubber: 0, before 16. Three causes, all mended:
+  (1) a block that rings after a blow added up small errors, until bits inside it believed that they were 2.6 times as large. Now a solid forgets volume that the grid cannot see (`law_keep`; costs 0.3 %);
+  (2) metal bends about 900 times too easily here, because stiffer is not stable, and every bit of that bending counted as damage in full. Now it counts 900 times less (`resolve`: `easier`);
+  (3) the same for being pulled apart. So iron cracks at the energy at which it cracks in nature. The other side: from a fall it now practically never cracks, and under a heavy load it still bends too easily
+- **A fault that the test `probe` found:** when eight fine particles of a solid joined, the damage of one of them counted, whichever stood first in the list. Two devices could have drifted apart. Now it is the mean of all
 - **Materials, cloth, brushes, saving, sensors, events** (piece 4 of 4). Each part and the test that proves it:
 
   | Part | Test | What a real run showed |
@@ -84,11 +100,10 @@ Two flaws are known: squashed bottom drops in deep water, and a channel over a s
   **What is not done, or has limits:**
   - The real data layer is WS2's and not in `freebuff-base` yet. Here a small reader in the test folder reads the files (`tests/matter/files.goose`). With WS2's `src/data` (branch
     `freebuff/6d31ffee3ac72679abf98ae5`) copied in, `materials` and `rules` are green too, and both readers agree in every field. `set_value` could only be tested that way
-  - `probe` still answers nothing. `Sense` does the same job. `Light` always reads 0, because only WS6 knows how bright it is. A place on a piece counts as a place in the world until WS5's pieces are there
+  - A place on a piece counts as a place in the world until WS5's pieces are there
   - Cloth: larger ones stretch too far (75 x 75 cm: 30 % while hanging). It weighs 15 kg/m2, as a carpet does. It never sleeps, and what lies beside it stays awake. There are 16,384 numbers for threads and they are
     not used again. What a brush pours has no threads. What threads and events cost on a phone is not in the calculated figure; events by hand about 0.03 to 0.05 ms for 10,000 particles, and
     `m.listens = false` turns them off
-  - Iron and copper falling from 6 cm crack in 36 of 512 particles. They should not
   - Second graphics driver (SwiftShader), 2026-12-24: `cloth` gives the same 34 lines as lavapipe, to the last digit. `brush` too, 10 lines. `feel`, `state` and `materials` ran on lavapipe only
   - **A fault that is mended now:** what a tick found out took effect as soon as somebody asked for it (`hash`, `write`). Two devices could have drifted apart that way. Now it takes effect four ticks later on every device
 - **What was cut before that; no result changed** (every number of every test is the same as before, to the last digit):
@@ -185,7 +200,7 @@ the APK on GitHub from the new project.
 
 - **State:** solver, sea and rest work, not in the game yet
 - **Plan:** `docs/plans/ws4-exact-solver-and-levels.md`; section 0 says what differs and what is missing
-- **Gives to others:** `matter` (everything of the contract works except `probe`),
+- **Gives to others:** `matter` (everything of the contract works),
   `law.glsl`, `layout.glsl`
 - **Needs:** exact distance of WS3 for walls (`shaders/matter/walls.glsl` has a short list of shapes until then); data layer of WS2
 - **Blockers:** none
@@ -224,8 +239,8 @@ Not proven yet: an ARM processor, a real phone chip.
 
 | Scene | after 1 tick | 10 ticks | 40 ticks |
 | --- | --- | --- | --- |
-| 0 water, rubber, sand | `daaffce305af7fde` | `0e21a513a5fe2576` | `15e9daaf480c83d1` |
-| 1 fire, steam, beam | `f0c42de8e6a24f59` | `507c1a0d3a2e3b0e` | `82a8537d10c5a3d7` |
+| 0 water, rubber, sand | `daaffce305af7fde` | `0e21a513a5fe2576` | `d5c73cf1f61a6449` |
+| 1 fire, steam, beam | `f0c42de8e6a24f59` | `d8d0fa829f314b3c` | `220136103c03b469` |
 | 2 three sizes of cells | `59442edf0f1b7acb` | `6a3f86dc09050934` | `714ab7ae81e6c69b` |
 
 **Cost on a phone: a calculation, not a measurement.** For a Mali-G715 with 7 cores at 890 MHz. The limit is 1.5 ms per frame.

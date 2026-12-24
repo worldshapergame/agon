@@ -10,7 +10,8 @@ State: 2026-12-23. The solver runs whole on the graphics chip; numbers of every 
 
 **Built as planned:** state and exact rule (§3), one law (§4), size levels with shares, joining and splitting (§5), the tick (§6),
 heat, fire, boiling (§7). The sea, rest and sleep: `ws4-sea-and-rest.md`. Materials from files and `reload` (`materials.goose`), cloth and rope (`ties.goose`, `ties.comp`), brushes
-(`brushes.goose`, `brush.comp`), saving (`saves.goose`), sensors and events (`feel.goose`, `feel.comp`). **Not built yet:** `law_bond` for WS5, `probe`, the empty `hook_matter`.
+(`brushes.goose`, `brush.comp`), saving (`saves.goose`), sensors and events (`feel.goose`, `feel.comp`), light for sensors (`light.goose`, `light.comp`),
+`probe` (`probe.goose`). **Not built yet:** `law_bond` for WS5, the empty `hook_matter`.
 
 What turned out different while building, and why:
 
