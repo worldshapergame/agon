@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744310-20261224-0809-landed-0027-two-windows-programs-play-together.png`](4744310-20261224-0809-landed-0027-two-windows-programs-play-together.png): The Windows program, built from exactly the landed tree 0.0.27, twice in Wine on this Linux computer (not real Windows): the question at the door, then both lists. Left Ana, right Ben, two times.
 - [`4744313-20261224-0806-landed-0027-a-phone-joins-a-computer.png`](4744313-20261224-0806-landed-0027-a-phone-joins-a-computer.png): Exactly 0.0.27: the virtual Android 11 phone (the landed APK) joins a window on this computer by its address. The question at the door on both, then both lists. Far right a fault: the keyboard of the phone covers the address field and the button Join this address.
 - [`4744314-20261224-0805-landed-0027-fault-a-mod-covers-the-question-at-the-door.png`](4744314-20261224-0805-landed-0027-fault-a-mod-covers-the-question-at-the-door.png): A fault of 0.0.27: the card of a mod lies over the question 'ben wants to join'. A tap on 'Let in' hits the button of the mod.
 - [`4744314-20261224-0805-landed-0027-two-games-over-a-busy-wi-fi.png`](4744314-20261224-0805-landed-0027-two-games-over-a-busy-wi-fi.png): The same over a worse line: 20 ms and up to 15 ms more, 2 % lost, 3 Mbit/s, at the sender and again at the receiver.

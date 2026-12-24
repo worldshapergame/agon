@@ -1,6 +1,6 @@
 # WS8 — Session, Multiplayer & Saves ("Link") — status
 
-## Handover (read this first; refreshed 2026-12-24, 07:31 UTC)
+## Handover (read this first; refreshed 2026-12-24, 08:15 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
 - **Landed in `freebuff-base` as 0.0.27** (`d254057`, 24 December, 07:03, with the owner's yes, nobody else in the lane): everything of WS8 up to 06:46, on top of 0.0.26 (`6981ac3`, WS1). Its parent `e222a34` is the commit that was
@@ -9,6 +9,40 @@
   - the game built from it, in two real windows (07:04 to 07:05): the start page says 0.0.27 and has *Join*, the menu has *Play together*. Ben finds *dunes*, Ana lets Ben in, both names on both pages; all 12 pages of
     `python3 tests/net/windows.py` in 60 s, both games ended with exit code 0. I looked at the pictures: `images/4744373-20261224-0706-landed-0027-two-windows-play-together.png`
   - the whole suite, `python3 scripts/test.py`, 07:05:32 to 07:29:54: **112 tests, all passed, 1,462 s** (537 of them compiling), no file changed afterwards. `mods/whole_together` really ran, 78 s
+- **0.0.27 on a phone, over lines like Wi-Fi, on Windows** (07:31 to 08:10, no landing, everything built from exactly `d254057`). All four worked; the faults that showed are the list *Repairs for the next landing* below
+  1. **The landed APK on the virtual phone** (Android 11, `sha256 ecaa804f…` in the repository and on the phone, installed fresh; it draws in software on this computer, so its speed says nothing about a real phone). By the phone's own
+     clock, from the tap, a little too long and never too short. `images/4744336-20261224-0743-landed-0027-apk-on-the-virtual-phone.png`
+
+     | | Fresh | Second start |
+     | --- | --- | --- |
+     | Icon to start page | 1.9 s (2.8 s in a run before) | 3.0 s |
+     | *Start* or *Continue* to the world | 0.8 s | 0.8 s |
+     | *Play together* to its page | 0.54 s | 0.78 s |
+
+     About 10 to 13 pictures a second, 7 to 8 while another game ran on the same computer. No crash
+  2. **Two whole games over a line like Wi-Fi:** `python3 tests/net/windows.py --wifi` and `--wifi busy` (new; 95 s each). Every packet passes the line's rule twice, at the sender and at the receiver. The numbers of the lines are
+     assumptions, nobody has measured a real Wi-Fi with Agon. The people, their names, one mod, two holes in the ground; Ana taps *Save now*; both games end with exit code 0; the saved file, opened again, has both holes
+
+     | Line | Rule, each time | Measured there and back (200 packets) | Ben joins Ana | Ana joins Ben | An edit reaches the other one |
+     | --- | --- | --- | --- | --- | --- |
+     | `home` | 5 ms, up to 4 ms more or less, 0.5 % lost, 30 Mbit/s | 8.5 / 20.3 / 34.7 ms, 0.5 % lost (up to 4.5 % in other runs) | 0.35 s | 0.31 s | after 84 to 233 ms |
+     | `busy` | 20 ms, up to 15 ms more or less, 2 % lost, 3 Mbit/s | 46.7 / 84.8 / 122.8 ms, 8.5 % lost | 1.03 s | 0.52 s | after 154 to 290 ms |
+
+     Joining is from *Let in* to the world without a page. The question at the door came after 0.21 to 0.25 s (`home`) and 0.35 to 0.76 s (`busy`). `images/4744314-20261224-0805-landed-0027-two-games-over-a-line-like-wi-fi.png`, `…-two-games-over-a-busy-wi-fi.png`
+  3. **The Windows program**, two windows, in Wine and not on a real Windows: Ben finds the world by himself, is in 0.10 s after *Let in*, both lists right, exit code 0 twice. No mods and no slow line there.
+     `images/4744310-20261224-0809-landed-0027-two-windows-programs-play-together.png`. Each window needs a Wine folder of its own (`WINEPREFIX`): in a common one the first window hears no taps. Building it took 9 minutes
+  4. **The virtual phone joins a window on this computer** (address 10.0.2.2, typed): asked after 0.41 s, in 0.13 s after *Let in*, 30 s together, no world was another one.
+     `images/4744313-20261224-0806-landed-0027-a-phone-joins-a-computer.png`. After a start the virtual phone may be in no network: `adb root`, then `cmd wifi connect-network AndroidWifi open`
+- **Repairs for the next landing** (nothing of it is written yet, nothing of it is tried)
+
+  | | What fails in 0.0.27 | Repair | Whose file |
+  | --- | --- | --- | --- |
+  | 1 | **On a phone the keyboard covers the whole page *Play together*:** the address field and *Join this address*. The player types blind; only after Back, which closes the keyboard, the button can be tapped. Seen upright, Android 11 | On a phone the page with the field stands at the upper edge: about 260 points high, the keyboard begins at about 510 of 800. In `src/net/sheets.goose`, `frame`. Try it on the virtual phone, also lying | WS8 |
+  | 2 | **The card of a mod lies over the question *ben wants to join*** (both at the upper edge). A tap on *Let in* presses the mod's button. On the page *Play together* the question can be answered. `images/4744314-20261224-0805-landed-0027-fault-a-mod-covers-the-question-at-the-door.png` | `net` says which part of the screen its question needs, and `src/main/game.goose` line 69 gives `mods::room` only the rest. A test: a mod with a card, a guest at the door, tap *Let in* | WS8, one line for WS1 |
+  | 3 | **"This device plays alone" is said at the first start and then not kept:** the graphics driver of the virtual phone does not promise equal numbers (ARCHITECTURE.md §5.1), yet *Play together* lets it open its world and join. It joined; no difference showed in 30 s | `app` hands `device.exact` to `net`; the page says it. Whether such a device may still join is the owner's decision | WS8 and WS1 |
+
+- **What two players do not share in 0.0.27, and not by a fault of the net:** the coloured blocks and the water are the test scene of the solver, which every device runs for itself until there is land (`LAND` in `src/main/game.goose`), so
+  the two pictures of one world differ there. And nobody can add matter, not by a mod either: `matter::reload` does not read `matter/` yet (WS4, step 5d), "there is no material called iron". So the test carves
 - **Landed before as 0.0.21** (`dacae25`, 24 December, 03:27): everything up to 02:43.
   Before that `app/check` and `app/shell` passed on the plain base 0.0.19 (75 and 34 s), and `app/check` on 0.0.20 with my work (60 s). Three runs: the first was stopped by me at 02:54, because WS3 landed 0.0.20
   meanwhile; the second stopped at `world/clear` (a time limit, see *Requests*); the third: **88 tests, all passed, 834 s**, and the APK. The last push I made by hand, with exactly the commit of the
@@ -42,7 +76,7 @@
 - **The whole suite before the merge** (`4cfba50`, base 0.0.24 merged in; later commits change only this note and `images/`): **112 tests, all passed, none failed**. 111 of
   them in one run, 05:21:03 to 05:48:03, 27 minutes (712 s of them compiling, because the folder was new). There the runner of the chat restarted and cut off the last test, `world/view`; I ran it alone on the same
   state at 05:49: passed, 13.9 s. So the run has no summary line of its own. Slowest: `world/building` 94 s, `session/replay_tool` 79 s; the limit is 300 s
-- **Still not tested, also in 0.0.27:** real Wi-Fi, real phones (the APK 0.0.27 was built, but WS8 has not started it anywhere), Windows, `windows.py --lan` with the four kinds of lines
+- **Still not tested, also in 0.0.27:** real Wi-Fi, real phones, two phones together, a real Windows, mods on the virtual phone, `windows.py --lan` with the four kinds of lines
 - **Is anything in the base a copy of work that its owner had not landed?** Looked at every file and every long line of the base 0.0.23 (04:43): no. `native/platform/compile.c` is the same as on WS1's branch, but WS2 wrote
   it (its patch of 23 December, 22:44), and WS1 had taken this patch early. In the game two comment lines in `rules/world.json` were written first by WS4; WS8 took them over on 23 December, 22:09
 - **Decided by the owner on 24 December:** there is no extra server. The host's device does the meeting part, players join its address. A rented server may come later, for playing with
