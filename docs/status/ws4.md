@@ -10,6 +10,8 @@ Updated: 2026-12-24, 13:46 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **N
 - **`matter/state` completely alone,** on the final code: 58.6 s (its limit is 300). In the suite above, without a build beside it: 83 s.
 - **The final code (`062663e0`: the lists, the self-test in plain words, the new test `crowd`): all 43 matter tests passed; the other packages still run (since 13:17).**
 
+**For WS2, one line: `mods/whole` fails by chance in about 1 of 13 runs.** Its mod builds a ball 500 m up, at (100, 500, 100), and takes that for air. But the test's world gets a random number from the clock, and hills can be higher: the ground reached that place in 152 of 2,000 random worlds, at most 657 m high. Seen on 24 December with world number 490237: 37.5096 m in the ground, counted again from that number to the same value. In `tests/mods/whole_test.py`, `place()`: `agon::pos(100.0, 2000.0, 100.0)` instead of `500.0`. Not changed by me.
+
 ### A real phone has run it: Adreno 810 (24 December)
 
 **1. All three matter cases were wrong there. What rested on something that Vulkan leaves open is closed now. Whether the phone is right now, only a new run on it can say.**
