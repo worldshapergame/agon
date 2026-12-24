@@ -114,9 +114,11 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
     }
     let liquid_flow = least(most(8.0 * r.viscosity * step / (rho * h * h), 0.01), 1.0);
     // How a solid springs (law.glsl, springs). One that is stiffer in nature than a step can hold rings for so long only because it is softer here: SETTLES_BY takes that
-    // away. What is as soft in nature as here (cloth, a soft beam) keeps its spring. `bounce`: the share of its fall that it jumps back, measured on rubber.
+    // away. What is as soft in nature as here (cloth, a soft beam) keeps its spring. Rubber is what stretches to more than twice its
+    // length without a crack and without staying bent (that is how ASTM D1566 defines it); it gives back about 55 % of a blow (rebound resilience, ISO 4662: 50 to 60).
     let softer = if shear > 0.0 && !grains && !thin { 1.0 - shear_here / shear } else { 0.0 };
-    let solid_flow = if r.bounce > 0.0 { -BOUNCES * r.bounce } else { least(SETTLES_BY * softer + 8.0 * r.plastic_viscosity * step / (rho * h * h), 4.0) };
+    let rubber = r.damage_threshold > 1.0 && r.yield_stress == 0.0 && shear > 0.0 && !thin;
+    let solid_flow = if rubber { -BOUNCES * 0.55 } else { least(SETTLES_BY * softer + 8.0 * r.plastic_viscosity * step / (rho * h * h), 4.0) };
     let wide = most(r.melt_end - r.melt_start, 1.0);
     let capacity = most(r.heat_capacity, 1.0) / 4186.0;
     let coarse = 0.0625 / h;                   // heat needs longer through a larger cell

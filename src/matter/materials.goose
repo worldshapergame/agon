@@ -48,7 +48,6 @@ fn describe(r: const MaterialRecipe&, field: const u8[:]) -> data::Field {
     if field == "bend_stiffness" { return about(data::Unit.None, 0.0, 1.0e6, "Thin things", "N m: how hard a thin sheet resists bending", true); }
     if field == "stretch_limit" { return about(data::Unit.Share, 0.0, 10.0, "Thin things", "Stretch at which a thread tears; 0: it is no cloth and no rope"); }
     if field == "viscosity" { return about(data::Unit.PascalSecond, 0.0, 1.0e9, "Flow", "How thick it flows as a liquid", true); }
-    if field == "bounce" { return about(data::Unit.Share, 0.0, 1.0, "Strength", "How much of the height it fell from it jumps back; 0: as little as stiff things do", true); }
     if field == "plastic_viscosity" { return about(data::Unit.PascalSecond, 0.0, 1.0e12, "Flow", "How slowly it gives way as a solid", true); }
     if field == "anisotropy" { return about(data::Unit.Share, 0.0, 1.0, "Strength", "How much weaker it is across its fibre"); }
     if field == "heat_capacity" { return about(data::Unit.None, 1.0, 100000.0, "Heat", "J/(kg K)", true); }
