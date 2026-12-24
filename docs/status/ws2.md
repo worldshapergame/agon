@@ -1,6 +1,6 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-24, 04:45 UTC. **WS2 has landed: base 0.0.23, commit `31e3a28`.** Its own folders, its two patches in files of WS1 (allowed by the owner), and the time limit of the tests.
+Updated: 2026-12-24, 05:00 UTC. **WS2 has landed: base 0.0.23, commit `31e3a28`.** Its own folders, its two patches in files of WS1 (allowed by the owner), and the time limit of the tests.
 
 ## Start here
 
@@ -22,8 +22,8 @@ Then it runs in every landing. It passed (15 checks) in the copies that had all 
 **The landed app on the virtual phone (04:54 UTC, Android 16, the same source built for a PC chip): 18 checks passed.** A code mod runs 1.6 s after the tap, a mod with rules after 0.4 s, a saved
 file after 3.0 s. The mods and their numbers are there again after swiping the game away. The start page, the page Mods and two panels of mods were looked at.
 
-**"Play together" on the phone needs 1 tap, not 4** (04:56 UTC, a copy of 0.0.23 with `ws8-for-ws1.patch`, not landed). The phone joined a game on the PC, compiled the mods of the PC in 1.3 s, and
-right after the world had arrived the page opened at the first tap, after 2.1 s with the menu before it.
+**"Play together" on the phone needs 1 tap, not 4** (04:56 and 04:58 UTC, `whole_phone_together_test.py`, 7 checks passed; five more times later: 1 tap each; a copy of 0.0.23 with `ws8-for-ws1.patch`, not landed). The phone joined a game on the PC, compiled the mods of the PC in 1.3 s, and
+right after the world had arrived the page opened at the first tap (after 2.1 and 0.8 s, with the menu before it).
 
 **The page Mods tells the truth about code.** A mod that is on counts as running only when `native/mod/mod.c` said so (`mods_attached`). Otherwise its row and its own page say
 "Its code does not run: …" with the reason, or "Its code is being made ready and does not run yet." When no code can run at all, the top of the page says it too. The same for shader hooks: **no shader of the engine
@@ -71,7 +71,7 @@ anew. **WS1 has conflicts in nine files**, because its branch holds an older cop
 
 `whole_phone_test.py` and `whole_phone_together_test.py` say "not tested" when no virtual phone is on. `whole_test.py` runs in `scripts/test.py` now (33.9 s, 16 checks).
 
-**To go on in another chat:** check out `freebuff/6d31ffee3ac72679abf98ae5`. Then:
+**To go on in another chat:** check out `freebuff/6d31ffee3ac72679abf98ae5-land` (the branch without `-land` is older). Then:
 
 - Set `ZIG_GLOBAL_CACHE_DIR` to a folder of your own, or compiling fails with a permission error.
 - Git has no name here. Give it one only in your shell: `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME`, `GIT_COMMITTER_EMAIL`.
