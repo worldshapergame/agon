@@ -113,7 +113,8 @@ fn hear(alone: bool) {                                        // alone: the page
     if alone { audio::frame(a, view, [], [], dt); } else { audio::frame(a, view, session::events(s), lists.signals, dt); }
 }
 fn together() {                                               // what the page Play together asks for
-    if net::closed(n) { if net::status(n).state == net::State.In { g.pages.clear(); } else { app::back(g); } }      // arrived: the world, without any page
+    session::settings(s, d);                                  // a name that was just typed
+    if net::closed(n) { if net::to_world(n) { g.pages.clear(); } else { app::back(g); } }      // arrived, or gone to somebody: the world, without any page
     var line: u8[>..] = [];
     if net::news(n, line) { app::tell(g, line); }
     if net::home(n) && app::in_world(g) { open_world(false); }                 // the visit is over: the own world again, as it was saved before
