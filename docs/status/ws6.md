@@ -1,8 +1,8 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 07:50 UTC)
+## Handover (read this first; refreshed 2026-12-24, 08:40 UTC)
 
-**Shorter first start, and the shaders are kept (2026-12-24, 06:54 to 07:54 UTC).** Branch `freebuff/d4565e630e4e1c82f33b4191`, code of `61a8376`, on the base **v0.0.27** (`d254057`).
+**Shorter first start, and the shaders are kept (2026-12-24, 06:54 to 08:40 UTC).** Branch `freebuff/d4565e630e4e1c82f33b4191`, code of `8463d6c`, on the base **v0.0.27** (`d254057`).
 
 - **Stored while the game runs** (`native/vk/vk_pipeline.c`; WS1's file, the owner asked me to do it): `cache/pipelines.bin` is written when all shaders are made, and before that whenever two seconds of work would
   be lost. So who gives up in the middle keeps what is made. At the start it is read, but shown to the driver only if it is whole and from this chip and this driver; else all is made again.
@@ -30,7 +30,13 @@
 - Pictures: `images/4744347-…-render-phone-three-tries-loading-line-below-the-note.png`, `images/4744347-…-render-phone-loading-line-counts-with-a-slow-driver.png`
 - To do the trial again: `ws6-tools/trial/` (`make.py` puts the slow driver into a copy of `vk_pipeline.c`; it is never committed)
 
-**All tests, one run, `61a8376` on base v0.0.27, begun 07:30:** still running when this was written
+**All tests, one run, `8463d6c` on base v0.0.27 (`d254057`), begun 08:10:** still running when this was written
+
+- Before that a run on `61a8376` was cut off by a restart of the runner after 66 tests: 65 passed, `mods/whole_together` failed. That one opens two whole games. It had never run with the land drawn, and it found this:
+  **without a graphics chip a guest fell behind the host for good.** A picture of the land takes about a second there, and a guest may catch up at most 8 ticks for each picture. Now the world gets twice the time of a picture before
+  the next one (`rests` in `src/main/game.goose`); with a chip nothing changes. The guest stands still once, for some seconds, and is level again after 3.4 s (12 ticks apart)
+- **WS2:** I changed your two tests `whole_test.py` and `whole_together_test.py`: they wait for the answer of the window instead of 0.4 s, and until the other world has shown up before they tap the address. The limits of what is right are the same
+- The three tries on the phone are from `61a8376`. `rests` came after them and has not run on the phone: it begins only after the first real picture
 
 **The first start on a real phone (2026-12-24, 05:54 to 06:54 UTC).** Philipi's Xiaomi (Adreno 810) showed no picture for four minutes after *Start*. What was found and changed:
 
