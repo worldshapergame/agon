@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744267-20261224-0852-search-finds-the-planted-culprit.png`](4744267-20261224-0852-search-finds-the-planted-culprit.png): In a window on the PC, the pass "bounce" was made to crash: the table of the search names it, and the try without it stays
 - [`4744285-20261224-0834-after-a-loss-no-land-before-the-repair.png`](4744285-20261224-0834-after-a-loss-no-land-before-the-repair.png): In a window on the PC, 27 s after a pretended loss and "Try again", before the repair in src/world/pages.goose: sky and flat ground, no land
 - [`4744285-20261224-0834-driver-gave-up-the-card.png`](4744285-20261224-0834-driver-gave-up-the-card.png): In a window on the PC, a pretended loss of the graphics driver (WS3, test copy): the card "The picture stopped", with the rough view behind it
 - [`4744285-20261224-0834-search-apk-android11-loading.png`](4744285-20261224-0834-search-apk-android11-loading.png): The search APK of WS3 on the virtual Android 11, 7 s after Start: the light is loading, the search explains itself

@@ -2,10 +2,11 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 08:36 UTC. The owner said: **do not land** until they give the word. The order is WS4 (`cc8ef49` or newer), WS6, then WS3.
+Updated: 2026-12-24 08:58 UTC. The owner said: **do not land** until they give the word. The order is WS4 (`cc8ef49` or newer), WS6, then WS3. Nothing runs in the background.
 
-**New: the search for what kills the Adreno 810.** An APK that searches by itself is in `artifacts/`; it needs one run on the real phone. All about it: "The driver of the real phone gives up" below.
-**Changed in the code since `0d47afc`:** only `src/world/pages.goose` (the land comes back after a crash of the driver; the first look goes to the chip in 48 small pieces) and the new test `world/lost`. All world tests are running with it now.
+**Open: what kills the Adreno 810.** An APK that searches by itself is in `artifacts/`; **it needs one run on the real phone**, nobody else can answer it. All about it: "The driver of the real phone gives up" below. When the table is here: read which try stayed first and in which pass the others ended, and pass that to WS6 (lines for each case are there).
+**State: ready to land on the word.** The base v0.0.27 (`d254057`) is merged in. Changed in the code since `0d47afc`: only `src/world/pages.goose` (the land comes back after a crash of the driver; the first look goes to the chip in 48 small pieces) and the new test `world/lost`. All world tests run with it now. The tests of the other packages did not run; a landing runs them all. **Before landing:** `git rm artifacts/Agon-v0.0.27-SEARCH-not-the-base-ws3.apk`.
+`LAND = true` alone in the base does not draw the land: dropped ("The phone", point 8).
 
 
 **Looking ahead to the landing (07:28), in a copy:** v0.0.27 + WS4 `cc8ef49` + WS6 `61a8376` + this branch merge without a conflict, and Goose translates the whole game, `world/again`, `world/saved`, `render/early` with 0 errors. Only translated: neither compiled further nor run.
@@ -141,7 +142,7 @@ Nobody here has a real phone, and ten APKs by hand would take the phone's owner 
 
 | Try | What is different |
 | --- | --- |
-| 0 | as it is, like the APK that crashed |
+| 0 | as it is: the same parts as the APK that crashed, each in its newest state |
 | 1 | the first look at the land in 12 pieces of work instead of 1 |
 | 2 | the first look in 48 small pieces |
 | 3 | like 2, and every pass of the light is a piece of work of its own |
@@ -154,10 +155,10 @@ Nobody here has a real phone, and ten APKs by hand would take the phone's owner 
 
 "Stayed" means 10 s and at least three pictures. Each line says how many seconds it took to the rough view and to the real picture, when the driver gave up, **in which pass, and how many milliseconds the chip had worked on that piece**. About 2,000 ms means the time limit. A few milliseconds mean a real fault in that pass. If the driver can explain itself (`VK_EXT_device_fault`), its words are in the line too.
 
-### For the owner of the phone: ten taps, then wait
+### For the owner of the phone: a few taps, then wait
 
 The file: [`artifacts/Agon-v0.0.27-SEARCH-not-the-base-ws3.apk`](https://github.com/worldshapergame/agon/raw/freebuff/9ccea6b51ed630d667724fb5/artifacts/Agon-v0.0.27-SEARCH-not-the-base-ws3.apk), 9,875,324 bytes,
-sha256 `459509068d9f6088048e46b2f0e2e9bcfad35b862c8f0ab388dac26baa14b0ba`. It is only for this search, never for the base. In it: v0.0.27, WS6 `bf2d5fb`, WS4 `cc8ef49`, WS3 `7e21b8f`, and [`ws3-search.patch`](ws3-search.patch).
+sha256 `459509068d9f6088048e46b2f0e2e9bcfad35b862c8f0ab388dac26baa14b0ba`. It is only for this search, never for the base. In it: v0.0.27, WS6 `bf2d5fb`, WS4 `cc8ef49`, WS3 `7e21b8f`, and [`ws3-search.patch`](ws3-search.patch) (in the patch is one more small change, only for pretended crashes on a PC).
 
 1. Delete the old Agon from the phone (its worlds go with it). Then open the link, allow the browser to install apps, tap *Install*.
 2. Open Agon, tap *Start*. Then **do not touch it**. A dark box says "Search … of 10". The picture may freeze, flicker, go black and come back: that is the search.
@@ -172,8 +173,9 @@ It takes about a minute and a half when nothing gives up. With many crashes perh
 | --- | --- | --- |
 | Virtual Android 11 (software driver), an earlier APK of the search | nothing | all tries stayed; done after 80 s. Try 0: rough view after 8.0 s, real picture after 10.9 s, then 26.9 s for three pictures |
 | Window on the PC, first version | every piece of work longer than 2,000 ms ends in a crash | try 0 gave up after 36.5 s of one piece, try 1 after 12.0 s, **try 2 stayed** (92 pictures in 10 s); the last pieces ran beside other work, so the seconds are too long |
-| Window on the PC, second version | the pass `bounce` crashes | tries 0 to 7 and 9 gave up, **try 8 (no light) stayed**. Eight crashes in 100 s, the search never lost its place |
+| Window on the PC, second version | the pass `bounce` crashes | tries 0 to 3, 5 to 7 and 9 gave up, **try 8 (no light) stayed**. Try 4 was left out by a flaw that only the rehearsal had (it named the last pass, not the broken one), repaired for the next line. Eight crashes in about two minutes, the search never lost its place |
 | Virtual Android 11, **the APK in `artifacts/`**, while tests ran beside it | nothing | all tries stayed, done after 179 s; a short tap on *Send the result* opens the sharing window |
+| Window on the PC, last version, from try 3 on | the pass `bounce` crashes | **the search finds it:** try 3 gave up in "bounce", try 4 "without bounce" stayed for 10 s, try 9 gave up in "bounce" again, try 10 stayed for 20 s |
 | Window on the PC, second version | the app is killed in the middle of try 1 | *Continue*, and the search writes "THE APP ITSELF ENDED" and goes on with try 2 |
 | **The real phone** | | **not run yet. Which version stays there first is open.** |
 
@@ -189,9 +191,9 @@ In the first pictures of try 0 the pass `learn 1` takes seconds on the virtual p
 
 ### For WS6: exact lines (`src/render/render.goose` of `bf2d5fb`)
 
-1. **Line 272, `begin_pass`: the whole light of a picture is still one piece of work.** In the search every pass can be one of its own (try 3). In your file that is one line, for the first pictures only, when everything is new and slow:
-   `fn begin_pass(r: const Renderer&, name: const u8[:]) -> gfx::Handle { if r.frame - r.began < 8 { gfx::flush(); }  gfx::pass(name); return r.passes[find_pass(r, name)].pipeline; }`
-   `gfx::flush` hands over what is recorded so far and does not wait. Not needed if try 2 stays on the phone, but then still a cheap safety. **Not run in this form**; in the search it is done in `native/vk/vk_frame.c` and waits after every pass.
+1. **`run_pass`, line 277: the whole light of a picture is still one piece of work.** In the search every pass can be one of its own (try 3). In your file that is one new line below line 277, for the first pictures only, when everything is new and slow:
+   `if r.frame - r.began < 8 { gfx::flush(); }`
+   `gfx::flush` hands over what is recorded so far and does not wait. Perhaps not needed if try 2 stays on the phone, but a cheap safety. **Not run in this form**; the search does it in `native/vk/vk_frame.c` and also waits after every pass.
 2. **Do not cut history, bounces or sizes yet.** The table from the phone says first which pass it is. `resize` (lines 172 to 206) asks for 57.5 MB on this phone, nothing near a limit.
 3. If the table names a pass and only a few milliseconds, the fault is in that shader; try 4 says whether the rest of the light works without it. If try 5 or 6 is the first that stays, the time of the light itself is too long.
 
@@ -205,10 +207,11 @@ In the first pictures of try 0 the pass `learn 1` takes seconds on the virtual p
 - **The world is safe.** It is saved right before the first real picture, the moment in which a driver may give up, and opened again from there. *Back to the start page* then offers *Continue* with its name.
 - **The report** (`graphics-report.txt`): version, chip, driver, screen, size of the light, the last pass, for how many milliseconds the chip had worked on that piece, and the driver's own words if it has some. No names, nothing about the world.
 - **How it knows the pass:** the chip itself writes a number at the start of every pass (`mark` in `vk_frame.c`). After a crash that number is still there.
+- **Run:** in a window on the PC with a pretended loss: the card came 0.7 s after it, *Try again* brought the real picture back, *Back to the start page* the start page, the report was written. **Not run:** on Android, with a real crash, `tests/app/lost_test.py`, and the last change (*Continue* on the start page: only translated, 0 errors).
 
 ### For WS8 and whoever owns `src/ui`: found on the way
 
-- A short tap is lost when one picture takes a second or longer: finger down and up then come between two pictures. Seen on the virtual phone with the button *Send the result*: two short taps did nothing, one long one opened the sharing window.
+- A short tap can get lost when one picture takes a second or longer. Seen on the virtual phone with the button *Send the result*: two short taps did nothing, one of 2.5 s opened the sharing window; with quick pictures a short tap was enough. Most likely finger down and up came between two pictures.
 - `src/app/pages.goose` line 61, `enter`: `a.first` stays true after the first *Start*. Back on the start page the button says "Start, A new world", but it leads back into the old one. The patch above sets it only after a crash.
 
 ## The phone: why there was no picture, and what is done
@@ -259,7 +262,7 @@ By the count of the same compiler they also need half the cycles when they run: 
 
 1. `docs/status/ws6-for-ws1.patch` (on WS6's branch): the store of finished shaders is written at once. Today only `pipelines_close` writes it, at an orderly end, and Android never ends an app in an orderly way. Checked on the
    virtual phone: after the app was stopped there is no `cache` folder; with the patch there is one. So on a real phone most likely **every** start makes all shaders anew, not only the first (not seen on a real phone by WS3).
-2. `docs/status/ws3-for-ws1-threads.patch` (new, goes on top of the first): up to three threads make shaders instead of one. All runs of test builds 2 and 3 had both. Not shown: what they gain on a real phone. The virtual
+2. `docs/status/ws3-for-ws1-threads.patch` (**no longer needed:** WS6 has put both patches into its own branch, `fccb7d0`; it went on top of the first): up to three threads make shaders instead of one. All runs of test builds 2 and 3 had both. Not shown: what they gain on a real phone. The virtual
    driver stores nothing itself (its file has 20 bytes), so the gain on the second start could not be measured.
 
 **6. For WS6: one wait that is not needed** (your file, not changed here). `src/render/early.goose`, line 141, `early_seen`: the real picture may only begin when the rough one was on the screen three times (used in `early()`, `src/main/game.goose` line 114
