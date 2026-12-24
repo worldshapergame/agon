@@ -18,9 +18,12 @@ Three things came out differently than planned, see §2a.
 | `In` | name of the world | everybody with role and delay; **Leave** |
 | `Hosting`, a name was tapped | that name | role (a tap changes it), *Give the world to Ana*, *Remove* |
 
+- **Where the page with the field stands:** on a PC at the bottom, like all others. On a phone at the top, always, because the keyboard takes the lower half and `host` does not tell how high it is. In a phone that lies, *Join this address*
+  stands beside the page: below the field the keyboard would cover it.
 - While the first face is open, `look_around` runs: that is what fills *Nearby*.
 - **At the door:** if the host wants to be asked, a small card stands at the top of the screen, also when no page is open: "Ana wants to join", the number that both
   screens show, *Let in*, *Not now*. So it needs a function of its own that the root program calls in every frame.
+  Panels of mods get only what is left beside it (`net::beside_door`): they lay over *Let in* once.
 - There are no codes and no links: the owner has decided on 24 December that there is no extra server. The host's device does the meeting part, and players join its address. The field says so when somebody types a code.
 
 ## 2. What is missing for it

@@ -16,9 +16,21 @@ git fetch https://github.com/worldshapergame/agon.git freebuff/fef96017860ac1528
 - **Without Git's cherry-pick:** the same as a file is [ws8-saves-repair.patch](ws8-saves-repair.patch), for `git am` or `git apply`.
 - **The owner's word** (24 December): WS6 takes it along first. Whoever has it already gets "The previous cherry-pick is now empty": then `git cherry-pick --skip`, and all is well.
 
-## Handover (read this first; refreshed 2026-12-24, 10:24 UTC)
+## Handover (read this first; refreshed 2026-12-24, 11:05 UTC)
 
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name (`freebuff git push <branch>`)
+- **Done on 24 December, 10:24 to 11:20, nothing of it landed** (on the merged 0.0.28):
+  1. **The keyboard no longer covers the address field** (repair 1 below). On a phone the page *Play together* stands at the top, always, so nothing jumps when the keyboard comes. Upright the field and *Join this address* stand above the
+     keyboard. In a phone that lies there is room for the title and the field only, so there the button stands beside the page. On a PC everything stays where it was. `stand_high` and `flat` in `src/net/sheets.goose`; test `net/sheets`;
+     on the virtual phone (Android 11) both ways of holding it: `images/4744144-20261224-1055-phone-keyboard-below-the-address-field.png`, `images/4744137-20261224-1102-phone-lying-keyboard-below-the-address-field.png`.
+  2. **The panel of a mod makes room for the question at the door** (repair 2 below). While somebody asks, the mods get only the part of the screen beside the question (`net::beside_door`). In a phone held upright a panel at the upper edge is gone for so
+     long and comes back after the answer; in a wide window it stays at the left. Tests: `net/sheets`, and `python3 tests/net/windows.py --wifi`, which now answers the question in the world with the panel open: both ways over the line `home`, in after 0.53 and 0.47 s, 25 and 25 holes in both worlds, saved and opened again, exit code 0 (162 s, built from `df1cd56`).
+     `images/4744141-20261224-1058-a-mod-makes-room-for-the-question-at-the-door.png`. It needs one line in WS1's `src/main/game.goose`, see *Requests*
+  3. **An APK for trying out, not the base:** [Agon-0.0.28-with-save-repair-not-the-base-arm64.apk](../../artifacts/Agon-0.0.28-with-save-repair-not-the-base-arm64.apk), 9,030,567 bytes,
+     `sha256 309554d840a7661ad69027082019815f136605d26d311cdfa14775bcf73b5c3c`, built from `4de33bf`: the base 0.0.28, the repair of old worlds, and 1 and 2 from here. Inside it says 0.0.28, too, so only the file name tells it from the landed one.
+     **It plays together only with programs built from the same state,** because the rules by which two devices recognise the same game count `src/session`. On the virtual phone (11:00): 0.0.27 installed fresh, World 1 made and saved, this APK installed over it:
+     *Continue* is there and opens World 1. A second world of 0.0.27, from a PC with 50 holes, laid beside it: it opens, was saved again on the phone, and the program for Linux counts 50 of 50 holes in what came back.
+     `images/4744137-20261224-1102-the-apk-with-the-save-repair-opens-a-world-of-0027.png`. Not tried on a real phone. The whole suite did not run on this state
 - **Landed in `freebuff-base` as 0.0.27** (`d254057`, 24 December, 07:03, with the owner's yes, nobody else in the lane): everything of WS8 up to 06:46, on top of 0.0.26 (`6981ac3`, WS1). Its parent `e222a34` is the commit that was
   tested; the landing itself changed only the APK, `version.txt`, `README.md` and `docs/STATUS.md`. **112 tests, all passed, 854 s** (41 of them compiling), 17 minutes with the APK
 - **Checked again on the landed tree** (the second folder set to `d254057` as GitHub gives it, no file changed)
@@ -62,13 +74,12 @@ git fetch https://github.com/worldshapergame/agon.git freebuff/fef96017860ac1528
   - Why: up to 0.0.27 `matter::write` wrote nothing, so the part for matter in the file is empty. Since 0.0.28 `matter::read` calls an empty part damaged, and `load_state` in `src/session/save.goose` then refuses everything. No
     matter gets lost by opening such a world, because there never was any in it
   - Repair: one condition in that line, on this branch, **not in the base**. An empty part means "no matter". Commit `07182ec`. Tested on the merged 0.0.28: both old worlds have *Continue* again
-    and open, the one with 50 holes has all 50; `session/save` has a new case that fails without the repair and passes with it; `session/file` and `session/hostile` pass. The whole suite did not run, and the APK with the repair was not
-    built. `images/4744176-20261224-1023-repaired-0028-opens-a-world-of-0027.png`
+    and open, the one with 50 holes has all 50; `session/save` has a new case that fails without the repair and passes with it; `session/file` and `session/hostile` pass. The whole suite did not run, and the APK with the repair was built an hour later (see *Done* above). `images/4744176-20261224-1023-repaired-0028-opens-a-world-of-0027.png`
   - **Everybody who lands before WS8 lands a game that refuses the old worlds.** `git cherry-pick 07182ec` brings the repair alone: it changes one line of the game and two files of its test, and fits on `c58c7d9`
 - **The base 0.0.28 (`c58c7d9`, WS4) is merged in here:** `f30763a`, no conflict. Only this note, pictures and `tests/net/{lan,windows}.py` differ from the base. WS4 touched no file of WS8. What it changes for playing together:
   - the materials have names now, so a mod can build with "iron"; a hand can take a loose block (patch `ws4-for-ws8-carry.patch`)
   - matter in a saved world has number 6; matter with another number is refused as a whole (`src/matter/saves.goose`, `src/session/save.goose` line 500)
-  - `ws8-when-ws4-lands.patch` and `ws4-for-ws8-carry.patch` both still fit (`git apply --check`); neither is applied. They are the next piece
+  - `ws8-when-ws4-lands.patch` and `ws4-for-ws8-carry.patch` both still fit (`git apply --check`; the first one was made again after `07182ec`, the same change with other lines around it); neither is applied. They are the next piece
 - **0.0.27 on a phone, over lines like Wi-Fi, on Windows** (07:31 to 08:10, no landing, everything built from exactly `d254057`). All four worked; the faults that showed are the list *Repairs for the next landing* below
   1. **The landed APK on the virtual phone** (Android 11, `sha256 ecaa804f…` in the repository and on the phone, installed fresh; it draws in software on this computer, so its speed says nothing about a real phone). By the phone's own
      clock, from the tap, a little too long and never too short. `images/4744336-20261224-0743-landed-0027-apk-on-the-virtual-phone.png`
@@ -93,13 +104,13 @@ git fetch https://github.com/worldshapergame/agon.git freebuff/fef96017860ac1528
      `images/4744310-20261224-0809-landed-0027-two-windows-programs-play-together.png`. Each window needs a Wine folder of its own (`WINEPREFIX`): in a common one the first window hears no taps. Building it took 9 minutes
   4. **The virtual phone joins a window on this computer** (address 10.0.2.2, typed): asked after 0.41 s, in 0.13 s after *Let in*, about 40 s together, no world was another one.
      `images/4744313-20261224-0806-landed-0027-a-phone-joins-a-computer.png`. After a start the virtual phone may be in no network: `adb root`, then `cmd wifi connect-network AndroidWifi open`
-- **Repairs for the next landing** (nothing of it is written yet, nothing of it is tried)
+- **Repairs for the next landing** (1 and 2 are done on this branch, `df1cd56` and `4de33bf`, not landed; see *Done on 24 December, 10:24 to 11:20* above; 3 is decided, not built)
 
   | | What fails in 0.0.27 | Repair | Whose file |
   | --- | --- | --- | --- |
   | 1 | **On a phone the keyboard covers the whole page *Play together*:** the address field and *Join this address*. The player types blind; only after Back, which closes the keyboard, the button can be tapped. Seen upright, Android 11 | On a phone the page with the field stands at the upper edge: about 260 points high, the keyboard begins at about 510 of 800. In `src/net/sheets.goose`, `frame`. Try it on the virtual phone, also lying | WS8 |
   | 2 | **The card of a mod lies over the question *ben wants to join*** (both at the upper edge). A tap on *Let in* presses the mod's button. On the page *Play together* the question can be answered. `images/4744314-20261224-0805-landed-0027-fault-a-mod-covers-the-question-at-the-door.png` | `net` says which part of the screen its question needs, and `src/main/game.goose` line 69 gives `mods::room` only the rest. A test: a mod with a card, a guest at the door, tap *Let in* | WS8, one line for WS1 |
-  | 3 | **"This device plays alone" is said at the first start and then not kept:** the graphics driver of the virtual phone does not promise equal numbers (ARCHITECTURE.md §5.1), yet *Play together* lets it open its world and join. It joined; no difference showed in 40 s | `app` hands `device.exact` to `net`; the page says it. Whether such a device may still join is the owner's decision | WS8 and WS1 |
+  | 3 | **"This device plays alone" is said at the first start and then not kept:** the graphics driver of the virtual phone does not promise equal numbers (ARCHITECTURE.md §5.1), yet *Play together* lets it open its world and join. It joined; no difference showed in 40 s | `app` hands `device.exact` to `net`; the page says it. **Decided by the owner (24 December, 10:24): such a device may join others, with a clear warning on the page. The other way round, so that others join it, never without a warning.** Not built yet | WS8 and WS1 |
 
 - **What two players do not share in 0.0.27, and not by a fault of the net:** the coloured blocks and the water are the test scene of the solver, which every device runs for itself until there is land (`LAND` in `src/main/game.goose`), so
   the two pictures of one world differ there. And nobody can add matter, not by a mod either: `matter::reload` does not read `matter/` yet (WS4, step 5d), "there is no material called iron". So the test carves
@@ -473,6 +484,8 @@ packages of WS3 and WS5 are not in the base yet. No phone was measured.
 `session::visit(s, who)` and `may_visit`: the wish to go to somebody; `player` fulfils it in the next frame.
 
 For the next host (`net` calls them): `session::standing`, `welcome_back`, `goes_on`, `going_on`, `lists_after`, `lead`, `last_list`. For the sheets:
+`net::beside_door(n, free)`: what is left of a part of the screen while somebody asks at the door. The main program gives it to the panels of mods.
+
 `net::give(n, s, who)` hands the world over and stays (*Take it back*); `net::leave` hands over by itself if the rule allows it.
 
 For the page Play together, called by the main program: `net::closed`, `net::to_world` (true when it closed because the player arrived or went to somebody: then no page may lie in front), `net::door`, `net::news`, `net::home`; `net::host_key` for `mods`. In `session`, called by `net`: `introduce` (whoever leads says its
@@ -525,6 +538,12 @@ What you have to know about the page:
 - *Close it* is called **Stop sharing**. And the host is asked first: **Let in**
 
 ## Requests to other workstreams
+
+- **WS2 (24 December):** on a phone held upright the first line of *Mods of this world* is cut off: "This world was last used with the pack My mods. These" and no more (seen on the virtual phone, a world with a mod that is not on this device)
+- **WS1 (24 December):** one line of your `src/main/game.goose` is changed on this branch, in `df1cd56`: `mods::room(…)` gets `net::beside_door(n, app::room(g))` instead of `app::room(g)`, so no panel of a mod lies over *Let in*. It comes with the
+  landing of WS8; please keep it when you change that line
+- **WS1 (24 December):** every other page with a field has the same fault that *Play together* had: on a phone the keyboard may cover the field (*Your name* in the settings, *New world*, *Rename*, the search of WS2's page *Mods*). **Not looked at
+  one by one**, it follows from pages standing at the bottom. One cure for all: `host` says how high the keyboard is, for example in `safe_insets`, and the pages stand above it. For addresses a keyboard with digits would be good, too: now it opens with letters
 
 - **Everybody:** `const for` may make 100,000 nodes in the **whole program**, counted once per type and again at every call that has a block. The game
   stood at 87,488 because of my rules and commands; now 17,072. Lists of names with flat rows cost almost nothing, loops over fields of an
