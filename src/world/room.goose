@@ -13,7 +13,8 @@ namespace world;
 let ROOM: f32 = 4.0;                           // cells of level 2: up to 1 m is the room that is told right
 let ROOM_SURE: f32 = 0.01;                     // an edge that is nearer by less than this is not looked for: 2.5 mm
 let ROOM_THIN: f32 = 0.05;                     // half of the smallest box that is looked at: what is thinner than 2.5 cm can be missing, as in `far`
-let ROOM_BOXES: i64 = 3000;                    // then the smaller answer, that is always safe
+let ROOM_WORK: i64 = 12000;                    // so many shapes are looked at for one answer, about 0.3 ms; then the smaller answer, that is always safe
+let ROOM_ITEMS: i64 = 256;                     // with more shapes than that within 1 m nobody looks
 let ROOM_POINTS: i64 = 48;
 
 struct V { x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0 }
@@ -67,13 +68,15 @@ fn away_from(i: const Item&, p: V) -> V {
 // ── What a box can hold ─────────────────────────────────────────────────────────────────
 
 struct Part { count: i64 = 0, p: V[48] = [V { .. }; 48] }      // a body without dents: its corners, and maybe some more points of it
-struct Cube { at: V = V { .. }, half: f32 = 0.0, near: f32 = 0.0 }                 // near: from the place that is asked about
+struct Cube { at: V = V { .. }, half: f32 = 0.0, near: f32 = 0.0, which: u64[4] = [0; 4] }     // near: from the place that is asked about; which: the shapes that touched the box around it
 struct Room {
     p: V = V { .. }, free: f32 = 0.0,          // up to here nothing may be
     ground: bool = false,                      // the ground is near enough to count
+    wet: bool = false,                         // a liquid is near: painting can make it solid
     parts: Part[4] = [Part { .. }; 4], some: i64 = 0,          // what of the box can still be matter
     whole: Part = Part { .. },
-    asked: i64 = 0,                            // for tests: how many boxes
+    touch: u64[4] = [0; 4],                    // the shapes that touch the last box: only these count for the 8 in it
+    asked: i64 = 0, work: i64 = 0,             // how many boxes, how many shapes
 }
 var room = Room { .. };
 var boxes: Cube[>..] = [];                      // the nearest one is taken first
@@ -135,6 +138,8 @@ fn can_hold(w: const World&, n: Near&, b: const Cube&) -> bool {
     let round = b.half * 1.7321;
     room.asked += 1;
     room.some = 0;
+    room.touch = [0; 4];
+    var vague = false;                         // something whose form is not known here
     room.whole.count = 8;
     for i in 0..8 { room.whole.p[i] = V { x: b.at.x + (if i & 1 != 0 { b.half } else { -b.half }), y: b.at.y + (if i & 2 != 0 { b.half } else { -b.half }), z: b.at.z + (if i & 4 != 0 { b.half } else { -b.half }) }; }
     let far = apart(b.at, room.p);
@@ -151,13 +156,17 @@ fn can_hold(w: const World&, n: Near&, b: const Cube&) -> bool {
         let c = column(w, n.frame, n.evens, b.at.x, b.at.z, n.wide, n.parts);
         n.last_x = -1.0;
         let d, recipe = ground(w, n.frame, n.evens, c, middle, n.wide, n.parts);
-        if d < round { keep(room.whole); }
+        room.work += 8;
+        if d < round { keep(room.whole); vague = true; }
     }
-    for &i in near_items {
-        if i.shape == PLANE || i.shape == END { continue; }
+    for index in 0..near_items.len {
+        if (b.which[index >> 6] >> (index & 63)) & 1 == 0 { continue; }
+        let i .= near_items[index];
+        room.work += 1;
         let d = shape_distance(i, middle);
         let cuts = i.op == REMOVE || i.op == ADD && flows(w, i.recipe);
         if d >= round + (if cuts { 0.0 } else { i.blend }) { continue; }
+        room.touch[index >> 6] = room.touch[index >> 6] | (1 as u64 << (index & 63));
         if cuts {
             var k = 0;
             let whole = d <= -round || from_shape(i, room.p) <= -room.free;            // all of the box, or all that is near enough
@@ -166,15 +175,20 @@ fn can_hold(w: const World&, n: Near&, b: const Cube&) -> bool {
             }
             continue;
         }
-        if i.op == PAINT { if w.liquids.len > 0 && !flows(w, i.recipe) { keep(room.whole); } continue; }
-        if i.op == FLATTEN || i.shape == RING || i.blend > 0.0 || d <= -round { keep(room.whole); continue; }
+        if i.op == PAINT { if room.wet && !flows(w, i.recipe) { keep(room.whole); vague = true; } continue; }
+        if i.op == FLATTEN || i.shape == RING || i.blend > 0.0 { keep(room.whole); vague = true; continue; }
+        if d <= -round { keep(room.whole); continue; }
         var part = room.whole;
         let g = away_from(i, b.at);
         if dot(g, room.p) - dot(g, b.at) + d >= room.free { continue; }        // all of it is farther away
         clip(part, g, dot(g, b.at) - d, edges);
         if part.count > 0 { keep(part); }
     }
-    return room.some > 0;
+    if room.some == 0 { return false; }
+    if !vague { return true; }
+    room.work += n.items.len;
+    let m = mixed(w, n, middle);               // then what rays go by: how far it is at least
+    return m.d <= 0.0 || m.d < round * m.steep || m.free < round;
 }
 
 // ── The search ──────────────────────────────────────────────────────────────────────────
@@ -271,6 +285,7 @@ fn real_room(w: const World&, s: const Spot&, v: f64) -> f64 {
     let at = way(f, s);
     room.p = V { x: at[0], y: at[1], z: at[2] };
     room.asked = 0;
+    room.work = 0;
     let least = (v * 0.25) as! f32;
     // Without a cut near by, the value is right.
     var cut = false;
@@ -286,10 +301,11 @@ fn real_room(w: const World&, s: const Spot&, v: f64) -> f64 {
     // No. Then the nearest surface that is really there.
     var best = ROOM;
     near_items.clear();
+    room.wet = false;
     for &i in asked.items {
         if i.shape == PLANE || i.shape == END { continue; }
         let d = shape_distance(i, at);
-        if d - i.blend < ROOM { near_items.push(i); }
+        if d - i.blend < ROOM { near_items.push(i); if flows(w, i.recipe) { room.wet = true; } }
     }
     for &i in near_items {
         if i.op == PAINT || i.op == FLATTEN || i.shape == RING { continue; }
@@ -316,12 +332,14 @@ fn real_room(w: const World&, s: const Spot&, v: f64) -> f64 {
     // And nothing may be nearer: an edge, a corner, the ground.
     boxes.clear();
     room.free = best - ROOM_SURE;
-    put_box(Cube { at: room.p, half: best, near: 0.0 });
+    if near_items.len > ROOM_ITEMS { return v; }
+    put_box(Cube { at: room.p, half: best, near: 0.0, which: [~(0 as u64); 4] });
     while boxes.len > 0 {
         let b = take_box();
         if b.near >= room.free { break; }
-        if room.asked > ROOM_BOXES { best = largest_of(b.near, 0.0); break; }
+        if room.work > ROOM_WORK { best = largest_of(b.near, 0.0); break; }
         if !can_hold(w, asked, b) { continue; }
+        let which = room.touch;
         if b.half < ROOM_THIN {
             var x = b.at;
             var real = solid_at(w, asked, x) < -0.001;
@@ -337,7 +355,7 @@ fn real_room(w: const World&, s: const Spot&, v: f64) -> f64 {
             let m = V { x: b.at.x + (if i & 1 != 0 { h } else { -h }), y: b.at.y + (if i & 2 != 0 { h } else { -h }), z: b.at.z + (if i & 4 != 0 { h } else { -h }) };
             let to = V { x: largest_of(size_of(m.x - room.p.x) - h, 0.0), y: largest_of(size_of(m.y - room.p.y) - h, 0.0), z: largest_of(size_of(m.z - room.p.z) - h, 0.0) };
             let near = root(dot(to, to));
-            if near < room.free { put_box(Cube { at: m, half: h, near: near }); }
+            if near < room.free { put_box(Cube { at: m, half: h, near: near, which: which }); }
         }
     }
     let told = best as f64 * 4.0;

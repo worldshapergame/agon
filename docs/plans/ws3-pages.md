@@ -170,4 +170,21 @@ much on the phone is not known.
 
 ## 7. Not in this step
 
-Pages of moving pieces and of awake matter, previews of strokes, the endless sea, heat. Their room is kept.
+Pages of moving pieces and of awake matter, the endless sea, heat. Their room is kept.
+
+## 8. What a finger draws is seen at once
+
+A stroke becomes a real edit only when the session says so: at once on the own device, some ticks later when somebody else is the host. Until then it is a **preview**
+(`src/world/preview.goose`).
+
+- It lies in the shared memory like an edit, above all others in the order. So the chip draws it with the same code, and it looks as the real one will.
+- Everything that is asked on the processor leaves it out, in one place (`take_from` in `index.goose`). So no body stands on it, no ray meets it, and it is in no file and
+  in no number of the world. It may differ from device to device.
+- `preview(w, number, edit)` begins or changes it, `preview_point(w, number, point)` lets a stroke grow, `preview_end(w, number)` takes it away. The caller chooses the number, one for
+  every finger. Call `preview_end` in the same frame in which the real edit has arrived: then nothing blinks.
+- The same values again cost nothing: nothing is made anew.
+
+`tests/world/preview_test.goose`: a hole and a stroke that grows by a point in every frame. 24 frames: at most 6 of 57,600 pixels differ from the real edits, from the first frame on; 5 when the real
+ones arrive and the previews end; about 11 µs a frame. 2,000 strokes that were given up leave no word of memory and no pixel behind.
+
+Smooth, Sharpen and Grab have no preview yet, because they do nothing yet.

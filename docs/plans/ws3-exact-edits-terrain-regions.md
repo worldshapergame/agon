@@ -218,10 +218,22 @@ The cure changes **no value of the exact world**, so it cannot make another plac
   2. The guess is proven. Boxes around the place are looked at, the nearest one first. A box is empty when every shape that adds matter lies beside
      it or was cut away in it. Most boxes are cut through by a side only; what lies behind that side is farther away than the guess, so they are empty at once.
   3. A small box that is not empty holds an edge or a corner that is nearer. Its exact place comes from the two or three sides that meet there.
-  If 3,000 boxes are not enough, the answer is the smaller one that is certain.
+  A box only looks at the shapes that touched the larger box around it. After 12,000 looks at shapes (about 0.3 ms) the search gives up, and the answer is the smaller one that is certain.
+  The first version had no such limit and needed over 2.5 ms for one question between 300 soft edits: `world/liquid` found it.
 
 `tests/world/room_test.goose` compares it with a slow search that knows nothing of edits, in 9 kinds of openings. `tests/world/doors_test.goose` lets the real body
 of the player walk through them. In a wide opening more than 1 m from everything the old, smaller value is given, but never less than 1 m.
 
 Tried and thrown away: a small rounding of all cuts (0.6 cells of the frame). The door was clean and no ray stopped, but where several cuts meet the
 errors add up to one cell (`truth`), and 17 of 14,688 rays far away were wrongly dark (`rays_edits`).
+
+## 12. How near something can be (`steep` and `free` of `Mix`, found and solved 2026-12-24)
+
+Rays and pages do not only ask for the value. They leap, so they need to know how far a place is **at least** from every surface: the smaller one of `d / steep` and `free`.
+Two cases were missing on both halves:
+
+- **Fillets** (`round_off`, `w_round_off`). A fillet of radius r begins where both surfaces are nearer than r. Its own surface lies where `(r - a)² + (r - b)² = r²`. If the two surfaces run
+  the same way, it is 0.29 r before both of them. So the value can be larger than the real distance there, up to 1.41 times. The limit is the way after which that sum can reach r².
+- **Flatten** (`watch`, `w_watch`): where it lowers the ground, the old ground beside the brush is still there. Only well inside of a brush of full strength the plane is all that is left.
+
+`tests/world/sure_test.goose` takes random places in 36 worlds of soft edits, asks how far it is at least, and looks at places in that ball. Before: 113 of 380,000 times there was matter. Now: 0 of 420,000.
