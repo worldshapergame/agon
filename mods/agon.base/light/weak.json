@@ -21,14 +21,14 @@
       "first_pictures": 90,         // so many pictures go to the chip in small pieces: a phone's driver gives up on long ones
       "piece_ms": 8,                // and later as many steps of a picture together as take this long
       "good_pictures": 60,          // then it is remembered that this chip can do it
-      "good_ms": 2500,              // or after so many milliseconds of its work for them (never before the 6th picture)
+      "good_ms": 1500,              // or after so many milliseconds of its work for them (never before the 6th picture)
       "slow_ms": 150,               // a chip that needs longer for a picture
       "slow_pictures": 30,          // so many times one after the other gets `low`
       "bricks": 16384,              // pieces of the land near the eye that are kept ready with `low`
       "lists": 1024,
       "pages": 250,                 // and so many are made in one picture
       "blocks": 64,
-      "report": 25,                 // seconds after the first real picture until a card offers to send the log. 0: only if the chip gave up (THIS TEST BUILD: 25)
+      "report": 25,                 // so many seconds after the first real picture a card offers to send the log. 0: only if the chip gave up (THIS TEST BUILD: 25)
     },
   },
 }

@@ -5,10 +5,12 @@
 **Small steps for everybody, and an app for the real phone (2026-12-24, 09:26 to 10:25 UTC).** Still on the base **v0.0.27** (`d254057`); nothing is landed.
 
 - **The first look at the land goes to the chip in 192 small pieces** (12 rounds of 16, `look_around` in `src/world/pages.goose`), each at most a quarter of what a usual picture makes, each handed over by itself.
-  They are spread over frames while the coarse land and the loading line are seen: one piece in the first frame, then as many as the chip can do in about 0.12 s. No chip gets a big piece before it is known what it can do
+  They are spread over frames while the coarse land and the loading line are seen: one piece in the first frame, then as many as the chip can do in about 0.2 s, and short ones are handed over together, at most 0.06 s. No chip gets a big piece before it is known what it can do
 - **Every pass of the light goes by itself** in the first 90 pictures. Later short passes go together until they take 8 ms (`hand_over` in `src/render/weak.goose`, `piece_ms` in `weak.json`)
 - **The log is a file on Android too**: `log.txt`, and `log-before.txt` from the start before. The phone's own Files app shows them under *Agon*. A card *Send the log?* joins both and opens Android's share page. It comes when a chip gave up, and in the TEST app also 25 s after the first real picture (`report` in `weak.json`, 0 in the trunk)
-- **A healthy slow chip is no longer taken for a bad one.** Before, "this chip can do it" was noted after 60 pictures. Whoever closed Agon earlier got the low light next time. Now 6 pictures and 2.5 s of the chip's work are enough (`good_ms`), and closing or leaving Agon is no longer read as a crash (`left_in_peace` in `src/main/game.goose`)
+- **Why the two slow starts were slow (found 2026-12-24, 09:53 UTC):** not Agon. The virtual phone's graphics driver is a program on the PC. It makes its machine code at the first use of each shader and keeps it in a cache on the PC. With an empty cache one step took 8.0 s, another 5.3 s, and picture 2 came after 32.6 s.
+  The next start of the same app, with its own files cleared, had no step longer than 0.27 s. So: **measure on the virtual phone only from the second start on**, after new shaders and after a new phone
+- **A healthy slow chip is no longer taken for a bad one.** Before, "this chip can do it" was noted after 60 pictures. Whoever closed Agon earlier got the low light next time. Now 6 pictures and 1.5 s of the chip's work are enough (`good_ms`), and closing or leaving Agon is no longer read as a crash (`left_in_peace` in `src/main/game.goose`)
 
 **A weak or crashing graphics chip no longer ends the game (2026-12-24, 08:28 to 09:20 UTC).** Branch `freebuff/d4565e630e4e1c82f33b4191`, still on the base **v0.0.27** (`d254057`): the new base of WS4 was not there yet at 09:25
 

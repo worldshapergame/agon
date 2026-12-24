@@ -82,7 +82,7 @@ fn main() {
         for i in 1..200 { if render::care_picture(r, ms) == 1 { return i; } }
         return 0;
     }
-    assert(known_after(10.0) == 60 && known_after(100.0) == 25 && known_after(1250.0) == 6 && known_after(0.0) == 60);
+    assert(known_after(10.0) == 60 && known_after(100.0) == 15 && known_after(1250.0) == 6 && known_after(0.0) == 60);
 
     // The whole light
     var styles: setting::Named[>..] = [];

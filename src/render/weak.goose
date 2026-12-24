@@ -15,7 +15,7 @@ struct Weak {                                          // light/: `weak`
     first_pictures: i32 = 90,                          // so many pictures are handed to the chip pass by pass, so that no piece of work is long
     piece_ms: f32 = 8.0,                               // and later as many passes together as took this long in the pictures before
     good_pictures: i32 = 60,                           // after so many pictures it is noted that this chip can do it
-    good_ms: f32 = 2500.0,                             // or after so many milliseconds of its work, but not before the 6th picture: a slow chip is not a bad one
+    good_ms: f32 = 1500.0,                             // or after so many milliseconds of its work, but not before the 6th picture: a slow chip is not a bad one
     slow_ms: f32 = 150.0,                              // a chip that needs longer than this for a picture
     slow_pictures: i32 = 30,                           // so many times one after the other goes over to `low`; 0: never
     bricks: i32 = 16384, lists: i32 = 1024,            // the land near the eye, with `low`: ready pieces, and lists of them
