@@ -24,7 +24,7 @@ fn tie_number(m: Matter&, born: i64, limit: f64, longest: f64, keeps: f64, air: 
     if had < 0 { return had & 0x7fffffff; }
     let n = m.ties.len as i32 / TIE_SENT;
     if n >= TIES { return -1; }
-    m.ties.append([0, 0, 0, 0,  bits_of(longest), bits_of(limit), m.births[born * WORDS + 25] & 0xffff, bits_of(keeps),  0, 0, 0, 0,  bits_of(air)]);
+    m.ties.append([0, 0, 0, 0,  bits_of(longest), bits_of(limit), m.births[born * WORDS + 25] & 0xfff, bits_of(keeps),  0, 0, 0, 0,  bits_of(air)]);
     m.births[born * WORDS + 27] = TIED | n;
     return n;
 }

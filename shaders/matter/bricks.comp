@@ -106,6 +106,12 @@ uint reach_of(vec3 p, float reach) {
     uint yz = ((m.y & 1u) != 0u ? m.z : 0u) | ((m.y & 2u) != 0u ? m.z << 3 : 0u) | ((m.y & 4u) != 0u ? m.z << 6 : 0u);
     return ((m.x & 1u) != 0u ? yz : 0u) | ((m.x & 2u) != 0u ? yz << 9 : 0u) | ((m.x & 4u) != 0u ? yz << 18 : 0u);
 }
+void tell_piece(int h, int piece) {                     // a solid that is one piece lies in this brick
+    if (h < 0 || piece == 0) return;
+    h = W_PIECE + (side() * TABLE + h) * 2;
+    if (work[h] < uint(piece)) atomicMax(work[h], uint(piece));
+    if (work[h + 1] < uint(4096 - piece)) atomicMax(work[h + 1], uint(4096 - piece));
+}
 int ask(int region, ivec3 pos, float reach, uint more) {
     ivec3 cell = pos >> 20;
     int h = seat(brick_key(region, cell >> 3));
@@ -207,7 +213,7 @@ void main() {
         ivec3 d = ivec3(cell.x < 0 ? -1 : cell.x > 255 ? 1 : 0, cell.y < 0 ? -1 : cell.y > 255 ? 1 : 0, cell.z < 0 ? -1 : cell.z > 255 ? 1 : 0);
         int to = region_near(region, d);
         if (to < 0) atomicOr(work[W_FAULT], FAULT_REGION);
-        else { region = to; pos -= d * 268435456; state[s].xyz = pos; g.y = kind_of(recipe_of(g.y), region); }
+        else { region = to; pos -= d * 268435456; state[s].xyz = pos; g.y = moved_kind(g.y, region); }
     }
     int level = region_level(region), age = age_of(g.z);
     bool rests = calm_of(g.z) == CALM_FULL;
@@ -234,6 +240,8 @@ void main() {
     need(region, pos, ratio < 1.2);
     int home = ask(region, pos, reach, does | HAS_OWN | (tied(g.w) ? TIED_HERE : 0u));
     uvec4 place = uvec4(uint(max(home, 0)), 0u, 0u, 0u);
+    int piece = piece_of(g.y);
+    tell_piece(home, piece);
     if (home >= 0 && does == AWAKE_HERE) creeps(home, s, g, here);
     int up = region_up(region);
     if (ratio > 1.6 && up >= 0) need(up, (pos + region_half(region) * 268435456) >> 1, false);
@@ -245,13 +253,14 @@ void main() {
         if (ratio > 2.12 && (age >= 30 || (age >= 8 && ratio > 3.0)) && !held(g.z) && !rests && !tied(g.w)) flags |= IS_UP;     // much too fine: soon
         int h = ask(up, (pos + region_half(region) * 268435456) >> 1, reach * 0.5 + 1.5, does);
         place.y = uint(max(h, 0));
+        tell_piece(h, piece);
         place.z = floatBitsToUint(a);
     } else if (ratio < 0.94 && age >= 30 && !held(g.z) && !rests && !tied(g.w)) {
         ivec3 half_ = pos >> 27;                        // which half of this region: 128 cells
         int down = region_down(region, half_);
         if (down >= 0) {
             ivec3 fine = (pos - half_ * 134217728) * 2;
-            ask(down, fine, reach * 2.0 > 7.9 ? 7.9 : reach * 2.0 + 0.25, does);
+            tell_piece(ask(down, fine, reach * 2.0 > 7.9 ? 7.9 : reach * 2.0 + 0.25, does), piece);
             flags |= IS_DOWN;
             place.z = floatBitsToUint(ratio);           // split turns this into the share of the eight
             atomicAdd(work[W_WISH], 1u);
@@ -296,7 +305,7 @@ void main() {
 #endif
 
 #if PASS == 2
-shared uint beside[27], around[27], above[27];      // the brick itself and its neighbours: numbers, what goes on there, and what goes on around it on the coarser level
+shared uint beside[27], around[27], above[27], high_[27], low_[27];      // the brick itself and its neighbours: numbers, what goes on there, and what goes on around it on the coarser level
 // Is this plane a face of the ground in front of this cell? Not when there is no ground behind its foot (the point of the plane nearest
 // to the middle of the cell): what was dug away right up to an old face leaves a sheet without thickness there, and the distance to it is
 // still 0. And not when it only touches an edge or a corner that stands out: beside such a point the ground falls
@@ -390,6 +399,8 @@ void main() {
         beside[t] = h < 0 ? 0u : work[table_at(side(), h) + 1];
         around[t] = h < 0 ? 0u : work[table_at(side(), h) + 2];
         above[t] = 0u;
+        high_[t] = h < 0 ? 0u : work[W_PIECE + (side() * TABLE + h) * 2];
+        low_[t] = h < 0 ? 0u : work[W_PIECE + (side() * TABLE + h) * 2 + 1];
         int up = region_up(region);
         if ((flag_ & TO_BED) != 0 && up >= 0) {
             n = ((b + region_half(region) * 32) >> 1) + ivec3(t / 9, t / 3 % 3, t % 3) - 1; d = (n + 32) / 32 - 1;
@@ -404,7 +415,7 @@ void main() {
     float size = level_of(region_level(region)).cell * 16.0;
     for (int k = 0; k < 8; k++) {
         int cell = t * 8 + k;
-        if (is_new != 0u || sweep == 0u) list[slot * 512 + cell] = list[CELLS + slot * 512 + cell] = stamp_of(run_, EMPTIED);
+        if (is_new != 0u || sweep == 0u) list[slot * 512 + cell] = list[CELLS + slot * 512 + cell] = list[2 * CELLS + slot * 512 + cell] = stamp_of(run_, EMPTIED);
         if (is_new != 0u || ground) look_for_walls(slot, region, b, cell, first, shapes, size);
     }
     barrier();
@@ -418,8 +429,8 @@ void main() {
         brick[slot * BRICK + 2 + t] = two;
     }
     if (t == 0) {
-        uint all_ = 0u, all2 = 0u, bed = 0u;
-        for (int k = 0; k < 27; k++) { all_ |= around[k]; all2 |= above[k]; }
+        uint all_ = 0u, all2 = 0u, bed = 0u, high = 0u, low = 0u;
+        for (int k = 0; k < 27; k++) { all_ |= around[k]; all2 |= above[k]; high = max(high, high_[k]); low = max(low, low_[k]); }
         // Nothing awake is near: its particles fall asleep at the end of this tick, all of them.
         if ((flag_ & TO_BED) != 0 && (around[13] & HAS_OWN) != 0u && ((all_ | all2) & AWAKE_HERE) == 0u && work[S_FREE] >= work[W_COUNT]) {
             int n = int(atomicAdd(work[S_BEDS], 0xffffffffu)) - 1;
@@ -431,7 +442,7 @@ void main() {
                 atomicMax(work[W_ARGS_BEDS], uint(BED_TABLE * 3 / 256)); atomicMax(work[W_ARGS_KEYS], uint(BEDS / 64));
             }
         }
-        brick[slot * BRICK + 1] = uvec4(((all_ & AWAKE_HERE) != 0u ? AROUND_AWAKE : 0u) | ((all_ & MOVES_HERE) != 0u ? AROUND_MOVES : 0u), bed, 0u, 0u);
+        brick[slot * BRICK + 1] = uvec4(((all_ & AWAKE_HERE) != 0u ? AROUND_AWAKE : 0u) | ((all_ & MOVES_HERE) != 0u ? AROUND_MOVES : 0u) | (high + low > 4096u ? AROUND_PIECES : 0u), bed, 0u, 0u);
     }
 }
 #endif
@@ -449,5 +460,6 @@ void main() {
 void main() {
     int i = int(gl_GlobalInvocationID.x) * 4;
     for (int k = 0; k < 4; k++) if (i + k < TABLE * 3) work[W_TABLE + (1 - side()) * TABLE * 3 + i + k] = 0u;
+    for (int k = 0; k < 4; k++) if (i + k < TABLE * 2) work[W_PIECE + (1 - side()) * TABLE * 2 + i + k] = 0u;
 }
 #endif

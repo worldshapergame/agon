@@ -127,7 +127,7 @@ void main() {
         float dense = 1.0 + s.push * hold, weight = here.weight * law_weight(l, exact_rcp(dense)), mass = share * dense;
         Seen g;
         g.p = vec3(cell_local(cell)) + f; g.v = vec3(s.move.x + runs.x, s.move.y - weight, s.move.z + runs.z); g.D = plus(still, s.push);
-        g.mass = mass; g.room = mass * l.room; g.warm = heat; g.conduct = conducts(warmth, holds_heat(warmth, mass, false));
+        g.mass = mass; g.room = mass * l.room; g.warm = uint(clamp(near(heat * 256.0), 0, 0xfffff)); g.conduct = conducts(warmth, holds_heat(warmth, mass, false));
         int j = extra_entry(step_);
         if (j >= 0) put_with_images(j, g, still, cell, step_, weight, 0.01, IS_IMAGE);
     }

@@ -28,7 +28,7 @@ const float WARMS = 0.01;     // K per tick: what changes faster is awake
 // In the table of bricks, beside the 27 directions
 const uint AWAKE_HERE = 1u << 27, MOVES_HERE = 1u << 28, HAS_OWN = 1u << 29, TIED_HERE = 1u << 30;
 // In the head of a brick, for the brick and its 26 neighbours
-const uint AROUND_AWAKE = 1u, AROUND_MOVES = 2u;
+const uint AROUND_AWAKE = 1u, AROUND_MOVES = 2u, AROUND_PIECES = 4u;       // the last: two solids that are not one piece
 
 const int S_FREE = W_SLEEP;   // free places for sleepers
 const int S_TOP = W_SLEEP + 1;                          // behind the last place that is in use

@@ -1,7 +1,6 @@
 // tests/matter/stack_test.goose (WS4): a block of 25 cm falls 6 cm onto another one, and comes to lie on it: bit on bit, half a cell from middle to middle, as
-// inside a block. Four pairs, and one that begins exactly where it should end. NOT RIGHT YET: 3.125 cm lie between the bits of a
-// block, but 9.1 cm between two blocks. On the grid they share the motion of the places between them, and so they feel each other a cell too early. Only a grid of
-// its own for each of two blocks that touch can close this. This test holds what is reached: nothing gets worse, both lie still, and what touches stays in touch.
+// inside a block: 3.125 cm. Four pairs, and one that begins exactly where it should end. Each block is a piece of its own, and where two pieces meet each has a motion
+// of its own in the grid (step.comp, PASS 5). Before that they shared it, and 9.1 cm lay between them.
 import core from "../../src/core";
 import host from "../../src/host";
 import gfx from "../../src/gfx";
@@ -27,8 +26,8 @@ fn main() {
         matter::ground_box(m, [x / 32.0 - 0.375, -1.0, -0.375], [x / 32.0 + 0.625, 0.0, 0.625]);
         let a, there = matter::find(m, BELOW[i]);  let b, too = matter::find(m, ABOVE[i]);
         assert(there && too);
-        assert(matter::place_box(m, 0, [x, 0, 0], [8, 8, 8], a, 293.0) == 512);
-        assert(matter::place_box(m, 0, [x, if i == 4 { 8 } else { 10 }, 0], [8, 8, 8], b, 293.0) == 512);
+        assert(matter::place_box(m, 0, [x, 0, 0], [8, 8, 8], a, 293.0, [0.0; 3], false, 2 * i as i32 + 1) == 512);
+        assert(matter::place_box(m, 0, [x, if i == 4 { 8 } else { 10 }, 0], [8, 8, 8], b, 293.0, [0.0; 3], false, 2 * i as i32 + 2) == 512);
     }
     matter::births_mark(m);
     var bits: matter::Bit[>..] = [];
@@ -64,8 +63,7 @@ fn main() {
     for i in 0..5 { print("  ", ABOVE[i], " on ", BELOW[i], ": ", gaps[i], " cm; middle of the upper one at ", high[i], " cm (37.5 is right); the upper one still from tick ", still[i], "; cracked ", cracked[i], " of 1024"); }
     print("asleep ", asleep, " of ", bits.len);
     for i in 0..5 { assert(still[i] > 0 && still[i] <= (if i == 0 { 260 } else { 120 }) && cracked[i] == 0); }         // heavy iron on lighter granite trembles for four seconds; two would be right
-    for i in 0..4 { assert(gaps[i] < 9.3 && abs(high[i] - gaps[i] + 3.125 - 37.5) < 0.9); }     // 3.125 is the real figure for the gap; beside it every layer is where it belongs
-    assert(abs(gaps[4] - 3.125) < 0.2);
+    for i in 0..5 { assert(abs(gaps[i] - 3.125) < 0.1 && abs(high[i] - gaps[i] + 3.125 - 37.5) < 0.9); }     // half a cell from middle to middle: they touch
     matter::solver_close(m);
     c_close();
 }

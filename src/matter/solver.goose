@@ -34,7 +34,13 @@ let W_SLEEP: i32 = W_STIR + 8192 * 4;
 let W_SLOTS: i32 = W_SLEEP + 32;
 let W_BED_FREE: i32 = W_SLOTS + 2 * 65536;
 let W_TOOK: i32 = W_BED_FREE + 2048 + 5 * 2048 + 3 * 8192 + 2 * 256;      // mass that brushes took away: two words per recipe and level
-let W_WORDS: i32 = W_TOOK + 2 * 1024 * 24;
+let W_WORDS: i32 = W_TOOK + 2 * 1024 * 24;     // so much of it is saved. Behind that, new in every tick, for solids that touch:
+let PAIRS: i32 = 16384;                        // nodes at which two of them have a motion of their own
+let W_PIECE: i32 = W_WORDS;                    // which pieces are in a brick
+let W_PAIR: i32 = W_PIECE + 4 * 8192;          // per step: such nodes
+let W_ARGS_PAIR: u64 = W_PAIR as u64 + 6;
+let W_ARGS_BOTH: u64 = W_ARGS_PAIR + 18;
+let W_ALL: i32 = W_PAIR + 27 + 2 * PAIRS;
 let W_ARGS_LOAD: u64 = 104;   let W_ARGS_BACK: u64 = 107;   let W_ARGS_AGAIN: u64 = 110;   let W_ARGS_BEDS: u64 = 113;   let W_ARGS_KEYS: u64 = 116;
 let F_WANT: i32 = 4;  let F_LESS: i32 = 5;  let F_LEVELS: i32 = 8;  let F_FAST: i32 = 32;  let F_NEED: i32 = 64;  let F_DOWN: i32 = 320;  let F_AWAKE: i32 = 576;  let F_HELD: i32 = 600;  let F_ASLEEP: i32 = 624;  let F_WORDS: i32 = 632;
 let R_REGIONS: i32 = 256;
@@ -52,7 +58,7 @@ struct Solver {                                // handles; all other state of a 
     places: gfx::Handle = gfx::Handle { .. }, links: gfx::Handle = gfx::Handle { .. }, found: gfx::Handle = gfx::Handle { .. },
     begin: gfx::Handle[4] = [gfx::Handle { .. }; 4], finish: gfx::Handle = gfx::Handle { .. },
     brick: gfx::Handle[5] = [gfx::Handle { .. }; 5], rest: gfx::Handle[4] = [gfx::Handle { .. }; 4], change: gfx::Handle[7] = [gfx::Handle { .. }; 7],
-    step: gfx::Handle[15] = [gfx::Handle { .. }; 15],              // 2 x pass + 1 when it carries heat; 8 and 9: pass 3 near the sea; 10: pass 0, 11 to 14: 6 to 9, for particles near a coarser level
+    step: gfx::Handle[17] = [gfx::Handle { .. }; 17],              // 2 x pass + 1 when it carries heat; 8 and 9: pass 3 near the sea; 10: pass 0, 11 to 14: 6 to 9, for particles near a coarser level
     sea: gfx::Handle[3] = [gfx::Handle { .. }; 3], tie: gfx::Handle[4] = [gfx::Handle { .. }; 4], brush: gfx::Handle[3] = [gfx::Handle { .. }; 3], feel: gfx::Handle[6] = [gfx::Handle { .. }; 6], light: gfx::Handle[6] = [gfx::Handle { .. }; 6],
     recipes_most: i32 = 0,
 }
@@ -75,8 +81,8 @@ struct Load { tick: i64 = -1, share: i32 = 0 /* of what may be used, 1024: all o
 fn solver_open(m: Matter&) {
     let g .= m.gpu;
     let sizes: u64[12] = [
-        MOST as u64 * 2 * 112, (MOST + 3 * POOL) as u64 * 80, BRICKS as u64 * 512 * 8, USED as u64 * 54 * 16, BRICKS as u64 * 640 * 16, BRICKS as u64 * 160,
-        BRICKS as u64 * 512 * 32, W_WORDS as u64 * 4, 0, MOST as u64 * 16, L_WORDS as u64 * 16, F_WORDS as u64 * 4,
+        MOST as u64 * 2 * 112, (MOST + 3 * POOL) as u64 * 80, BRICKS as u64 * 512 * 12, USED as u64 * 54 * 16, (BRICKS * 640 + PAIRS) as u64 * 16, BRICKS as u64 * 160,
+        BRICKS as u64 * 512 * 32, W_ALL as u64 * 4, 0, MOST as u64 * 16, L_WORDS as u64 * 16, F_WORDS as u64 * 4,
     ];
     g.state = gfx::buffer(sizes[0]);   g.entries = gfx::buffer(sizes[1]);   g.lists = gfx::buffer(sizes[2]);    g.sums = gfx::buffer(sizes[3]);
     g.nodes = gfx::buffer(sizes[4]);   g.bricks = gfx::buffer(sizes[5]);    g.walls = gfx::buffer(sizes[6]);    g.work = gfx::buffer(sizes[7]);
@@ -118,6 +124,7 @@ fn solver_open(m: Matter&) {
     g.step[12] = gfx::compute("matter/step.comp PASS=3 HEAT=1 SEA=0 EDGE=1", push);
     g.step[13] = gfx::compute("matter/step.comp PASS=3 HEAT=0 SEA=1 EDGE=1", push);
     g.step[14] = gfx::compute("matter/step.comp PASS=3 HEAT=1 SEA=1 EDGE=1", push);
+    g.step[15] = gfx::compute("matter/step.comp PASS=5 HEAT=0 SEA=0 EDGE=0", push);
     g.tie[0] = gfx::compute("matter/ties.comp PASS=0", push);
     g.tie[1] = gfx::compute("matter/ties.comp PASS=1", push);
     g.tie[2] = gfx::compute("matter/ties.comp PASS=2", push);
@@ -156,7 +163,7 @@ fn solver_empty(m: Matter&) {                  // no matter at all; every brick 
     for i in 0..MOST { words.push((MOST - 1 - i) as u32); }        // free places: the first one is given away first
     for i in 0..MOST { words.push(0); }
     for i in 0..BEDS { words.push(i as u32); }
-    for i in W_BED_FREE + BEDS..W_WORDS { words.push(0); }
+    for i in W_BED_FREE + BEDS..W_ALL { words.push(0); }
     gfx::write_buffer(m.gpu.work, W_BLOCKS as u64 * 4, bytes_of(words));
     m.areas.clear();  m.needs.clear();  m.steady = false;
     m.areas_new = true;
@@ -490,8 +497,10 @@ fn tick_run(m: Matter&, tick: i64, hash: bool) {
         gfx::barrier();
         gfx::run_indirect(g.step[4 + heat], gfx::flat(push), g.work, (W_ARGS_NODES + s as u64 * 3) * 4);
         gfx::barrier();
+        gfx::run_indirect(g.step[15], gfx::flat(push), g.work, (W_ARGS_PAIR + s as u64 * 3) * 4);      // where two solids touch
+        gfx::barrier();
         gfx::run_indirect(g.step[last + heat], gfx::flat(push), g.work, W_ARGS * 4);
-        gfx::run_indirect(g.step[last + heat + 5], gfx::flat(push), g.work, W_ARGS_EDGE * 4);
+        gfx::run_indirect(g.step[last + heat + 5], gfx::flat(push), g.work, W_ARGS_BOTH * 4);
         if s < 5 { sea_beside(m, push, s + 1); }
         gfx::barrier();
         if m.ties.len > 0 { ties_pull(m, push); }

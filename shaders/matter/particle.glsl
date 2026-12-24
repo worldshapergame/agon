@@ -152,7 +152,8 @@ void wall_stop(inout vec3 v, inout Mat G, vec3 was, Wall w, float dist, float re
 #define EDGE 0
 #endif
 // ---- into the grid -------------------------------------------------------------------------------------------------------
-struct Seen { vec3 p, v; Mat D; float mass, room, warm, conduct; };     // p: counted from the first cell of the brick
+struct Seen { vec3 p, v; Mat D; float mass, room; uint warm; float conduct; };     // warm: temperature in 1/256 K (20 bits), above it the piece
+// p: counted from the first cell of the brick
 
 // Could it bring more than 1 to a node? Then step.comp rounds it the longer way (quick). For a node the weight is at most 0.42, and weight times
 // distance at most 0.14 per axis: with motion v and wish D it brings mass x (0.42 v + 0.25 D), below 1 while mass x length of both together is below 2.
@@ -182,15 +183,16 @@ void put(int j, Seen s, Corner c, int target, uint mark) {
     entry[j] = floatBitsToUint(vec4(f, s.mass));
     entry[j + 16] = floatBitsToUint(vec4(s.v, s.room));
     entry[j + 32] = uvec4(floatBitsToUint(s.D.a), (big(s) ? next | IS_BIG : next) | mark);
-    entry[j + 48] = floatBitsToUint(vec4(s.D.b, s.warm));
+    entry[j + 48] = uvec4(floatBitsToUint(s.D.b), s.warm);
     entry[j + 64] = floatBitsToUint(vec4(s.D.c, s.conduct));
 }
 Seen entry_load(int j, vec3 cell) {
     j = entry_of(j, 0);
-    vec4 p = real(entry[j]), v = real(entry[j + 16]), a = real(entry[j + 32]), b = real(entry[j + 48]), c = real(entry[j + 64]);
+    vec4 p = real(entry[j]), v = real(entry[j + 16]), a = real(entry[j + 32]), c = real(entry[j + 64]);
+    uvec4 b = entry[j + 48];
     Seen s;
     s.p = cell + p.xyz; s.mass = p.w; s.v = v.xyz; s.room = v.w;
-    s.D.a = a.xyz; s.D.b = b.xyz; s.D.c = c.xyz; s.warm = b.w; s.conduct = c.w;
+    s.D.a = a.xyz; s.D.b = uintBitsToFloat(b.xyz); s.D.c = c.xyz; s.warm = b.w; s.conduct = c.w;
     return s;
 }
 int extra_entry(int target) {
@@ -258,13 +260,15 @@ void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, f
 // Tells the grid about a particle for the step `target`: on its own grid and, near a coarser level, also on that one.
 // Its share grows from 0 to 1 across the band; the pressure is the same on both grids (plan §5).
 void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int target) {
-    float mass = float(o.mass) * P16, slow = exact_dot(o.v, o.v), damage = damage_of(o.wear), a = EDGE == 1 ? real(place.z) : 0.0;
+    float mass = float(o.mass) * P16, slow = exact_dot(o.v, o.v), damage = damage_of(o.wear);
     float room = mass * l.room, weight = here.weight * law_weight(l, o.J), conduct = 0.0;
     if (l.shape > 0.0) weight = 0.0;                    // only a liquid gets heavier toward the wall; a solid would be lifted by it
-    const bool shared_ = EDGE == 1;
+    bool shared_ = EDGE == 1 && (place.w & IS_SHARED) != 0u;
+    float a = shared_ ? real(place.z) : 0.0;
     bool still = held(o.wear);
     float lets = l.shape > 0.0 ? 0.0 : 0.01;
     uint firm = l.shape > 0.0 ? is_grains(l) ? IS_FIRM : IS_FIRM | IS_WHOLE | uint(near(1.0 + l.slip * 126.0)) << SLIPS : 0u;
+    uint heat = uint(clamp(near(o.heat * 256.0), 0, 0xfffff)) | ((firm & IS_WHOLE) != 0u ? uint(piece_of(o.kind)) << 20 : 0u);
     if (still && !tied(o.extra)) room = HOLDS;          // a nail in a cloth is no wall: beside it the cloth would seem to lie on something
     else if (room > 4.0) room = 4.0;                    // a gas that was let in much too dense: sums must not run over
 #if HEAT == 1 && PASS == 0
@@ -281,7 +285,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
         Law q = l;
         q.shape = shape; q.press = press;
         ivec3 local = cell_local(int(place.x));
-        Seen s = Seen(vec3(local) + part(o.pos), o.v, law_ask(o.G, o.b, o.J, damage, q, slow), (1.0 - a) * mass, room, o.heat, conduct);
+        Seen s = Seen(vec3(local) + part(o.pos), o.v, law_ask(o.G, o.b, o.J, damage, q, slow), (1.0 - a) * mass, room, heat, conduct);
         put_with_images(i, s, o.G, int(place.x), target, weight, lets, firm);
     }
     if (shared_ && target % level_of(level + 1).every == 0) {
@@ -290,7 +294,7 @@ void announce(int i, Bit o, uvec4 place, Law l, int level, Level here, int targe
         ivec3 p = o.pos + region_half(region_of(o.kind)) * 268435456, local = cell_local(int(place.y));
         vec3 f = vec3(float(p.x & 2097151), float(p.y & 2097151), float(p.z & 2097151)) * 0.000000476837158203125;
         vec3 v = here.to_up * o.v;
-        Seen s = Seen(vec3(local) + f, v, law_ask(G, o.b, o.J, damage, up, exact_dot(v, v)), a * mass * 0.125, room * 0.125, o.heat, conduct);
+        Seen s = Seen(vec3(local) + f, v, law_ask(G, o.b, o.J, damage, up, exact_dot(v, v)), a * mass * 0.125, room * 0.125, heat, conduct);
         int e = extra_entry(target);
         if (e >= 0) put_with_images(e, s, G, int(place.y), target, l.shape > 0.0 ? 0.0 : level_of(level + 1).weight * law_weight(l, o.J), lets, firm);
     }

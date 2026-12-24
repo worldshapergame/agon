@@ -2,12 +2,12 @@
 // shaders/matter/step.comp (WS4): the matter step on all levels at once. docs/ARCHITECTURE.md §4.4, plan §6.
 // 0 enter: every particle into the lists of step 0     1 cells: every used cell adds up its particles for the 27 nodes around
 // 2 nodes: every node adds up the 27 cells around it   3 particles: gather, law, walls, move, enter the lists of the next step
-// 4 warmth: what 1 does, for heat
+// 4 warmth: what 1 does, for heat                     5 pairs: nodes between two solids that touch
 // The first step of a tick also carries heat. Coarse levels act in every second step, or only in the first.
 // SEA=1: there are windows of the sea (sea.glsl); near their open sides the water follows the sea
-// EDGE, for the passes per particle: 1 only those near a coarser level, which act on both grids; 0 all others. In one shader a phone would run
+// EDGE, for the passes per particle: 1 only those near a coarser level, which act on both grids, and solids near another solid; 0 all others. In one shader a phone would run
 // out of registers and keep twice as much in slow memory, for all particles, although few of them lie there
-// build: PASS=0,1,2,3,4 HEAT=0,1 SEA=0,1 EDGE=0,1
+// build: PASS=0,1,2,3,4,5 HEAT=0,1 SEA=0,1 EDGE=0,1
 #extension GL_GOOGLE_include_directive : require
 layout(local_size_x = 64) in;
 #if PASS == 0 || PASS == 3
@@ -63,6 +63,8 @@ void main() {
             state[s + 16].xyz = v; state[s + 32].xyz = ivec3(0); state[s + 48].xyz = ivec3(0); state[s + 64].xyz = ivec3(0);
         }
     }
+    if ((around & AROUND_PIECES) != 0u && piece_of(o.kind) != 0 && l.shape > 0.0 && !is_grains(l)) { place.w |= IS_PAIR; at[i].w = place.w; }
+    if ((place.w & (IS_SHARED | IS_PAIR)) != 0u) atomicMax(work[W_ARGS_BOTH], uint(i >> 6) + 1u);
     announce(i, o, place, l, level, here, 0);
 }
 #endif
@@ -101,6 +103,7 @@ void main() {
     ivec4 s0 = ivec4(0), s1 = ivec4(0), s2 = ivec4(0), s3 = ivec4(0), s4 = ivec4(0), s5 = ivec4(0), s6 = ivec4(0), s7 = ivec4(0), s8 = ivec4(0);
     ivec3 r0 = ivec3(0), r1 = ivec3(0), r2 = ivec3(0);
     int held_ = 0, quicks = 0, near_ = 0;     // near_: how close solids in one piece are to walls
+    uint high = 0u, low = 4096u;                                    // the highest and the lowest piece in here
     uint readers = 0u, marks = 0u, rough = 0u;                      // is there anybody who will read from the grid? Is there something with a shape, or a solid in one piece?
     bool walled = brick_has_walls(cell);
     Planes w;
@@ -109,12 +112,14 @@ void main() {
     for (int n = 0; j != INDEX && n < 8192; n++) {
         int e = entry_of(int(j), 0);
         vec4 p = real(entry[e]), v = real(entry[e + 16]);
-        uvec4 row = entry[e + 32];
-        vec3 da = uintBitsToFloat(row.xyz), db = uintBitsToFloat(entry[e + 48].xyz), dc = uintBitsToFloat(entry[e + 64].xyz);
+        uvec4 row = entry[e + 32], row2 = entry[e + 48];
+        vec3 da = uintBitsToFloat(row.xyz), db = uintBitsToFloat(row2.xyz), dc = uintBitsToFloat(entry[e + 64].xyz);
         j = row.w & INDEX;
         readers |= ~row.w & IS_IMAGE; marks |= row.w;
         if ((row.w & IS_WHOLE) != 0u) {
             rough = max(rough, row.w >> SLIPS);
+            uint piece = row2.w >> 20;
+            if (piece != 0u) { high = max(high, piece); low = min(low, piece); }
             if (walled) for (int k = 0; k < w.have; k++) near_ |= nearness(wall_in(w, k), p.xyz);
         }
         float x = ox - p.x, y = -0.5 - p.y, z = -0.5 - p.z, wx = pick(weights(p.x), a) * unit;
@@ -135,6 +140,7 @@ void main() {
     sum[s + 80] = s5 - bias; sum[s + 96] = s6 - bias; sum[s + 112] = s7 - bias; sum[s + 128] = s8 - bias;
     int kinds = ((marks & IS_FIRM) != 0u ? 8 : 0) | near_ | int(rough << 25);
     sum[r] = ivec4(r0 - bias, held_ & 7 | kinds); sum[r + 48] = ivec4(r1 - bias, held_ >> 3 & 7 | kinds); sum[r + 96] = ivec4(r2 - bias, held_ >> 6 & 7 | kinds);
+    if (a == 0 && rough != 0u) sum[sum_of(q, 28)].w = int(high << 13 | low);
     if (readers == 0u) return;                          // only images: their nodes count only where somebody else reads them
     ivec3 l = cell_local(cell) + ivec3(a - 1, 0, 0);
     Corner c = corner_of(cell >> 9, cell_local(cell));
@@ -158,16 +164,37 @@ void main() {
     for (int n = 0; j != INDEX && n < 8192; n++) {
         int e = entry_of(int(j), 0);
         vec3 p = uintBitsToFloat(entry[e].xyz), wy = weights(p.y), wz = weights(p.z), c;
-        float heat = real(entry[e + 48].w), wx = pick(weights(p.x), a) * real(entry[e + 64].w);
+        float heat = float(entry[e + 48].w & 0xfffffu) * P8, wx = pick(weights(p.x), a) * real(entry[e + 64].w);
         j = entry[e + 32].w & INDEX;
         c = (wx * wy.x) * wz; conduct0 += near(c * CONDUCT_UNIT); warm0 += near((heat * c) * HEAT_UNIT);
         c = (wx * wy.y) * wz; conduct1 += near(c * CONDUCT_UNIT); warm1 += near((heat * c) * HEAT_UNIT);
         c = (wx * wy.z) * wz; conduct2 += near(c * CONDUCT_UNIT); warm2 += near((heat * c) * HEAT_UNIT);
     }
     int r = sum_of(q, 27 + a * 9);
-    sum[r + 16] = ivec4(warm0, 0); sum[r + 32] = ivec4(conduct0, 0);
+    sum[r + 16].xyz = warm0; sum[r + 32] = ivec4(conduct0, 0);
     sum[r + 64] = ivec4(warm1, 0); sum[r + 80] = ivec4(conduct1, 0);
     sum[r + 112] = ivec4(warm2, 0); sum[r + 128] = ivec4(conduct2, 0);
+}
+#endif
+
+#if PASS == 2 || PASS == 5
+// The ground stops a solid in one piece here, bit by bit: this node carries the bits around it no farther to the wall in this step than there is room
+// under the nearest of them (its surface, a quarter of a cell in front of its middle). So a block comes to lie exactly on the ground, wherever that
+// is between the nodes, and nothing is thrown back. Friction as in nature: at most `slip` times what the ground takes here holds it back along the
+// ground. And the ground counts as full there: wood that lies on it gets no air from below.
+void ground_stops(inout vec3 v, inout float fill, Wall one, int marks, uint rough) {
+    int close = marks >> (4 + 7 * axis_of(one.n)) & 127;
+    float below = 0.5 - 0.6667 * one.at;
+    if (close != 0 && one.at < 0.6) {
+        int k = findLSB(close);
+        float vn = exact_dot(v, one.n), took = (k == 0 ? 0.0 : float(1 << k) * -0.00390625) - vn;
+        if (took > 0.0) {
+            vec3 along = v - vn * one.n;
+            float u2 = exact_dot(along, along), holds = u2 > 1.0e-14 ? float(rough - (1u << 25) >> 25) * 0.007936508 * took * exact_rsq(u2) : 0.0;
+            v = v + took * one.n - (holds > 1.0 ? 1.0 : holds) * along;
+        }
+    }
+    if (below > 0.0 && fill < 1.0) { fill = fill + below; if (fill > 1.0) fill = 1.0; }
 }
 #endif
 
@@ -193,6 +220,15 @@ void take(uvec4 near_, int at_, uint now, int k) {      // what this cell counts
 #endif
 }
 // Written out, not a loop: with fixed numbers a phone needs less than half of the arithmetic, and its compiler does not see that by itself.
+uint pieces_at(uvec4 near_, int at_, uint now) {          // highest and lowest piece in this cell
+    int b = at_ >> 16;
+    uint slot = (b < 4 ? (b < 2 ? near_.x : near_.y) : b < 6 ? near_.z : near_.w) >> ((b & 1) * 16) & 0xffffu;
+    if (slot == 0u) return 4096u;
+    uint used = list[CELLS + int(slot) * 512 + (at_ & 0xffff)];
+    if ((used & ~INDEX) != now) return 4096u;
+    int q = int(used & INDEX);
+    return uint(sum[sum_of(q, 27)].w) < 1u << 25 ? 4096u : uint(sum[sum_of(q, 28)].w);
+}
 #define TAKE(k) take(c.near, x[(k) / 9] + y[(k) / 3 % 3] + z[(k) % 3], now, k);
 #define TAKE9(k) TAKE(k) TAKE(k + 1) TAKE(k + 2) TAKE(k + 3) TAKE(k + 4) TAKE(k + 5) TAKE(k + 6) TAKE(k + 7) TAKE(k + 8)
 int nth(uint bits, int n) {                             // place of the bit number n of those that are set
@@ -240,22 +276,7 @@ void main() {
                 Wall one = wall_in(w, k);
                 float vn = exact_dot(v, one.n);
                 if (rough_ >= 1u << 25) {
-                    // The ground stops a solid in one piece here, bit by bit: this node carries the bits around it no farther to the wall in this step than there is room
-                    // under the nearest of them (its surface, a quarter of a cell in front of its middle). So a block comes to lie exactly on the ground, wherever that
-                    // is between the nodes, and nothing is thrown back. Friction as in nature: at most `slip` times what the ground takes here holds it back along the
-                    // ground. And the ground counts as full there: wood that lies on it gets no air from below.
-                    int close = marks_ >> (4 + 7 * axis_of(one.n)) & 127;
-                    float below = 0.5 - 0.6667 * one.at;
-                    if (close != 0 && one.at < 0.6) {
-                        int k = findLSB(close);
-                        float took = (k == 0 ? 0.0 : float(1 << k) * -0.00390625) - vn;
-                        if (took > 0.0) {
-                            vec3 along = v - vn * one.n;
-                            float u2 = exact_dot(along, along), holds = u2 > 1.0e-14 ? float(rough_ - (1u << 25) >> 25) * 0.007936508 * took * exact_rsq(u2) : 0.0;
-                            v = v + took * one.n - (holds > 1.0 ? 1.0 : holds) * along;
-                        }
-                    }
-                    if (below > 0.0 && fill < 1.0) { fill = fill + below; if (fill > 1.0) fill = 1.0; }
+                    ground_stops(v, fill, one, marks_, rough_);
                 } else if (one.at < 0.0) {
                     // Only liquid here: a node in the ground hardly moves to the wall or away from it. Where drops left a gap at the wall, it would else push those above
                     // it away, and not pull them in as its mirror image in front of the wall does: but there the grid has no node. The gap would stay, and the water
@@ -269,9 +290,144 @@ void main() {
         }
         node[n] = vec4(v, fill);
     }
+    // Two solids that are not one piece reach this node: each gets a motion of its own here (PASS 5).
+    if (rough_ >= 1u << 25 && (brick[slot * BRICK + 1].x & AROUND_PIECES) != 0u) {
+        uint high = 0u, low = 4096u;
+        for (int k = 0; k < 27; k++) { uint two = pieces_at(c.near, x[k / 9] + y[k / 3 % 3] + z[k % 3], now); high = max(high, two >> 13); low = min(low, two & 8191u); }
+        if (high > low) {
+            uint q = atomicAdd(work[W_PAIR + step_], 1u);
+            if (q < uint(PAIRS)) {
+                work[W_PAIRS + int(q) * 2] = uint(n); work[W_PAIRS + int(q) * 2 + 1] = high;
+                atomicMax(work[W_ARGS_PAIR + step_ * 3], (q >> 6) + 1u);
+                list[2 * CELLS + n] = now | q;
+            } else atomicOr(work[W_FAULT], FAULT_USED);
+        }
+    }
 #if HEAT == 1
     node[BRICKS * 512 + (n >> 2)][n & 3] = r.z > 0 ? float(r.y) * exact_rcp(float(r.z)) * HEAT_BACK : 0.0;
 #endif
+}
+#endif
+
+#if PASS == 5
+vec4 larger_of(vec4 a, vec4 b) { return vec4(a.x < b.x ? b.x : a.x, a.y < b.y ? b.y : a.y, a.z < b.z ? b.z : a.z, a.w < b.w ? b.w : a.w); }
+vec4 smaller_of(vec4 a, vec4 b) { return vec4(b.x < a.x ? b.x : a.x, b.y < a.y ? b.y : a.y, b.z < a.z ? b.z : a.z, b.w < a.w ? b.w : a.w); }
+// Four directions between a (t = 0) and b (t = 1), each of length 1.
+void fan(vec3 a, vec3 b, vec4 t, out vec4 x, out vec4 y, out vec4 z) {
+    vec3 d = b - a;
+    t = vec4(t.x < 0.0 ? 0.0 : t.x > 1.0 ? 1.0 : t.x, t.y < 0.0 ? 0.0 : t.y > 1.0 ? 1.0 : t.y, t.z < 0.0 ? 0.0 : t.z > 1.0 ? 1.0 : t.z, t.w < 0.0 ? 0.0 : t.w > 1.0 ? 1.0 : t.w);
+    x = a.x + d.x * t; y = a.y + d.y * t; z = a.z + d.z * t;
+    vec4 l = x * x + y * y + z * z + 1.0e-12;
+    l = vec4(exact_rsq(l.x), exact_rsq(l.y), exact_rsq(l.z), exact_rsq(l.w));
+    x = x * l; y = y * l; z = z * l;
+}
+// Two solids that touch, one thread per node that both reach. In one grid they would share their motion here, and so feel each other almost a cell too early. So each
+// gets a motion of its own: the one with the higher piece (a), and everything else (b). Then they meet as in nature: along the line between them they come no closer in this step than
+// there is room between their surfaces; what that takes is a push that both get, one forward and one back; and friction takes at most `slip` times that push.
+void main() {
+    int q = int(gl_GlobalInvocationID.x);
+    if (q >= min(int(work[W_PAIR + step_]), PAIRS)) return;
+    int n = int(work[W_PAIRS + q * 2]);
+    uint one = work[W_PAIRS + q * 2 + 1], now = stamp_of(run_, step_);
+    ivec3 l = cell_local(n);
+    Corner c = corner_of(n >> 9, l);
+    float unit = real(rule[R_HEAD + 1].w);
+    ivec4 ma = ivec4(0), mb = ivec4(0);                 // motion and mass, as in PASS 1
+    ivec3 ga = ivec3(0), gb = ivec3(0);                 // where each of them gets denser
+    bool still_a = false, still_b = false;
+    uint slip_a = 0u, slip_b = 0u;
+    int near_a = 0, near_b = 0;
+    for (int k = 0; k < 27; k++) {
+        ivec3 e = ivec3(k / 9, k / 3 % 3, k % 3);       // this node is before, at or behind the cell
+        int cell = cell_at(c, l + 1 - e);
+        if (cell < 0) continue;
+        uint head = list[cell], j = head & INDEX;
+        if ((head & ~INDEX) != now) continue;
+        bool walled = brick_has_walls(cell);
+        Planes w;
+        if (walled) w = walls_of(cell);
+        for (int t = 0; j != INDEX && t < 8192; t++) {
+            int i = entry_of(int(j), 0);
+            vec4 p = real(entry[i]), v = real(entry[i + 16]);
+            uvec4 row = entry[i + 32], row2 = entry[i + 48];
+            vec3 dc = uintBitsToFloat(entry[i + 64].xyz), far = vec3(e) - 0.5 - p.xyz;
+            j = row.w & INDEX;
+            vec3 we = vec3(pick(weights(p.x), e.x), pick(weights(p.y), e.y), pick(weights(p.z), e.z));
+            vec3 de = vec3(e.x == 0 ? 1.0 - p.x : e.x == 1 ? 2.0 * p.x - 1.0 : -p.x, e.y == 0 ? 1.0 - p.y : e.y == 1 ? 2.0 * p.y - 1.0 : -p.y, e.z == 0 ? 1.0 - p.z : e.z == 1 ? 2.0 * p.z - 1.0 : -p.z);
+            float m = (we.x * we.y * we.z) * p.w * unit, room = v.w > 1.0 ? 1048576.0 : v.w * 1048576.0;
+            vec3 u = v.xyz + vec3(exact_dot(uintBitsToFloat(row.xyz), far), exact_dot(uintBitsToFloat(row2.xyz), far), exact_dot(dc, far));
+            ivec4 brings = ivec4(near(m * u), near(m));
+            ivec3 denser = near(room * vec3(de.x * we.y * we.z, we.x * de.y * we.z, we.x * we.y * de.z));
+            bool whole_ = (row.w & IS_WHOLE) != 0u;
+            int close = 0;
+            if (whole_ && walled) for (int f = 0; f < w.have; f++) close |= nearness(wall_in(w, f), p.xyz);
+            if (whole_ && row2.w >> 20 == one) { ma += brings; ga += denser; still_a = still_a || v.w > 4.5; slip_a = max(slip_a, row.w >> SLIPS); near_a |= close; }
+            else { mb += brings; if (whole_) { gb += denser; slip_b = max(slip_b, row.w >> SLIPS); near_b |= close; } still_b = still_b || v.w > 4.5; }
+        }
+    }
+    vec3 va = vec3(0.0), vb = vec3(0.0);
+    if (ma.w > 0 && !still_a) va = exact_rcp(float(ma.w)) * vec3(ma.xyz);
+    if (mb.w > 0 && !still_b) vb = exact_rcp(float(mb.w)) * vec3(mb.xyz);
+    float fill = node[n].w;
+    if (ma.w > 0 && mb.w > 0) {
+        // The line between them. Two things that do not cut each other are farthest apart along the right line. It lies between "straight into b" and "straight out of a":
+        // beside an edge both of these are slanted, and what is slanted in both cancels out somewhere on the way from one to the other. So eight lines from one to the other
+        // are tried, then eight more around the best one.
+        vec3 na = vec3(ga) * -P20, nb = vec3(gb) * P20, way = vec3(0.0);
+        float la = exact_dot(na, na), lb = exact_dot(nb, nb), room = -9.0, best = 0.5;
+        if (la > 1.0e-10) na = exact_rsq(la) * na;
+        if (lb > 1.0e-10) nb = exact_rsq(lb) * nb;
+        if (la <= 1.0e-10) na = nb;
+        if (lb <= 1.0e-10) nb = na;
+        for (int round_ = 0; round_ < 2; round_++) {
+            vec4 t0 = round_ == 0 ? vec4(0.0, 1.0, 2.0, 3.0) * 0.14285715 : vec4(-3.5, -2.5, -1.5, -0.5) * 0.035714287 + best;
+            vec4 t1 = round_ == 0 ? vec4(4.0, 5.0, 6.0, 7.0) * 0.14285715 : vec4(0.5, 1.5, 2.5, 3.5) * 0.035714287 + best;
+            vec4 x0, y0, z0, x1, y1, z1, top0 = vec4(-9.0), top1 = vec4(-9.0), low0 = vec4(9.0), low1 = vec4(9.0);     // eight lines; on each: the farthest bit of a, the nearest one of b
+            fan(nb, na, t0, x0, y0, z0); fan(nb, na, t1, x1, y1, z1);
+            for (int k = 0; k < 27; k++) {
+                ivec3 e = ivec3(k / 9, k / 3 % 3, k % 3);
+                int cell = cell_at(c, l + 1 - e);
+                if (cell < 0) continue;
+                uint head = list[cell], j = head & INDEX;
+                if ((head & ~INDEX) != now) continue;
+                for (int t = 0; j != INDEX && t < 8192; t++) {
+                    int i = entry_of(int(j), 0);
+                    uint mark = entry[i + 32].w;
+                    vec3 at_ = uintBitsToFloat(entry[i].xyz) + 0.5 - vec3(e);
+                    j = mark & INDEX;
+                    if ((mark & IS_WHOLE) == 0u) continue;
+                    vec4 s0 = at_.x * x0 + at_.y * y0 + at_.z * z0, s1 = at_.x * x1 + at_.y * y1 + at_.z * z1;
+                    if (entry[i + 48].w >> 20 == one) { top0 = larger_of(top0, s0); top1 = larger_of(top1, s1); }
+                    else { low0 = smaller_of(low0, s0); low1 = smaller_of(low1, s1); }
+                }
+            }
+            low0 = low0 - top0 - 2.0 * REST; low1 = low1 - top1 - 2.0 * REST;
+            for (int k = 0; k < 8; k++) {
+                float r = k < 4 ? low0[k] : low1[k - 4];
+                if (r > room) { room = r; best = k < 4 ? t0[k] : t1[k - 4]; way = k < 4 ? vec3(x0[k], y0[k], z0[k]) : vec3(x1[k - 4], y1[k - 4], z1[k - 4]); }
+            }
+        }
+        float closing = exact_dot(va - vb, way), push = closing - (room > 0.0 ? room : 0.0);
+        if (push > 0.0) {
+            float all_ = exact_rcp(float(ma.w) + float(mb.w)), share = still_a ? 0.0 : still_b ? 1.0 : float(mb.w) * all_;       // of a: what is held does not move
+            vec3 slides = va - vb - closing * way;
+            float s2 = exact_dot(slides, slides), slip = float(min(slip_a, slip_b)) - 1.0;       // the smoother of the two decides
+            float holds = s2 > 1.0e-14 && slip > 0.0 ? slip * 0.007936508 * push * exact_rsq(s2) : 0.0;
+            vec3 gives = push * way + (holds > 1.0 ? 1.0 : holds) * slides;
+            va = va - share * gives;
+            if (!(still_b || (still_a && still_b))) vb = vb + (1.0 - share) * gives;
+        }
+    }
+    if (brick_has_walls(n)) {
+        Planes w = walls_of(n);
+        for (int k = 0; k < w.have; k++) {
+            Wall g = wall_in(w, k);
+            if (slip_a > 0u && !still_a) ground_stops(va, fill, g, near_a, slip_a << 25);
+            if (slip_b > 0u && !still_b) ground_stops(vb, fill, g, near_b, slip_b << 25);
+        }
+    }
+    node[ALONE + q] = ma.w > 0 ? vec4(va, float(one)) : vec4(0.0);
+    if (mb.w > 0) node[n] = vec4(vb, fill);
 }
 #endif
 
@@ -279,7 +435,14 @@ void main() {
 // What the grid says around a place: motion, how it changes, how full it is there, and how warm.
 const float FULLER = 2.0;     // 4 x weight for each cell of depth, one and a half cells deep, over the 3 of a liquid's push
 struct Near { vec3 v; Mat G; float fill, warm, low; vec4 slope; };    // slope: where it gets fuller; w: how full, as measured; low: emptiest node
-Near gather(int cell, vec3 f, Corner c, float full) {
+// Where two solids meet, the one with the higher piece has a motion of its own at this node (PASS 5).
+void alone(int n, inout vec4 v, uint mine, uint now) {
+    uint e = list[2 * CELLS + n];
+    if ((e & ~INDEX) != now) return;
+    vec4 own = node[ALONE + int(e & INDEX)];
+    if (own.w == float(mine)) v = vec4(own.xyz, v.w);
+}
+Near gather(int cell, vec3 f, Corner c, float full, uint mine) {
     ivec3 l = cell_local(cell);
     vec3 wx = weights(f.x), wy = weights(f.y), wz = weights(f.z), oz = vec3(-0.5 - f.z, 0.5 - f.z, 1.5 - f.z), wo = wz * oz;
     vec4 all = vec4(0.0), gx = vec4(0.0), gy = vec4(0.0), gz = vec4(0.0);
@@ -289,6 +452,7 @@ Near gather(int cell, vec3 f, Corner c, float full) {
         ivec3 p = l + ivec3(a, b, 0) - 1;
         int i0 = max(cell_at(c, p), 0), i1 = max(cell_at(c, p + ivec3(0, 0, 1)), 0), i2 = max(cell_at(c, p + ivec3(0, 0, 2)), 0);
         vec4 n0 = node[i0], n1 = node[i1], n2 = node[i2];
+        if (EDGE == 1 && mine != 0u) { uint now = stamp_of(run_, step_); alone(i0, n0, mine, now); alone(i1, n1, mine, now); alone(i2, n2, mine, now); }
         float w = pick(wx, a) * pick(wy, b), x = float(a) - 0.5 - f.x, y = float(b) - 0.5 - f.y;
         vec4 line = w * (wz.x * n0 + wz.y * n1 + wz.z * n2);
         all = all + line; gx = gx + x * line; gy = gy + y * line;
@@ -463,7 +627,7 @@ void main() {
     int i = int(gl_GlobalInvocationID.x);
     if (i >= int(work[W_COUNT])) return;
     uvec4 place = at[i];
-    if ((place.w & (IS_ALIVE | IS_SHARED)) != (EDGE == 1 ? IS_ALIVE | IS_SHARED : IS_ALIVE)) return;
+    if ((place.w & IS_ALIVE) == 0u || ((place.w & (IS_SHARED | IS_PAIR)) != 0u) != (EDGE == 1)) return;
     int level = int(place.w & IS_LEVEL);
     Level here = level_of(level);
     if (step_ % here.every != 0) return;
@@ -475,20 +639,21 @@ void main() {
         return;
     }
     // First everything from the grid, then the particle itself: so the chip has to hold only one of them at a time.
-    const bool shared_ = EDGE == 1;
+    bool shared_ = EDGE == 1 && (place.w & IS_SHARED) != 0u;
+    uint mine = EDGE == 1 && (place.w & IS_PAIR) != 0u ? uint(piece_of(state[value_of(i, 6)].y)) : 0u;
     float a = shared_ ? real(place.z) : 0.0;
     bool up_acts = shared_ && step_ % level_of(level + 1).every == 0;
     int cell = int(place.x);
     ivec3 from = state[value_of(i, 0)].xyz, half_ = ivec3(0);
     vec3 f = part(from);
     Near g, g2;
-    if (a < 1.0) g = gather(cell, f, corner_of(cell >> 9, cell_local(cell)), 1.0 + FULLER * here.weight);
+    if (a < 1.0) g = gather(cell, f, corner_of(cell >> 9, cell_local(cell)), 1.0 + FULLER * here.weight, mine);
     if (shared_) {
         half_ = region_half(region_of(state[value_of(i, 6)].y)) * 268435456;
         if (up_acts) {
             ivec3 p = from + half_;
             vec3 f2 = vec3(float(p.x & 2097151), float(p.y & 2097151), float(p.z & 2097151)) * 0.000000476837158203125;
-            g2 = gather(int(place.y), f2, corner_of(int(place.y) >> 9, cell_local(int(place.y))), 1.0 + FULLER * level_of(level + 1).weight);
+            g2 = gather(int(place.y), f2, corner_of(int(place.y) >> 9, cell_local(int(place.y))), 1.0 + FULLER * level_of(level + 1).weight, mine);
         }
     }
     Bit o = bit_load(i);

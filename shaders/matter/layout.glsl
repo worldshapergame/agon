@@ -37,11 +37,12 @@ layout(std430, binding = AT_MATTER + 1) buffer Entries { uvec4 entry[]; };
 int entry_of(int j, int k) { return (j >> 4) * 80 + k * 16 + (j & 15); }                // also side by side
 // 2: per cell: newest entry; and behind all of these, from CELLS on: number of the used cell. Both carry the number of their step in the upper bits
 layout(std430, binding = AT_MATTER + 2) buffer Lists { uint list[]; };
-const int CELLS = BRICKS * 512;
+const int CELLS = BRICKS * 512;          // and from 2 x CELLS on, per node where two solids meet: number of the motion of the one with the higher piece, in node[] from ALONE on
 // 3: per used cell and node: motion xyz, mass, volume (and heat, its weight in the first step)
 layout(std430, binding = AT_MATTER + 3) buffer Sums { ivec4 sum[]; };
 // 4: per node: motion, share of the cell that is filled. Behind them four temperatures per value
 layout(std430, binding = AT_MATTER + 4) buffer Nodes { vec4 node[]; };
+const int ALONE = BRICKS * 640;
 // 5: per brick BRICK values: a head, then its eight tables of neighbours
 layout(std430, binding = AT_MATTER + 5) buffer Bricks { uvec4 brick[]; };
 // 6: per cell two values: up to three walls and what they are made of
@@ -111,7 +112,14 @@ const int BED = 5;
 const int W_BED_TABLE = W_BEDS + BEDS * BED;            // finds a bed: key + 1, bed + 1, which of the eight finer bricks inside sleep
 const int W_REGION = W_BED_TABLE + BED_TABLE * 3;     // per region: the neighbours that its sleepers need, how many sleepers
 const int W_TOOK = W_REGION + REGIONS * 2;            // mass that brushes took away, per recipe and level: low, high word
-const int W_WORDS = W_TOOK + RESTS * LEVELS * 2;
+// Solids that touch (step.comp, PASS 5). Everything from here on is made new in every tick and is not saved.
+const int PAIRS = 16384;      // nodes in one step at which two of them have a motion of their own
+const int W_PIECE = W_TOOK + RESTS * LEVELS * 2;      // per table of bricks and place in it: the highest piece in there, 4096 - the lowest one; 0: none
+const int W_PAIR = W_PIECE + 2 * TABLE * 2;           // per step: such nodes
+const int W_ARGS_PAIR = W_PAIR + 6;                   // per step: the size of their pass
+const int W_ARGS_BOTH = W_ARGS_PAIR + 18;             // particles near a coarser level or near another solid: step.comp PASS=3 EDGE=1
+const int W_PAIRS = W_ARGS_BOTH + 3;                  // node, higher piece
+const int W_WORDS = W_PAIRS + 2 * PAIRS;
 // Behind both halves: a row of TIE values for each particle of a cloth or a rope (ties.comp): four it is tied to: number + 1, and from bit 16 on over how many it reaches - 1 |
 // how many times its length it may get, the pull at which it tears, recipe, how much of its last pull it begins with | where it is, its slot + 1 (below 0: it rests) | motion, how much it gives way |
 // the same for the other round | how hard each thread pulls | four more it is tied to | how hard these pull | where it was when the tick began, how much the air slows it (0: it is no cloth or rope, only tied to one)
@@ -239,15 +247,20 @@ int cell_in(int h, ivec3 cell) {
 const int HAS_SEA = 8, HAS_STIRS = 16, TO_BED = 32, CALLED = 64, RESTS_ON = 128;
 
 // ---- particles ----------------------------------------------------------------------------------------------------------
-int recipe_of(int kind) { return kind & 0xffff; }
-int region_of(int kind) { return kind >> 16 & 0xffff; }
+// The kind of a particle: recipe (12 bits), region (8 bits, from 16 on), and between and above them the piece it belongs to (12 bits). Two solids with different numbers
+// are two bodies: where they meet, each keeps its own motion. 0: none; it goes along with whatever is beside it.
+int recipe_of(int kind) { return kind & 0xfff; }
+int region_of(int kind) { return kind >> 16 & 0xff; }
+int piece_of(int kind) { return (kind >> 12 & 15) | (kind >> 20 & 0xff0); }
 int kind_of(int recipe, int region) { return region << 16 | recipe; }
+int moved_kind(int kind, int region) { return (kind & 0xff00ffff) | region << 16; }     // the same thing in another region
+int thing_of(int kind) { return kind & 0xff00ffff; }     // recipe and piece
 vec3 part(ivec3 pos) { return vec3(float(pos.x & 1048575), float(pos.y & 1048575), float(pos.z & 1048575)) * P20; }
 
 // flags in at[].w; above them, for a held particle, what it counts in F_WANT (15 bits), and whether it counts as split in F_LESS
 const int COSTS_AT = 11;
 const uint SPLITS_SOON = 1u << 26;
 const uint IS_LEVEL = 31u;    // the level, counted from 0
-const uint IS_ALIVE = 32u, IS_SHARED = 64u, IS_UP = 128u, IS_DOWN = 256u, IS_STILL = 512u, IS_GONE = 1024u;
+const uint IS_ALIVE = 32u, IS_SHARED = 64u, IS_UP = 128u, IS_DOWN = 256u, IS_STILL = 512u, IS_GONE = 1024u, IS_PAIR = 1u << 27;      // IS_PAIR: a piece, with another one near
 
 #endif

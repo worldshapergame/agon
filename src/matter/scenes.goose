@@ -13,7 +13,7 @@ struct Bit {                                   // one particle as decimals in SI
 // A box full of matter at rest. `at` and `count` in half cells of the level: one particle each.
 // Returns how many particles it made. `still`: held in place, as if it were fixed to something.
 let HELD: i32 = 0x80000000 as! i32;
-fn place_box(m: Matter&, level: i32, at: i64[3], count: i32[3], recipe: u32, kelvin: f64, speed: f64[3] = [0.0; 3], still: bool = false) -> i32 {
+fn place_box(m: Matter&, level: i32, at: i64[3], count: i32[3], recipe: u32, kelvin: f64, speed: f64[3] = [0.0; 3], still: bool = false, piece: i32 = 0) -> i32 {       // piece: solids with different ones are two bodies (layout.glsl)
     let r = m.recipes[recipe];
     let mass = half_up(r.rest_density as f64 / 1000.0 * 65536.0);
     let u = 16777216.0 / speed_of(level);
@@ -38,7 +38,7 @@ fn place_box(m: Matter&, level: i32, at: i64[3], count: i32[3], recipe: u32, kel
         let flaw = if r.damage_threshold > 0.0 { (core::rand(m.seed, 0, core::CellPos { x: p[0], y: p[1], z: p[2] }, 0x666c6177) & 2047) as i32 } else { 0 };
         let age: i32 = 22;                     // it may join and split in 8 ticks: until then the processor knows which regions that needs
         m.births.append([x[0], x[1], x[2], ONE,   move[0], move[1], move[2], heat,   0, 0, 0, 0,   0, 0, 0, 0,   0, 0, 0, 0,   ONE, ONE, ONE, 0,
-            mass, slot << 16 | (recipe as i32), flaw | age << 16 | (if still { HELD } else { 0 }), extra]);
+            mass, slot << 16 | (recipe as i32) | piece_bits(piece), flaw | age << 16 | (if still { HELD } else { 0 }), extra]);
     } } }
     if r.stretch_limit > 0.0 { ties_box(m, first, count, tears_at(r, level), longest_of(r)); }
     return count[0] * count[1] * count[2];
@@ -80,8 +80,8 @@ fn look(m: Matter&, out: Bit[>..]&, words: i32[>..]&) {
         let s = i as i64 * WORDS;
         if words[s + 24] <= 0 { continue; }
         let kind = words[s + 25] as! u32;
-        let key = m.areas[kind >> 16].key;
-        var b = Bit { level: key.level, recipe: kind & 0xffff, kelvin: words[s + 7] / 256.0, mass: words[s + 24], slot: i };
+        let key = m.areas[kind >> 16 & 255].key;
+        var b = Bit { level: key.level, recipe: kind & 0xfff, kelvin: words[s + 7] / 256.0, mass: words[s + 24], slot: i };
         let h = cell_of_level(b.level);
         let corner: i64[3] = [key.x, key.y, key.z];
         for a in 0..3 {

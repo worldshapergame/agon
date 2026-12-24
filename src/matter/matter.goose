@@ -92,6 +92,7 @@ root struct Matter {
     looked: f64[>..] = [], rules_were: f64[8] = [0.0; 8], last_share: i32 = 0, last_less: i32 = 0,
     windows: Window[>..] = [], swell: f64 = 0.0 /* m, follows the rule sea_waves slowly */,
     began: i64 = -1 /* the first tick with matter */, steady: bool = false /* ticks come from step: results count four ticks later, never earlier */, needs: Need[>..] = [], came: u8[>..] = [] /* news that came with a saved world */,
+    strokes: Stroke[>..] = [], pieces: i32 = 0 /* what was poured last, and how many solids got a number of their own: brushes.goose */,
     acts: u32[>..] = [], brushes: i32 = 0, poured: i32 = 0,       // brushes of this tick (brushes.goose), and particles they pour
     // sensors of this tick, those whose answers are on their way, answers and events that `late` has not given out yet (feel.goose)
     senses: u32[>..] = [], sense_count: i32 = 0, asked: Asked[>..] = [], felt: Felt[>..] = [], happened: Happened[>..] = [], listens: bool = true /* events */, lights: i32[>..] = [] /* the light sensors that this tick calculates */, lit: Lit[>..] = [], shone: Shone[>..] = [] /* all of them, and what they said last: light.goose */,

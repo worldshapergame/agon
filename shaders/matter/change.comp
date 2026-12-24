@@ -95,13 +95,13 @@ void main() {
 #if PASS == 2
 const float S28 = 268435456.0, P28 = 0.0000000037252902984619140625, S26 = 67108864.0, P26 = 0.00000001490116119384765625;
 void join(int i, uvec4 place) {
-    int recipe = recipe_of(state[value_of(i, 6)].y);
+    int thing = thing_of(state[value_of(i, 6)].y), recipe = recipe_of(thing);
     int cell = cell_in(int(place.x), state[value_of(i, 0)].xyz >> 20), total = 0, charge = 0;
     uint first = list[cell] & INDEX;
     // The smallest slot carries the result. Which one that is decides only where it is stored.
     for (uint j = first; j != INDEX; j = entry[entry_of(int(j), 2)].w) {
         ivec4 g = state[value_of(int(j), 6)];
-        if (recipe_of(g.y) != recipe) continue;
+        if (thing_of(g.y) != thing) continue;
         if (int(j) < i) { at[i].w = IS_GONE; return; }
         total += g.x; charge += state[value_of(int(j), 5)].w;
     }
@@ -111,7 +111,7 @@ void join(int i, uvec4 place) {
     int cracks = 0;
     for (uint j = first; j != INDEX; j = entry[entry_of(int(j), 2)].w) {
         Bit b = bit_load(int(j));
-        if (recipe_of(b.kind) != recipe) continue;
+        if (thing_of(b.kind) != thing) continue;
         float w = float(b.mass) * per;
         f += near((w * S28) * part(b.pos)); v += near((w * S28) * b.v);
         ga += near((w * S26) * b.G.a); gb += near((w * S26) * b.G.b); gc += near((w * S26) * b.G.c);
@@ -130,7 +130,7 @@ void join(int i, uvec4 place) {
     if (rest != 0 && place.z != 0u) { b.mass += 1; rest -= 8; }
     if (rest != 0) atomicAdd(work[account], uint(rest));
     b.pos = (((b.pos >> 20) << 20) + near(vec3(f) * (P28 * 1048576.0)) + region_half(region) * 268435456 + 1) >> 1;
-    b.kind = kind_of(recipe, to);
+    b.kind = moved_kind(b.kind, to);
     b.v = here.to_up * (P28 * vec3(v));
     b.G.a = here.to_up_grad * (P26 * vec3(ga)); b.G.b = here.to_up_grad * (P26 * vec3(gb)); b.G.c = here.to_up_grad * (P26 * vec3(gc));
     b.b.d = P26 * vec3(d); b.b.o = P26 * vec3(o);
@@ -162,7 +162,7 @@ void split(int i, uvec4 place) {
         ivec3 cell = c.pos >> 20, d = ivec3(cell.x < 0 ? -1 : cell.x > 255 ? 1 : 0, cell.y < 0 ? -1 : cell.y > 255 ? 1 : 0, cell.z < 0 ? -1 : cell.z > 255 ? 1 : 0);
         int r = d == ivec3(0) ? fine : region_near(fine, d);
         c.pos -= d * 268435456;
-        c.kind = kind_of(recipe_of(b.kind), max(r, 0));
+        c.kind = moved_kind(b.kind, max(r, 0));
         int h = r < 0 ? -1 : find(brick_key(r, (c.pos >> 23)), side());
         if (h < 0) { atomicOr(work[W_FAULT], FAULT_REGION); h = 0; }
         int slot = k == 0 ? i : n + k - 1;
