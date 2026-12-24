@@ -2,7 +2,7 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 10:10 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
+Last update: 2026-12-24 10:13 UTC. **Landed: 0.0.26 (`6981ac3`).** Next: when WS6, WS3 and WS2 have landed, merge the base, run all tests, land. Still open: a tick on the phone under 16.7 ms. It is at 45.6 on the virtual phone, which draws in software: 2.7 times too long.
 
 ### Where it stands, 2026-12-24, 09:49 to 10:49 UTC (no landing in this turn)
 
@@ -21,6 +21,7 @@ the others from the tap on *Start*. "Driver's store emptied": the software drive
 | **new** | first | was empty | 6.5 | 4.1 | 11.7 | 52.7 | 76 bytes |
 | **new** | second | no | 9.2 | 11.1 | 30.5 | 30.5 | 76 bytes |
 | old (v0.0.27) | first | yes | 4.2 | 2.2 | 7.5 | 47.7 | no file |
+| old (v0.0.27) | second | yes | 3.7 | 2.2 | 7.5 | 48.2 | no file |
 
 **Does a driver hand back its shaders?** Asked directly, without the game, with the game's real shaders (`tools/ws1/cache.sh`, 09:52 to 10:0x UTC). Two runs: the second one gives the driver what the first one got back
 
