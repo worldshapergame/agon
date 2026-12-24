@@ -5,7 +5,7 @@
 - **Branch:** `freebuff/fef96017860ac1528c913175`, on GitHub under the same name. `freebuff git push <branch>` works in this chat, so the old
   `publish.py` is not needed any more
 - **Rules of the owner since 23:30:** commit and push every 20 minutes; after 80 minutes stop and write the report; **do not merge into `freebuff-base`** (0.0.16 was landed before that)
-- **Numbers now** (each from a run between 01:35 and 02:30 on 24 December, on 4 cores, debug build, with base 0.0.18 merged into this branch; *joined copy* is a trial copy of the
+- **Numbers now** (each from a run between 01:35 and 02:45 on 24 December, on 4 cores, debug build, with base 0.0.18 merged into this branch; *joined copy* is a trial copy of the
   game made of everybody's newest branches: 14 real packages)
 
   | Check | Result |
@@ -17,7 +17,7 @@
   | `net/sheets` | passed after the last change, 58 s: also a tap while three other worlds come nearby |
   | Two real windows, joined copy, upright and wide, with the new words | every page, exit code 0 both times; I looked at the pictures |
   | Two real windows, *Go to ana* and *Go to ben*, joined copy | they stand 2 m from each other on the ground and look the same way; the names hang over the heads |
-  | The whole suite, `scripts/test.py` | **not finished:** 87 tests, stopped after 16 for lack of time. Instead every test that my changes can touch, each on its newest state: all 6 of `net`, all 13 of `session`, both of `player`, `world/regions`, `world/saved`, `app/app`, `app/lost`, `app/shell`: passed. `app/desktop` failed once beside other work and passed alone afterwards. **`app/check` failed twice:** it taps 1.5 s after the start, and with 0.0.18 the game then still waits 3 to 5 s for a shader. WS1 has cured that on its branch (`731badf`). Not run: `matter`, `render`, `host`, most of `world` and `gfx` |
+  | The whole suite, `scripts/test.py` | **not finished:** 87 tests, stopped after 16 for lack of time. Instead every test that my changes can touch, each on its newest state: all 6 of `net`, all 13 of `session`, both of `player`, `world/regions`, `world/saved`, `app/app`, `app/lost`, `app/shell`: passed. `app/desktop` failed once beside other work and passed alone afterwards. **`app/check` failed twice:** it taps 1.5 s after the start, and with 0.0.18 the game then still waits 3 to 5 s for a shader. WS1 writes that this is cured on its branch (`731badf`); I did not run it there. Not run: `matter`, `render`, `host`, most of `world` and `gfx` |
   | WS2's test of two whole games with mods (`whole_together_test.py --pictures`, `AGON_SLOW=4`), joined copy, new words | 15 of 15 checks passed at 02:35: Ben is asked, gets the files, compiles them, both see the same counter, a file that Ana changes is in both games after 5.8 s, no tick was another one |
 - **Faults and gaps now** (first the ones that a player meets)
 
@@ -30,7 +30,7 @@
   | 5 | A world that differs comes again as a whole, not only the wrong part | WS8, waits for `matter::write` for single regions (WS4) |
   | 6 | Gravity, air, heat and sea of a saved world do not reach the matter | patch `ws8-when-ws4-lands.patch` is ready, waits for WS4 in the base |
   | 7 | Whoever joins while a piece is being placed waits for its file, 2.7 s for 100 KB on a bad line. The page says so | WS8 |
-  | 8 | **With `LAND = true` nobody sees hills or other players' bodies in the game,** only a flat grey plane under a sky, in my trial copy. Tried twice: with WS6's `dec7fa8`, which still drew a stand-in world, and at 02:32 with their newest `b07a911`, which reads WS3's real land, and WS3's `7a1443c`: the same picture. Checked: the players stand on the ground to 4 mm, 214 to 239 m below zero, the camera is with them. WS6's note says that its own test of the land passes. **The cause is not found.** To try first: the anchor of the camera is still at 0/0/0 there, their test has it at the ground | WS6 with WS3, or whoever switches `LAND` on |
+  | 8 | **With `LAND = true` nobody sees hills or other players' bodies in the game,** only a flat grey plane under a sky, in my trial copy. Tried twice: with WS6's `dec7fa8`, which still drew a stand-in world, and at 02:32 with their newest `b07a911`, which reads WS3's real land, and WS3's `7a1443c`: the same picture. Checked: the players stand on the ground to 4 mm, 214 to 239 m below zero, the camera is with them. WS6's note says that its own test of the land passes. **The cause is not found.** Not the reason: the anchor of the camera far away at 0/0/0; with an anchor beside the player it is the same (02:40). Not measured: whether the pages of the land were ready. This computer has no graphics chip, the picture had about a minute, and it may only have needed longer: to try first, with `world::statistics(w)` in the log of every picture | WS6 with WS3, or whoever switches `LAND` on |
   | 9 | Nobody has tried it on real phones, on Windows or in a real network | the owner, WS1 |
 - **New in this turn (24 December, 01:33 to 02:50)**
   1. **Go to Ana** (plan `ws8-sheets.md` §2b no. 6): from the page of a person, for the host and for guests; two metres beside her, never behind a wall
@@ -41,7 +41,8 @@
   5. **Four faults that only the real land showed.** In Build mode everybody began at the place 0/1.7/0, hundreds of metres inside of the hills, and with *Go to Ana* the camera did not go
      along. Whoever joined began up to 2.1 m inside of a slope. And in some worlds the very first place was a cleft without room for a body. All three are cured (`player::frame`,
      `session::room_near`, `session::ground`). The fourth is no. 8 in the list above
-  6. **The list of worlds stands still while a finger is on the page.** Before, a world that came nearby in that moment moved the rows: the tap was lost, or could have opened another world
+  6. **The list of worlds stands still while a finger is on the page.** Before, a world that came nearby in that moment moved the rows: the tap was lost, or could have opened another world.
+     Control: without this line `net/sheets` fails at exactly that place
   7. **My branch and WS1's newest (`731badf`) fit together** (02:26): only `images/INDEX.md` conflicts, and that file is made by a tool (`python3 tools/screenshot.py --index`). With
      `ws8-for-ws1-rest.patch` and `ws8-names-over-heads.patch` the whole program type-checks. It was not run in this form. These two patches need my branch: `net::to_world` is new
 - **How the pages look** (pictures `images/4744659-…`): clean, readable, in one line, everything in reach of the thumb, upright and wide. Not good yet: the only blue button is always the last one,
