@@ -16,8 +16,10 @@ struct Met { float far; int what; float left; };       // how far along the ray;
 // the sun's disc is there: a strip of sunlight on a hillside was lost. From 30 degrees on nothing far away stands in the sun's way, and this would cost 0.2 ms
 #define T_TRY(which, usual) (which == 6 ? clamp(2.0 * frame.sun.y, 0.5, 1.0) : (usual))
 #include "../world/trace.glsl"
+#include "people.glsl"
 float w_wide = 0.0;                            // of the last thing met: how wide the ray was there
 uint w_inside = 0u;
+bool w_person = false;                         // it is a body of a player
 bool w_dull = false;                           // it is not clear: then the way out of it is asked for without water and glass (where stone, water and glass meet, the water has a corner and the stone has none)
 
 // Recipes are numbers from 1 on, and 0 is air. A ray that leaves a clear thing for the air says that it met that thing, as with the bodies below.
@@ -25,8 +27,13 @@ bool find(vec3 from, vec3 along, float begin, float end, float wide, int inside,
     met = Met(end, NOTHING, 0.0);
     TraceMet m;
     uint in_ = inside == NOTHING ? 0u : uint(inside);
-    if (!(end > begin && trace_find(from, along, begin, end, wide, in_, m))) return false;
-    met = Met(m.far, m.recipe == 0u && in_ != 0u ? inside : int(m.recipe), m.left);
+    bool there = end > begin && trace_find(from, along, begin, end, wide, in_, m);
+    if (there) met = Met(m.far, m.recipe == 0u && in_ != 0u ? inside : int(m.recipe), m.left);
+    float far = there ? met.far + met.left : end;
+    int who;
+    w_person = people_find(from, along, begin, far, who);
+    if (w_person) { met = Met(far, who, 0.0); return true; }
+    if (!there) return false;
     w_wide = wide * m.far;
     w_inside = in_;
     w_dull = m.recipe != 0u && m.clear == 0u;
@@ -46,9 +53,16 @@ bool find_down(vec3 at, vec3 along, float high, float end, float wide, out Met m
     }
     return there;
 }
-float clear_way(vec3 from, vec3 along, float begin, float end, float wide) { return trace_clear_way(from, along, begin, end, wide); }
-float open_from(vec3 from, float round_, vec3 along, float begin, float end, float disc) { return end > begin ? trace_open_from(from, round_, along, begin, end, disc) : 0.0; }
+float clear_way(vec3 from, vec3 along, float begin, float end, float wide) {
+    float far = trace_clear_way(from, along, begin, end, wide), first, last;
+    return people_near(from, along, begin, end, 0.0, wide, first, last) != 0u ? min(far, first) : far;
+}
+float open_from(vec3 from, float round_, vec3 along, float begin, float end, float disc) {
+    float far = end > begin ? trace_open_from(from, round_, along, begin, end, disc) : 0.0, first, last;
+    return people_near(from, along, begin, end, round_, disc, first, last) != 0u ? max(far, last) : far;
+}
 vec3 normal_of(Met met, vec3 p) {
+    if (w_person) return people_normal(p);
     vec3 n = t_normal(p - t_eye, w_wide, w_dull ? 0u : w_inside, w_dull);
     return n == vec3(0.0) ? vec3(0.0, 1.0, 0.0) : n;
 }
@@ -57,7 +71,8 @@ bool looks_clear(int what) { return p_is_clear(uint(max(what, 0))); }
 bool moves(Met met) { return false; }
 // It looks at nothing finer than a pixel is wide there
 float open_to(vec3 from, vec3 along, float begin, float end, float disc, bool through) {
-    return end > begin ? trace_open(from, along, max(begin, frame.eye.w * length(from - frame.eye.xyz)), end, disc, through) : 1.0;
+    float seen = end > begin ? trace_open(from, along, max(begin, frame.eye.w * length(from - frame.eye.xyz)), end, disc, through) : 1.0;
+    return seen * people_open(from, along, begin, end, disc);
 }
 #else
 struct Body { vec4 ball; ivec4 parts; };       // a ball around it, its radius below 0 if it has no end; first part, how many, its look, and 1: waves on its first part, 2: light goes through

@@ -15,6 +15,8 @@ import .spectral;
 import .optics;
 import .sky;
 import .looks;
+import .land;
+import .people;
 import .display;
 import .light;
 import .stand_in;
@@ -69,6 +71,8 @@ root struct Renderer {
     stand_in: StandIn = StandIn { .. }, stand_in_changed: bool = true,
     look_list: Look[>..] = [], looks_changed: bool = true,      // by recipe number; a test without recipes fills it itself
     recipes: matter::MaterialRecipe[>..] = [],                 // what the looks were made of
+    people: People = People { .. },                            // the bodies of the other players (people.goose)
+    grounds: Dressed[>..] = [],                                // the materials of the land, with numbers and looks of their own (land.goose)
 }
 
 fn find_pass(r: const Renderer&, name: const u8[:]) -> i64 {             // by its name, or by its shader: "render/light.comp PASS=1"
@@ -190,6 +194,11 @@ fn look_around(r: Renderer&, dt: f32) {
 }
 
 // What the base game, the mods and the player want of the picture
+// All its shaders are made: `frame` waits for none of them. On the first start of a device that can take a while
+fn warm(r: const Renderer&) -> bool {
+    for &p in r.passes { let done, worked = gfx::is_ready(p.pipeline);  if !done { return false; } }
+    return true;
+}
 fn reload(r: Renderer&, d: const data::Store&) {
     read_light(d, "sky", r.sky);
     read_light(d, "sun", r.sun);
@@ -313,7 +322,8 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
         keeps: [q.still_frames, q.moving_frames, q.bounce_frames, q.caustic_frames], work: [learns, searches, paths, max(q.caustic_moving_frames, 1.0) as! u32],
     }];
     gfx::write_buffer(r.facts, 0, bytes_of(facts));
-    if r.stand_in_changed { let all = [r.stand_in]; gfx::write_buffer(r.bodies, 0, bytes_of(all)); r.stand_in_changed = false; }
+    if !r.shows_stand_in { let all = [r.people]; gfx::write_buffer(r.bodies, 0, bytes_of(all)); }
+    else if r.stand_in_changed { let all = [r.stand_in]; gfx::write_buffer(r.bodies, 0, bytes_of(all)); r.stand_in_changed = false; }
     take_recipes(r, m);
     if r.looks_changed {
         var packed: u16[>..] = [];
@@ -321,6 +331,7 @@ fn frame(r: Renderer&, w: const world::World&, m: const matter::Matter&, c: cons
         let grey = look_matt(float3 { 0.5, 0.5, 0.5 });                                                         // of a recipe nobody told about
         let unknown = packed_look(grey);
         for i in r.look_list.len..MOST_LOOKS + 1 { packed.append(unknown); }
+        for g in r.grounds { let p = packed_look(g.look); for v, i in p { packed[g.number as i64 * p.len + i] = v; } }
         gfx::write_buffer(r.looks, 0, bytes_of(packed));
         r.looks_changed = false;
     }
