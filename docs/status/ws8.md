@@ -30,7 +30,7 @@
   | 5 | A world that differs comes again as a whole, not only the wrong part | WS8, waits for `matter::write` for single regions (WS4) |
   | 6 | Gravity, air, heat and sea of a saved world do not reach the matter | patch `ws8-when-ws4-lands.patch` is ready, waits for WS4 in the base |
   | 7 | Whoever joins while a piece is being placed waits for its file, 2.7 s for 100 KB on a bad line. The page says so | WS8 |
-  | 8 | **With `LAND = true` the picture showed no hills and no other players** in my trial copy, only a flat grey plane: the renderer of that hour still drew a stand-in world. The players stand on the right hills (checked with numbers). WS6 has connected the real one at 02:08 (`b07a911`) | WS6 has done it; being tried in a new trial copy |
+  | 8 | **With `LAND = true` nobody sees hills or other players' bodies in the game,** only a flat grey plane under a sky, in my trial copy. Tried twice: with WS6's `dec7fa8`, which still drew a stand-in world, and at 02:32 with their newest `b07a911`, which reads WS3's real land, and WS3's `7a1443c`: the same picture. Checked: the players stand on the ground to 4 mm, 214 to 239 m below zero, the camera is with them. WS6's note says that its own test of the land passes. **The cause is not found.** To try first: the anchor of the camera is still at 0/0/0 there, their test has it at the ground | WS6 with WS3, or whoever switches `LAND` on |
   | 9 | Nobody has tried it on real phones, on Windows or in a real network | the owner, WS1 |
 - **New in this turn (24 December, 01:33 to 02:50)**
   1. **Go to Ana** (plan `ws8-sheets.md` §2b no. 6): from the page of a person, for the host and for guests; two metres beside her, never behind a wall
