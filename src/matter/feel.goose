@@ -7,7 +7,7 @@
 //   Pressure  mean pressure, pascal; below 0: it is being pulled apart
 //   Near      how near the nearest thing is that is no gas: 65536 at the middle, 0: nothing within reach
 //   Whole     65536 if solid matter lies along the whole line from `at` to `to`, no farther from it than `reach`; else 0. Looks at up to 128 parts of the line
-//   Light     always 0: how bright it is somewhere only the picture knows (WS6)
+//   Light     how bright it is there, 1/256 lux: light.goose. What is nearer than `reach` is not seen
 // `on`: places on moving pieces need WS5's pieces; until then every place counts as one in the world.
 //
 // Events are added up per brick of 8 x 8 x 8 cells, so a splash is one event. Strongest first; at most 256 per tick.
@@ -25,14 +25,13 @@ let EVENTS_OUT: i64 = 256;                     // that are handed on
 let L_SENSES: i32 = L_ACTS + 1 + 4096 * 4;     // in link[]: layout.glsl
 let L_FELT: i32 = L_SENSES + 1 + 2048;
 let L_EVENTS: i32 = L_FELT + 2048;
-let L_WORDS: i32 = L_EVENTS + 1025 + 2048 * 8 + MOST;
 
 struct Asked { tick: i64 = 0, id: u32 = 0, what: i32 = 0, parts: i32 = 0 }             // of a tick whose answers are on their way
 struct Felt { tick: i64 = 0, id: u32 = 0, value: i32 = 0 }                               // an answer that nobody has fetched yet
 struct Happened { tick: i64 = 0, kind: i32 = 0, recipe: u32 = 0, at: core::CellPos = core::CellPos { .. }, value: f32 = 0.0 }
 
 fn senses_take(m: Matter&, tick: i64, all: const Sense[:]) {
-    m.senses.clear();
+    m.senses.clear();  m.lights.clear();
     m.sense_count = least(all.len, SENSES) as! i32;
     m.asked.drop_before(tick - 32);
     if all.len == 0 { return; }
@@ -48,6 +47,7 @@ fn senses_take(m: Matter&, tick: i64, all: const Sense[:]) {
         let parts = most(1.0, least(128.0, long * 2.0)) as! i32;
         let what: i32 = match s.what { Heat => 0, Light => 1, Fill => 2, Pressure => 3, Near => 4, Whole => 5 };
         push_whole(m.senses, what | parts << 8);
+        if what == 1 { m.lights.push(m.senses.len as! i32 / 8 - 1); }
         m.asked.push(Asked { tick: tick, id: s.id, what: what, parts: parts });
     }
     for i in 0..m.sense_count * 8 { m.senses.push(0); }            // the answers begin at 0
@@ -66,11 +66,13 @@ fn senses_run(m: Matter&, push: Push) -> u32 {
     let half = (4 + m.sense_count * 8) as i64;
     gfx::write_buffer(g.links, L_SENSES as u64 * 16, bytes_of(m.senses[..half]));
     gfx::write_buffer(g.links, L_FELT as u64 * 16, bytes_of(m.senses[half..]));
+    if m.lights.len > 0 { lights_send(m, m.now); }
     var p = push;
     p.step = 0;
     gfx::run_indirect(g.feel[4], gfx::flat(p), g.work, W_ARGS * 4);
     p.step = 1;
     if m.rests && m.sleeps { gfx::run(g.feel[4], gfx::flat(p), MOST as! u32 / 64); }
+    if m.lights.len > 0 { lights_run(m, push); }
     return gfx::read_later(g.links, L_FELT as u64 * 16, m.sense_count as u64 * 32);
 }
 fn events_begin(m: Matter&, push: Push) {      // before the steps
@@ -100,6 +102,7 @@ fn senses_read(m: Matter&, tick: i64, bytes: const u8[:]) {        // empty: the
         if a.tick != tick { continue; }
         var value: f64 = 0.0;
         let much = if bytes.len > 0 { word(bytes, i * 8) } else { 0 };
+        if a.what == 1 && bytes.len > 0 { value = least(much as f64 + word(bytes, i * 8 + 1) as f64 * 256.0, 2147483647.0); }
         if a.what == 0 { value = if much > 0 { mean_of(bytes, i * 8) } else { m.rules.air_temperature * 256.0 }; }
         if a.what == 2 || a.what == 4 { value = least(much, 65536.0); }
         if a.what == 3 && much > 0 { value = mean_of(bytes, i * 8) - 1073741824.0; }

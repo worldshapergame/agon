@@ -1,0 +1,129 @@
+#version 450
+// shaders/matter/light.comp (WS4): how bright it is where a sensor sits. src/matter/light.goose. Never taken from the picture: pictures differ
+// between devices (docs/ARCHITECTURE.md §4.5). The sensor looks in 96 directions, 4 x 4 on each side of a cube around it:
+// 0 how far is solid ground in each of them, and is it between the sensor and the sun?     1 is there matter in front of that? The nearest counts
+// 2 how much of each direction does the matter in front cover, and how brightly does it glow?     3 all of it together, in lux
+// Matter: every particle, awake or asleep (step_ 1). Whole-number sums, so no order shows.
+// build: PASS=0,1,2,3
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x = 64) in;
+#include "particle.glsl"
+#include "walls.glsl"
+
+const int WAYS = 96, FAR = 0x3fffffff;
+const uint GROUND = 0x80000000u;
+const float ALL_UP = 3.2536;  // what the cells of the upper half add up to, each times its height: a surface that lies flat under an open sky
+// Per light sensor: number of its sensor, 1: something is before the sun. Per direction: distance of the nearest thing (1/256 cell of level 0) |
+// how much of the direction is covered (1/65536 sr), highest bit: ground | light, lower and upper 16 bits (1/256 lux)
+vec3 way_of(int c) {
+    float u = 0.5 * float(c & 3) - 0.75, v = 0.5 * float(c >> 2 & 3) - 0.75, s = (c >> 4 & 1) == 0 ? 1.0 : -1.0;
+    int side_ = c >> 5;
+    return side_ == 0 ? vec3(s, u, v) : side_ == 1 ? vec3(u, s, v) : vec3(u, v, s);
+}
+int way_to(vec3 d) {
+    vec3 a = abs(d);
+    int side_ = a.x >= a.y && a.x >= a.z ? 0 : a.y >= a.z ? 1 : 2;
+    float m = side_ == 0 ? d.x : side_ == 1 ? d.y : d.z, back = exact_rcp(abs(m));
+    float u = (side_ == 0 ? d.y : d.x) * back, v = (side_ == 2 ? d.y : d.z) * back;
+    int i = int(2.0 * u + 2.0), j = int(2.0 * v + 2.0);
+    return side_ << 5 | (m < 0.0 ? 16 : 0) | (j > 3 ? 3 : j) << 2 | (i > 3 ? 3 : i);
+}
+float room_of(float back) { return 0.25 * back * back * back; }                      // steradians of a direction; back: 1 / length of way_of
+// Whole numbers above 2^24 are not rounded alike everywhere, so the lowest bits are cut off first.
+float real_of(uint x) { return x < 16777216u ? float(x) : 256.0 * float(x >> 8); }
+
+#if PASS == 0
+float ground_before(vec3 p, vec3 d, float t) {          // how far it is to the ground, below 0: none
+    int first = int(rule[R_HEAD + 4].y), count = int(rule[R_HEAD + 4].x);
+    if (count == 0) return -1.0;
+    for (int i = 0; i < 64; i++) {
+        float far_ = ground_at(p + t * d, first, count).d;
+        if (far_ < 0.02) return t;
+        t = t + far_;
+        if (t > 8192.0) return -1.0;
+    }
+    return -1.0;
+}
+void main() {
+    int id = int(gl_GlobalInvocationID.x), k = id / WAYS, c = id - k * WAYS;
+    if (k >= link[L_SKY + 1].y) return;
+    ivec4 a = link[L_SENSES + 1 + link[L_GLOW + k].x * 2];
+    vec3 p = intBitsToFloat(a.xyz), d = way_of(c);
+    float from = intBitsToFloat(a.w) + 0.1, t = ground_before(p, exact_rsq(exact_dot(d, d)) * d, from);
+    link[L_MAP + id] = ivec4(t < 0.0 ? FAR : near(t * 256.0), t < 0.0 ? 0 : int(GROUND), 0, 0);
+    if (c != 0) return;
+    vec4 sun = intBitsToFloat(link[L_SKY]);
+    link[L_GLOW + k].y = sun.w > 0.0 && ground_before(p, sun.xyz, from) >= 0.0 ? 1 : 0;
+}
+#endif
+
+#if PASS == 1 || PASS == 2
+// How brightly a black body of this warmth glows, cd/m2: Planck's law and the eye's curve, as 2^(a polynomial of 1000 K / T). Within 4 % from 750 to 8000 K.
+float glows(float heat) {
+    if (heat < 750.0) return 0.0;
+    float x = 1000.0 * exact_rcp(heat > 8000.0 ? 8000.0 : heat), y = 37.281655 + x * (2.0457416 * x - 37.911862);
+    int k = int(y + 64.0) - 64;
+    float f = y - float(k);
+    return (1.0 + f * (0.6931472 + f * (0.24022651 + f * (0.05550411 + f * (0.00961813 + f * 0.00133336))))) * intBitsToFloat((k + 127) << 23);
+}
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= int(step_ == 0 ? work[W_COUNT] : work[S_TOP])) return;
+    if (step_ == 1) { if (work[W_BED_OF + i] == 0u) return; i += MOST; }
+    if (state[value_of(i, 6)].x <= 0) return;
+    Bit o = bit_load(i);
+    int region = region_of(o.kind), level = region_level(region), recipe = recipe_of(o.kind), look = link[L_LOOKS + (recipe >> 2)][recipe & 3];
+    Law l = law_warm(law_load(level, recipe), o.heat, float(o.mass) * P16);
+    bool gas = l.drag > 0.0, covers = !gas && (look & 65536) == 0;                    // gas and what carries the tag "clear" let light through
+#if PASS == 1
+    if (!covers) return;
+#else
+    float bright = glows(o.heat) * float(look & 65535) * P16 * (gas ? 0.05 : 1.0);    // a flame is thin
+    if (!covers && bright <= 0.0) return;
+#endif
+    float size = level_of(level).cell * 16.0;
+    vec3 p = region_origin(region) + size * (vec3(o.pos) * P20), sun = intBitsToFloat(link[L_SKY].xyz);
+    int count = link[L_SKY + 1].y;
+    for (int k = 0; k < count; k++) {
+        ivec4 a = link[L_SENSES + 1 + link[L_GLOW + k].x * 2];
+        vec3 d = p - intBitsToFloat(a.xyz);
+        float d2 = exact_dot(d, d), r = intBitsToFloat(a.w);
+        if (d2 <= r * r || d2 < 1.0e-6) continue;       // what is nearer than its reach belongs to the sensor itself
+        int j = L_MAP + k * WAYS + way_to(d), far_ = near(256.0 * (d2 < 1.0e10 ? d2 * exact_rsq(d2) : 1.0e5));
+#if PASS == 1
+        atomicMin(link[j].x, far_);
+        float along = exact_dot(d, sun);
+        if (along > 0.0 && d2 - along * along < 0.2 * size * size) atomicOr(link[L_GLOW + k].y, 1);
+#else
+        if (far_ > link[j].x + (covers ? near(384.0 * size) : 0)) continue;           // behind what is in front; its first layers count together
+        float part_ = 0.25 * size * size * exact_rcp(d2);
+        if (part_ > 0.25) part_ = 0.25;
+        if (covers) atomicAdd(link[j].y, near(65536.0 * part_));
+        if (bright <= 0.0) continue;
+        float much = 256.0 * bright * part_;
+        uint e = uint(much > 2.0e9 ? 2.0e9 : much + 0.5);
+        atomicAdd(link[j].z, int(e & 0xffffu)); atomicAdd(link[j].w, int(e >> 16));
+#endif
+    }
+}
+#endif
+
+#if PASS == 3
+void bring(int to, float lux) {                         // two sums: small ones in 1/256 lux, large ones in lux
+    if (lux < 65536.0) atomicAdd(link[to].x, near(256.0 * lux)); else atomicAdd(link[to].y, near(lux > 1.6e7 ? 1.6e7 : lux));
+}
+void main() {
+    int id = int(gl_GlobalInvocationID.x), k = id / WAYS, c = id - k * WAYS;
+    if (k >= link[L_SKY + 1].y) return;
+    ivec4 m = link[L_MAP + id];
+    int to = L_FELT + link[L_GLOW + k].x * 2;
+    vec3 d = way_of(c);
+    float back = exact_rsq(exact_dot(d, d)), room = room_of(back), covered = real_of(uint(m.y) & 0x7fffffffu) * P16;
+    uint low_ = uint(m.z), high_ = uint(m.w) + (low_ >> 16);
+    float light = 256.0 * real_of(high_) + real_of(low_ & 0xffffu) * P8;
+    if (covered > room) { light = light * (room * exact_rcp(covered)); covered = room; }                // several layers, but only one is seen
+    if (d.y > 0.0 && uint(m.y) < GROUND) light = light + intBitsToFloat(link[L_SKY + 1].x) * (room - covered) * (d.y * back) * exact_rcp(ALL_UP);
+    if (light > 0.0) bring(to, light);
+    if (c == 0 && link[L_GLOW + k].y == 0) { float sun = intBitsToFloat(link[L_SKY].w); if (sun > 0.0) bring(to, sun); }
+}
+#endif

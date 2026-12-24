@@ -122,6 +122,8 @@ const int BORN = 32768;       // half of link[]: from here on it holds what was 
 const int L_ACTS = TIES + 16384 * TIE;  // and behind both halves: brushes of this tick (brush.comp),
 const int L_SENSES = L_ACTS + 1 + 4096 * 4;           // sensors, their answers, events, what is added up for these per brick, and how every particle was before the steps (feel.comp)
 const int L_FELT = L_SENSES + 1 + 2048, L_EVENTS = L_FELT + 2048, EVENTS = 1024, L_BUMPS = L_EVENTS + 1 + EVENTS, L_BEFORE = L_BUMPS + BRICKS * 8;
+const int L_SKY = L_BEFORE + MOST, L_GLOW = L_SKY + 2, L_LOOKS = L_GLOW + 1024, L_MAP = L_LOOKS + 1024;      // sun and sky, light sensors, how recipes look, what each sensor sees (light.comp),
+const int L_TOLD = L_MAP + 1024 * 96;                    // and a short copy of every particle for the processor (feel.comp, pass 5)
 
 const uint FAULT_BRICKS = 1u, FAULT_TABLE = 2u, FAULT_USED = 4u, FAULT_POOL = 8u, FAULT_REGION = 16u, FAULT_FULL = 32u,
            FAULT_SUM = 64u;

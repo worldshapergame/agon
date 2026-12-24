@@ -13,6 +13,8 @@ import .sea;
 import .saves;
 import .brushes;
 import .feel;
+import .light;
+import .probe;
 namespace matter;
 
 let no_materialrecipe = MaterialRecipe { .. };
@@ -56,6 +58,8 @@ struct Rules {
     // Heat runs so many times faster than in nature, so that fires and melting happen at playing speed. Everything about heat has
     // this one factor, so things also cool so many times faster: with two different ones no fire would ever go out, or none would start.
     heat_speed: f64 = 60.0,
+    // The sun: seconds from noon to noon (0: it stands still), and the time of day at tick 0 (0 midnight, 0.5 noon). Only light sensors need it: light.goose
+    day_length: f64 = 1200.0, day_start: f64 = 0.35,
     // The endless sea: everything below this height that is not ground (m; far below everything: there is none). Its swell: height from
     // trough to crest and length (m), where it runs to (degrees, from +x to +z). Its warmth (K).
     sea_level: f64 = -1.0e9, sea_waves: f64 = 0.0, sea_wave_length: f64 = 24.0, sea_wave_direction: f64 = 0.0, sea_temperature: f64 = 288.15,
@@ -64,6 +68,8 @@ fn describe(r: const Rules&, field: const u8[:]) -> data::Field {
     if field == "gravity" { return data::Field { unit: data::Unit.MetrePerSecond2, lo: -100.0, hi: 1000.0, group: "World", help: "How hard everything is pulled down" }; }
     if field == "air_temperature" { return data::Field { unit: data::Unit.Kelvin, lo: 1.0, hi: 10000.0, group: "World", help: "Warmth of still air" }; }
     if field == "heat_speed" { return data::Field { lo: 0.0, hi: 1000.0, log_scale: true, group: "World", help: "Fires, melting and cooling are so many times faster than in nature" }; }
+    if field == "day_length" { return data::Field { unit: data::Unit.Second, lo: 0.0, hi: 1.0e9, group: "World", help: "From noon to noon; 0: the sun stands still" }; }
+    if field == "day_start" { return data::Field { lo: 0.0, hi: 1.0, group: "World", help: "Time of day when a world is new: 0 midnight, 0.5 noon" }; }
     if field == "sea_level" { return data::Field { unit: data::Unit.Metre, group: "Sea", help: "Everything below is sea that never drains" }; }
     if field == "sea_waves" { return data::Field { unit: data::Unit.Metre, lo: 0.0, hi: 100.0, group: "Sea", help: "Height of its waves, from trough to crest" }; }
     if field == "sea_wave_length" { return data::Field { unit: data::Unit.Metre, lo: 0.1, hi: 10000.0, log_scale: true, group: "Sea", help: "From one crest to the next" }; }
@@ -88,7 +94,9 @@ root struct Matter {
     began: i64 = -1 /* the first tick with matter */, steady: bool = false /* ticks come from step: results count four ticks later, never earlier */, needs: Need[>..] = [], came: u8[>..] = [] /* news that came with a saved world */,
     acts: u32[>..] = [], brushes: i32 = 0, poured: i32 = 0,       // brushes of this tick (brushes.goose), and particles they pour
     // sensors of this tick, those whose answers are on their way, answers and events that `late` has not given out yet (feel.goose)
-    senses: u32[>..] = [], sense_count: i32 = 0, asked: Asked[>..] = [], felt: Felt[>..] = [], happened: Happened[>..] = [], listens: bool = true /* events */,
+    senses: u32[>..] = [], sense_count: i32 = 0, asked: Asked[>..] = [], felt: Felt[>..] = [], happened: Happened[>..] = [], listens: bool = true /* events */, lights: i32[>..] = [] /* which of the sensors ask for light */,
+    // what probe() looks into, and copies that count only later (probe.goose)
+    tells: bool = true /* false: probe finds nothing; saves the copy */, mirror_tick: i64 = -1, mirror_rows: u32[>..] = [], mirror_heads: i32[>..] = [], mirror_nexts: i32[>..] = [], mirror_keys: core::RegionKey[>..] = [], told: Told[>..] = [], told_later: u32[>..] = [],
     // a save under way (saves.goose): of which tick, how often it was asked for, its first two parts, tickets, answers
     save_open: bool = false, save_tick: i64 = -1, save_asked: i32 = 0, save_head: u8[>..] = [], save_news: u8[>..] = [], save_count: u32 = 0,
     save_state: u32 = 0, save_work: u32 = 0, save_top: u32 = 0, save_state_is: u8[>..] = [], save_work_is: u8[>..] = [], save_top_is: u8[>..] = [], save_rows: u32[>..] = [], save_rows_is: u8[>..] = [],
@@ -160,6 +168,7 @@ fn late(m: Matter&, tick: i64, out: Late&) -> bool {
         if m.loads[of % 16].tick != of && !tick_result(m, of, false, work) { return false; }
         m.awake = m.loads[of % 16].awake;
     } else { senses_read(m, of, ""); }                              // there was no matter: sensors feel the air
+    told_follow(m, of);
     late_give(m, of, out);
     return true;
 }              // [session] what the GPU found out in tick - LATE; false: still on the way
@@ -168,6 +177,7 @@ fn step(m: Matter&, w: const world::World&, tick: i64, acts: const Acts&, senses
     m.limit = most_awake * 6;                  // a particle of the size of a cell of 6 cm acts six times in a tick
     m.steady = true;
     if m.begun { budget_follow(m, tick);  areas_follow(m, tick); }
+    told_follow(m, tick - 5);                  // the same for who never asks for `late`
     brushes_take(m, tick, acts.brushes);
     senses_take(m, tick, senses);
     if m.births.len == 0 && !m.begun { return; }                    // there never was any matter: it costs nothing
@@ -185,4 +195,4 @@ fn hash(m: Matter&, tick: i64) -> u64, bool {                       // of an ear
     return if one.tick == tick { one.hash } else { 0 }, one.tick == tick;
 }
 
-fn probe(m: const Matter&, w: const world::World&, at: core::CellPos) -> Sample { return Sample { .. }; }   // for screen, sound and world code, a few ticks old
+fn probe(m: const Matter&, w: const world::World&, at: core::CellPos) -> Sample { return mirror_probe(m, at); }   // for screen, sound and world code, 4 to 7 ticks old: probe.goose

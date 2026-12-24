@@ -4,7 +4,8 @@
 //   It is added up per brick, so a splash is one event and not a thousand     2 how many of these are there
 // 3 they go into the list for the processor, and the sums are empty again     4 sensors: every particle, awake or asleep (step_ 1), adds what it is
 // All of it whole-number sums: no order shows.
-// build: PASS=0,1,2,3,4
+// 5 a short copy of every particle for the processor: src/matter/probe.goose. step_ 1: those that sleep
+// build: PASS=0,1,2,3,4,5
 #extension GL_GOOGLE_include_directive : require
 layout(local_size_x = 64) in;
 #include "particle.glsl"
@@ -113,6 +114,7 @@ void main() {
             }
             continue;
         }
+        if (what == LIGHT) continue;                    // light.comp
         float d2 = exact_dot(d, d);
         if (d2 > reach * reach) continue;
         if (what == NEAR_) {
@@ -132,5 +134,31 @@ void main() {
         atomicAdd(link[to].y, int(upper & 0xffffu)); atomicAdd(link[to].z, int(upper >> 16));
         atomicAdd(link[to].w, int(lower & 0xffffu)); atomicAdd(link[to + 1].x, int(lower >> 16));
     }
+}
+#endif
+
+#if PASS == 5
+// A row: region (8 bits), cell in it (3 x 8) | recipe (16), solid (1), how much of its cell it fills (15, 1/2048) | warmth (16, 1/256 K), pressure (16, Pa) |
+// motion (3 x 9, 1/1024 m/s), how often all three were halved (5). Large numbers keep their first 11 bits, and how often they were halved.
+int bits_over(int m, int most_) { int e = 0; while ((m >> e) > most_) e++; return e; }
+int briefly(int m) { int e = bits_over(m, 2047); return m >> e | e << 11; }
+void main() {
+    int i = int(gl_GlobalInvocationID.x);
+    if (i >= int(step_ == 0 ? work[W_COUNT] : work[S_TOP])) return;
+    if (step_ == 1) { if (work[W_BED_OF + i] == 0u) return; i += MOST; }
+    if (state[value_of(i, 6)].x <= 0) return;
+    Bit o = bit_load(i);
+    int region = region_of(o.kind), level = region_level(region), recipe = recipe_of(o.kind), n = atomicAdd(link[L_TOLD].x, 1);
+    if (n >= link[L_TOLD].y) return;                    // too many: the processor sees that from the number, and keeps the copy it has
+    float speed = level_of(level).speed, mass = float(o.mass) * P16;
+    Law cold = law_load(level, recipe), l = law_warm(cold, o.heat, mass);
+    ivec3 cell = o.pos >> 20 & 255, v = near(within(speed, 4096.0) * 1024.0 * o.v);
+    int fills = near(mass * l.room * 2048.0), big_ = max(abs(v.x), max(abs(v.y), abs(v.z)));
+    int press = near(within(0.25 * l.press * (125.0 * exact_rcp(cold.room)) * speed * speed * (exact_rcp(o.J) - 1.0), 1.0e9)), a = abs(press), e = bits_over(a, 1023);
+    int warm = near(o.heat * 256.0), h = bits_over(big_, 255);
+    link[L_TOLD + 1 + n] = ivec4(region << 24 | cell.x << 16 | cell.y << 8 | cell.z,
+        recipe | (l.shape > 0.0 ? 65536 : 0) | (fills > 32767 ? 32767 : fills < 1 ? 1 : fills) << 17,
+        briefly(warm) | (a >> e) << 16 | e << 26 | (press < 0 ? int(0x80000000u) : 0),
+        (v.x >> h & 511) | (v.y >> h & 511) << 9 | (v.z >> h & 511) << 18 | h << 27);
 }
 #endif

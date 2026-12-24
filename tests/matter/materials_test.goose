@@ -180,6 +180,7 @@ fn main() {
         let kind: const u8[:] = match o.kind { Solid => "solid", Thin => "thin", Grains => "grains", Liquid => "liquid", Gas => "gas" };
         print("    ", o.name, " (", kind, "): half width ", o.wide * 100.0, " cm (was 10.9), top ", o.top * 100.0, " cm (was 29.7), middle ", o.middle * 100.0, ", cracked ", o.cracked, ", ", o.left, " of ", o.count, " left, mass ", mass[o.id], " + ", air, " of ", o.mass);
         assert(mass[o.id] + air == o.mass && o.left > 0);                                   // to the last unit; what cooled down to air is counted
+        if matter::has_tag(m.recipes[o.id], "metal") { assert(o.cracked == 0); }              // metal rings, it does not crack from 6 cm
         match o.kind {
             Solid => { assert(o.left == o.count && o.wide < 0.14 && o.top > 0.25); },        // still a block
             Thin => { assert(o.left == o.count && o.wide < 0.20); },                         // a pile of sheets: soft, but it holds together

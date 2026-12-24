@@ -62,8 +62,13 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
     // A slope cannot be finer than a particle: what a layer of a quarter cell presses with always counts, or heaps would creep.
     let sticks = r.cohesion + 0.25 * rho * 9.81 * h;
     var yields = 9.0;
+    var easier = 1.0;
     if grains { yields = if sine > 0.0 && shape > 0.0 { 0.81649658092772603 * rub * sticks * sqrt(1.0 - sine * sine) / sine / shear_here } else { 0.0 }; }
-    else if r.yield_stress > 0.0 && shape > 0.0 { yields = least(0.81649658092772603 * r.yield_stress / shear_here, 0.3); }
+    else if r.yield_stress > 0.0 && shape > 0.0 {
+        let nature = 0.81649658092772603 * r.yield_stress / shear_here;
+        yields = least(nature, 0.3);           // more is not stable. So stiff metal bends far too easily here,
+        easier = yields / nature;              // by this much; what bending does to it has to count so much less, or iron would crack where it only rings
+    }
 
     var crack = 9.0;
     var opens = 0.0;
@@ -80,7 +85,7 @@ fn resolve(all: const MaterialRecipe[:], r: const MaterialRecipe&, level: i32, f
         let further = shape_of_stretch(least(2.0 * r.toughness / most(young * share * h, 1.0e-9), 4.0), poisson);
         opens = 1.0 / most(further, 0.02 * crack);
         tire = r.fatigue / crack;
-        if yields < crack { tough = 1.0 / (2.4494897427831781 * r.damage_threshold); }
+        if yields < crack { tough = easier / (2.4494897427831781 * r.damage_threshold); }           // it cracks at the energy that bends it as far as this in nature
     }
     let liquid_flow = least(most(8.0 * r.viscosity * step / (rho * h * h), 0.01), 1.0);
     let solid_flow = least(8.0 * r.plastic_viscosity * step / (rho * h * h), 1.0);
