@@ -1,6 +1,6 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-24, 04:20 UTC. If you read this in `freebuff-base`, WS2 has landed: its own folders, its two patches in files of WS1 (allowed by the owner), and the time limit of the tests.
+Updated: 2026-12-24, 04:45 UTC. **WS2 has landed: base 0.0.23, commit `31e3a28`.** Its own folders, its two patches in files of WS1 (allowed by the owner), and the time limit of the tests.
 
 ## Start here
 
@@ -25,19 +25,17 @@ calls a hook yet**, so every mod with a hook now says "Its graphics code does no
 
 ## How landings go: the order, and one rule
 
-**The rule: land small, land early, one landing at a time.** A landing takes about 35 minutes. When two run side by side, the slower one has to begin again, and each makes the tests
+**The rule: land small, land early, one landing at a time.** A landing takes about 25 minutes (0.0.23: 109 tests in 1,308 s, then the APK; before the change below 103 tests took 1,951 s). When two run side by side, the slower one has to begin again, and each makes the tests
 of the other one slower. So: before you start, ask whether another landing runs; while one runs, nobody lands and nobody measures on the same computer.
 
-**The order now** (what was not in the base at 03:52 UTC, small and needed by others first):
+**The order now.** WS3 (0.0.22) and WS2 (0.0.23) are in. What is still open, counted at 03:52 UTC, small and needed by others first:
 
-1. **WS2** (this one). It changes the build and `src/app`, so everybody else should have it below them.
-2. **WS1**, 8 commits. Touches the same files as WS2 (`src/app`, `src/main`), so it goes right after it. It also brings *Play together* into the game.
-3. **WS8**, 8 commits. `src/session`, `src/net`.
-4. **WS3**, 3 commits. `src/world`.
-5. **WS4**, 43 commits. Matter. Large, and WS6 draws what it makes.
-6. **WS6**, 25 commits. `src/render`, the last one, because it draws the world of WS3 and the matter of WS4.
+1. **WS1**, 8 commits. Touches the same files as WS2 (`src/app`, `src/main`), so it goes first. It also brings *Play together* into the game.
+2. **WS8**, 8 commits. `src/session`, `src/net`.
+3. **WS4**, 43 commits. Matter. Large, and WS6 draws what it makes. Better in two or three parts.
+4. **WS6**, 25 commits. `src/render`, the last one, because it draws the world of WS3 and the matter of WS4.
 
-Tried with `git merge-tree` at 03:53 UTC: WS8 and WS3 fit on WS2 without a conflict; WS4 only touches the same place in `docs/MODDING.md`; WS6 only `images/INDEX.md`, which `land.py` makes
+Tried with `git merge-tree` at 03:53 UTC: WS8 fits on WS2 without a conflict; WS4 only touches the same place in `docs/MODDING.md`; WS6 only `images/INDEX.md`, which `land.py` makes
 anew. **WS1 has conflicts in nine files**, because its branch holds an older copy of WS2's patch. Solve them like this (tried in a copy, not tested there):
 
 - `scripts/build_android.py`, `build_pc.py`, `program.py`, `src/app/app.goose`: the side of WS1.
