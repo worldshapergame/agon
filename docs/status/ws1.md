@@ -29,6 +29,7 @@ eight runs
 - **So of the step from 218.9 to 51.1 ms an hour before, both are true:** the larger part was the new code (which `2ae5518` had already), the rest was the machine
 - **How to read the machine:** *Yardstick*: a fixed calculation on all four processors just before the start, millions of bytes in a second, more is quicker. *Taken by others*: the part of the processors that other machines on the same
   host took during the check. The yardstick does not foretell the tick (4,008 beside a slow one, 2,190 beside the quickest): half a second is too short to stand for a minute and a half. So trust the pairs, not one line
+- **Complete:** the log of the series is still on the machine, all eight runs are in the table, the series ended by itself. The 38.7 ms (best 30.2) that the owner saw is the last run alone; the middle of the four runs of 0.0.26 is 45.6
 - **Why some lines have more seconds:** the check goes on, up to 20 of them, while a tick stays under 40 ms, and stops after the first slower one from the fourth on. No old version got that far
 - **On a real phone nobody knows.** The new way is only offered where a processor draws; a real chip keeps the old ways. The only number of a real phone is 78.9 ms, Xiaomi, the early APK
 
