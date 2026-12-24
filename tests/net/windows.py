@@ -2,7 +2,7 @@
 """Two real games side by side on this computer play together (WS8). Ana and Ben type their names, Ana opens her world, Ben finds it, everything on the page
 Play together is used once, and every step leaves a picture. For looking at, so test.py does not run it by itself: about two minutes.
 
-It needs the program with the page (docs/status/ws8-for-ws1.patch) and with the real data layer of WS2, else it says so.
+It needs the program with the page and with the real data layer of WS2, else it says so.
 
   windows.py                 upright, like a phone; the pictures lie in build/windows/tall
   windows.py --wide          a wide window
@@ -271,8 +271,8 @@ def memory():
 
 
 if __name__ == '__main__':
-    if 'let HAS_NET = true' not in (ROOT / 'src/app/app.goose').read_text() or not (ROOT / 'src/data').is_dir():
-        sys.exit('nothing to look at: the game has no page Play together yet (docs/status/ws8-for-ws1.patch), or no real data layer (WS2)')
+    if 'let HAS_NET = false' in (ROOT / 'src/app/app.goose').read_text() or not (ROOT / 'src/data').is_dir():
+        sys.exit('nothing to look at: the game does not show the page Play together (HAS_NET in src/app/app.goose), or no real data layer (WS2)')
     if not PROGRAM.exists():
         sys.exit('first: python3 scripts/build_pc.py linux')
     OUT.mkdir(parents=True, exist_ok=True)
