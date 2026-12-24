@@ -27,6 +27,7 @@ var second_round = false;                                         // with the la
 var heard: u8[>..] = [];                                          // what agonc said about work_key, with ids of mods
 var unit: u8[>..] = [];           var unit_key: u8[..64] = "";    // what libagonmod got last, and its folder
 var unit_ready = false;           var unit_none = false;          var broken_key: u8[..64] = "";
+var runner_there = false;         var on_its_way = false;         // mod.c asks for units at all (a build without it never does); it has one that does not run yet
 
 // ── the job ─────────────────────────────────────────────────────────────────────────────
 
@@ -238,13 +239,16 @@ fn clean_cache() {                                                // units and s
 
 // C text of a new unit, "-": no mod has code any more, nothing: all is as it should be. mod.c copies the text at once.
 export "mods_unit" fn next_unit() -> const u8[:] {
+    runner_there = true;
     if unit_none { unit_none = false; return "-"; }
     if !unit_ready { return unit[..0]; }
     unit_ready = false;
+    on_its_way = true;
     return unit[..];
 }
 // TinyCC refused the text: a damaged file in the cache. It is made once more, then it is told.
 fn unit_refused(problem: const u8[:]) {
+    on_its_way = false;
     host::log(3, str("the code of the mods cannot run: ", problem));
     host::storage_remove(code_folder(unit_key));
     if broken_key == unit_key {

@@ -47,6 +47,7 @@
     "breaking": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 1000000.0"},
     "loose_falls": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 1000000.0"},
     "goes_on": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 1000000.0"},
+    "copies": {"allOf": [{"$ref": "#/definitions/number"}], "description": "from 0.0 to 1000000.0"},
     "walk_speed": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a speed like \"5 m/s\", from 0.0 to 1000000.0"},
     "run_speed": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a speed like \"5 m/s\", from 0.0 to 1000000.0"},
     "sneak_speed": {"allOf": [{"$ref": "#/definitions/number"}], "description": "a speed like \"5 m/s\", from 0.0 to 1000000.0"},

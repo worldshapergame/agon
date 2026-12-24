@@ -14,9 +14,9 @@ import worlds;
 namespace app;
 
 // Pages that other packages draw. A row for one appears as soon as there is a page behind it.
-let HAS_MODS = false;                                            // mods::frame (WS2)
-let HAS_NET = false;                                             // net::frame (WS8)
-let HAS_DATA = false;                                            // data::choose keeps settings (WS2)
+let HAS_MODS = true;                                             // mods::frame (WS2)
+let HAS_NET = true;                                              // net::frame (WS8)
+let HAS_DATA = true;                                             // data::choose keeps settings (WS2)
 
 root struct App {                                                // private
     page: i32 = 0,                                               // how many were opened so far

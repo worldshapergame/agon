@@ -1,6 +1,6 @@
 # WS2 — Modding & Mod Manager ("Modsmith") — status and handover
 
-Updated: 2026-12-24, 02:30 UTC. If you read this in `freebuff-base`, WS2 has landed on top of 0.0.19: its own folders only, no work of others.
+Updated: 2026-12-24, @TIME@ UTC. If you read this in `freebuff-base`, WS2 has landed: its own folders, its two patches in files of WS1 (allowed by the owner), and the time limit of the tests.
 
 ## Start here
 
@@ -10,32 +10,50 @@ of the host, and may always trust this host), the checker with JSON schemas and 
 **the whole game with real mods** (21 checks), **two whole games playing together with mods** (15 checks), **the whole game with mods as an Android app**
 on a virtual phone (20 checks). Commands and numbers are in the table below.
 
-**New:** shader hooks compile on the device (`mods/shader`, `docs/MODDING.md` §23). One cause of lost taps and one of lost letters are found, both in the stand-in `ui`.
+**New:** shader hooks compile on the device (`mods/shader`, `docs/MODDING.md` §23). Four causes of lost taps are found and repaired.
 
-**The start of the game.** The base 0.0.18 stood still for 8 to 11 seconds after the start on a computer without a graphics chip, so `app/check` and `app/shell` failed there for everyone.
-WS3 repaired it in 0.0.19 (`world::warm`), minutes before WS2 wanted to land a repair of its own. WS2's patch is gone.
+**What a player has of this now.** The base carries the compiler for mods, so code of mods runs in the normal game, on PC and in the APK. The start page has the button *Mods*.
+(Before, the base had `HAS_MODS = false`: no button at all. An earlier report of WS2 said that the page was there and ran no code. That was wrong.)
 
-**What a player has of this now.** The landed game shows the page Mods, installs mods, sorts them and takes their data. **It runs no code of mods before WS1 takes `ws2-for-ws1.patch`**,
-because the build has to carry the compiler (`scripts/`, `native/`, `src/main/` belong to WS1).
+**The page Mods tells the truth about code.** A mod that is on counts as running only when `native/mod/mod.c` said so (`mods_attached`). Otherwise its row and its own page say
+"Its code does not run: …" with the reason, or "Its code is being made ready and does not run yet." When no code can run at all, the top of the page says it too.
+
+## How landings go: the order, and one rule
+
+**The rule: land small, land early, one landing at a time.** A landing takes about 35 minutes. When two run side by side, the slower one has to begin again, and each makes the tests
+of the other one slower. So: before you start, ask whether another landing runs; while one runs, nobody lands and nobody measures on the same computer.
+
+**The order now** (what was not in the base at 03:52 UTC, small and needed by others first):
+
+1. **WS2** (this one). It changes the build and `src/app`, so everybody else should have it below them.
+2. **WS1**, 8 commits. Touches the same files as WS2 (`src/app`, `src/main`), so it goes right after it.
+3. **WS8**, 8 commits. `src/session`, `src/net`.
+4. **WS3**, 3 commits. `src/world`.
+5. **WS4**, 43 commits. Matter. Large, and WS6 draws what it makes.
+6. **WS6**, 25 commits. `src/render`, the last one, because it draws the world of WS3 and the matter of WS4.
+
+@CONFLICTS@
+
+**What changed in `scripts/test.py`, so that a landing does not fail by bad luck:**
+
+- A test is stopped after 300 seconds, not after 120. `world/clear` takes 84 s alone and took more than 120 s beside another test. That stopped a landing at 03:01 UTC. The limit is there
+  for a test that hangs. A test that takes more than 120 s is named at the end of the list, so it does not stay unseen.
+- All tests are compiled first, four at a time. Then they run, two at a time as before. So no compiler takes the processor from a test that measures.
 
 **Next, in this order:**
 
-1. WS1 takes `ws2-for-ws1.patch`. Then `whole_test.py`, `whole_together_test.py` and `whole_phone_test.py` run on the base itself.
-2. Shader hooks: the places where the engine calls them (`ws2-for-ws6.patch` has the sky; the rest is listed in `docs/MODDING.md` §23), the numbers `MAT_…` in the job
+1. Shader hooks: the places where the engine calls them (`ws2-for-ws6.patch` has the sky; the rest is listed in `docs/MODDING.md` §23), the numbers `MAT_…` in the job
    (`src/mods/hooks.goose`), passes of mods.
-3. What stands under "Half done" and "Not built": engine patches, the editor.
+2. What stands under "Half done" and "Not built": engine patches, the editor.
 
-**The patches of WS2 for others.** The three for WS1 fit on the base 0.0.19, one after the other in this order (tried 2026-12-24 02:28 UTC). The one for WS6 fits on WS6's own
-newest work (`dec7fa8`), not on the base. WS3 has taken its patch.
+**The patches of WS2 for others**
 
 | Patch | For | What it does |
 | --- | --- | --- |
-| `ws2-for-ws1.patch` | WS1 | the build with `agonc` and `libagonmod`, starting the compiler on Android, closing the page Mods |
-| `ws2-for-ws1-taps.patch` | WS1 | the stand-in `ui`: a button is known by the title of its panel, not by how many panels came before; a tap on a field does not bring the old text back |
-| `ws2-for-ws1-licences.patch` | WS1 | the page Licences shows TinyCC and glslang, which come with `ws2-for-ws1.patch`. Their licences ask for that text wherever they are given on |
-| `ws2-for-ws6.patch` | WS6 | the renderer calls the hook `sky`, and finds a pass by the name of its shader |
+| `ws2-for-ws1-licences.patch` | WS1 | the page Licences shows TinyCC and glslang. Until then their texts lie in the app as `sdk/licenses/` (from `mods/sdk/licenses/`), because the licences ask for them |
+| `ws2-for-ws6.patch` | WS6 | the renderer calls the hook `sky`, and finds a pass by the name of its shader. Fits on WS6's `dec7fa8`, not on the base |
 
-On this branch alone `whole_test.py`, `whole_together_test.py` and `whole_phone_test.py` say "not tested".
+`whole_phone_test.py` and `whole_phone_together_test.py` say "not tested" when no virtual phone is on. The other tests with the whole game run in `scripts/test.py` now.
 
 **To go on in another chat:** check out `freebuff/6d31ffee3ac72679abf98ae5`. Then:
 
@@ -89,19 +107,23 @@ Do not start several of the Python tests side by side by hand: two of them build
 
 ## Half done
 
-- The game itself does not call the bridge before WS1 builds `native/mod` in (request 1, the patch is ready).
 - In the whole game nobody says yet which place is under the mouse (`build`, WS7, is a stand-in). So a mod cannot follow the pointer there, and the small game
   shows its points but not its button "Begin here". With doubles both work.
 - `src/mods/mods.goose`: everything of the contract is real now.
 - A mistake in a shader hook: the hook of this mod goes out of the picture until it is repaired. Code of mods keeps its last good version, hooks do not yet.
 - World code that calls `note`, `tell` or `sound` too often is not slowed down yet (`MULTIPLAYER.md` §12).
 - "Always trust" covers mods with code, but never mods with graphics or engine code. `docs/MULTIPLAYER.md` §12, 3 says how.
-- Lost taps. Three causes are found, all in the stand-in `ui` (`scripts/standin/ui.goose`), each shown by a small program or a picture:
+- Lost taps. Four causes are found, all where touches are handed out (`src/host/host.goose`) or in the stand-in `ui` (`scripts/standin/ui.goose`). All are repaired in
+  the base now, with a test (`tests/app/taps_test.py`):
     1. A button is known by a number that counts the panels before it. When a panel comes or goes between press and release, the tap is lost. The start page does this itself: a message
-       takes the place of its first small panel (`src/app/pages.goose`, `start_page`). Panels of mods do it when a world arrives. Repaired in `ws2-for-ws1-taps.patch`.
-    2. Letters typed in the same picture as a tap on a field that already has the keyboard are replaced by the old text (1 of 16 searches here). Repaired in the same patch.
-    3. A press in the very first picture of a new page is not taken by it. Not repaired.
-  Whether 1 is what happened on the virtual phone is likely, but nobody has seen it there.
+       takes the place of its first small panel (`src/app/pages.goose`, `start_page`). Panels of mods do it when a world arrives.
+    2. Letters typed in the same picture as a tap on a field that already has the keyboard are replaced by the old text (1 of 16 searches here).
+    3. **Two quick taps in one picture.** `ui` knows one touch per picture. When the first finger goes up and the next one comes down in the same picture, the second press moves the first
+       tap away and is ignored itself: both are lost. Now a new touch after a finished one waits for the next picture (`host::poll`).
+    4. **A press on a page that is just being drawn for the first time.** `ui` asked only the panels of the picture before whether the finger is on a panel. The new page was not among them,
+       so nothing heard the tap, and `app` could even take it for a tap beside the page and close it. A page with a list also had its lower buttons in the wrong place in this one picture.
+  Measured with two quick taps in the real game (Start page, *Worlds*, then *New world* 0 to 100 ms later), 2026-12-24: before the repair 22 of 40 pairs went wrong, in 11 of them both
+  taps were lost; from 100 ms on all were right. After it all 24 of 24 count (03:12 UTC).
 - The pages were seen drawn by WS1's small stand-in for `ui`, in a window of 900 x 700 and on a virtual phone (411 x 914 points). There the search field reaches 6 points
   into the button below it, because the stand-in gives a field with its name 70 points and my rows have 56. The real `ui` (WS7) does not exist yet.
 - Whether a panel of a mod is folded is forgotten when the game ends.
@@ -142,7 +164,7 @@ A real phone (above all: that the game starts `agonc` there), a real Windows PC.
 
 ## Requests to other workstreams
 
-1. **WS1, build:** `git apply docs/status/ws2-for-ws1.patch` does it all: `mod.c` and `AGON_MODS` in `scripts/program.py`, `agonc` and `libagonmod` beside the program
+1. **WS1, build: done in this landing, by WS2.** What it holds: `mod.c` and `AGON_MODS` in `scripts/program.py`, `agonc` and `libagonmod` beside the program
    and in the APK, the rows for the pages in `src/app/app.goose`, and `src/app/pages.goose` asks for its own items only (it read all of `light/`, so each field of the
    renderer counted as a mistake: 30 of them). Checked on Linux with 18 checks. Pin the Goose source, later glslang. Publish
    `agonmod-source-v<version>.zip` (`build.py source <file.zip>`), because TinyCC is LGPL.
