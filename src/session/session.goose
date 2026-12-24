@@ -164,7 +164,7 @@ root struct Session {
     trouble: u8[..160] = "",
 
     // guests of a host, and a guest itself: join.goose
-    guests: Guest[16] = [Guest { .. }; 16], wish_image: bool = false, no_image: i32 = 0, image_comes: bool = false, image: u8[>..] = [], image_trail: Trail = Trail { .. }, image_me: core::PlayerId = core::PlayerId { .. },
+    guests: Guest[16] = [Guest { .. }; 16], wish_image: bool = false, no_image: i32 = 0, image_comes: bool = false, image: u8[>..] = [], images: Image[>..<] = [], image_trail: Trail = Trail { .. }, image_me: core::PlayerId = core::PlayerId { .. },
     arriving: u8[>..] = [], arriving_size: i64 = 0, arriving_tick: i64 = 0, arrived: bool = false, says: u8 = 0,
     host_checks: Check[>..<] = [], compared: i64 = 0, differed: Verdict[>..] = [], again: bool = false, worlds: i64 = 0,     // again: has asked for the state once more; worlds: how many it has got
 
@@ -600,7 +600,7 @@ fn forget(s: Session&) {                                                        
     s.saving = false;  s.raw.clear();  s.pending.clear();  s.saved_ms = -1.0;  s.touched = false;
     s.wish_point.clear();  s.back_to = -1;  s.pieces.clear();  s.contents.clear();
     s.fetched.clear();  s.errands.clear();  s.hinted.clear();  for &f in s.fetches { f = Fetch { .. }; }
-    for &g in s.guests { g = Guest { .. }; }  s.wish_image = false;  s.image_comes = false;  s.image.clear();
+    for &g in s.guests { g = Guest { .. }; }  s.wish_image = false;  s.image_comes = false;  s.image.clear();  s.images.clear();
     s.copy_to.clear();  s.copying = false;  s.copied = 0;
     s.arrived = false;  s.says = 0;  s.again = false;  s.host_checks.clear();  s.compared = 0;  s.differed.clear();  s.worlds = 0;
 }
