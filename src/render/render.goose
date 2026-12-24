@@ -32,7 +32,7 @@ struct FrameFacts {
     keeps: f32[4], work: u32[4],
 }
 
-struct Pass { name: u8[..24] = "", after: u8[..24] = "", pipeline: gfx::Handle = gfx::Handle { .. }, groups: bool = false }     // groups: a mod's own, over the whole picture
+struct Pass { name: u8[..24] = "", shader: u8[..48] = "", after: u8[..24] = "", pipeline: gfx::Handle = gfx::Handle { .. }, groups: bool = false }     // groups: a mod's own, over the whole picture
 
 root struct Renderer {
     frame: i64 = 0,
@@ -71,40 +71,41 @@ root struct Renderer {
     recipes: matter::MaterialRecipe[>..] = [],                 // what the looks were made of
 }
 
-fn find_pass(r: const Renderer&, name: const u8[:]) -> i64 {
-    for p, i in r.passes { if p.name == name { return i; } }
+fn find_pass(r: const Renderer&, name: const u8[:]) -> i64 {             // by its name, or by its shader: "render/light.comp PASS=1"
+    for p, i in r.passes { if p.name == name || p.shader == name { return i; } }
     return -1;
 }
 fn add_own(r: Renderer&, name: const u8[:], pipeline: gfx::Handle) { r.passes.push(Pass { name: name, pipeline: pipeline }); }
 
 // A shader whose rays go into the world, or into the stand-in (shaders/render/world.glsl)
-fn in_world(r: const Renderer&, name: const u8[:]) -> gfx::Handle {
+fn add_own(r: Renderer&, name: const u8[:], shader: const u8[:], push: u32 = 0) { r.passes.push(Pass { name: name, shader: shader, pipeline: gfx::compute(shader, push) }); }
+fn add_ray(r: Renderer&, name: const u8[:], shader: const u8[:]) {
     var whole: u8[..64] = "";
-    format(whole, name, if r.shows_stand_in { " WORLD=0" } else { " WORLD=1" });
-    return gfx::compute(whole);
+    format(whole, shader, if r.shows_stand_in { " WORLD=0" } else { " WORLD=1" });
+    r.passes.push(Pass { name: name, shader: shader, pipeline: gfx::compute(whole) });
 }
 fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
-    add_own(r, "sky 0", gfx::compute("render/sky.comp PASS=0"));
-    add_own(r, "sky 1", gfx::compute("render/sky.comp PASS=1", 4));
-    add_own(r, "sky 2", gfx::compute("render/sky.comp PASS=2"));
-    add_own(r, "start", in_world(r, "render/start.comp PASS=0"));
-    add_own(r, "closer", in_world(r, "render/start.comp PASS=1"));
-    add_own(r, "primary", in_world(r, "render/primary.comp"));
-    add_own(r, "bounce", in_world(r, "render/light.comp PASS=0"));
-    add_own(r, "mirror", in_world(r, "render/light.comp PASS=2"));
-    add_own(r, "learn 0", in_world(r, "render/learn.comp PASS=0"));
-    add_own(r, "learn 1", in_world(r, "render/learn.comp PASS=1"));
-    add_own(r, "filter", gfx::compute("render/filter.comp"));
-    add_own(r, "caustics 0", in_world(r, "render/caustics.comp PASS=0"));
-    add_own(r, "caustics 1", in_world(r, "render/caustics.comp PASS=1"));
-    add_own(r, "caustics 2", in_world(r, "render/caustics.comp PASS=2"));
-    add_own(r, "sun 0", in_world(r, "render/sun.comp PASS=0"));
-    add_own(r, "sun 1", in_world(r, "render/sun.comp PASS=1"));
-    add_own(r, "sun 2", in_world(r, "render/sun.comp PASS=2"));
-    add_own(r, "light", in_world(r, "render/light.comp PASS=1"));
-    add_own(r, "gather", gfx::compute("render/gather.comp"));
-    add_own(r, "meter", gfx::compute("render/tone.comp PASS=1"));
-    add_own(r, "tone", gfx::compute("render/tone.comp PASS=0"));
+    add_own(r, "sky 0", "render/sky.comp PASS=0");
+    add_own(r, "sky 1", "render/sky.comp PASS=1", 4);
+    add_own(r, "sky 2", "render/sky.comp PASS=2");
+    add_ray(r, "start", "render/start.comp PASS=0");
+    add_ray(r, "closer", "render/start.comp PASS=1");
+    add_ray(r, "primary", "render/primary.comp");
+    add_ray(r, "bounce", "render/light.comp PASS=0");
+    add_ray(r, "mirror", "render/light.comp PASS=2");
+    add_ray(r, "learn 0", "render/learn.comp PASS=0");
+    add_ray(r, "learn 1", "render/learn.comp PASS=1");
+    add_own(r, "filter", "render/filter.comp");
+    add_ray(r, "caustics 0", "render/caustics.comp PASS=0");
+    add_ray(r, "caustics 1", "render/caustics.comp PASS=1");
+    add_ray(r, "caustics 2", "render/caustics.comp PASS=2");
+    add_ray(r, "sun 0", "render/sun.comp PASS=0");
+    add_ray(r, "sun 1", "render/sun.comp PASS=1");
+    add_ray(r, "sun 2", "render/sun.comp PASS=2");
+    add_ray(r, "light", "render/light.comp PASS=1");
+    add_own(r, "gather", "render/gather.comp");
+    add_own(r, "meter", "render/tone.comp PASS=1");
+    add_own(r, "tone", "render/tone.comp PASS=0");
     add_own(r, "final", gfx::graphics("render/final.vert", "render/final.frag"));
     r.facts = gfx::buffer(16 * 15 + 32 * 5 + 64);
     r.looks = gfx::buffer(64 * (MOST_LOOKS + 1) as u64);
