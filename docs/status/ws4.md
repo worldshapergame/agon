@@ -2,8 +2,9 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24, 09:19 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
-**The landing as version 0.0.28, on the word of the owner, was still testing when this was written** (09:19): base `d2540573`, both patches, the loose block. Tried three times before: twice `app/check` stopped it (both mended, see WS1 below), once a crash at the end of `world/saved` after 127 green tests (see WS1 below, 2.).
+Updated: 2026-12-24, 09:30 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`.
+**Landed as version 0.0.28, on the word of the owner: `c58c7d9` in `freebuff-base`** (base before: `d2540573`). `138 tests, all passed, 834 s`. `Agon-v0.0.28.apk`, 9,018,192 bytes, sha256 `1fa7fe6bb45d933c06580e9093b7791ff8e6b62748f54db2abff862c0191b552`.
+It took four starts: twice `app/check` stopped it (both mended), once a crash at the end of `world/saved` after 127 green tests (not mended; see WS1 below, 2.).
 **Behind the landing, only on the branch above: what is poured finds the ground of the world, and sand and gravel sink in water.** Next part below. It makes the matter saves number 7.
 
 **For all workstreams, since 0.0.28 (WS4 in the base)**
