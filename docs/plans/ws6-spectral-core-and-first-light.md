@@ -161,7 +161,8 @@ phone), if neighbours read the same memory … if each reads elsewhere (`python3
 | **together** | | | **3.3 … 4.0** | **7.5 … 8.1** |
 
 `PLAN.md` §5 gives the picture 5.8 ms by the count and 8.2 ms with cache misses. A pixel that is written is counted as lying beside its
-neighbours', which it always does (Arm, "The Valhall shader core", Load/store unit). **What is not in the count:** waiting for memory
+neighbours', which it always does (Arm, "The Valhall shader core", Load/store unit). **This is with the sun 38° high. With the sun 8° high it is
+8.5 … 9.2 ms, and 9.1 … 10.0 with far ridges as fine as they have to be:** rays to a low sun run farther. **What is not in the count:** waiting for memory
 outside the chip, and what water or glass costs where it fills much of the picture. Reckoned from single counts, not run as a whole: rays of
 single pixels for what waves mirror 0.25 ms, longer ways of eye rays 0.3 ms, from near by 0.3 ms more for cells. Such a view may
 therefore go a little over 8.2 ms.

@@ -1,6 +1,6 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 00:38 UTC)
+## Handover (read this first; refreshed 2026-12-24, 00:54 UTC)
 
 | Number (all run on 2026-12-23 and 24) | Before this chat's work of the evening | Now |
 | --- | --- | --- |
@@ -12,6 +12,9 @@
 | Light in WS3's landscape beside an exact picture (new), 1.7 m / 60 m | 0.993 / 0.989 at 00:03 | 0.994 / 0.995 |
 | the same, squares of 12 inner pixels: 95 of 100 are off by less than | 4.1 % / 6.4 % at 00:03 | 3.6 % / 3.9 % |
 | the same, the darkest 3 of 100 places: light | 0.948 / 0.926 at 00:03 | 0.971 / 0.994 |
+| **Sun only 8° high**, landscape: rays by count, 1.7 m / 60 m | not measured | 5.2 / 5.5 ms; with its light right 5.8 / 6.4 |
+| the same, all of the picture (limit 8.2) | not measured | **8.5 … 9.2 ms; with its light right 9.1 … 10.0: over the limit** |
+| the same, light beside the exact picture | 0.929 (60 m) | 0.980 / 1.013 with the repair in the door to WS3's world |
 | Render tests | 8 of 8 | 8 of 8 |
 
 - **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`141e64b`, v0.0.17) is merged into it
@@ -37,14 +40,23 @@
     both stayed hidden. Now a plain path tracer goes through WS3's landscape: every path by itself, 8 surfaces deep, no memory, no filter, no
     shared rays (`ws6-tools/land/exact.py`; it needs WS3's branch, so it is not in the repository). The sun's light was right (0.999 of it).
     Light from sky and ground was too little: on a steep slope by 24 %, at the edge of a hollow by 43 %. The cause was a saving of the same
-    evening: bounce rays that begin three times as wide as they are off the surface. Now they begin once as wide: these places get 0.94 to 1.00
+    evening: bounce rays that begin three times as wide as they are off the surface. Now they begin once as wide: these places get 0.95 to 1.00
     of that light, and it costs 0.1 to 0.2 ms. Picture: `images/4744772-20261224-0027-light-landscape-repaired.png`
+  - **With a low sun two more things came out** (`images/4744747-20261224-0052-light-landscape-evening-sun.png`)
+    - A strip of sunlight on a hillside was nearly gone. A ray to the sun looks at the far world in blocks as large as the sun's disc is
+      wide there; that makes a far ridge too high. Looked at twice as fine (`T_TRY` 6 = 0.5 in WS3's `trace.glsl`), the light is 1.013 of the
+      exact, and 95 of 100 squares are less than 9.9 % off instead of 28.8 %. At noon it changes nothing one could see and costs 0.2 ms: then
+      the view from 60 m comes to about 8.3 at most (reckoned: 8.1 and 0.2), just over the limit too.
+      The repair is in the door `ws6-tools/land/world.glsl`; nothing in the repository can hold it before `trace.glsl` is there
+    - Rays to a low sun run much farther. So **8.2 ms are kept with a high sun only**
   - Remembered light was broken in large landscapes: only the first 4,096 of 33,000 waiting patches ever got their look. Repaired
   - **Lines of light under water are sharp** (earlier today): 0.980 of them in the right places in still water, 0.912 in moving water (1 is perfect)
 - **Not in these milliseconds:** waiting for memory outside the chip; a view full of water. That one costs 0.5 to 0.9 ms more, so it may go over 8.2
   (reckoned from single counts, not run). **No phone was measured**
 - **Not there yet from others** (looked at 00:36 on 2026-12-24, v0.0.17): WS2's data layer and WS3's `trace.glsl` are not in `freebuff-base`
 - **Next, in this order**
+  0. The low sun: 9.1 … 10.0 ms have to get under 8.2. Of that 2.4 ms are rays to the sun (`sun.comp PASS=2`, `light.comp PASS=1`, 60 m). First idea: beams of
+     8 × 8 pixels tell only from where on nothing is in the way; let them also tell where *everything* is in the shade of a far ridge
   1. See the picture in the running app and on a phone, with the real milliseconds of every pass (`gfx::times`), as soon as the app shows it
   2. When WS2's data layer is there: the body of `read_light` in `src/render/light.goose` becomes `return data::item(d, "light", name, v);`
   3. When WS3's `trace.glsl` is there: `shaders/render/world.glsl` onto it. A door that works lies in
@@ -104,8 +116,10 @@ Updated: 2026-12-23
 - An eye under water is not handled
 - What is seen through moving waves is only as fine as the inner size
 - Light from waves that moves over a dry wall is too soft: the finished picture still joins 16 frames there
-- From near by the edge of the sunlit floor under water is soft and uneven; the truth has a clean line there
-- The sunlit floor under moving water is 3 % too dark, its red 5 %
+- From near by the edge of the sunlit floor under water is soft and uneven; the truth has a clean line there. Paths are 4 cm apart, and each fades out over that
+- The sunlit floor under moving water is 3 % too dark, its red 5 %. 2 % of that is missing in the direct light, in the bright lines, and only when the water
+  moves (still: 1 %). It is not the cells: seven of their settings changed nothing (`ws6-tools/lost.py`)
+- Landscape: far rocks at the edge of what a pixel can show differ from the exact picture; the darkest corner of a hollow is too bright
 - Shadows of things that nearly touch are too light within a few pixels
 - The evening sky lacks 4 to 9 % of its red and green
 - No sunlight by way of glass or water beyond 256 m
@@ -116,7 +130,7 @@ Updated: 2026-12-23
 - **WS1:** let the app show the picture when the page Check this phone is closed, and its passes' times (`gfx::times`) on the phone.
   Nobody calls `render::resize`; `frame` now looks at `gfx::surface_size()` itself, so nothing is left to do there
 - **WS2:** a reader for one item by its name (`data::item`) in the contract: the items of `light` have different fields
-- **WS3:** `trace.glsl` that finds the next *other* recipe inside clear matter, says what lies at a point, and tells what moves
+- **WS3:** in `trace_open`, `T_TRY(6)` 0.5 instead of 1.0, or another way to keep far ridges from growing: see the low sun above. And `trace.glsl` that finds the next *other* recipe inside clear matter, says what lies at a point, and tells what moves
 - **WS4:** in `MaterialRecipe`: how strongly colours part, thin films, and whether a thing is clear; how a water surface moves
 - **WS8:** where the sun stands: `render::frame` is not told
 
