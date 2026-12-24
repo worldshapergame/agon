@@ -27,6 +27,8 @@ var slots: i32[SLOTS] = [-1; SLOTS];
 var reach = 0.004;
 // What became of the photons' light: sent, landed, gone to the sky, taken on the way
 var told = [0.0; 4];
+// Only what photons bring to the first matt thing seen: caustics by themselves
+var only_photons = false;
 
 // A way to somewhere on the sun's disc, and where on its radius
 fn toward_sun(r: rng&) -> double3, f64 {
@@ -74,6 +76,7 @@ fn fly(r: rng&, start: double3, way: double3, nm: f64, sent: f64, first: i64) {
     var o = start;
     var d = way;
     var power = sent;
+    var within: i32 = -1;             // the clear body the light goes through: things may lie in it, as on the floor of a pool
     for step in 200 {
         let hit, met = shapes::nearest(o, d);
         if step == 0 {
@@ -87,6 +90,11 @@ fn fly(r: rng&, start: double3, way: double3, nm: f64, sent: f64, first: i64) {
         let n = if hit.inside { -out } else { out };
         let cosine = clamp(-dot(d, n), 0.0, 1.0);
         o = p;
+        if within >= 0 {
+            let left = power * exp(-matter::row(matter::matters[shapes::bodies[within].matter].first + 1, nm) * hit.t);
+            told[3] += power - left;
+            power = left;
+        }
         if lands(m) {
             keep(p, hit.part, power, nm, d);
             told[1] += power;
@@ -96,12 +104,11 @@ fn fly(r: rng&, start: double3, way: double3, nm: f64, sent: f64, first: i64) {
         let index = matter::row(m.first, nm);
         let second = matter::row(m.first + 1, nm);
         if m.kind == matter::CLEAR {
-            if hit.inside { power *= exp(-second * hit.t); }
             let from = if hit.inside { index } else { 1.0 };
             let into = if hit.inside { 1.0 } else { index };
             let back, other = matter::boundary(cosine, from, into);
             if rand_flt(r) < back { d = normalize(d + n * (2.0 * cosine)); }
-            else { d = normalize(d * (from / into) + n * (from / into * cosine - other)); }
+            else { d = normalize(d * (from / into) + n * (from / into * cosine - other)); within = if hit.inside { -1 } else { hit.body }; }
         } else {
             power *= matter::metal_back(cosine, index, second);
             d = normalize(d + n * (2.0 * cosine));
@@ -193,10 +200,12 @@ fn follow(r: rng&, start: double3, way: double3, nm: Four) -> Four {
     var many = 4;                     // how many of the four still go the same way
     var o = start;
     var d = way;
+    var within: i32 = -1;             // the clear body it goes through
     var sees_sun = true;              // not after a surface where light lands: the sun's light on those is counted there
     for step in 400 {
         let hit, met = shapes::nearest(o, d);
         if !met {
+            if only_photons { break; }
             for i in many {
                 sum[i] += share[i] * air::sky(d, nm[i]);
                 if sees_sun { sum[i] += share[i] * air::disc(d, nm[i]); }
@@ -209,11 +218,11 @@ fn follow(r: rng&, start: double3, way: double3, nm: Four) -> Four {
         let n = if hit.inside { -out } else { out };
         let cosine = clamp(-dot(d, n), 0.0, 1.0);
         o = p;
+        if within >= 0 { for i in many { share[i] *= exp(-matter::row(matter::matters[shapes::bodies[within].matter].first + 1, nm[i]) * hit.t); } }
         if m.kind == matter::CLEAR {
             var back: Four = [0.0; 4];
             var chance = 0.0;
             for i in many {
-                if hit.inside { share[i] *= exp(-matter::row(m.first + 1, nm[i]) * hit.t); }
                 let index = matter::row(m.first, nm[i]);
                 let from = if hit.inside { index } else { 1.0 };
                 let into = if hit.inside { 1.0 } else { index };
@@ -232,6 +241,7 @@ fn follow(r: rng&, start: double3, way: double3, nm: Four) -> Four {
                 let sent, other = matter::boundary(cosine, from, into);
                 share[0] *= (1.0 - sent) / (1.0 - chance) * many;
                 many = 1;
+                within = if hit.inside { -1 } else { hit.body };
                 d = normalize(d * (from / into) + n * (from / into * cosine - other));
             }
         } else if m.kind == matter::METAL && m.rough < matter::SMOOTH {
@@ -242,15 +252,21 @@ fn follow(r: rng&, start: double3, way: double3, nm: Four) -> Four {
             if air::even < 0.0 {
                 let s, part = toward_sun(r);
                 let c = dot(n, s);
-                if c > 0.0 && !shapes::blocked(p, s) {
+                if c > 0.0 && !only_photons && !shapes::blocked(p, s) {
                     let a, b = ways::across(n);
                     for i in many {
                         let on = if matt { matter::row(m.first, nm[i]) / PI } else { lobe(in_axes(-d, a, b, n), in_axes(s, a, b, n), m, nm[i]) };
                         sum[i] += share[i] * c * on * air::at(air::sun_here, nm[i]) * air::edge(part, nm[i]);
                     }
                 }
+                // Light from the eye's side goes in and out of a clear body, and what each way does to its brightness cancels. That
+                // of photons only comes out: for what lies in a clear body, one part in the square of its index reaches the air.
                 let landed = gather(p, hit.part, nm, many, m, n, d);
-                for i in many { sum[i] += share[i] * landed[i]; }
+                for i in many {
+                    let index = if within >= 0 { matter::row(matter::matters[shapes::bodies[within].matter].first, nm[i]) } else { 1.0 };
+                    sum[i] += share[i] * landed[i] / (index * index);
+                }
+                if only_photons { break; }
             }
             if matt {
                 for i in many { share[i] *= matter::row(m.first, nm[i]); }

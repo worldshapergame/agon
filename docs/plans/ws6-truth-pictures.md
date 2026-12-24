@@ -22,7 +22,9 @@ It is a test. It is never part of the game or the APK.
 | Glass, water | Refraction by the measured index at each wavelength, Fresnel's equations unpolarized, light taken along the way inside. |
 | Metals | Fresnel with the measured n and k, polished or rough (GGX with its visible normals). |
 | Matt surfaces | Lambert, with a measured spectrum, or a smooth one that has the wanted colour (Jakob and Hanika 2019). |
-| Caustics | Light is followed from the sun through every clear or mirroring body, and gathered where it lands on something matt or on rough metal, within a few millimetres. |
+| Caustics | Light is followed from the sun through every clear or mirroring body, and gathered where it lands on something matt or on rough metal, within a few millimetres. `only` leaves out all other light. |
+| Water with waves | The same waves as `shaders/render/world.glsl`, at any moment. What lies in water looks darker by the square of its index, as light spreads out where it leaves. |
+| Scenes | Three of its own, or a file as the game reads it (`tests/render/golden/*.scene`). |
 | Shapes | Bodies that are the common part of balls, half spaces and cylinders: balls, boxes, prisms, lenses, cut gems. Exact hits, no steps. |
 
 ## 3. Interface
@@ -36,7 +38,7 @@ it works out are kept, in `tables.goose`.
 
 ## 4. How it is verified
 
-`truth check`, 40 seconds, against numbers that are known without this renderer:
+`truth check`, 40 to 100 seconds (100 on two cores), against numbers that are known without this renderer:
 
 | Check | Must be |
 | --- | --- |
@@ -49,10 +51,16 @@ it works out are kept, in `tables.goose`.
 | Prism of N-BK7, 60 degrees | turns 486, 588 and 656 nm by what the law of refraction says, to 0.002 degrees |
 | Ball lens | focuses where n R / (2 (n - 1)) says, to 0.3 mm |
 | Shadow edge | begins, is half and ends where the sun's disc says |
+| Water with waves | no ray gets past them; what lands below is what Fresnel's equations let in, to 0.1 % |
+| A floor under water, suns everywhere | looks as under an even sky, to 3 %: light is dimmed rightly on its way out |
 | Light through a pane | what lands is what went in, less what Fresnel's equations send back, to 1 % |
 
 The first check was written because of a fault: sunlight thrown by rough metal was counted twice on the ground beside it
 (4 % too bright), and sunlight that came to rough metal by a mirror never. It failed before the repair and passes since.
+
+**Two truths of other random numbers show the grain.** It looks like contrast: until 2026-12-23 the lines of light in the pool were aimed at
+0.372, and clean ones have 0.55 at a phone's size. The random numbers had a fault too (every worker drew the same light, only
+shifted), which made grain look real. `tests/render/study/pool.py a.pfm,b.pfm frame.pfm` counts only what both truths have.
 
 Then by eye: the picture has to look like a photograph of such a thing.
 
