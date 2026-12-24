@@ -1,6 +1,6 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 01:49 UTC)
+## Handover (read this first; refreshed 2026-12-24, 01:53 UTC)
 
 | Number (all run on 2026-12-23 and 24) | Before this chat's work of the evening | Now |
 | --- | --- | --- |
@@ -17,7 +17,7 @@
 | the same, light beside the exact picture | 0.929 (60 m) | 0.980 / 1.013 with the repair in the door to WS3's world |
 | Render tests | 8 of 8 | 8 of 8 |
 
-- **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`141e64b`, v0.0.17) is merged into it
+- **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`7b5dc58`, v0.0.18, with WS3's world) is merged into it; all 8 render tests pass on that
 - **Landed:** everything up to 17:17. **Not landed:** what came after `cdebc75`: sharp caustics, cheap rays, water
 - **Done in this chat, and checked**
   - **Rays cost 4.2 and 4.4 ms instead of 8.0 and 7.7** (two views, 1.7 m and 60 m above the ground). For the first time these are real rays: this
@@ -53,8 +53,8 @@
   - **Lines of light under water are sharp** (earlier today): 0.980 of them in the right places in still water, 0.912 in moving water (1 is perfect)
 - **Not in these milliseconds:** waiting for memory outside the chip; a view full of water. That one costs 0.5 to 0.9 ms more, so it may go over 8.2
   (reckoned from single counts, not run). **No phone was measured**
-- **From others** (looked at 01:48): `freebuff-base` is at v0.0.18 now and has WS3's world with `trace.glsl`. It is not merged here yet: that comes next.
-  WS2's data layer (`src/data`) is not in it, nor is `matter::sun_way` (WS4)
+- **From others** (looked at 01:48): WS3's `trace.glsl` is in. WS2's data layer (`src/data`) is not. `matter::sun_way` is only on WS4's own branch
+  (`c1ef8826…`, `src/matter/light.goose`), and `Matter` in the base has no rules of the day yet, which it needs
 - **Next, in this order**
   0. The low sun: 9.1 … 10.0 ms have to get under 8.2. Of that 2.4 ms are rays to the sun (`sun.comp PASS=2`, `light.comp PASS=1`, 60 m). First idea: beams of
      8 × 8 pixels tell only from where on nothing is in the way; let them also tell where *everything* is in the shade of a far ridge
