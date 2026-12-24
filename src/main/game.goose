@@ -79,7 +79,7 @@ export fn agon_frame_end() {
     if check::is_open() { check::frame(dt); gfx::frame_end(); hear(true); return; }
     ui::camera(u, view); player::draw(p, s, view, u);
     // Nothing of the land is calculated while nobody sees it, and the pages of `app` never wait for its shaders: a tap in that time was lost.
-    if LAND && world::warm() { session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); picture = render::frame(r, w, m, c, view, dt); }
+    if LAND && world::warm() { session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people(); picture = render::frame(r, w, m, c, view, dt); }
     else { check::behind(dt, app::room(g)); }
     ui::draw(u); gfx::frame_end();
     hear(false); lists.signals.clear();
@@ -92,6 +92,16 @@ export fn agon_close() { net::leave(n, s); if app::in_world(g) { session::save(s
 fn reload_all() {
     matter::reload(m, d); logic::reload(c, d); world::reload(w, d); session::reload(s, d); player::reload(p, d);
     ui::reload(u, d); build::reload(b, d); if LAND { render::reload(r, d); render::dress(r, w, m, d); } audio::reload(a, d); app::reload(g, d);
+}
+fn show_people() {                                            // the bodies of the others, until they are pieces of the world
+    r.people.many[0] = 0;
+    let high = session::rule(s, "height") as f32;
+    for &x in session::people(s) {
+        if x.who.slot == s.me.slot || x.who.slot > 15 { continue; }
+        let walks = x.stance == player::WALKS || x.stance == player::RUNS;                 // two steps for every 2.8 metres of the way
+        let step = if walks { sin(((x.at.cell.x + x.at.cell.z) % 45) as f32 / 45.0 * 6.2831853) } else { 0.0 };
+        render::add_person(r.people, core::metres(x.at, view.anchor), x.look[0] as f32 / 65536.0 * 6.2831853, if high > 0.0 { high } else { 1.8 }, step, x.who.slot);
+    }
 }
 fn hear(alone: bool) {                                        // alone: the page Check this phone, behind which the world stands still
     a.volume, a.effects = app::volume(g);
