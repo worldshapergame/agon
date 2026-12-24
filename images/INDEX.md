@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744101-20261224-1138-android11-slow-driver-world-5-before-and-after.png`](4744101-20261224-1138-android11-slow-driver-world-5-before-and-after.png): Virtual Android 11 with one processor core, a pretended driver that gives up after 2.0 s, world 5, first start. Left: WS6 6b2cfc9 (v0.0.29), the driver gave up while the land was made. Right: the new first look of WS3, the picture stayed.
 - [`4744152-20261224-1047-render-weak-virtual-phone-left-while-loading.png`](4744152-20261224-1047-render-weak-virtual-phone-left-while-loading.png): Virtual phone: the land loads; the home button, and Android ends the app; the next start draws the whole light again (before: the low light in every later start). Right: after two real crashes in a row, the simplest picture and the card that offers the log
 - [`4744160-20261224-1039-android11-slow-driver-one-piece-and-small-pieces.png`](4744160-20261224-1039-android11-slow-driver-one-piece-and-small-pieces.png): Virtual Android 11 with one processor core, a pretended driver that gives up after 2.0 s, world 6. Left: land and light of the first picture in one piece, the driver gave up. Right: all in small pieces, the picture stayed.
 - [`4744163-20261224-1036-render-weak-virtual-phone-send-the-log.png`](4744163-20261224-1036-render-weak-virtual-phone-send-the-log.png): Virtual phone, TEST app (ab4d694): the card Send the log was tapped, Android's share page offers agon-report.txt

@@ -2,11 +2,11 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24 11:38 UTC. The owner said: **do not land** until they give the word. WS6 has landed (**v0.0.29, `dc95afe`**), so WS3 is next.
+Updated: 2026-12-24 11:49 UTC. The owner said: **do not land** until they give the word. WS6 has landed (**v0.0.29, `dc95afe`**), so WS3 is next.
 
 **State: ready to land on the word.** The base v0.0.29 is merged in (`2dc6f3f`). Conflicts were only `images/INDEX.md` (made again) and `src/world/pages.goose` (the file of this branch stays: it has all of WS6's plus the cure below). Against the base this branch changes only the folders of WS3.
 **Both repairs that were asked for are in the base already:** the save repair (`07182ec`; its three files are the same there) and the source of TinyCC (`2967726`). Nothing had to be picked.
-**Tests on this state:** all world tests are running now (11:37); 8 of 8 land tests passed on a test copy with nearly this code before.
+**Tests on this state:** 39 of 39 world tests passed (11:37 to 11:48, 640 s). The tests of the other packages did not run; a landing runs them all. The APK of this branch itself was not built yet: the phone numbers come from a test copy with the same code and switches.
 **The search app for the real phone** has left the branch; it can still be had at the link in "One APK that searches by itself".
 
 **Read first: v0.0.29 can still lose the chip while it makes the land.** On the slow virtual phone world 5 loses it at a limit of 2.0 s, in both starts: empty pieces fool the guess, and 48 pieces go as one. This branch has the cure, and the first real picture comes sooner than ever before in small pieces: "The newest version of WS6 in four worlds" below. **So this landing is worth having before the next test app for the real phone.**
@@ -214,6 +214,10 @@ In the first pictures of try 0 the pass `learn 1` takes seconds on the virtual p
 - **They can be shorter.** Nothing about the work needs such a piece; only the grouping was wrong (below). With the new first look no piece is over 1 s in any of the four worlds: 0.66 s at most, and that one is a pass of the light (`primary`).
 - The picture of WS6's version came after 35.1 s (world 6) and 37.0 s (world 7) in the second round.
 
+World 5, the same limit: left v0.0.29 after the driver gave up, right this branch:
+
+![Left: v0.0.29 lost the chip. Right: the new first look stayed](../../images/4744101-20261224-1138-android11-slow-driver-world-5-before-and-after.png)
+
 **What was wrong** (`keep_pace`, new in WS6 since `ab4d694`): short pieces go to the chip together, and how many was guessed from the time of the last ones. At the end of a round nothing is left to make, those pieces take 0 ms, and the number went 1, 4, 16, 64. Then 48 pieces went as **one**, and in the middle of them the next round began with full work.
 
 **What is new** (only in WS3's folders: `src/world/pages.goose`, `shaders/world/plan.comp`, `ask.comp`, `pages.glsl`):
@@ -252,7 +256,7 @@ To begin before the shaders of the light are ready made it slower (8.2 s of wait
 **What is the longest now:** `primary`, one single pass of the light (`src/render/render.goose`): 0.4 to 0.7 s. To make it shorter it has to be drawn in strips (lines for WS6 below).
 **The tick** while the pieces run is 6 to 8 a second, about as with v0.0.29 (6 to 12), and less than with one piece (19 to 22, but that one loses the chip). One core does the work of the game and of the chip here; a real phone has a chip of its own. Not cured.
 
-**Checked:** being run now.
+**Checked:** all 39 of 39 world tests passed on this very state (11:37 to 11:48, 640 s), among them the new `world/leisure`, which makes the first look as the game does: small hand-overs, never more work in one than allowed, it ends, and the land looks as if all had been made at once. The tests of the other packages did not run; a landing runs them all. The app with these numbers was a test copy with switches; the APK of this branch itself was not built yet.
 **Not checked:** no real phone. The screen held sideways was not measured. Whoever turns quickly in the first moment sees coarser land at the edges until it is made, as with every quick turn; that was not looked at in the game.
 
 ### The same crash on the virtual phone, and what keeps it away (2026-12-24, from 10:03)
