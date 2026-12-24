@@ -1,7 +1,8 @@
-
---- was/shaders/matter/bricks.comp
-+++ new/shaders/matter/bricks.comp
-@@ -147,7 +147,7 @@
+diff --git a/shaders/matter/bricks.comp b/shaders/matter/bricks.comp
+index af766f3e..4056a14e 100644
+--- a/shaders/matter/bricks.comp
++++ b/shaders/matter/bricks.comp
+@@ -147,7 +147,7 @@ void need(int region, ivec3 pos, bool finer) {
  // counted, so that the sea can fill what is missing there, and knows how much too much there is (sea.comp). Near the edge matter has the size of the window's cells.
  // Answers true when the sea took it. size: the wanted size, in cells of level 0. rests: it does not move, so nothing takes it
  bool sea_took(ivec3 pos, ivec4 g, int region, int level, float cell, bool rests, inout float size) {
@@ -10,7 +11,7 @@
      int n = windows(), recipe = recipe_of(g.y), taker = -1;
      bool inside = false;
      for (int k = 0; k < n; k++) {
-@@ -189,7 +189,7 @@
+@@ -189,7 +189,7 @@ float larger(vec3 v) { v = abs(v); return v.x > v.y ? (v.x > v.z ? v.x : v.z) :
  vec3 speed_tied(int s, ivec4 g, Level here) {
      int region = region_of(g.y);
      ivec3 was = link[TIES + tie_of(g.w) * TIE + TIE_WAS].xyz, now = state[s].xyz + (ivec3(region_key(region, 0).x, region_key(region, 1).x, region_key(region, 2).x) << 28);
@@ -19,7 +20,7 @@
  }
  bool moves(int s, ivec4 g, int level, Level here) {
      float most = MOVES_ALONE * STEP_TIME * float(here.every);                       // cells per step
-@@ -231,7 +231,7 @@
+@@ -231,7 +231,7 @@ void main() {
      if (!rests && age < AGE_MOST) g.z += 65536;         // who rests does not get older: nobody would count it while it sleeps
      state[s + 96] = g;
      Level here = level_of(level);
@@ -28,7 +29,7 @@
      if ((flag_ & HAS_SEA) != 0 && sea_took(pos, g, region, level, size, rests, wish)) { state[s + 96].x = 0; return; }
      float ratio = wish * exact_rcp(size);
      float reach = fastest_of(state[s + 16].xyz) * float(STEPS / here.every) + 2.5, a = (ratio - 1.875) * 8.0;
-@@ -303,7 +303,7 @@
+@@ -303,7 +303,7 @@ void main() {
      }
      int q = W_STIR + int(head.z) * 4, count = int(work[q + 3]);
      if (count > 0) {
@@ -37,7 +38,7 @@
          float most = MOVES_TOGETHER * STEP_TIME * float(level_of(region_level(region)).every) * float(count) * ((m & TIED_HERE) != 0u ? MOVES_TIED : 1.0);
          if (exact_dot(all_, all_) > most * most) atomicOr(work[table_at(side(), int(head.z)) + 2], MOVES_HERE);
          for (int a = 0; a < 4; a++) work[q + a] = 0u;
-@@ -397,9 +397,12 @@
+@@ -397,9 +397,12 @@ void main() {
      int i = int(gl_WorkGroupID.x), t = int(gl_LocalInvocationIndex);
      if (i >= BRICKS) return;
      int old = int(work[W_LIVES + (1 - side()) * BRICKS + i]);
@@ -53,10 +54,11 @@
      }
      if (i >= int(work[W_LIVE + side()])) return;
      int slot = int(work[W_LIVES + side() * BRICKS + i]);
-
---- was/shaders/matter/brush.comp
-+++ new/shaders/matter/brush.comp
-@@ -27,7 +27,7 @@
+diff --git a/shaders/matter/brush.comp b/shaders/matter/brush.comp
+index 70174c02..95a17aa5 100644
+--- a/shaders/matter/brush.comp
++++ b/shaders/matter/brush.comp
+@@ -27,7 +27,7 @@ void main() {
      if (poured) { sum[cell_of(i)].x = 0; first = o.charge; o.charge = 0; }              // whatever comes in the list after its own brush
      Level here = level_of(level);
      float size = here.cell * 16.0;
@@ -65,7 +67,7 @@
      bool other = poured;
      for (int k = first; k < head.x; k++) {
          ivec4 a = link[L_ACTS + 1 + k * 4], b = link[L_ACTS + 2 + k * 4], c = link[L_ACTS + 3 + k * 4], d = link[L_ACTS + 4 + k * 4];
-@@ -66,7 +66,7 @@
+@@ -66,7 +66,7 @@ void main() {
              o.heat = fairly(l, w, warmed(l, w, o.heat, float(b.w) * P8), float(dice & 0xffffu) * P16);
              if (o.heat < 1.0) o.heat = 1.0;
          }
@@ -74,7 +76,7 @@
          if (b.x >= PUSH && !held(o.wear)) {             // strongest in the middle, nothing at the rim
              float back = intBitsToFloat(d.z), much = (1.0 - d2 * back * back) * exact_rcp(here.speed);
              vec3 by = b.x == PUSH ? intBitsToFloat(c.xyz) : (intBitsToFloat(c.x) * back) * to;
-@@ -87,7 +87,7 @@
+@@ -87,7 +87,7 @@ void main() {
      int region = region_of(state[value_of(i, 6)].y);
      float size = level_of(region_level(region)).cell * 16.0;
      uvec4 shapes = rule[R_HEAD + 4];
@@ -83,10 +85,11 @@
      state[value_of(i, 6)].x = 0;
      at[i].w = IS_GONE;
  #endif
-
---- was/shaders/matter/change.comp
-+++ new/shaders/matter/change.comp
-@@ -105,7 +105,7 @@
+diff --git a/shaders/matter/change.comp b/shaders/matter/change.comp
+index d8ec6632..98b16d65 100644
+--- a/shaders/matter/change.comp
++++ b/shaders/matter/change.comp
+@@ -105,7 +105,7 @@ void join(int i, uvec4 place) {
          if (int(j) < i) { at[i].w = IS_GONE; return; }
          total += g.x; charge += state[value_of(int(j), 5)].w;
      }
@@ -95,7 +98,7 @@
      ivec3 f = ivec3(0), v = ivec3(0), ga = ivec3(0), gb = ivec3(0), gc = ivec3(0), d = ivec3(0), o = ivec3(0), t = ivec3(0);
      ivec2 r = ivec2(0);
      int cracks = 0;
-@@ -129,15 +129,15 @@
+@@ -129,15 +129,15 @@ void join(int i, uvec4 place) {
      b.mass = total >> 3;
      if (rest != 0 && place.z != 0u) { b.mass += 1; rest -= 8; }
      if (rest != 0) atomicAdd(work[account], uint(rest));
@@ -117,9 +120,11 @@
      bit_store(i, b);
      at[i] = b.mass > 0 ? uvec4(place.y, 0u, 0u, uint(level + 1) | IS_ALIVE) : uvec4(0u, 0u, 0u, IS_GONE);
  }
-
---- was/shaders/matter/chip.comp
-+++ new/shaders/matter/chip.comp
+diff --git a/shaders/matter/chip.comp b/shaders/matter/chip.comp
+new file mode 100644
+index 00000000..d2426dcc
+--- /dev/null
++++ b/shaders/matter/chip.comp
 @@ -0,0 +1,37 @@
 +#version 450
 +// shaders/matter/chip.comp (WS4): the single operations that the solver rests on, one by one, for the page "Check this phone". src/matter/chip.goose calculates the same on
@@ -158,10 +163,11 @@
 +    told[5 * MANY + i].w = atomicExchange(told[7 * MANY + (i & 255)].x, i + 1);       // a list for every 16th thread, as particles hang themselves into the list of a cell
 +#endif
 +}
-
---- was/shaders/matter/feel.comp
-+++ new/shaders/matter/feel.comp
-@@ -93,7 +93,7 @@
+diff --git a/shaders/matter/feel.comp b/shaders/matter/feel.comp
+index adde0b4f..e82edad0 100644
+--- a/shaders/matter/feel.comp
++++ b/shaders/matter/feel.comp
+@@ -93,7 +93,7 @@ void main() {
      Bit o = bit_load(i);
      int region = region_of(o.kind), level = region_level(region), count = link[L_SENSES].x;
      float speed = level_of(level).speed, size = level_of(level).cell * 16.0, mass = float(o.mass) * P16;
@@ -170,10 +176,11 @@
      Law cold = law_load(level, recipe_of(o.kind)), l = law_warm(cold, o.heat, mass);
      for (int k = 0; k < count; k++) {
          ivec4 a = link[L_SENSES + 1 + k * 2], b = link[L_SENSES + 2 + k * 2];
-
---- was/shaders/matter/hand.comp
-+++ new/shaders/matter/hand.comp
-@@ -17,7 +17,7 @@
+diff --git a/shaders/matter/hand.comp b/shaders/matter/hand.comp
+index d3fc19cd..9c04ca9f 100644
+--- a/shaders/matter/hand.comp
++++ b/shaders/matter/hand.comp
+@@ -17,7 +17,7 @@ const int PIECE = 0, FORCE = 1, TO = 2, BITS = 5, SUM_AT = 6, SUM_V = 9, SUM_TUR
  int row_of(int k) { return W_HAND + 4 + k * HAND; }
  float word(int i) { return uintBitsToFloat(work[i]); }
  vec3 words(int i) { return vec3(word(i), word(i + 1), word(i + 2)); }
@@ -182,7 +189,7 @@
  void put_words(int i, vec3 v) { work[i] = floatBitsToUint(v.x); work[i + 1] = floatBitsToUint(v.y); work[i + 2] = floatBitsToUint(v.z); }
  vec3 crossed(vec3 a, vec3 b) { return vec3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); }
  float root(float x) { return x > 1.0e-20 ? x * exact_rsq(x) : 0.0; }
-@@ -36,7 +36,7 @@
+@@ -36,7 +36,7 @@ void main() {
      for (int i = 0; i < 3; i++) { found[f + 3 + i] = work[h + SUM_AT + i]; found[f + 6 + i] = work[h + SUM_V + i]; found[f + 9 + i] = work[h + SUM_TURN + i]; found[f + 18 + i] = work[h + TO + i]; }
      for (int i = 0; i < 6; i++) found[f + 12 + i] = work[h + SPREAD + i];
      if (word(h + FORCE) == 0.0) return;
@@ -191,7 +198,7 @@
      if (kg < 0.001) kg = 0.001;
      vec3 away = (per * P8) * totals(h + SUM_AT), v = (per * 0.000030517578125) * totals(h + SUM_V);
      // It should be at the hand when this tick ends. With this motion it gets there. But the hand is only so strong: where it is farther away it comes no faster than it can stop again
-@@ -57,7 +57,7 @@
+@@ -57,7 +57,7 @@ void main() {
      if (word(h + FORCE) < 0.0) { put_words(h + GIVES, vec3(0.0, (TICK - FALLS + 0.5) * weight, 0.0)); put_words(h + TURNS, vec3(0.0)); return; }
      // What makes it turn is taken away, more than half of it in every tick
      vec3 turns = 0.0009765625 * totals(h + SUM_TURN) - n * crossed(away, v);
@@ -200,7 +207,7 @@
      turns = work[h + LONG] == 0u && spread > 0.01 ? (-0.6 * exact_rcp(spread)) * turns : vec3(0.0);
      put_words(h + GIVES, gives); put_words(h + TURNS, turns); put_words(h + MIDDLE, away);
  }
-@@ -76,7 +76,7 @@
+@@ -76,7 +76,7 @@ void main() {
      if (held(o.wear)) return;                           // it is fixed to something
      int region = region_of(o.kind);
      Level here = level_of(region_level(region));
@@ -209,10 +216,11 @@
      float moves_ = here.speed * PER_STEP;               // one cell per step of its own level, in cells of level 0 per step of a tick
  #if PASS == 0
      r = vec3(within(r.x, 200.0), within(r.y, 200.0), within(r.z, 200.0));
-
---- was/shaders/matter/layout.glsl
-+++ new/shaders/matter/layout.glsl
-@@ -26,6 +26,10 @@
+diff --git a/shaders/matter/layout.glsl b/shaders/matter/layout.glsl
+index 295e01ba..1c959c27 100644
+--- a/shaders/matter/layout.glsl
++++ b/shaders/matter/layout.glsl
+@@ -26,6 +26,10 @@ const float P22 = 0.0000002384185791015625, P23 = 0.00000011920928955078125, P24
  // Rounded to the nearest whole number, halves away from zero. Cutting off would slow everything down (2 % per second).
  int near(float x) { return int(x + (x < 0.0 ? -0.5 : 0.5)); }
  ivec3 near(vec3 v) { return ivec3(near(v.x), near(v.y), near(v.z)); }
@@ -223,7 +231,7 @@
  
  // 0: seven per particle: first MOST particles that this tick calculates, then MOST that sleep (rest.glsl).
  //    One particle: place, volume | motion, heat | gradient row, shape xy | row, shape xz | row, shape yz |
-@@ -44,6 +48,7 @@
+@@ -44,6 +48,7 @@ const int CELLS = BRICKS * 512;          // and from 2 x CELLS on, per node wher
  layout(std430, binding = AT_MATTER + 3) buffer Sums { ivec4 sum[]; };
  // 4: per node: motion, share of the cell that is filled. Behind them four temperatures per value
  layout(std430, binding = AT_MATTER + 4) buffer Nodes { vec4 node[]; };
@@ -231,10 +239,11 @@
  const int ALONE = BRICKS * 640;
  // 5: per brick BRICK values: a head, then its eight tables of neighbours
  layout(std430, binding = AT_MATTER + 5) buffer Bricks { uvec4 brick[]; };
-
---- was/shaders/matter/particle.glsl
-+++ new/shaders/matter/particle.glsl
-@@ -20,9 +20,33 @@
+diff --git a/shaders/matter/particle.glsl b/shaders/matter/particle.glsl
+index 93b5ba45..749352f8 100644
+--- a/shaders/matter/particle.glsl
++++ b/shaders/matter/particle.glsl
+@@ -20,9 +20,33 @@ Bit bit_load(int i) {
      o.charge = f.w; o.mass = g.x; o.kind = g.y; o.wear = g.z; o.extra = g.w;
      return o;
  }
@@ -268,7 +277,7 @@
  void bit_store(int i, Bit o) {
      int s = value_of(i, 0);
      state[s] = ivec4(o.pos, whole(o.J, 3.9, 4194304.0));
-@@ -188,7 +212,7 @@
+@@ -188,7 +212,7 @@ void put(int j, Seen s, Corner c, int target, uint mark) {
          int q = int(atomicAdd(work[W_USED + target], 1u));
          if (q < USED) {
              work[W_CELLS + (target % 3) * USED + q] = uint(i);
@@ -277,7 +286,7 @@
          } else atomicOr(work[W_FAULT], FAULT_USED);
          list[CELLS + i] = stamp | uint(q < USED ? q : 0);
      }
-@@ -200,15 +224,6 @@
+@@ -200,15 +224,6 @@ void put(int j, Seen s, Corner c, int target, uint mark) {
      entry[j + 48] = uvec4(floatBitsToUint(s.D.b), s.warm);
      entry[j + 64] = floatBitsToUint(vec4(s.D.c, s.conduct));
  }
@@ -293,7 +302,7 @@
  int extra_entry(int target) {
      int n = int(atomicAdd(work[W_POOL + target], 1u));
      if (n >= POOL - 1) { atomicOr(work[W_FAULT], FAULT_POOL); return -1; }
-@@ -265,7 +280,7 @@
+@@ -265,7 +280,7 @@ void put_with_images(int j, Seen s, Mat G, int cell, int target, float weight, f
              if ((m & 5) == 5 && (xz > 0.1 || xz < -0.1)) continue;
              if ((m & 6) == 6 && (yz > 0.1 || yz < -0.1)) continue;
          }
@@ -302,10 +311,11 @@
          for (int k = 0; k < w.have; k++) if ((m >> k & 1) != 0) { Wall a = wall_in(w, k); q = mirrored(q, a, wall_far(a, f), weight); }
          int e = extra_entry(target);
          if (e >= 0) put(e, q, c, target, mark | IS_IMAGE);
-
---- was/shaders/matter/sea.glsl
-+++ new/shaders/matter/sea.glsl
-@@ -71,7 +71,7 @@
+diff --git a/shaders/matter/sea.glsl b/shaders/matter/sea.glsl
+index de25bf47..c5887e89 100644
+--- a/shaders/matter/sea.glsl
++++ b/shaders/matter/sea.glsl
+@@ -71,7 +71,7 @@ float sea_runs(int w, int side_) {
      int at_ = W_FLOW + (w - R_SEA) + side_ * 2, belongs = int(work[at_ + 1]);
      if (belongs <= 0) return 0.0;
      vec4 a = real(rule[w + 4]);
@@ -314,10 +324,11 @@
      share = share < -0.5 ? -0.5 : share > 0.5 ? 0.5 : share;
      return share * (deep * exact_rsq(deep));
  }
-
---- was/shaders/matter/step.comp
-+++ new/shaders/matter/step.comp
-@@ -72,6 +72,29 @@
+diff --git a/shaders/matter/step.comp b/shaders/matter/step.comp
+index 65c7ca82..852b816c 100644
+--- a/shaders/matter/step.comp
++++ b/shaders/matter/step.comp
+@@ -72,6 +72,29 @@ void main() {
  }
  #endif
  
@@ -347,7 +358,7 @@
  #if PASS == 1
  // Somebody will read these nodes of the row a (across the row: lines b, in a line places c, from and up to): the block they lie in is needed.
  void need(Corner c, ivec3 l, ivec2 from, ivec2 to) {
-@@ -97,11 +120,10 @@
+@@ -97,11 +120,10 @@ const float BIAS_F = 12582912.0;
  const int BIAS = 0x4B400000;
  ivec3 quick(vec3 v) { return floatBitsToInt(v + BIAS_F); }
  int quick(float x) { return floatBitsToInt(x + BIAS_F); }
@@ -363,7 +374,7 @@
      float unit = real(rule[R_HEAD + 1].w), ox = float(a) - 0.5;
      ivec4 s0 = ivec4(0), s1 = ivec4(0), s2 = ivec4(0), s3 = ivec4(0), s4 = ivec4(0), s5 = ivec4(0), s6 = ivec4(0), s7 = ivec4(0), s8 = ivec4(0);
      ivec3 r0 = ivec3(0), r1 = ivec3(0), r2 = ivec3(0);
-@@ -111,13 +133,15 @@
+@@ -111,13 +133,15 @@ void main() {
      bool walled = brick_has_walls(cell);
      Planes w;
      if (walled) w = walls_of(cell);
@@ -382,7 +393,7 @@
          readers |= ~row.w & IS_IMAGE; marks |= row.w;
          if ((row.w & IS_WHOLE) != 0u) {
              rough = max(rough, row.w >> SLIPS);
-@@ -155,20 +179,26 @@
+@@ -155,20 +179,26 @@ void main() {
      if (y < 1) need(c, l, ivec2(y + 1, -1), ivec2(1, z));
      if (y < 1 && z < 1) need(c, l, ivec2(y, z) + 1, ivec2(1));
  }
@@ -415,7 +426,7 @@
          c = (wx * wy.x) * wz; conduct0 += near(c * CONDUCT_UNIT); warm0 += near((heat * c) * HEAT_UNIT);
          c = (wx * wy.y) * wz; conduct1 += near(c * CONDUCT_UNIT); warm1 += near((heat * c) * HEAT_UNIT);
          c = (wx * wy.z) * wz; conduct2 += near(c * CONDUCT_UNIT); warm2 += near((heat * c) * HEAT_UNIT);
-@@ -178,6 +208,10 @@
+@@ -178,6 +208,10 @@ void main() {
      sum[r + 64] = ivec4(warm1, 0); sum[r + 80] = ivec4(conduct1, 0);
      sum[r + 112] = ivec4(warm2, 0); sum[r + 128] = ivec4(conduct2, 0);
  }
@@ -426,7 +437,7 @@
  #endif
  
  #if PASS == 2 || PASS == 5
-@@ -215,14 +249,13 @@
+@@ -215,14 +249,13 @@ ivec3 r = ivec3(0);
  bool still_ = false;
  int marks_ = 0;
  uint rough_ = 0u;                                      // its uppermost seven bits: 1 + 126 x friction of the roughest solid in one piece around the node; 0: there is none
@@ -448,7 +459,7 @@
      m += sum[sum_of(q, k)];
      ivec4 full = sum[line];
      r.x += full[z]; still_ = still_ || (full.w >> z & 1) != 0; marks_ |= full.w; rough_ = max(rough_, uint(full.w));
-@@ -231,15 +264,11 @@
+@@ -231,15 +264,11 @@ void take(uvec4 near_, int at_, uint now, int k) {      // what this cell counts
  #endif
  }
  // Written out, not a loop: with fixed numbers a phone needs less than half of the arithmetic, and its compiler does not see that by itself.
@@ -468,7 +479,7 @@
  #define TAKE9(k) TAKE(k) TAKE(k + 1) TAKE(k + 2) TAKE(k + 3) TAKE(k + 4) TAKE(k + 5) TAKE(k + 6) TAKE(k + 7) TAKE(k + 8)
  int nth(uint bits, int n) {                             // place of the bit number n of those that are set
      int at_ = 0, k = bitCount(bits & 0xffffu);
-@@ -250,35 +279,40 @@
+@@ -250,35 +279,40 @@ int nth(uint bits, int n) {                             // place of the bit numb
      return n >= int(bits >> at_ & 1u) ? at_ + 1 : at_;
  }
  // One group per block of 4 x 4 x 4 nodes, one thread for each node that somebody will read. The others would only cost time, above all behind walls.
@@ -523,7 +534,7 @@
          if (brick_has_walls(n) && (rough_ >= 1u << 25 || (marks_ & 8) == 0)) {
              Planes w = walls_of(n);
              float some = 0.25 * level_of(region_level(int(brick[slot * BRICK].x >> 15))).weight;
-@@ -295,7 +329,7 @@
+@@ -295,7 +329,7 @@ void main() {
      // Two solids that are not one piece reach this node: each gets a motion of its own here (PASS 5).
      if (rough_ >= 1u << 25 && (brick[slot * BRICK + 1].x & AROUND_PIECES) != 0u) {
          uint high = 0u, low = 4096u;
@@ -532,7 +543,7 @@
          if (high > low) {
              uint q = atomicAdd(work[W_PAIR + step_], 1u);
              if (q < uint(PAIRS)) {
-@@ -306,7 +340,7 @@
+@@ -306,7 +340,7 @@ void main() {
          }
      }
  #if HEAT == 1
@@ -541,7 +552,7 @@
  #endif
  }
  #endif
-@@ -368,14 +402,14 @@
+@@ -368,14 +402,14 @@ void main() {
          }
      }
      vec3 va = vec3(0.0), vb = vec3(0.0);
@@ -559,7 +570,7 @@
          float la = exact_dot(na, na), lb = exact_dot(nb, nb), room = -9.0, best = 0.5;
          if (la > 1.0e-10) na = exact_rsq(la) * na;
          if (lb > 1.0e-10) nb = exact_rsq(lb) * nb;
-@@ -433,7 +467,7 @@
+@@ -433,7 +467,7 @@ void main() {
          }
          float closing = exact_dot(va - vb, way), push = closing - (room > 0.0 ? room : 0.0);
          if (push > 0.0) {
@@ -568,7 +579,7 @@
              vec3 slides = va - vb - closing * way;
              float s2 = exact_dot(slides, slides), slip = float(min(slip_a, slip_b)) - 1.0;       // the smoother of the two decides
              float holds = s2 > 1.0e-14 && slip > 0.0 ? slip * 0.007936508 * push * exact_rsq(s2) : 0.0;
-@@ -681,8 +715,12 @@
+@@ -681,8 +715,12 @@ void main() {
              g2 = gather(int(place.y), f2, corner_of(int(place.y) >> 9, cell_local(int(place.y))), 1.0 + FULLER * level_of(level + 1).weight, mine);
          }
      }
@@ -582,7 +593,7 @@
      vec3 v = o.v;
      Mat G = o.G;
      float fill = -1.0, warm = 0.0, low = 1.0;
-@@ -778,9 +816,12 @@
+@@ -778,9 +816,12 @@ void main() {
      if (o.mass <= 0) { bit_store(i, o); at[i].w = 0u; return; }
      l = law_warm(law_load(level, recipe_of(o.kind)), o.heat, float(o.mass) * P16);
  #endif
@@ -597,10 +608,11 @@
      if (fill >= 0.0) alone_ = thinned(fill);
      if (next < STEPS) announce(i, o, place, l, level, here, next);
  }
-
---- was/shaders/matter/ties.comp
-+++ new/shaders/matter/ties.comp
-@@ -51,7 +51,7 @@
+diff --git a/shaders/matter/ties.comp b/shaders/matter/ties.comp
+index ada56193..3a194072 100644
+--- a/shaders/matter/ties.comp
++++ b/shaders/matter/ties.comp
+@@ -51,7 +51,7 @@ void main() {
      // The share that each one gives way: the light one more. Held: none.
      bool acts = step_ % every == 0;
      ivec3 v = state[value_of(i, 1)].xyz;
@@ -609,7 +621,7 @@
      link[row + 3] = ivec4(v, acts ? floatBitsToInt(held(g.z) ? 0.0 : 65536.0 * exact_rcp(float(g.x))) : -1);
  }
  #endif
-@@ -62,7 +62,7 @@
+@@ -62,7 +62,7 @@ bool apart(ivec4 at_, ivec3 v, int other, int k, out vec3 d, out float gives) {
      ivec4 to = tie(other, 2), w = to.w < 0 ? ivec4(0) : tie(other, k);                // who rests does not move, and does not give way
      d = vec3(0.0); gives = 0.0;
      if (to.w == 0 || w.w < 0) return false;
@@ -618,7 +630,7 @@
      gives = intBitsToFloat(w.w);
      return true;
  }
-@@ -126,7 +126,7 @@
+@@ -126,7 +126,7 @@ void main() {
              // The length is that between the places where they are: what the motion says now, the grid still has to allow.
              // Not while one end rests: that one would not hear of it. It wakes in the next tick, if this one moves.
              ivec4 end = tie(other - 1, 2);
@@ -627,10 +639,11 @@
              float most_ = smaller(row, other, 0) * LONG * float((to_ >> 16) + 1);
              if (end.w < 0 || (end.w > 0 && pulls[k] <= smaller(row, other, 1) && exact_dot(d, d) <= most_ * most_)) continue;
              link[to_at(row, q)][k] = 0; link[pulls_at(row, q)][k] = 0;
-
---- was/src/main/check.goose
-+++ new/src/main/check.goose
-@@ -7,6 +7,7 @@
+diff --git a/src/main/check.goose b/src/main/check.goose
+index 8272e937..03c394fe 100644
+--- a/src/main/check.goose
++++ b/src/main/check.goose
+@@ -7,6 +7,7 @@ import gfx;
  import gfx.check;
  import audio;
  import matter;
@@ -638,7 +651,7 @@
  import vec;
  import std;
  namespace check;
-@@ -501,6 +502,7 @@
+@@ -501,6 +502,7 @@ var ran: i64 = 0;                              // ticks of this scene
  var got: i64 = 0;                              // and those whose results are here
  var seen = matter::Work { .. };                // the last of them
  var faults: u32 = 0;
@@ -646,7 +659,7 @@
  var large = false;                             // the scene at work: first about 3,800 particles, as many as surely fit into 1.5 ms, then the goal of 15,500
  var small_ms: f32 = 0.0;
  var work_ms: f32[3] = [0.0; 3];                // of the chip, for each part of a tick
-@@ -522,10 +524,15 @@
+@@ -522,10 +524,15 @@ fn stuff_new() {                               // as matter::check_in begins
      faults = 0;
  }
  fn stuff_ticks(many: i64, hash_at: i64) {
@@ -664,7 +677,7 @@
  }
  fn same_matter() {
      if !stuff_there() { rows[MATTER].text = "getting ready"; return; }
-@@ -540,13 +547,19 @@
+@@ -540,13 +547,19 @@ fn same_matter() {
      format_uint(details, seen.hash, 16, 16, '0');
      if faults != 0 { format(details, ", faults ", faults); }
      format(details, if fine { " ok\n" } else { " WRONG\n" });
@@ -680,16 +693,18 @@
 -    result(count == 0);
 +    var short: u8[>..] = [];
 +    let same = matter::chip_told(details, short);                                    // which single operation this chip does differently, in plain words
-+    if !same { format(rows[MATTER].text, "WRONG: ", short); }                         // 40 letters at most
++    if !same { format(rows[MATTER].text, "WRONG: ", short); }                         // 27 letters at most
 +    else if count > 0 { format(rows[MATTER].text, "WRONG in ", count, " of ", matter::SCENES); }
 +    result(same && count == 0);
  }
  fn matter_at_work() {
      if !stuff_there() { return; }
-
---- was/src/matter/chip.goose
-+++ new/src/matter/chip.goose
-@@ -0,0 +1,80 @@
+diff --git a/src/matter/chip.goose b/src/matter/chip.goose
+new file mode 100644
+index 00000000..b24a439f
+--- /dev/null
++++ b/src/matter/chip.goose
+@@ -0,0 +1,78 @@
 +// src/matter/chip.goose (WS4): does this chip do each single operation of the solver as the computer does? For the page "Check this phone": when matter comes out differently
 +// there, this names the operation. Loaded only by who writes `import matter.chip;`. shaders/matter/chip.comp is the other half and has the same sums.
 +import core;
@@ -703,13 +718,13 @@
 +let CHIP_NAMES: const u8[:][11] = ["turning large whole numbers into decimals", "turning large whole numbers without a sign into decimals", "turning large whole numbers into decimals in two exact parts",
 +    "adding two decimals and rounding", "multiplying and adding four decimals at once", "turning decimals into whole numbers", "counting the bits of a whole number", "storing one value of four and leaving the other three alone",
 +    "reading back what was just written", "reading a value that another thread clears a moment later", "making one list with many threads at once"];
-+// The same for a row of the page, which holds 40 letters: "WRONG: " + 24 + ", +9 more".
-+let CHIP_SHORT: const u8[:][11] = ["large whole numbers", "large whole numbers", "large whole numbers", "adding and rounding", "sums of four at once", "decimal to whole number", "counting bits", "storing 1 value of 4", "reading back own values", "values cleared by others", "lists of many threads"];
++// The same for a row of the page: at most 20 letters, for the row makes longer text too small to read.
++let CHIP_SHORT: const u8[:][11] = ["large whole numbers", "large whole numbers", "large whole numbers", "adding and rounding", "sums of four at once", "making whole numbers", "counting bits", "storing 1 value of 4", "reading back values", "values others clear", "shared lists"];
 +// These may differ: Vulkan leaves them open, and the solver does not rest on them any more. They are said all the same, for they tell what this chip does.
 +let CHIP_MAY: bool[11] = [true, true, false, false, false, false, false, false, false, true, false];
 +
-+// Adds to `out` in plain words what this chip does differently from a computer, and to `short` the first thing that must not differ and how many more, for a narrow row. false: something
-+// differs that must not. Has its own buffer, so it needs no matter and touches none.
++// Adds to `out` in plain words what this chip does differently from a computer, and to `short` the first thing that must not differ, for a narrow row. false: something differs that
++// must not. Has its own buffer, so it needs no matter and touches none.
 +fn chip_told(out: u8[>..]&, short: u8[>..]&) -> bool {
 +    let bytes = CHIP_MANY as u64 * 8 * 16;
 +    var nothing: u32[>..] = [];
@@ -757,22 +772,22 @@
 +    format(out, "The 11 single operations of matter, this chip against a computer:");
 +    var fine = true;
 +    var any = false;
-+    var more = 0;
 +    for k in 0..11 {
 +        if differ[k] == 0 { continue; }
 +        any = true;
 +        format(out, if CHIP_MAY[k] { "\n  differs, but may, matter does not rest on it: " } else { "\n  WRONG: " }, CHIP_NAMES[k], " (", differ[k], " of ", if k == 10 { 256 } else { CHIP_MANY }, " results)");
 +        if CHIP_MAY[k] { continue; }
-+        if fine { format(short, CHIP_SHORT[k]); } else { more += 1; }
++        if fine { format(short, CHIP_SHORT[k]); }
 +        fine = false;
 +    }
-+    if more > 0 { format(short, ", +", more, " more"); }
 +    format(out, if any { "\n" } else { " all equal\n" });
 +    return fine;
 +}
-
---- was/tests/matter/chip_test.goose
-+++ new/tests/matter/chip_test.goose
+diff --git a/tests/matter/chip_test.goose b/tests/matter/chip_test.goose
+new file mode 100644
+index 00000000..b9d5c917
+--- /dev/null
++++ b/tests/matter/chip_test.goose
 @@ -0,0 +1,21 @@
 +// tests/matter/chip_test.goose (WS4): the single operations that the solver rests on, chip against processor (src/matter/chip.goose).
 +import core from "../../src/core";
@@ -795,9 +810,11 @@
 +    assert(fine && short.len == 0);
 +    c_close();
 +}
-
---- was/tests/matter/chips_test.c
-+++ new/tests/matter/chips_test.c
+diff --git a/tests/matter/chips_test.c b/tests/matter/chips_test.c
+new file mode 100644
+index 00000000..fcf214dd
+--- /dev/null
++++ b/tests/matter/chips_test.c
 @@ -0,0 +1,99 @@
 +// tests/matter/chips_test.c (WS4): turns the compiled shaders of the solver into what another chip may make of them.
 +// Vulkan leaves some things open. This computer has one answer to each of them, a phone may have another one. So here a shader gets the other one.
@@ -898,9 +915,11 @@
 +    free(o.w); free(type_of); free(count); free(inner); free(is_type);
 +}
 +uint32_t chips_changed(void) { return changed; }
-
---- was/tests/matter/chips_test.goose
-+++ new/tests/matter/chips_test.goose
+diff --git a/tests/matter/chips_test.goose b/tests/matter/chips_test.goose
+new file mode 100644
+index 00000000..fac20ee8
+--- /dev/null
++++ b/tests/matter/chips_test.goose
 @@ -0,0 +1,55 @@
 +// tests/matter/chips_test.goose (WS4): the solver gives the same matter also on a chip that decides otherwise where Vulkan leaves it open.
 +// Every shader of a tick is rewritten (chips_test.c): a whole number that does not fit into a decimal becomes the neighbour that this computer
@@ -957,9 +976,11 @@
 +    assert(wrong == 0);
 +    c_close();
 +}
-
---- was/tests/matter/crowd_test.goose
-+++ new/tests/matter/crowd_test.goose
+diff --git a/tests/matter/crowd_test.goose b/tests/matter/crowd_test.goose
+new file mode 100644
+index 00000000..028106fb
+--- /dev/null
++++ b/tests/matter/crowd_test.goose
 @@ -0,0 +1,38 @@
 +// tests/matter/crowd_test.goose (WS4): far more particles in one cell than belong there. A cell's list is walked once and noted, 24 at most (step.comp, note()); who stands behind
 +// them is found one by one. The reference scenes never have so many in one cell, so they would not see a mistake there. Here four boxes lie in the same place: 32 in every cell.

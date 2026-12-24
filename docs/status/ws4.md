@@ -2,7 +2,13 @@
 
 ## Handover (read this first)
 
-Updated: 2026-12-24, 12:28 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
+Updated: 2026-12-24, 13:18 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **Nothing landed in this turn**, as the owner said; the lane goes WS6, WS3, WS2, then WS4.
+
+### Tests (turn of 12:28)
+
+- **Before the lists were cut (`51b9136f`): the whole suite, `145 tests, all passed, 2517 s`,** 12:29 to 13:11, nothing left out. In it all 42 matter tests, so also the 16 that had not run before. It took long because I compiled beside it.
+- **`matter/state` completely alone,** on the final code: 58.6 s (its limit is 300). In the suite above, without a build beside it: 83 s.
+- **The final code (`062663e0`: the lists, the self-test in plain words, the new test `crowd`): the whole suite is running since 13:17.**
 
 ### A real phone has run it: Adreno 810 (24 December)
 
@@ -27,28 +33,42 @@ Updated: 2026-12-24, 12:28 UTC. Branch: `freebuff/c1ef8826e8a8e14ed3423a11`. **N
 
 **2. Time. The figures that were calculated before are wrong, about seven times too low.** This file said 0.69 to 0.80 ms for the small scene (Mali-G715). The Adreno 810 needs 5.6. So the 1.60 to 1.97 ms for 15,585 particles does not hold for such a phone either. The mistake: reads were counted as bytes. What costs is how many single reads go here and there.
 
-The small scene (3,974 particles here, 6 steps), reads counted in the running solver, times the phone's own rates (16 bytes here and there 1.01 billion a second, one after the other 0.21, exact sums 436):
+The small scene (3,974 particles here, 6 steps), reads counted in the running solver, times the phone's own rates (16 bytes here and there 1.01 billion a second, one after the other 0.21, sums in shared memory 2.97, exact sums 436). In ms per tick, **all calculated except the 5.6**:
 
-| Part of a tick | ms, calculated |
-| --- | --- |
-| Cells: walking along the list of particles in a cell, one after the other | 0.83 |
-| Cells: reading the values of these particles | 0.66 |
-| Cells: the other reads and writes | 0.5 |
-| Nodes, with heat | 0.98 |
-| Particles: reading the grid, writing themselves back | 1.74 |
-| Entering, bricks | 0.18 |
-| Arithmetic | 0.3 |
-| **Together** | **5.3 to 5.4 (the phone measured 5.6)** |
+| Part of a tick | On the phone (0.0.28) | Turn of 11:30 | Now |
+| --- | --- | --- | --- |
+| Cells: the lists of their particles | 0.83 | 0.83 | **0.42 to 0.52** |
+| Cells: reading the values of these particles | 0.66 | 0.66 | 0.66 |
+| Cells: the other reads and writes | 0.5 | 0.5 | 0.5 |
+| Nodes, with heat | 0.98 | 0.72 to 0.98 | 0.72 to 0.98 |
+| Particles: reading the grid, writing themselves back | 1.74 | 1.64 | 1.64 |
+| Entering, bricks | 0.18 | 0.18 | 0.18 |
+| Arithmetic | 0.3 | 0.3 | 0.3 |
+| **Together** | **5.2 (measured: 5.6)** | **4.8 to 5.1** | **4.4 to 4.8** |
 
-- **Cut in this turn, same sums:** liquids and gases move three of their seven values between the steps (0.10 ms); the 64 nodes of a block look up their cells once together, 80,500 look-ups in a step before, 37,400 now (0 to 0.26 ms: what a read in shared memory costs on that phone is not known). **Together 5.0 to 5.2 ms, calculated. The goal is 1.5, so it is still more than three times over.**
-- **Next, the largest single part:** the lists (0.83 ms). Fixed places for each cell instead of a chain, as WS1's solver has them. Not begun.
-- **The 54.4 ms for 25,536 particles are WS1's older solver** (`shaders/common/check`), not this one. Counted with the same rates: 15 to 20 ms, four fifths of it reads here and there. Sums in shared memory are only 2.3 ms of it, 4 in 100, so they are not the main cause. **About 35 ms are not explained.** The phone's `check.txt` has the time of each pass; that would tell.
+(Last turn this file said 5.3 to 5.4 and 5.0 to 5.2 for the first two. The parts were right, the adding was not.)
 
-**For WS1:** `git apply docs/status/ws4-for-ws1-page.patch` (only `src/main/check.goose`). The page then also says which operation differs, the sums after 1 and 10 ticks, and how many particles. The right sums after 1 and 10 ticks stand in the table "after 1 tick" further down. **The patch was not run:** Goose translated it, but the build of the whole game did not finish in this turn. Please print the version of the game in the report as well. And `native/exact` could warn about whole numbers above 2^24 that become decimals; `shaders/common/check` was not searched for them.
+- **The lists, cut in this turn** (`199d6c19`, same sums): each cell needs three threads, and each of them walked the whole list alone, one particle after the other. Now the 64 threads of a group walk 64 lists once and note in shared memory who stands in them. Then they share out the work (`note()` in `step.comp`).
+  - Counted in the scene: 1,470 cells, 8,280 entries, 5.6 in a cell on average, 18 at most.
+  - Walking: 0.83 before, 0.28 now. One value of each particle has to be read a second time, 0.15. The notes: 0 to 0.09, for the phone's rate is that of sums in shared memory; plain reads there were never measured.
+  - 24 of a cell are noted. Who stands behind them is found the old way. The test for that: `matter/crowd`, new, 32 particles in every cell. It was tried with these forgotten on purpose, for motion and for heat: wrong both times.
+  - Fixed places for each cell, as WS1's solver has them, were counted too: 0.40 to 0.42 ms, hardly better, and 32 MB more memory. Not taken.
+- **Cut in the turn before:** liquids and gases move three of their seven values between the steps (0.10 ms); the 64 nodes of a block look up their cells once together (0 to 0.26 ms).
+- **The goal is 1.5 ms. So it is still three times over.** The largest parts left: the 27 nodes that every particle reads (0.63), and that three threads each read all values of a cell's particles (0.66). For the second one it helps to know how fast plain reads in shared memory are; the page does not measure that yet.
+- **The 54.4 ms for 25,536 particles are WS1's older solver** (`shaders/common/check`), not this one. Counted with the same rates: 15 to 20 ms, four fifths of it reads here and there. Sums in shared memory are only 2.3 ms of it, 4 in 100, so they are not the main cause. The rest is not looked for: the run came from an older build, and it is WS1's solver (owner, 24 December).
+
+**The page names the operation in plain words.** For WS1: `git apply docs/status/ws4-for-ws1-page.patch` (only `src/main/check.goose`; fits this branch and the base at 0.0.29). **Tried in the whole game** (base 0.0.29 with the patch below): `app/check` passed, *Same matter: ok*. With two mistakes put into the self-test on purpose the page said `WRONG: adding and rounding`, and the report named both. Picture: `artifacts/check-page-names-the-operation.png`.
+
+- In the row *Same matter*: `WRONG: adding and rounding`, the first one that differs (27 letters at most, else the row makes them too small to read)
+- In the report: `WRONG: adding two decimals and rounding (4096 of 4096 results)`, one line for each. What may differ is named as such. If nothing differs: `The 11 single operations of matter, this chip against a computer: all equal`
+- Also in the report: the sums after 1 and after 10 ticks, and the number of particles. The right ones stand in the table "after 1 tick" further down
+- Still wished for from WS1: a measurement of plain reads in shared memory. And `native/exact` could warn about whole numbers above 2^24 that become decimals
+
+**For the build that Philipi checks next: `git apply docs/status/ws4-for-phone-build.patch`, on the base at 0.0.29 (`dc95afe6`).** The base still has the solver of 0.0.28. Without this patch the three sums will be wrong again, and the page cannot name the operation. In it: only the closed holes, the time cuts, the self-test, the page and their tests; nothing else of this branch. **Built and run there:** `app/check`, `matter/chip`, `matter/chips`, `matter/crowd`, `matter/reference`, all passed, same known sums as before. The other tests of the base did not run with it, and no APK was built.
+
+**When this branch lands:** the base is at 0.0.29 and has WS8's save repair already (`ab3fda7a`): do not apply it a second time. A trial merge had no conflicts. It was not built or tested.
 
 **Open, small:** in `matter/near` the number of changed bricks came out as 241 in some runs and 242 in others. The matter at the end is the same to the last bit. Cause not known. Left for later, as the owner said.
-
-**Tests of the final code: 26 of the 42 matter tests ran, all passed:** `brush`, `chip`, `chips`, `cloth`, `cost`, `drop`, `feel`, `fire`, `float`, `grains`, `ground`, `hold`, `hop`, `near`, `push`, `reference`, `rest`, `rules`, `sand`, `sizes`, `solids`, `stack`, `state`, `thin_ground`, `wake`, `water`. `state` first went over its limit of 300 s, because the machine also built the whole game at that time; alone it passed in 113 s, and all it compares was equal in both runs. **The other matter tests and the whole suite did not run on this code.** That has to come before a landing: `python3 scripts/test.py`, about 30 minutes.
 
 ### Before that (turn of 10:30)
 
