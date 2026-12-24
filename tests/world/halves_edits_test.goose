@@ -24,5 +24,22 @@ fn main() {
         setting::edited(w, 2, 400, 8, false, questions);
         wrong += setting::compare(w, "400 edits in one place", questions);
     }
+    setting::pieces = 3;                       // the same, but most edits belong to one of three pieces
+    questions.clear();
+    {
+        var w = world::World { .. };
+        world::create(w, 0, 5);
+        setting::open_pieces(w);
+        setting::edited(w, 150, 7, 4, false, questions);
+        wrong += setting::compare(w, "edits on flat ground, three pieces", questions);
+    }
+    questions.clear();
+    {
+        var w = world::World { .. };
+        world::create(w, 0, 5);
+        setting::open_pieces(w);
+        setting::edited(w, 2, 400, 8, false, questions);
+        wrong += setting::compare(w, "400 edits in one place, three pieces", questions);
+    }
     assert(wrong == 0);
 }

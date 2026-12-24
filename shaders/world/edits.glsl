@@ -56,7 +56,8 @@ shared int w_thin;
 shared bool w_wide_dust;                       // there are cubes, and larger things, with nothing but dust in them: `w_look_for_dust` has to look closer
 #endif
 W_STORE bool w_rest;                           // later ones follow that found no room
-uint w_after, w_after_part;                    // everything up to this one was in an earlier part of the list
+W_STORE bool w_grouped;                        // there are pieces
+uint w_after_group, w_after, w_after_part;                    // everything up to this one was in an earlier part of the list
 W_STORE int w_ranges[8];                       // how far around the frame matter counts: 4 cells, or more when a later fillet asks for it
 uint w_need_order[8];                          // an entry with a lower order than this counts up to w_ranges[same number]
 int w_needs;
@@ -100,7 +101,7 @@ bool w_see(WorldFrame f, uint e, int range, out WSeen s) {
     int op = int(what & 255u), level = int((what >> 16) & 255u) - 64;
     int unit = max(max(level, f.level - 6), f.level - 13 + w_bits(range));
     if (unit - level > 31) return false;
-    if (!w_offset(f.at, uvec3(w_mem[e + E_LO], w_mem[e + E_LO + 1u], w_mem[e + E_LO + 2u]), ivec3(w_i(e + E_HI), w_i(e + E_HI + 1u), w_i(e + E_HI + 2u)),
+    if (!w_offset(f.at, uvec3(w_mem[e + E_LO], w_mem[e + E_LO + 1u], w_mem[e + E_LO + 2u]), ivec3((w_i(e + E_HI) << 20) >> 20, w_i(e + E_HI + 1u), w_i(e + E_HI + 2u)),
         ivec3(w_i(e + E_SUB), w_i(e + E_SUB + 1u), w_i(e + E_SUB + 2u)), unit, f.level, s.whole, s.rest)) return false;
     s.down = unit - level;
     s.k = w_power(unit - 15 - f.level);
@@ -139,17 +140,21 @@ uint w_part(uint v) {                          // which part of its stroke
     uint e = v & ~7u;
     return int((w_mem[e + E_WHAT] >> 8) & 255u) == W_STROKE ? w_mem[e + E_SIZE + 3u] >> 8 : 0u;
 }
-bool w_later(int i, uint order, uint part) { return w_key[i] > order || (w_key[i] == order && w_part(w_list[i]) > part); }
-void w_keep(uint v, uint order) {              // into the list, by the order of the edits, the parts of a stroke by their number
-    uint part = w_part(v);
-    if (order < w_after || (order == w_after && part <= w_after_part)) return;
+uint w_group_of(uint v) { return w_grouped ? w_mem[(v & ~7u) + E_HI] >> 12 : 0u; }    // the piece an entry belongs to, 0: the ground
+bool w_later(int i, uint group, uint order, uint part) {
+    if (w_grouped) { uint g = w_group_of(w_list[i]); if (g != group) return g > group; }
+    return w_key[i] > order || (w_key[i] == order && w_part(w_list[i]) > part);
+}
+void w_keep(uint v, uint order) {              // into the list: piece by piece, then by the order of the edits, the parts of a stroke by their number
+    uint part = w_part(v), group = w_group_of(v);
+    if (group < w_after_group || (group == w_after_group && (order < w_after || (order == w_after && part <= w_after_part)))) return;
     int k = w_count;
     if (k == W_MOST) {                         // full: the latest one has to wait
         w_rest = true;
-        if (!w_later(k - 1, order, part)) return;
+        if (!w_later(k - 1, group, order, part)) return;
         k--;
     } else w_count++;
-    for (; k > 0 && w_later(k - 1, order, part); k--) { w_key[k] = w_key[k - 1]; w_list[k] = w_list[k - 1]; }
+    for (; k > 0 && w_later(k - 1, group, order, part); k--) { w_key[k] = w_key[k - 1]; w_list[k] = w_list[k - 1]; }
     w_key[k] = order;
     w_list[k] = v;
 }
@@ -319,6 +324,7 @@ void w_gather(WorldFrame f, int range) {
     if (!w_leaping) { w_thin = 0; w_wide_dust = false; }
 #endif
 #endif
+    w_grouped = w_mem[W_PIECES] != 0u;
     uvec2 used = uvec2(w_mem[W_GRIDS], w_mem[W_GRIDS + 1u]);
     if (used == uvec2(0u)) return;
     uvec2 near = w_left(uvec2(uint(range), 0u), f.level + 15);                         // 1/32768 cell
@@ -559,7 +565,13 @@ struct WCursor {
     int i, j;                                  // entry of the list; what comes next of it
     uint first, order;                         // of the stroke that is going on: the first piece that is near, 0: none; its place in the order
     ivec4 pen;
+    uint group;                                // the piece of the last item
 };
+const uint W_FRESH = 1048576u;                 // in `kind`: here another piece begins
+void w_mark_group(inout WCursor c, uint v, inout WItem o) {
+    uint g = w_group_of(v);
+    if (g != c.group) { c.group = g; o.kind |= W_FRESH; }
+}
 WSeen w_seen;                                  // of the entry w_seen_at - 1; the next items often come from the same one
 int w_seen_at = 0;
 bool w_next(WorldFrame f, inout WCursor c, out WItem o) {
@@ -580,7 +592,7 @@ bool w_next(WorldFrame f, inout WCursor c, out WItem o) {
         }
         if (int((w_mem[e + E_WHAT] >> 8) & 255u) != W_STROKE) {
             bool ends = c.j == 1;
-            if (ends) w_end_of(f, e, w_seen, o); else w_item_of(e, w_seen, o);
+            if (ends) w_end_of(f, e, w_seen, o); else { w_item_of(e, w_seen, o); w_mark_group(c, v, o); }
             if (!ends && int(w_mem[e + E_WHAT] & 255u) == W_FLATTEN) c.j = 1; else { c.i++; c.j = 0; }
             return true;
         }
@@ -593,7 +605,7 @@ bool w_next(WorldFrame f, inout WCursor c, out WItem o) {
         c.pen = b;
         c.j++;
         if (c.j >= int(max(points, 2u))) { c.i++; c.j = 0; }
-        if (near) return true;
+        if (near) { w_mark_group(c, v, o); return true; }
     }
     return false;
 }
@@ -669,9 +681,9 @@ float w_shape_distance(WItem i, vec3 p) {      // p: from the corner of the fram
 
 // What the world is at a place while its edits are gone through one after the other. The parts of one edit are joined first.
 #ifdef WORLD_PICTURE
-struct WMix { float d; uint recipe; float part, plane, free, steep; uint skin; };      // free: the answer says nothing about places farther away than this; steep: how quickly it changes, at least 1; skin: what one sees at the surface next to it
+struct WMix { float d; uint recipe; float part, plane, done; uint done_recipe; float free, steep; uint skin, done_skin; };      // free: the answer says nothing about places farther away than this; steep: how quickly it changes, at least 1; skin: what one sees at the surface next to it
 #else
-struct WMix { float d; uint recipe; float part, plane; };
+struct WMix { float d; uint recipe; float part, plane, done; uint done_recipe; };       // done: the smallest value of the pieces that are over
 #endif
 float w_joined(float a, float b, float r) {    // two surfaces that meet, with a round fillet of radius r: farther away nothing changes
     float lo = b < a ? b : a;
@@ -764,7 +776,65 @@ void w_round_off(inout WMix m, float a, float b, float r, float d) {
     else if (hi - lo < r) m.free = min(m.free, 0.5 * (sqrt(2.0 * r * r - (hi - lo) * (hi - lo)) - (r - lo) - (r - hi)));
 }
 #endif
+// Pieces (docs/plans/ws3-pieces.md): the ground and every piece have a sum of their own, and the smallest value is the world. Where a place is as deep
+// in two of them, the smaller number of the recipe counts, so the answer does not depend on which piece came first.
+const float W_AIR = 536870912.0;               // a piece begins with this
+#ifdef WORLD_CLEAR
+float w_apart_done[WORLD_PLACES][WORLD_CLEAR + 1];
+uint w_dull_done[WORLD_PLACES];
+bool w_done_kept[WORLD_PLACES];
+void w_apart_over(WMix m) {                    // before m.done changes
+    if (!w_kept[w_here]) w_apart_start(m.d, m.skin);
+    if (!w_done_kept[w_here]) {
+        w_done_kept[w_here] = true;
+        w_apart_done[w_here][0] = m.done;
+        w_dull_done[w_here] = m.done_skin;
+        for (int j = 1; j <= WORLD_CLEAR; j++) w_apart_done[w_here][j] = W_FAR;
+    }
+    if (w_apart[w_here][0] < w_apart_done[w_here][0]) { w_apart_done[w_here][0] = w_apart[w_here][0]; w_dull_done[w_here] = w_dull[w_here]; }
+    for (int j = 1; j <= WORLD_CLEAR; j++) w_apart_done[w_here][j] = min(w_apart_done[w_here][j], w_apart[w_here][j]);
+}
+#endif
+void w_over(inout WMix m) {                    // a piece is over: the smallest value so far; deeper than W_REACH all are as deep
+    if (m.d < -W_REACH) m.d = -W_REACH;
+    if (m.d < m.done || (m.d == m.done && m.recipe < m.done_recipe)) {
+        m.done = m.d;
+        m.done_recipe = m.recipe;
+#ifdef WORLD_PICTURE
+        m.done_skin = m.skin;
+#endif
+    }
+}
+void w_next_group(inout WMix m) {
+#ifdef WORLD_CLEAR
+    if (w_clears > 0) { w_apart_over(m); w_apart_start(W_AIR, 0u); }
+#endif
+    w_over(m);
+    m.d = W_AIR;
+    m.recipe = 0u;
+#ifdef WORLD_PICTURE
+    m.skin = 0u;
+#endif
+}
+void world_join(inout WMix m) {                // after the last edit, for who reads a WMix himself: all pieces together
+    if (m.done >= W_FAR) return;
+#ifdef WORLD_CLEAR
+    if (w_clears > 0) {
+        w_apart_over(m);
+        w_apart[w_here] = w_apart_done[w_here];
+        w_dull[w_here] = w_dull_done[w_here];
+        for (int j = 1; j <= WORLD_CLEAR; j++) w_apart[w_here][j] = max(w_apart[w_here][j], -w_apart[w_here][0]);   // where something stands in the water there is no water
+    }
+#endif
+    w_over(m);
+    m.d = m.done;
+    m.recipe = m.done_recipe;
+#ifdef WORLD_PICTURE
+    m.skin = m.done_skin;
+#endif
+}
 void w_mix_in(inout WMix m, WItem i, vec3 p) {
+    if ((i.kind & W_FRESH) != 0u) w_next_group(m);
     int shape = int(i.kind & 15u), op = int((i.kind >> 4) & 15u);
     if (shape == W_PLANE) m.plane = i.g[3] + ((i.g[0] * p.x + i.g[1] * p.y) + i.g[2] * p.z);
     else if (shape != W_END) {
@@ -803,6 +873,7 @@ void w_mix_in(inout WMix m, WItem i, vec3 p) {
         if (b <= abs(m.d)) m.skin = i.recipe;
 #endif
     } else if (op == W_FLATTEN) {
+        if (m.d >= W_AIR) return;              // a piece with nothing in it yet
 #ifdef WORLD_PICTURE
         w_watch(m, i, b);
 #endif
@@ -840,9 +911,9 @@ WorldFrame world_frame(uvec3 cell_lo, ivec3 cell_hi, ivec3 sub, int level) { ret
 void world_find(WorldFrame f) { w_wanted = f; w_to_do = W_NEW; w_last_at = vec2(-1.0); }
 
 void w_work() {
-    WCursor c = WCursor(0, 0, 0u, 0u, ivec4(0));
+    WCursor c = WCursor(0, 0, 0u, 0u, ivec4(0), 0u);
     bool later = w_to_do == W_NEXT;            // the list goes on after the part that is there
-    if (later) { c.first = w_end.first; c.order = w_end.order; }
+    if (later) { c.first = w_end.first; c.order = w_end.order; c.group = w_end.group; }
     w_asking = w_to_do == W_NEW;
     if (w_asking) {                            // the first search only asks how far around the frame matter counts
         w_frame = w_wanted;
@@ -851,10 +922,12 @@ void w_work() {
         w_ranges[0] = int(W_REACH);
         w_range_most = w_ranges[0];
     }
+    w_after_group = 0u;
     w_after = 0u;
     w_after_part = 0u;
     while (true) {
         if (later) {
+            w_after_group = w_group_of(w_list[w_count - 1]);
             w_after = w_key[w_count - 1];
             w_after_part = w_part(w_list[w_count - 1]);
         }
@@ -872,6 +945,7 @@ void w_work() {
         for (int j = 1; j <= w_needs; j++) w_range_most = max(w_range_most, w_ranges[j]);
         if (w_needs == 0 && !later) break;     // this list is the right one already
         later = false;
+        w_after_group = 0u;
         w_after = 0u;
         w_after_part = 0u;
     }
@@ -901,13 +975,17 @@ WMix world_start(vec3 at) {                    // the landscape
     m.d = w_ground(w_frame, w_last, at, m.recipe);
     m.part = W_FAR;
     m.plane = 0.0;
+    m.done = W_FAR;
+    m.done_recipe = 0u;
 #ifdef WORLD_PICTURE
+    m.done_skin = 0u;
     m.free = W_FAR;
     m.steep = 1.0;
     m.skin = w_skin;
 #endif
 #ifdef WORLD_CLEAR
     w_kept[w_here] = false;
+    w_done_kept[w_here] = false;
     if (w_clears > 0) w_apart_start(m.d, m.skin);
 #endif
     return m;
@@ -929,6 +1007,7 @@ bool world_more() {                            // is there a next part of the li
     return w_rest;
 }
 float world_end(WMix m, out uint recipe) {
+    world_join(m);
     recipe = m.d >= W_REACH ? 0u : m.recipe;
     return m.d > W_REACH ? W_REACH : m.d < -W_REACH ? -W_REACH : m.d;
 }
