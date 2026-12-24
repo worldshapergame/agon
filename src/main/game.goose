@@ -80,6 +80,7 @@ export fn agon_frame_end() {
     ui::camera(u, view); player::draw(p, s, view, u);
     // Nothing of the land is calculated while nobody sees it, and the pages of `app` never wait for its shaders: a tap in that time was lost.
     let ready = LAND && world::warm() && render::warm(r);     // asked on the start page too: it begins to make them
+    if app::in_world(g) { how_long(ready); }
     if ready && app::in_world(g) { session::show_own(s, w); world::prepare_frame(w, view, player::hidden(p, s)); show_people(); picture = render::frame(r, w, m, c, view, dt); }
     else { check::behind(dt, app::room(g)); }
     ui::draw(u); gfx::frame_end();
@@ -93,6 +94,17 @@ export fn agon_close() { net::leave(n, s); if app::in_world(g) { session::save(s
 fn reload_all() {
     matter::reload(m, d); logic::reload(c, d); world::reload(w, d); session::reload(s, d); player::reload(p, d);
     ui::reload(u, d); build::reload(b, d); if LAND { render::reload(r, d); render::dress(r, w, m, d); } audio::reload(a, d); app::reload(g, d);
+}
+// How long a player waits for the land, in the log: since the world was opened, until its shaders are there, and until its first pictures.
+var opened_at = 0.0;              var drawn: i64 = 0;
+fn how_long(ready: bool) {
+    if opened_at <= 0.0 || (!ready && drawn > 0) { return; }
+    if !ready { drawn = 0; return; }
+    drawn += 1;
+    if drawn > 64 { opened_at = 0.0; return; }
+    if drawn & (drawn - 1) != 0 { return; }                   // the pictures 1, 2, 4, 8 … 64
+    var text: u8[>..] = "land: picture ";  format(text, drawn, " begins ", round((host::now_ms() - opened_at) / 100.0) / 10.0, " s after the world was asked for");
+    host::log(1, text);
 }
 fn show_people() {                                            // the bodies of the others, until they are pieces of the world
     r.people.many[0] = 0;
@@ -117,6 +129,7 @@ fn follow() {                                                 // what the player
     if app::in_world(g) { session::save(s, w, m, c); }        // also before another world is opened
     if wish == app::Wish.Leave { host::leave(); }
     if wish != app::Wish.OpenWorld && wish != app::Wish.NewWorld { return; }
+    opened_at = host::now_ms();  drawn = 0;
     let choice = app::fresh(g); if wish == app::Wish.NewWorld && choice.seed != 0 { session::new_world(s, choice.seed, 0); }
     let begins = wish == app::Wish.NewWorld || never_saved();
     let worked = open_world(begins);
