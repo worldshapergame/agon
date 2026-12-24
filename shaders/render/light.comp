@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// build: PASS=0,1,2
+// build: PASS=0,1,2 WORLD=0,1
 // shaders/render/light.comp (WS6): the light on what the eye's rays have found.
 //   PASS=0  one of each 2 x 2 pixels: a ray to where light may come from. A matt surface sends it anywhere above itself:
 //           4 x 4 neighbours share all ways out among them and swap every frame, so any 4 x 4 of them together have

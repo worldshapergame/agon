@@ -93,11 +93,11 @@ fn main() {
     gfx::headless_width = 480;
     gfx::headless_height = 270;
     assert(gfx::init(true));
-    var r = render::Renderer { .. };
+    var r = render::Renderer { shows_stand_in: true, .. };
     assert(render::create(r, 480, 270));
     r.fixed_exposure = 0.00004;
     let counts = gfx::buffer(128);
-    render::use_pipeline(r, "caustics 1", gfx::compute("render/caustics.comp PASS=3"));
+    render::use_pipeline(r, "caustics 1", gfx::compute("render/caustics.comp PASS=3 WORLD=0"));
     count(r, counts, "still water", 0.0, 40);
     count(r, counts, "moving water", 1.0 / 60.0, 40);
     heights(r, counts);

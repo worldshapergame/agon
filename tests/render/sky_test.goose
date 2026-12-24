@@ -12,7 +12,7 @@ fn main() {
     gfx::headless_width = 64;
     gfx::headless_height = 64;
     assert(gfx::init(true));
-    var r = render::Renderer { .. };
+    var r = render::Renderer { shows_stand_in: true, .. };
     assert(render::create(r, 64, 64));
     r.fixed_exposure = 1.0e-4;
     let w = world::World { .. };

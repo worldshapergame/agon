@@ -1,6 +1,6 @@
 # WS6 — Spectral Path Tracer ("Prism") — status
 
-## Handover (read this first; refreshed 2026-12-24, 02:03 UTC)
+## Handover (read this first; refreshed 2026-12-24, 02:09 UTC)
 
 | Number (all run on 2026-12-23 and 24) | Before this chat's work of the evening | Now |
 | --- | --- | --- |
@@ -15,11 +15,16 @@
 | **Sun only 8° high**, landscape: rays by count, 1.7 m / 60 m | not measured | 5.2 / 5.5 ms; with its light right 5.8 / 6.4 |
 | the same, all of the picture (limit 8.2) | not measured | **8.5 … 9.2 ms; with its light right 9.1 … 10.0: over the limit** |
 | the same, light beside the exact picture | 0.929 (60 m) | 0.980 / 1.013 with the repair in the door to WS3's world |
-| Render tests | 8 of 8 | 8 of 8 |
+| Render tests | 8 of 8 | 9 of 9 (new: `render/land`) |
 
 - **Branch:** `freebuff/d4565e630e4e1c82f33b4191`, on GitHub under the same name. `freebuff-base` (`7b5dc58`, v0.0.18, with WS3's world) is merged into it; all 8 render tests pass on that
 - **Landed:** everything up to 17:17. **Not landed:** what came after `cdebc75`: sharp caustics, cheap rays, water
 - **Done in this chat, and checked**
+  - **The renderer reaches WS3's real world now, in the repository** (`shaders/render/world.glsl`). Two worlds are behind that door: `WORLD=1` is the
+    game's, WS3's `trace.glsl`; `WORLD=0` is the few bodies of the test scenes. The game gets the real one without doing anything; a test says
+    `shows_stand_in: true`. New test `render/land` (68 s): WS3's landscape beside an exact picture that the test makes itself
+    (`shaders/render/exact.comp`): sun 38° high, from 1.7 m: light 0.994, 95 of 100 squares less than 5.1 % off; sun 8° high, from 60 m: 0.976 and 13.4 %.
+    (Small pictures, 240 × 108 inside, few frames; the numbers in the table are from a phone's full size)
   - **Rays cost 4.2 and 4.4 ms instead of 8.0 and 7.7** (two views, 1.7 m and 60 m above the ground). For the first time these are real rays: this
     renderer drew WS3's landscape through WS3's own `trace.glsl` (their branch, `74f10c6`) at a phone's full size, and every step was counted.
     What was wasteful, and what each repair saved: plan, §4
@@ -47,7 +52,7 @@
       wide there; that makes a far ridge too high. Looked at twice as fine (`T_TRY` 6 = 0.5 in WS3's `trace.glsl`), the light is 1.013 of the
       exact, and 95 of 100 squares are less than 9.9 % off instead of 28.8 %. At noon it changes nothing one could see and costs 0.2 ms: then
       the view from 60 m comes to about 8.3 at most (reckoned: 8.1 and 0.2), just over the limit too.
-      The repair is in the door `ws6-tools/land/world.glsl`; nothing in the repository can hold it before `trace.glsl` is there
+      The repair is in the door, `shaders/render/world.glsl`
     - Rays to a low sun run much farther. So **8.2 ms are kept with a high sun only**
   - **The sun goes as the world's day does** (`render::sun_of_day`): the rule of WS4's `matter::sun_way` word for word, checked against 33 numbers their
     own code gave (0.0 off). It is a copy for now, because their function is not in the base. When it is: in `render::frame` ask `matter::sun_way(m, m.now)`,
@@ -65,9 +70,8 @@
      8 × 8 pixels tell only from where on nothing is in the way; let them also tell where *everything* is in the shade of a far ridge
   1. See the picture in the running app and on a phone, with the real milliseconds of every pass (`gfx::times`), as soon as the app shows it
   2. When WS2's data layer is there: the body of `read_light` in `src/render/light.goose` becomes `return data::item(d, "light", name, v);`
-  3. When WS3's `trace.glsl` is there: `shaders/render/world.glsl` onto it. A door that works lies in
-     `/workspace/homes/d4565e630e4e1c82f33b4191/ws6-tools/land/world.glsl` (with counting; `world_n.glsl` without). What it says is left to a surface
-     has to be the true distance, or what lies under waves gets 11 % too dark again
+  3. WS4's materials become looks (`render::look_of` is there; nobody calls it for `m.recipes` yet), so that the game's world has its colours. And WS3's water and
+     glass seen through the door: the door maps them (`w_skip`, `w_dull`), but no picture of them was looked at yet
   4. Speed control: inner size by the measured milliseconds; `hooks.glsl`; `lamp`
 - **To go on** (from the workspace of the chat, on this branch):
   ```bash

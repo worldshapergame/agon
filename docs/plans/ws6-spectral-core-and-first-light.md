@@ -21,10 +21,13 @@ control on a real phone. Their places are kept.
 
 ## 2. The door to the world
 
-`shaders/world/trace.glsl` does not exist yet. So all passes reach the world through one file,
-`shaders/render/world.glsl`, and nothing else. Today a small **stand-in** is behind it: bodies made of balls, half spaces
-and bars, as distances, in one buffer (`src/render/stand_in.goose`). When WS3 lands, only this file changes and the
-stand-in goes.
+All passes reach the world through one file, `shaders/render/world.glsl`, and nothing else. Two worlds are behind it, chosen
+when shaders are built:
+
+- `WORLD=1`, the game's: WS3's `shaders/world/trace.glsl`.
+- `WORLD=0`, a small **stand-in**: bodies made of balls, half spaces and bars, as distances, in one buffer
+  (`src/render/stand_in.goose`). The test scenes with an exact picture use it (`shows_stand_in: true`), because the exact
+  renderer in `tests/render/truth/` knows the same bodies, and because it has what the landscape has not: metal, prisms, waves.
 
 What the picture needs from `trace.glsl` (names as in `world.glsl`):
 
@@ -36,9 +39,10 @@ What the picture needs from `trace.glsl` (names as in `world.glsl`):
 | `clear_way(from, along, begin, end, wide)` | how far a wide bundle of eye rays may jump (`start.comp`) |
 | `open_from(from, round, along, begin, end, disc)` | from where on nothing is in the way of any ray to the sun that begins within `round` of here (`sun.comp`) |
 
-**One thing WS3 has to know now:** a ray that enters water must find the stone in it, and a ray inside glass the air
-behind it. So inside clear matter the distance has to be that to the next *other* recipe, not only to the next air. One
-field that is negative in water and stone alike cannot give that.
+**Clear matter:** a ray that enters water must find the stone in it, and a ray inside glass the air behind it. WS3's
+`trace_find` does that: it is told what the ray is in. No picture of their water or glass was compared with an exact one yet.
+
+**The test** is `tests/render/land_test.goose`: their landscape beside a picture in which every path of light is followed by itself.
 
 ## 3. Light
 

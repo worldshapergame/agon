@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// build: PASS=0,1,2
+// build: PASS=0,1,2 WORLD=0,1
 // shaders/render/sun.comp (WS6): how far the rays to the sun have to look. One beam, as wide as all the places some pixels see, goes to the
 // sun and tells from where on nothing is in its way any more. light.comp ends the ray of each pixel there: what they would all
 // find out again and again is found out once.

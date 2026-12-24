@@ -1,19 +1,56 @@
 // shaders/render/world.glsl (WS6): the door to the world. All light rays reach the world through this file and nothing else.
-//
-// STAND-IN. WS3's shaders/world/trace.glsl does not exist yet. Until it does, a few bodies are behind this door, given as
-// distances like WS3's pages: balls, boxes, prisms, cut gems, a pool with waves (src/render/stand_in.goose). When WS3 lands,
-// the functions keep their names and what is inside them goes. What they need from WS3: the plan, §2.
+// Two worlds are behind it:
+//   WORLD=1  the game's: WS3's shaders/world/trace.glsl
+//   WORLD=0  a few bodies, given as distances: balls, boxes, prisms, cut gems, a pool with waves (src/render/stand_in.goose). For the test scenes that have an
+//            exact picture beside them (tests/render/truth/): they have what the landscape has not yet, as moving waves and metal
 #ifndef AGON_RENDER_WORLD
 #define AGON_RENDER_WORLD
 #include "common.glsl"
 
 const int NOTHING = -1;
 
+struct Met { float far; int what; float left; };       // how far along the ray; what is there, or NOTHING; how far that still is from there
+
+#if defined WORLD && WORLD == 1
+// A ray to the sun looks at the world twice as fine as trace.glsl has it by itself. Else far ridges are too high, by up to a block as wide as the sun's
+// disc is there: with a low sun a strip of sunlight on a hillside was lost
+#define T_TRY(which, usual) (which == 6 ? 0.5 : (usual))
+#include "../world/trace.glsl"
+float w_wide = 0.0, w_skip = 0.0;              // of the last thing met: how wide the ray was there; from where on a ray that goes on behind it cannot meet it again
+uint w_inside = 0u;
+bool w_dull = false;                           // it is not clear: then the way out of it is asked for without water and glass (where stone, water and glass meet, the water has a corner and the stone has none)
+
+// Recipes are numbers from 1 on, and 0 is air. A ray that leaves a clear thing for the air says that it met that thing, as with the bodies below.
+bool find(vec3 from, vec3 along, float begin, float end, float wide, int inside, out Met met) {
+    met = Met(end, NOTHING, 0.0);
+    TraceMet m;
+    uint in_ = inside == NOTHING ? 0u : uint(inside);
+    begin = max(begin, w_skip);
+    if (!(end > begin && trace_find(from, along, begin, end, wide, in_, m))) return false;
+    met = Met(m.far, m.recipe == 0u ? inside : int(m.recipe), m.left);
+    w_wide = wide * m.far;
+    w_inside = in_;
+    w_dull = m.recipe != 0u && m.clear == 0u;
+    w_skip = w_dull ? 0.0 : max(m.next - m.far, 0.0);
+    return met.what != NOTHING;
+}
+float clear_way(vec3 from, vec3 along, float begin, float end, float wide) { return trace_clear_way(from, along, begin, end, wide); }
+float open_from(vec3 from, float round_, vec3 along, float begin, float end, float disc) { return end > begin ? trace_open_from(from, round_, along, begin, end, disc) : 0.0; }
+vec3 normal_of(Met met, vec3 p) {
+    vec3 n = t_normal(p - t_eye, w_wide, w_dull ? 0u : w_inside, w_dull);
+    return n == vec3(0.0) ? vec3(0.0, 1.0, 0.0) : n;
+}
+uint look_at(Met met) { return uint(max(met.what, 0)); }
+bool looks_clear(int what) { return p_is_clear(uint(max(what, 0))); }
+bool moves(Met met) { return false; }
+// It looks at nothing finer than a pixel is wide there
+float open_to(vec3 from, vec3 along, float begin, float end, float disc, bool through) {
+    return end > begin ? trace_open(from, along, max(begin, frame.eye.w * length(from - frame.eye.xyz)), end, disc, through) : 1.0;
+}
+#else
 struct Body { vec4 ball; ivec4 parts; };       // a ball around it, its radius below 0 if it has no end; first part, how many, its look, and 1: waves on its first part, 2: light goes through
 struct Part { vec4 at; vec4 way; };            // 0 half space: way, at.w how far along it; 1 ball: at, radius; 2 round bar: at, radius, way; which of them is in way.w
 layout(std430, binding = AT_STAND_IN) readonly buffer StandIn { ivec4 many; Body bodies[32]; Part parts[]; };
-
-struct Met { float far; int what; float left; };       // how far along the ray; what is there, or NOTHING; how far that still is from there
 
 // Waves on water: how high, and how steep towards x and z. Six long-crested ones that run as deep water's do.
 vec3 waves(vec2 p) {
@@ -184,5 +221,6 @@ float open_to(vec3 from, vec3 along, float begin, float end, float disc, bool th
     float m = clamp(lowest, -1.0, 1.0);
     return 0.5 + (m * sqrt(1.0 - m * m) + asin(m)) / PI;                 // how much of a disc is on this side of a straight edge
 }
+#endif
 
 #endif

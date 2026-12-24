@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// build: PASS=0,1,2,3
+// build: PASS=0,1,2,3 WORLD=0,1
 // Ported from Specter (MIT, Copyright (c) 2026 Specter contributors) — shaders/caustics_plan.slang, caustics.slang: the idea, not the lines
 //
 // shaders/render/caustics.comp (WS6): sunlight by way of glass, water and mirrors, followed from the sun.

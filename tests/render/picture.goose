@@ -27,7 +27,7 @@ fn main() {
     gfx::headless_width = width as u32;
     gfx::headless_height = height as u32;
     assert(gfx::init(true));
-    var r = render::Renderer { .. };
+    var r = render::Renderer { shows_stand_in: true, .. };
     assert(render::create(r, width, height));
     r.fixed_exposure = number(a[5]) as f32;
     var walks = false;
@@ -42,7 +42,7 @@ fn main() {
         if a[i] == "walk" { walks = true; }
         if a[i] == "moves" { step = 1.0 / 60.0; }
         if a[i] == "day" { by_day = true; day = [number(a[i + 1]), number(a[i + 2])]; }
-        if a[i] == "count" { counting = true; counts = gfx::buffer(128); render::use_pipeline(r, "caustics 1", gfx::compute("render/caustics.comp PASS=3")); }
+        if a[i] == "count" { counting = true; counts = gfx::buffer(128); render::use_pipeline(r, "caustics 1", gfx::compute("render/caustics.comp PASS=3 WORLD=0")); }
         if a[i] == "last" { last = number(a[i + 1]) as i64; }
         if a[i] == "pass" {
             var code: u8[>..] = [];

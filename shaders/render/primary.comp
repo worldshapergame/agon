@@ -1,5 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
+// build: WORLD=0,1
 // shaders/render/primary.comp (WS6): the eye's ray of every pixel. It goes through what is clear and on from smooth metal, so
 // the pixel's surface is what is really seen there; what glass and metal took on the way is in its colour. What the
 // first clear face mirrors is looked for by light.comp.

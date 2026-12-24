@@ -65,6 +65,7 @@ root struct Renderer {
     eye: Eye = Eye { .. },
     metered: u32[..8] = [], unseen: f32 = 0.0,         // readings of the meter that are on their way; seconds since the eye last saw one
     cube_for: f32[4] = [0.0; 4],                       // exposure and colour of white the colour cube was made for
+    shows_stand_in: bool = false,                      // set before `create`: a few bodies of a test scene instead of the world
     stand_in: StandIn = StandIn { .. }, stand_in_changed: bool = true,
     look_list: Look[..64] = [], looks_changed: bool = true,
 }
@@ -75,25 +76,31 @@ fn find_pass(r: const Renderer&, name: const u8[:]) -> i64 {
 }
 fn add_own(r: Renderer&, name: const u8[:], pipeline: gfx::Handle) { r.passes.push(Pass { name: name, pipeline: pipeline }); }
 
+// A shader whose rays go into the world, or into the stand-in (shaders/render/world.glsl)
+fn in_world(r: const Renderer&, name: const u8[:]) -> gfx::Handle {
+    var whole: u8[..64] = "";
+    format(whole, name, if r.shows_stand_in { " WORLD=0" } else { " WORLD=1" });
+    return gfx::compute(whole);
+}
 fn create(r: Renderer&, pixel_w: i32, pixel_h: i32) -> bool {
     add_own(r, "sky 0", gfx::compute("render/sky.comp PASS=0"));
     add_own(r, "sky 1", gfx::compute("render/sky.comp PASS=1", 4));
     add_own(r, "sky 2", gfx::compute("render/sky.comp PASS=2"));
-    add_own(r, "start", gfx::compute("render/start.comp PASS=0"));
-    add_own(r, "closer", gfx::compute("render/start.comp PASS=1"));
-    add_own(r, "primary", gfx::compute("render/primary.comp"));
-    add_own(r, "bounce", gfx::compute("render/light.comp PASS=0"));
-    add_own(r, "mirror", gfx::compute("render/light.comp PASS=2"));
-    add_own(r, "learn 0", gfx::compute("render/learn.comp PASS=0"));
-    add_own(r, "learn 1", gfx::compute("render/learn.comp PASS=1"));
+    add_own(r, "start", in_world(r, "render/start.comp PASS=0"));
+    add_own(r, "closer", in_world(r, "render/start.comp PASS=1"));
+    add_own(r, "primary", in_world(r, "render/primary.comp"));
+    add_own(r, "bounce", in_world(r, "render/light.comp PASS=0"));
+    add_own(r, "mirror", in_world(r, "render/light.comp PASS=2"));
+    add_own(r, "learn 0", in_world(r, "render/learn.comp PASS=0"));
+    add_own(r, "learn 1", in_world(r, "render/learn.comp PASS=1"));
     add_own(r, "filter", gfx::compute("render/filter.comp"));
-    add_own(r, "caustics 0", gfx::compute("render/caustics.comp PASS=0"));
-    add_own(r, "caustics 1", gfx::compute("render/caustics.comp PASS=1"));
-    add_own(r, "caustics 2", gfx::compute("render/caustics.comp PASS=2"));
-    add_own(r, "sun 0", gfx::compute("render/sun.comp PASS=0"));
-    add_own(r, "sun 1", gfx::compute("render/sun.comp PASS=1"));
-    add_own(r, "sun 2", gfx::compute("render/sun.comp PASS=2"));
-    add_own(r, "light", gfx::compute("render/light.comp PASS=1"));
+    add_own(r, "caustics 0", in_world(r, "render/caustics.comp PASS=0"));
+    add_own(r, "caustics 1", in_world(r, "render/caustics.comp PASS=1"));
+    add_own(r, "caustics 2", in_world(r, "render/caustics.comp PASS=2"));
+    add_own(r, "sun 0", in_world(r, "render/sun.comp PASS=0"));
+    add_own(r, "sun 1", in_world(r, "render/sun.comp PASS=1"));
+    add_own(r, "sun 2", in_world(r, "render/sun.comp PASS=2"));
+    add_own(r, "light", in_world(r, "render/light.comp PASS=1"));
     add_own(r, "gather", gfx::compute("render/gather.comp"));
     add_own(r, "meter", gfx::compute("render/tone.comp PASS=1"));
     add_own(r, "tone", gfx::compute("render/tone.comp PASS=0"));

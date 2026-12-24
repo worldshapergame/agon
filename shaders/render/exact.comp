@@ -1,0 +1,54 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+// build: PASS=0,1
+// shaders/render/exact.comp (WS6): for tests only: the landscape as it truly is, to hold the picture against (tests/render/land_test.goose).
+//   PASS=0  follows every path of light by itself: from the eye over up to 8 matt surfaces to the sky, and from each surface one ray to a place on the
+//           sun's disc. Nothing is remembered, smoothed or shared between pixels. Adds up what it finds
+//   PASS=1  adds up the picture's own light of the same pixels, before gather.comp
+#define WORLD 1
+#include "world.glsl"
+#define AT_SKY (AT_IMAGE + 7)
+#include "sky.glsl"
+#include "looks.glsl"
+#include "random.glsl"
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(std430, binding = AT_WORK) buffer Sums { vec4 sums[]; };             // two for each inner pixel: the exact light, the picture's; w: how many frames
+#if PASS == 1
+layout(binding = AT_IMAGE + 5) uniform sampler2D joined_image;
+#endif
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (any(greaterThanEqual(pixel, frame.size.xy))) return;
+    uint word = uint(pixel.y * frame.size.x + pixel.x) * 2u;
+#if PASS == 1
+    sums[word + 1u] += vec4(texelFetch(joined_image, pixel, 0).rgb / frame.down.w, 1.0);
+#else
+    vec3 through = way_through(ray_place(pixel)), eye_way = normalize(through), along = eye_way, from = frame.eye.xyz;
+    float wide = frame.eye.w / length(through), begin = 0.0, far = FAR;
+    Bands took = bands(1.0), sum = bands(0.0);
+    bool alive = true;
+    for (int b = 0; b < 8; ++b) {                                           // (rays outside of any `if`: common.glsl, anchor.w)
+        Met met;
+        bool there = find(from, along, begin, alive ? FAR : 0.0, wide, NOTHING, met);
+        if (alive && !there) { sum += times(took, sky_light(along) + (b == 0 ? sun_disc(along) : bands(0.0))); alive = false; }
+        vec3 p = from + along * met.far, n = normal_of(met, p);
+        if (b == 0 && there) far = met.far;
+        p -= n * met.left;
+        Look k = look_of(look_at(met));
+        float off = 1.0e-3 + 0.5 * frame.eye.w * min(length(p - frame.eye.xyz), 1.0e4);
+        vec3 l = random3(uvec3(pixel, frame.count.x * 16u + uint(b))), l2 = random3(uvec3(pixel.yx, frame.count.x * 16u + uint(b) + 77777u));
+        float r = sqrt(l.x) * frame.sun.w, a = 2.0 * PI * l.y;
+        vec3 to_sun = normalize(frame.sun.xyz + axes(frame.sun.xyz) * vec3(r * cos(a), r * sin(a), 0.0));
+        float up = dot(n, to_sun), seen = open_to(p + n * off, to_sun, 1.0e-3, alive && up > 0.0 ? FAR : 0.0, frame.sun.w * 0.02, false);
+        if (alive) {
+            took = times(took, k.give);
+            if (up > 0.0) sum += times(took, frame.sunlight * (seen * up / PI));
+            along = normalize(axes(n) * matt_way(l2.xy));
+            from = p + n * off; begin = 1.0e-3; wide = frame.eye.w;
+        }
+    }
+    vec3 light = color_of(sum);
+    if (far < FAR && far > 30.0) light = through_air(light, color_of(sky_light(normalize(vec3(eye_way.x, max(eye_way.y, 0.002), eye_way.z)))), far - 30.0);
+    sums[word] += vec4(light, 1.0);
+#endif
+}

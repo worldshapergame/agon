@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// build: PASS=0,1
+// build: PASS=0,1 WORLD=0,1
 // shaders/render/learn.comp (WS6): remembered light keeps itself up to date.
 //   PASS=0  every place of the table: forget what nobody asks for, and list who looks around in this frame: new ones first
 //   PASS=1  the listed patches: one ray to anywhere above the surface, and one to the sun

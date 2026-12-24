@@ -53,7 +53,7 @@ fn main() {
     gfx::headless_width = 320;
     gfx::headless_height = 200;
     assert(gfx::init(true));
-    var r = render::Renderer { .. };
+    var r = render::Renderer { shows_stand_in: true, .. };
     assert(render::create(r, 320, 200));
     let view = scene::load(r, "../../../../tests/render/golden/noon.scene");
     let shown = numbers::reader(320, 200);

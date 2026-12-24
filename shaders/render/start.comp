@@ -1,6 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// build: PASS=0,1
+// build: PASS=0,1 WORLD=0,1
 // shaders/render/start.comp (WS6): how far the eye's rays may jump before anything can be hit (docs/ARCHITECTURE.md §6.3).
 //   PASS=0  one beam as wide as all rays of 8 x 8 pixels goes ahead
 //   PASS=1  from there one for each 2 x 2 pixels, up to the surface: what their four rays would each find out on the way is found out once

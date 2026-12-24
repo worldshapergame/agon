@@ -26,7 +26,7 @@ fn spread_of(v: f32[>..]&) -> Spread {
     return Spread { (sum / v.len) as f32, at(bins, v.len * 0.5), at(bins, v.len * 0.95), at(bins, v.len * 0.999) };
 }
 
-var walker = render::Renderer { .. };
+var walker = render::Renderer { shows_stand_in: true, .. };
 var no_world = world::World { .. };
 var no_matter = matter::Matter { .. };
 var no_circuit = logic::Circuit { .. };
