@@ -75,7 +75,7 @@ The first run builds the Goose compiler and TinyCC and takes one to two minutes.
   shows its points but not its button "Begin here". With doubles both work.
 - `src/mods/mods.goose`: everything of the contract is real now.
 - World code that calls `note`, `tell` or `sound` too often is not slowed down yet (`MULTIPLAYER.md` §12).
-- "Always trust" covers mods with code, but never mods with graphics or engine code. `docs/MULTIPLAYER.md` §12 still says "not built yet"; that file belongs to WS8.
+- "Always trust" covers mods with code, but never mods with graphics or engine code. `docs/MULTIPLAYER.md` §12, 3 says how.
 - Now and then a tap is not heard: right after the start, and right after the world of a host has arrived. In a settled game 14 of 14 taps were heard. The whole tests tap again
   and say so with a NOTE. The cause is not found; it is not in `src/mods` (the start page belongs to WS1).
 - The pages were seen drawn by WS1's small stand-in for `ui`, in a window of 900 x 700 and on a virtual phone (411 x 914 points). There the search field reaches 6 points
@@ -170,7 +170,7 @@ A real phone (above all: that the game starts `agonc` there), a real Windows PC.
     - `net::set_manifest` may be called again at any time. Guests that are in need the new text too.
     - `net::wanted` names each hash once.
     - After a guest left, `kept` must not answer with sections of the host's world any more.
-    - `net::host_key` is used now. Please name it in the block of `net` in `docs/ARCHITECTURE.md`, and take "(Not built yet: …)" out of `docs/MULTIPLAYER.md` §12.3.
+    - `net::host_key` is used now. Please name it in the block of `net` in `docs/ARCHITECTURE.md`.
 14. **WS1 with WS4:** `src/main/check.goose` sets `stuff.gravity`, which `matter::Matter` does not have any more. It is `stuff.rules = matter::Rules { .. };` now.
 15. **Everyone who owns a data folder:** ask for one item by its name with `data::item(d, "light", "sky", sky)`. With `data::table` and a comparison of names a field
     in the wrong item stays unseen. After changing a struct: `python3 scripts/check_moddable.py --write`.
