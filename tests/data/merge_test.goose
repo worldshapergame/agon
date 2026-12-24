@@ -18,7 +18,9 @@ fn quiet(d: const data::Store&) { if data::problems(d).len > 0 { kinds::show(d);
 
 fn printed_examples() {
     var d = data::Store { .. };
-    let all: data::Source[] = [kinds::base(), kinds::example("philipi.honey"), kinds::example("philipi.hot-springs"), kinds::example("philipi.frost"), kinds::example("philipi.moon")];
+    let all: data::Source[] = [kinds::base(), kinds::example("philipi.honey"), kinds::example("philipi.hot-springs"), kinds::example("philipi.frost"), kinds::example("philipi.moon"),
+        data::Source { id: "ana.jars", dir: "mods/ana.jars" }];
+    host::storage_write("mods/ana.jars/sounds/a.json", "{ \"add\": { \"jar\": { \"file\": \"jar.ogg\" } }, \"change\": { \"on_pour\": { \"philipi.honey:honey\": \"philipi.honey:glug\" } } }");
     assert(data::open(d, all, ""));
     quiet(d);
 
@@ -66,7 +68,7 @@ fn printed_examples() {
     assert(data::table(d, "sounds", "-on_*", sounds) && data::table(d, "sounds", "on_*", events) && sounds.len == 3 && events.len == 2);
     let glug .= find(sounds, "philipi.honey:glug");
     assert(glug.noise == kinds::Noise.Pink && glug.low_pass == 900.0 && near(glug.attack, 0.02) && near(glug.decay, 0.3) && near(glug.pitch[0], 0.8) && near(glug.pitch[1], 1.2));
-    assert(find(sounds, "philipi.honey:jar").file == "assets/examples/philipi.honey/sounds/jar.ogg");
+    assert(find(sounds, "ana.jars:jar").file == "mods/ana.jars/sounds/jar.ogg");
     let pour .= find(events, "on_pour");
     assert(pour.of.len == 2 && pour.of[0] == kinds::Voice { name: "water", sound: "splash" } && pour.of[1] == kinds::Voice { name: "philipi.honey:honey", sound: "philipi.honey:glug" });
 
