@@ -19,6 +19,12 @@ on a virtual phone (20 checks). Commands and numbers are in the table below.
 main program does not listen to it. That is `ws8-for-ws1.patch`, which WS1 has in its branch. So `HAS_NET` stays `false` here, and `whole_together_test.py` says "not tested" until WS1 lands.
 Then it runs in every landing. It passed (15 checks) in the copies that had all patches.
 
+**The landed app on the virtual phone (04:54 UTC, Android 16, the same source built for a PC chip): 18 checks passed.** A code mod runs 1.6 s after the tap, a mod with rules after 0.4 s, a saved
+file after 3.0 s. The mods and their numbers are there again after swiping the game away. The start page, the page Mods and two panels of mods were looked at.
+
+**"Play together" on the phone needs 1 tap, not 4** (04:56 UTC, a copy of 0.0.23 with `ws8-for-ws1.patch`, not landed). The phone joined a game on the PC, compiled the mods of the PC in 1.3 s, and
+right after the world had arrived the page opened at the first tap, after 2.1 s with the menu before it.
+
 **The page Mods tells the truth about code.** A mod that is on counts as running only when `native/mod/mod.c` said so (`mods_attached`). Otherwise its row and its own page say
 "Its code does not run: …" with the reason, or "Its code is being made ready and does not run yet." When no code can run at all, the top of the page says it too. The same for shader hooks: **no shader of the engine
 calls a hook yet**, so every mod with a hook now says "Its graphics code does not run: shaders/sky.glsl: nothing in this version of Agon calls this hook yet".
