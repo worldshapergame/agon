@@ -186,19 +186,20 @@ let CHECK_WAYS: i64 = 4;
 let CHECK_WAY_NAMES: u8[..16][4] = ["nine nodes", "three nodes", "not sorted", "columns"];
 struct CheckScene {
     state: Handle = Handle { .. }, others: Handle[8] = [Handle { .. }; 8], sort: Handle[3] = [Handle { .. }; 3], start: Handle = Handle { .. }, cells: Handle[4] = [Handle { .. }; 4],
-    nodes: Handle = Handle { .. }, particles: Handle = Handle { .. }, way: i64 = 0, step: i32 = 0, tick: i32 = 0,
+    nodes: Handle[2] = [Handle { .. }; 2], particles: Handle[2] = [Handle { .. }; 2], way: i64 = 0, step: i32 = 0, tick: i32 = 0,
 }
 fn check_ready(shaders: const Handle[:]) -> bool {         // they are compiled, or never will be: nobody has to wait for them
     for h in shaders { let finished, worked = is_ready(h); if !finished { return false; } }
     return true;
 }
-fn check_scene_ready(s: const CheckScene&) -> bool { return check_ready([s.start, s.cells[0], s.nodes, s.particles]) && check_ready(s.sort); }
+fn check_way_ready(s: const CheckScene&, way: i64) -> bool { return check_ready([s.cells[way], s.nodes[way / 3], s.particles[way / 3]]); }
+fn check_scene_ready(s: const CheckScene&) -> bool { return check_ready([s.start, s.cells[0], s.nodes[0], s.particles[0]]) && check_ready(s.sort); }
 fn check_scene_open(s: CheckScene&) { check_scene_shaders(s); check_scene_begin(s); }
 fn check_scene_shaders(s: CheckScene&) {                  // returns at once, they are compiled beside the game
     s.start = compute("common/check/fast.comp PASS=0", 12);
     s.cells = [compute("common/check/fast.comp PASS=1", 12), compute("common/check/fast.comp PASS=4", 12), compute("common/check/fast.comp PASS=5", 12), compute("common/check/fast.comp PASS=6", 12)];
-    s.nodes = compute("common/check/fast.comp PASS=2", 12);
-    s.particles = compute("common/check/fast.comp PASS=3", 12);
+    s.nodes = [compute("common/check/fast.comp PASS=2", 12), compute("common/check/fast.comp PASS=7", 12)];              // the second one goes with the way "columns"
+    s.particles = [compute("common/check/fast.comp PASS=3", 12), compute("common/check/fast.comp PASS=8", 12)];
     s.sort = [compute("common/check/sort.comp PASS=0", 8), compute("common/check/sort.comp PASS=1", 8), compute("common/check/sort.comp PASS=2", 8)];
 }
 fn check_scene_begin(s: CheckScene&) {                    // from tick 0, also for the second time
@@ -225,18 +226,19 @@ fn check_scene_step(s: CheckScene&, named: bool = false, record: bool = true) {
     let sort_push = check_scene_push();
     let push = flat(CheckStep { n: CHECK_COUNT, gravity: CHECK_GRAVITY, record: if record || s.step == 5 { 1 } else { 0 } });
     let groups = (CHECK_COUNT as u32 + 63) / 64;
+    let own = if s.way == 3 { 1 } else { 0 };
     let sorts = s.step == 0;                              // once in a tick, beside the passes for the cells and the nodes, which do not touch it
     if sorts { if named { pass("sort"); } run(s.sort[0], sort_push, groups); barrier(); }
     if named { var name: u8[..24] = "";  format(name, "cells ", s.way);  pass(name); }        // the time of each way for itself
     if sorts { run(s.sort[1], sort_push, 1); }
     run(s.cells[s.way], push, 512);
     barrier();
-    if named { pass("nodes"); }
+    if named { pass(if own == 0 { "nodes" } else { "nodes 3" }); }
     if sorts { run(s.sort[2], sort_push, groups); }
-    run(s.nodes, push, 512);
+    run(s.nodes[own], push, 512);
     barrier();
-    if named { pass("particles"); }
-    run(s.particles, push, groups);
+    if named { pass(if own == 0 { "particles" } else { "particles 3" }); }
+    run(s.particles[own], push, groups);
     barrier();
     s.step += 1;
     if s.step == 6 { s.step = 0; s.tick += 1; }
@@ -250,7 +252,7 @@ fn check_scene_close(s: CheckScene&) {
     check_scene_empty(s);
     for h in s.cells { destroy(h); }
     for h in s.sort { destroy(h); }
-    for h in [s.start, s.nodes, s.particles] { destroy(h); }
+    for h in [s.start, s.nodes[0], s.nodes[1], s.particles[0], s.particles[1]] { destroy(h); }
     s = CheckScene { .. };
 }
 fn check_scene_ask(s: const CheckScene&) -> u32 { return read_later(s.state, 0, CHECK_COUNT as u64 * CHECK_WORDS as u64 * 4); }

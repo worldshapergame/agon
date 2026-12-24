@@ -1,5 +1,5 @@
 #version 450
-// build: PASS=0,1,2,3,4,5,6
+// build: PASS=0,1,2,3,4,5,6,7,8
 // shaders/common/check/fast.comp (WS1): the reference scene of solver.comp, arranged for the chips of phones: the same law from
 // solver.glsl, the same bits, a fraction of the work. Why it looks like this: docs/plans/ws1-speed.md.
 // PASS 0 enters all particles once at the start. Then three passes for each step:
@@ -7,6 +7,7 @@
 // 4 and 5 do the same as 1 in other ways, and which one is fastest depends on the chip: 1 takes nine nodes in each walk over the
 // particles of a cell, 4 three (fewer registers), and both sort the walks by their length; 5 takes nine and does not sort. 6 takes all 27 and
 // walks down whole columns of cells, without any sum that two threads share: for chips where such sums are dear, and registers are not.
+// 7 and 8 are 2 and 3 for the same chips.
 #if PASS == 4
 #define NODES 3
 #else
@@ -15,14 +16,20 @@
 #if PASS != 5
 #define SORTED
 #endif
-#if PASS == 6
+#if PASS >= 6
 #define COLUMNS
 #endif
-#if PASS > 3
+#if PASS == 7
+#undef PASS
+#define PASS 2
+#elif PASS == 8
+#undef PASS
+#define PASS 3
+#elif PASS > 3
 #undef PASS
 #define PASS 1
 #endif
-#ifdef COLUMNS
+#if defined(COLUMNS) && PASS == 1
 layout(local_size_x = 16) in;
 #else
 layout(local_size_x = 64) in;
@@ -70,7 +77,19 @@ layout(push_constant) uniform Pc { int n; float gravity; int record; };  // layo
 #define NODE_FILL(i) node[i].w
 #define NODE_HEAT(i) warm[i]
 #define WALLS 0                                // `advance` leaves the walls to this file: near_walls below
+#if defined(COLUMNS) && PASS == 3
+// int(x) without a conversion, see whole_up below; here for all numbers below 2^24, more than any limit in `advance` lets through. The digits are moved to where a whole
+// number has them. The law stays as it is written: only what int() means is said anew.
+int to_whole(float x) {
+    int b = floatBitsToInt(x), sign = b >> 31;
+    return (((b & 0x7FFFFF | 0x800000) >> min(150 - (b >> 23 & 255), 31)) ^ sign) - sign;
+}
+#define int(x) to_whole(x)
 #include "solver.glsl"
+#undef int
+#else
+#include "solver.glsl"
+#endif
 const int ALL = BLOCKS * BLOCKS * BLOCKS, IN_IT = ALL, REACHED = 2 * ALL, SPILL = ALL * 64 * 16;        // places in live[] and entry[]
 // Behind a wall lie only mirror images, and two layers of nodes that no particle ever reads. So a cell there needs only one or two of its
 // three planes of nodes. `turned`: it goes over planes along y and not x, for the ground; its entries have x and y exchanged.
@@ -248,6 +267,25 @@ void main() {
 #elif PASS == 2
 // A node takes from its own block, and at the edge of the block from up to seven others whose windows reach over to it. That are 216 numbers
 // for 64 nodes, from one to eight each. So the threads share them out evenly instead of each caring for its own node.
+#ifdef COLUMNS
+void main() {                                                      // each thread adds up its own node, from one to eight windows
+    int own = int(gl_WorkGroupID.x), t = int(gl_LocalInvocationIndex), reached = live[REACHED + own];
+    if (reached == 0) return;                                      // no matter here and none before: its nodes are zero
+    barrier();
+    if (t == 0) live[REACHED + own] = (reached & 1) * 2;
+    ivec3 g = ivec3(own >> 6, own >> 3 & 7, own & 7), p = ivec3(t >> 4, t >> 2 & 3, t & 3), side = ivec3(equal(p, ivec3(3))) - ivec3(equal(p, ivec3(0)));
+    ivec4 m = ivec4(0);
+    ivec2 r = ivec2(0);
+    for (int k = 0; k < 8; k++) {
+        ivec3 step = ivec3(-(k >> 2), -(k >> 1 & 1), -(k & 1)) & side, b = g + step, u = p + 1 - step * 4;
+        if ((k & 4) != 0 && side.x == 0 || (k & 2) != 0 && side.y == 0 || (k & 1) != 0 && side.z == 0) continue;           // only a node at the edge of its block
+        if (((b.x | b.y | b.z) & ~7) != 0) continue;               // there is no block
+        int block = (b.x << 3 | b.y) << 3 | b.z, j = (u.x * 6 + u.y) * 6 + u.z;
+        if (live[block] == 0) continue;
+        ivec4 two = window[block * PART + WINDOW + (j >> 1)];
+        m += window[block * PART + j]; r += (j & 1) == 0 ? two.xy : two.zw;
+    }
+#else
 shared ivec4 momentum[64];
 shared ivec2 rest[64];
 void main() {
@@ -269,13 +307,15 @@ void main() {
         atomicAdd(rest[to].x, r.x); atomicAdd(rest[to].y, r.y);
     }
     barrier();
+    ivec4 m = momentum[t];
+    ivec2 r = rest[t];
+#endif
     ivec3 at = g * 4 + ivec3(t >> 4, t >> 2 & 3, t & 3);
     int i = (at.x * N + at.y) * N + at.z;
-    ivec4 m = momentum[t];
     if (m.w <= 0) { node[i] = vec4(0.0); warm[i] = 0.0; return; }
-    float r = exact_rcp(float(m.w));
-    warm[i] = float(rest[t].y) * 4096.0 * r;
-    node[i] = vec4(float(m.x) * r, float(m.y) * r, float(m.z) * r, float(rest[t].x) * P20);
+    float one = exact_rcp(float(m.w));
+    warm[i] = float(r.y) * 4096.0 * one;
+    node[i] = vec4(float(m.x) * one, float(m.y) * one, float(m.z) * one, float(r.x) * P20);
 }
 
 #else

@@ -202,7 +202,7 @@ fn matter(steps: i64) {                        // the name of the pass says what
 fn best_way() -> i64 {                         // each one a few times, then the fastest
     var best = 0;
     for w in 0..gfx::CHECK_WAYS {
-        if !gfx::check_ready([scene.cells[w]]) { continue; }
+        if !gfx::check_way_ready(scene, w) { continue; }
         if way_seen[w] < 12 { return w; }
         if way_ms[w] < way_ms[best] { best = w; }
     }
