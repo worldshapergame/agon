@@ -94,9 +94,10 @@ fn level_of(height: f64) -> i32 {              // the coarsest level where so ma
     while level < 60 && least * 2.0 <= height { least = least * 2.0; level += 1; }
     return level;
 }
+let UNNAMED: u32 = 4094;                       // nobody has told which recipe a name is (`material`): the picture draws it grey. Not 0: that is air, and rays go through it
 fn recipe_of(w: const World&, name: const u8[:]) -> u32 {
     for &k in w.known { if k.name == name { return k.recipe; } }
-    return 0;
+    return if w.style < w.styles.len { UNNAMED } else { 0 };   // the flat ground of a world without a style stays 0, "nothing": tests/render/door lays its scene on it
 }
 
 // Turns a style into the records. Every number is rounded here, once, in the same way on every device.
@@ -555,7 +556,9 @@ fn part_of(at: const Spot&, corner: const Spot&, k: i64, grid: i32) -> u32 {    
 
 fn column(w: const World&, f: const Frame&, evens: const Evens&, x: f32, z: f32, wide: bool, parts: Parts&) -> Column {
     var c = walk(w, f, x, z, w.columns, evens, true, wide, parts);
-    c.rag = value(noise(w.rag, f.at, x, z, f.level).v);        // also where cells are larger than its waves: from afar the share of each material is right
+    // Also where cells are larger than its waves: from afar the share of each material is right. From cells of 128 km on it is left out:
+    // the place in the noise would not fit into 32 bits, and every device makes something else of such a number.
+    if f.level <= 20 { c.rag = value(noise(w.rag, f.at, x, z, f.level).v); }
     return c;
 }
 

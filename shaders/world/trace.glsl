@@ -10,6 +10,10 @@
 // begin = met.next, until met.clear is 0 and met.recipe is not. In a fragment shader, define TRACE_TURN: any number that differs between
 // neighbouring pixels.
 //
+// Every cell has one material, and far away a cell is about two pixels wide: so borders of materials are made of small squares. Whoever takes the mean
+// of many frames defines TRACE_LUCK: three random numbers from 0 to 1, others for every pixel and frame. Then a pixel takes one of the eight cells around
+// it, a near one more often, and the mean is the exact blend of them. It costs nothing else.
+//
 // A ray looks at a coarse page first. What it is told there is a plate, two parallel planes that all of the surface lies between
 // (`p_plate` in pages.glsl). If the ray passes beside it, it leaves the whole page behind with one look, and tries a coarser one next. If it
 // meets the plate, it goes to that place at once and looks finer there. Only on the finest level it needs it asks for distances. So air
@@ -21,6 +25,9 @@
 layout(binding = AT_POOL) uniform sampler3D trace_pool;
 #ifndef TRACE_TURN
 #define TRACE_TURN ((gl_GlobalInvocationID.x >> 3) * 3u + (gl_GlobalInvocationID.y >> 1))         // 16 rays that run together ask together
+#endif
+#ifndef TRACE_LUCK
+#define TRACE_LUCK 0.5                         // or a vec3 from 0 to 1, another one for every pixel and frame: see above
 #endif
 const int TRACE_STEPS = 96, TRACE_UP = 1;      // where edits lie that are too small for a level, a ray takes this much coarser ones than it needs: then what is two to four of its widths thick is always there
 const int TRACE_BEGIN = 2;                     // so much coarser than it needs a ray begins, if it does not begin at a surface
@@ -138,8 +145,8 @@ float t_brick(uint number, vec3 at) {          // cells
     uint mask = (1u << t_wide) - 1u;
     return textureLod(trace_pool, (vec3(uvec3(number, number >> t_wide, number >> (2u * t_wide)) & uvec3(mask, mask, 0xffffffffu)) * 9.0 + 0.5 + at * 8.0) * t_per, 0.0).x;
 }
-uint t_kind_at(uint number, vec3 at) {         // the recipe at the nearest place that is stored
-    uvec3 g = uvec3(clamp(at * 8.0 + 0.5, 0.0, 8.0));
+uint t_kind_at(uint number, vec3 at) {         // the recipe at the nearest place that is stored, or, with TRACE_LUCK, at one of the eight around it
+    uvec3 g = uvec3(clamp(at * 8.0 + TRACE_LUCK, 0.0, 8.0));
     uint r = t_records + number * R_WORDS, i = g.x + g.y * 9u + g.z * 81u;
     return p_mem[r + R_RECIPES + ((p_mem[r + R_KINDS + (i >> 4)] >> ((i & 15u) * 2u)) & 3u)];
 }

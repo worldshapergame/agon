@@ -35,11 +35,18 @@ const int W_BALL = 0, W_BLOCK = 1, W_TUBE = 2, W_RING = 3, W_STROKE = 4, W_LINK 
 float w_f(uint at) { return uintBitsToFloat(w_mem[at]); }
 int w_i(uint at) { return int(w_mem[at]); }
 
-// Values that hold for a whole frame. A shader whose group works on one frame together says so with `#define WORLD_GROUP`
+// Values that hold for a whole frame. A shader whose group works on one frame together says so with
+// `#define WORLD_GROUP` and the number of its invocations
 // before its includes; then they lie in the memory of the group and are calculated only once.
 #ifdef WORLD_GROUP
 #define W_STORE shared
+#define W_TEAM uint(WORLD_GROUP)
+#define W_ME gl_LocalInvocationIndex
+#define W_MEET memoryBarrierShared(); barrier();
 #else
 #define W_STORE
+#define W_TEAM 1u
+#define W_ME 0u
+#define W_MEET
 #endif
 #endif

@@ -179,8 +179,7 @@ void w_share_by(float is, float share, vec2 by) {              // `where`: it is
 }
 #endif
 struct WShare { WSplit v; float x, z; };       // how much of a layer is there: `patch` and `where`
-WShare w_patch(uint l, Spot at, float x, float z, int level) {
-    WNoise n = w_noise(l + L_OTHER, at, x, z, level);
+WShare w_patch(uint l, WNoise n) {               // n: the noise L_OTHER of the layer
 #ifdef WORLD_PICTURE
     if (w_away.x > 0.0) w_share_swing(l, n);
 #endif
@@ -240,41 +239,55 @@ WColumn w_walk(WorldFrame f, float x, float z, uint upto, bool even, bool keep) 
     vec2 doubt = vec2(0.0), warped = vec2(0.0), along = vec2(0.0), bends = vec2(0.0);
     w_column_away = w_away;
 #endif
-    for (uint i = 0u; i < upto; i++) {
-        uint l = w_mem[W_AT_LAYERS] + i * L_WORDS;
-        if (keep) { w_part_rise[i] = 0.0; w_part_x[i] = 0.0; w_part_z[i] = 0.0; }
-        if (f.detail > w_i(l + L_COARSEST)) continue;
+    // After the layers the noise that frays the borders of materials. Also where cells are larger than its waves: then every cell gets one of its values,
+    // and from afar the share of each material is right. From cells of 128 km on it is left out: the place in the noise would not fit into 32 bits,
+    // and every device makes something else of such a number.
+    float frays = 0.0;
+    for (uint i = 0u; i < upto + (even && f.level <= 20 ? 1u : 0u); i++) {
+        bool rag = i == upto;
+        uint l = w_mem[W_AT_LAYERS] + (rag ? 0u : i) * L_WORDS;
+        if (keep && !rag) { w_part_rise[i] = 0.0; w_part_x[i] = 0.0; w_part_z[i] = 0.0; }
+        if (!rag && f.detail > w_i(l + L_COARSEST)) continue;
 #ifdef WORLD_PICTURE
         w_share_moves = vec2(0.0);
         w_share_bends = vec2(0.0);
 #endif
         float bx0 = sx, bz0 = sz;
-        int kind = w_i(l + L_KIND), height = w_i(l + L_HEIGHT);
+        int kind = rag ? W_SMOOTH : w_i(l + L_KIND), height = w_i(l + L_HEIGHT);
         float full = w_f(l + L_RISE);
         WShare s = WShare(WSplit(W_ONE, 0.0), 0.0, 0.0);
-        if (w_mem[l + L_PATCH_BY] != 0u) s = w_patch(l, at, px, pz, f.level);
-        if (w_i(l + L_TABLE) >= 0) {
-            WSplit t = WSplit(uvec2(0u), 0.0);
-            if (even && f.level + 3 <= w_i(l + L_GRID)) t = WSplit(w_evens[i].q, x * w_evens[i].x + (z * w_evens[i].z + x * z * w_evens[i].xz));
-            else t.d = w_look(w_i(l + L_TABLE), w_root(sx * sx + sz * sz), w_wide(high) * 0.00000095367431640625 + low * cell);
-            float v = w_value(t);
+        // Up to two noises: where the layer is (`warp` moves with it, too), and its shape. In one loop, so that `w_noise` is in the shader once.
+        bool patch_ = !rag && w_mem[l + L_PATCH_BY] != 0u;
+        float share = 1.0;
+        WNoise n, m;
+        for (int which = patch_ || kind == W_WARP ? 0 : 1; which < 2; which++) {
+            if (which == 1 && !rag) {
+                if (w_i(l + L_TABLE) >= 0) {
+                    WSplit t = WSplit(uvec2(0u), 0.0);
+                    if (even && f.level + 3 <= w_i(l + L_GRID)) t = WSplit(w_evens[i].q, x * w_evens[i].x + (z * w_evens[i].z + x * z * w_evens[i].xz));
+                    else t.d = w_look(w_i(l + L_TABLE), w_root(sx * sx + sz * sz), w_wide(high) * 0.00000095367431640625 + low * cell);
+                    float v = w_value(t);
 #ifdef WORLD_PICTURE
-            if (ask) w_share_by(v, w_value(s.v), even && f.level + 3 <= w_i(l + L_GRID) ? 1.25 * (abs(w_evens[i].x) + abs(w_evens[i].z)) * w_away * per
-                : w_look_away(w_i(l + L_TABLE), w_root(sx * sx + sz * sz), w_wide(high) * 0.00000095367431640625 + low * cell, 2.0 * doubt / w_away, v));
+                    if (ask) w_share_by(v, w_value(s.v), even && f.level + 3 <= w_i(l + L_GRID) ? 1.25 * (abs(w_evens[i].x) + abs(w_evens[i].z)) * w_away * per
+                        : w_look_away(w_i(l + L_TABLE), w_root(sx * sx + sz * sz), w_wide(high) * 0.00000095367431640625 + low * cell, 2.0 * doubt / w_away, v));
 #endif
-            s = WShare(w_times_split(s.v, t), s.x * v, s.z * v);
+                    s = WShare(w_times_split(s.v, t), s.x * v, s.z * v);
+                }
+                share = w_value(s.v);
+#ifdef WORLD_PICTURE
+                if (ask && share <= 0.0) doubt += w_share_moves * abs(full);
+#endif
+                if (share <= 0.0) break;
+            }
+            n = w_noise(rag ? W_RAG : l + (which == 0 ? L_OTHER : L_MAIN), rag ? f.at : at, rag ? x : px, rag ? z : pz, f.level);
+            if (which == 0) { m = n; if (patch_) s = w_patch(l, m); }
         }
-        float share = w_value(s.v);
-#ifdef WORLD_PICTURE
-        if (ask && share <= 0.0) doubt += w_share_moves * abs(full);
-#endif
+        if (rag) { frays = w_value(n.v); break; }
         if (share <= 0.0) continue;
-        WNoise n = w_noise(l + L_MAIN, at, px, pz, f.level);
 #ifdef WORLD_PICTURE
         if (ask) w_swing(1.0 / w_f(l + L_ACROSS), w_length(n.x, n.z, 0.0), w_column_away, along, bends);
 #endif
         if (kind == W_WARP) {
-            WNoise m = w_noise(l + L_OTHER, at, px, pz, f.level);
             WSplit nv = w_times_split(n.v, s.v), mv = w_times_split(m.v, s.v);
             uvec2 nh = w_times_height(nv.q, height), mh = w_times_height(mv.q, height);
             at = w_moved(at, uvec2[3](w_right(nh, 5), uvec2(0u), w_right(mh, 5)));
@@ -390,7 +403,7 @@ WColumn w_walk(WorldFrame f, float x, float z, uint upto, bool even, bool keep) 
 #endif
     uvec2 y = f.at.hi.y >= 1024 ? uvec2(0u, 1024u) : f.at.hi.y < -1024 ? uvec2(0u, 4294966272u) : uvec2(f.at.lo.y, uint(f.at.hi.y));
     return WColumn(w_minus(w_plus(w_left(y, 20), w_long(f.at.sub.y << 5)), high), low, sx, sz, w_root(sx * sx + sz * sz),
-        w_wide(high) * 0.00000095367431640625 + low * cell, 0.0);
+        w_wide(high) * 0.00000095367431640625 + low * cell, frays);
 }
 
 uint w_part_of(uint lo, int sub, uint corner_lo, int corner_sub, int grid) {   // how far into a cell of 2^grid, in 1/2^32
@@ -398,30 +411,43 @@ uint w_part_of(uint lo, int sub, uint corner_lo, int corner_sub, int grid) {   /
     uvec2 parts = w_plus(w_left(far, 15), w_long(sub - corner_sub));
     return (grid <= 17 ? w_left(parts, 17 - grid) : w_right(parts, grid - 17)).x;
 }
-void w_even_out(WorldFrame f) {                // once per frame, before w_column
-    for (uint i = 0u; i < w_mem[W_LAYERS]; i++) {
-        uint l = w_mem[W_AT_LAYERS] + i * L_WORDS;
-        int table = w_i(l + L_TABLE), grid = w_i(l + L_GRID);
-        if (table < 0 || f.detail > w_i(l + L_COARSEST) || f.level + 3 > grid) continue;
-        Spot wide_one = w_frame_of(f.at, grid - 3, f.detail).at;                       // a cell of 2^grid, as a frame
-        uvec2 v[4];
-        for (int k = 0; k < 4; k++) {
+W_STORE uvec2 w_corners[24 * 4];               // `where` of every layer at the 4 corners of its wide cell
+// The ground along an upright line of a frame. For a new frame first what `w_walk` and `w_ground` need of it: how much of every layer with `where`
+// there is, straight from corner to corner of a wide cell. The invocations of a group share the corners. All of it stands in one loop, because
+// a chip copies `w_walk` to every place that calls it, and a phone then needs many seconds longer to translate the shader.
+WColumn w_column(WorldFrame f, float x, float z, bool new_frame) {
+    uint layers = w_mem[W_LAYERS], me = W_ME;
+    WColumn c;
+    for (uint round_ = new_frame ? (layers * 4u + W_TEAM - 1u) / W_TEAM : 0u; ; round_--) {
+        bool here = round_ == 0u;
+        uint n = here ? 0u : (round_ - 1u) * W_TEAM + me, i = n >> 2, l = w_mem[W_AT_LAYERS] + i * L_WORDS;
+        WorldFrame at = f;
+        bool corner = !here && i < layers && w_i(l + L_TABLE) >= 0 && f.detail <= w_i(l + L_COARSEST) && f.level + 3 <= w_i(l + L_GRID);
+        if (corner) {
+            int grid = w_i(l + L_GRID);
             uvec2 by = w_left(uvec2(1u, 0u), 15 + grid);
-            WorldFrame c = WorldFrame(w_moved(wide_one, uvec2[3]((k & 1) != 0 ? by : uvec2(0u), uvec2(0u), (k >> 1) != 0 ? by : uvec2(0u))), f.level, f.detail);
-            WColumn g = w_walk(c, 0.0, 0.0, min(i, w_mem[W_COLUMNS]), false, false);
-            v[k] = w_left(w_long(int(w_look(table, g.slope, g.high) * 16777216.0)), 22);
+            at = WorldFrame(w_moved(w_frame_of(f.at, grid - 3, f.detail).at, uvec2[3]((n & 1u) != 0u ? by : uvec2(0u), uvec2(0u), (n & 2u) != 0u ? by : uvec2(0u))), f.level, f.detail);
         }
-        uint u = w_part_of(f.at.lo.x, f.at.sub.x, wide_one.lo.x, wide_one.sub.x, grid);
-        uint w = w_part_of(f.at.lo.z, f.at.sub.z, wide_one.lo.z, wide_one.sub.z, grid);
-        float k = w_wide(w_plus(w_minus(w_minus(v[0], v[1]), v[2]), v[3])) * W_PER46;
-        float by = w_power(f.level - grid);
-        w_evens[i] = WEven(w_between(w_between(v[0], v[1], u), w_between(v[2], v[3], u), w),
-            (w_wide(w_minus(v[1], v[0])) * W_PER46 + w_decimal(w) * W_LEAST * k) * by, (w_wide(w_minus(v[2], v[0])) * W_PER46 + w_decimal(u) * W_LEAST * k) * by, k * by * by);
+        if (here || corner) c = w_walk(at, here ? x : 0.0, here ? z : 0.0, here ? w_mem[W_COLUMNS] : min(i, w_mem[W_COLUMNS]), here, here && w_from_far);
+        if (here) break;
+        if (corner) w_corners[n] = w_left(w_long(int(w_look(w_i(l + L_TABLE), c.slope, c.high) * 16777216.0)), 22);
+        if (round_ > 1u) continue;
+        W_MEET
+        for (uint j = me; j < layers; j += W_TEAM) {
+            uint k = w_mem[W_AT_LAYERS] + j * L_WORDS;
+            int grid = w_i(k + L_GRID);
+            if (w_i(k + L_TABLE) < 0 || f.detail > w_i(k + L_COARSEST) || f.level + 3 > grid) continue;
+            Spot wide_one = w_frame_of(f.at, grid - 3, f.detail).at;                   // a cell of 2^grid, as a frame
+            uvec2 v0 = w_corners[j * 4u], v1 = w_corners[j * 4u + 1u], v2 = w_corners[j * 4u + 2u], v3 = w_corners[j * 4u + 3u];
+            uint u = w_part_of(f.at.lo.x, f.at.sub.x, wide_one.lo.x, wide_one.sub.x, grid);
+            uint w = w_part_of(f.at.lo.z, f.at.sub.z, wide_one.lo.z, wide_one.sub.z, grid);
+            float bend = w_wide(w_plus(w_minus(w_minus(v0, v1), v2), v3)) * W_PER46;
+            float by = w_power(f.level - grid);
+            w_evens[j] = WEven(w_between(w_between(v0, v1, u), w_between(v2, v3, u), w),
+                (w_wide(w_minus(v1, v0)) * W_PER46 + w_decimal(w) * W_LEAST * bend) * by, (w_wide(w_minus(v2, v0)) * W_PER46 + w_decimal(u) * W_LEAST * bend) * by, bend * by * by);
+        }
+        W_MEET
     }
-}
-WColumn w_column(WorldFrame f, float x, float z) {
-    WColumn c = w_walk(f, x, z, w_mem[W_COLUMNS], true, w_from_far);
-    c.rag = w_value(w_noise(W_RAG, f.at, x, z, f.level).v);    // also where cells are larger than its waves: then every cell gets one of its values, and from afar the share of each material is right
     return c;
 }
 
@@ -493,17 +519,55 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
         int kind = w_i(l + L_KIND);
         float full = w_f(l + L_RISE);
         float high = full * per;
-        if (kind == W_CAVE) {
+        bool cave = kind == W_CAVE;
+        float left = 1.0;
+#ifdef WORLD_PICTURE
+        w_share_moves = vec2(0.0);
+        w_share_bends = vec2(0.0);
+#endif
+        if (cave) {
             bool off = up > w_f(l + L_BELOW) || up < w_f(l + L_ABOVE);
 #ifdef WORLD_PICTURE
-            w_share_moves = vec2(0.0);
             if (w_away.x > 0.0 && off && d < 4.0 && up < w_f(l + L_BELOW) + w_away.y && up > w_f(l + L_ABOVE) - w_away.y) behind = vec2(1.0e9);
 #endif
             if (d >= 4.0 || off) continue;
+        } else {
+            if (w_from_far) left = w_fade(abs(d), w_f(l + L_ACROSS) * per);
+            if (left <= 0.0 || (!w_from_far && abs(d) - abs(high) >= 24.0)) continue;
+        }
+        WShare s = WShare(WSplit(W_ONE, 0.0), 0.0, 0.0);
+        if (w_mem[l + L_PATCH_BY] != 0u) s = w_patch(l, w_noise(l + L_OTHER, f.at, p.x, p.z, f.level));
+        float share = 1.0;
+        if (!cave) {
+            if (w_i(l + L_TABLE) >= 0) {
+                WSplit t = WSplit(uvec2(0u), 0.0);
+                if (f.level + 3 <= w_i(l + L_GRID)) t = WSplit(w_evens[i].q, p.x * w_evens[i].x + (p.z * w_evens[i].z + p.x * p.z * w_evens[i].xz));
+                else t.d = w_look(w_i(l + L_TABLE), c.slope, c.high);
+                float v = w_value(t);
+#ifdef WORLD_PICTURE
+                if (w_away.x > 0.0) w_share_by(v, w_value(s.v), f.level + 3 <= w_i(l + L_GRID) ? 1.25 * (abs(w_evens[i].x) + abs(w_evens[i].z)) * w_away * per
+                    : w_look_away(w_i(l + L_TABLE), c.slope, c.high, 2.0 * w_column_doubt / w_away, v));
+#endif
+                s = WShare(w_times_split(s.v, t), s.x * v, s.z * v);
+            }
+            if (left < 1.0) s = WShare(WSplit(uvec2(0u), w_value(s.v) * left), s.x * left, s.z * left);
+            share = w_value(s.v);
+#ifdef WORLD_PICTURE
+            if (w_away.x > 0.0) {
+                if (kind == W_ROUGH) { if (share <= 0.0) doubt += w_share_moves * abs(full); }
+                else for (int k = 0; k < 2; k++) if (share + w_share_moves[k] > 0.0 && w_f(l + L_ACROSS) < 2.2 * w_away[k]) behind[k] = max(behind[k], abs(full));             // stones next to a place are known, those behind them are not
+            }
+#endif
+            if (share <= 0.0) continue;
+        }
+        WNoise3 a, b;                          // of a cave two noises, of `rough` one
+        if (cave || kind == W_ROUGH) for (int k = cave ? 0 : 1; k < 2; k++) {
+            a = b;
+            b = w_noise3(l + (k == 0 || !cave ? L_MAIN : L_OTHER), f.at, p, f.level);
+        }
+        if (cave) {
             float radius = full * (1.0 + 0.4 * c.rag);
-            if (w_mem[l + L_PATCH_BY] != 0u) radius = radius * w_value(w_patch(l, f.at, p.x, p.z, f.level).v);
-            WNoise3 a = w_noise3(l + L_MAIN, f.at, p, f.level);
-            WNoise3 b = w_noise3(l + L_OTHER, f.at, p, f.level);
+            if (w_mem[l + L_PATCH_BY] != 0u) radius = radius * w_value(s.v);
 #ifdef WORLD_PICTURE
             if (w_away.x > 0.0) {              // a cave runs where both noises are 0: can that be within reach?
                 vec2 far = w_away + full * 1.4, sa = far * w_length(w_f(l + L_MAIN + N_FA), w_f(l + L_MAIN + N_FB), 0.0), sb = far * w_length(w_f(l + L_OTHER + N_FA), w_f(l + L_OTHER + N_FB), 0.0);
@@ -522,36 +586,8 @@ float w_ground(WorldFrame f, WColumn c, vec3 p, out uint recipe) {
             if (-hole > d) d = d - (hole + d) * (w_from_far && hole > 4.0 ? w_fade(hole, w_f(l + L_ACROSS) * per) : 1.0);
             continue;
         }
-        float left = w_from_far ? w_fade(abs(d), w_f(l + L_ACROSS) * per) : 1.0;
-        if (left <= 0.0 || (!w_from_far && abs(d) - abs(high) >= 24.0)) continue;
-        WShare s = WShare(WSplit(W_ONE, 0.0), 0.0, 0.0);
-#ifdef WORLD_PICTURE
-        w_share_moves = vec2(0.0);
-        w_share_bends = vec2(0.0);
-#endif
-        if (w_mem[l + L_PATCH_BY] != 0u) s = w_patch(l, f.at, p.x, p.z, f.level);
-        if (w_i(l + L_TABLE) >= 0) {
-            WSplit t = WSplit(uvec2(0u), 0.0);
-            if (f.level + 3 <= w_i(l + L_GRID)) t = WSplit(w_evens[i].q, p.x * w_evens[i].x + (p.z * w_evens[i].z + p.x * p.z * w_evens[i].xz));
-            else t.d = w_look(w_i(l + L_TABLE), c.slope, c.high);
-            float v = w_value(t);
-#ifdef WORLD_PICTURE
-            if (w_away.x > 0.0) w_share_by(v, w_value(s.v), f.level + 3 <= w_i(l + L_GRID) ? 1.25 * (abs(w_evens[i].x) + abs(w_evens[i].z)) * w_away * per
-                : w_look_away(w_i(l + L_TABLE), c.slope, c.high, 2.0 * w_column_doubt / w_away, v));
-#endif
-            s = WShare(w_times_split(s.v, t), s.x * v, s.z * v);
-        }
-        if (left < 1.0) s = WShare(WSplit(uvec2(0u), w_value(s.v) * left), s.x * left, s.z * left);
-        float share = w_value(s.v);
-#ifdef WORLD_PICTURE
-        if (w_away.x > 0.0) {
-            if (kind == W_ROUGH) { if (share <= 0.0) doubt += w_share_moves * abs(full); }
-            else for (int k = 0; k < 2; k++) if (share + w_share_moves[k] > 0.0 && w_f(l + L_ACROSS) < 2.2 * w_away[k]) behind[k] = max(behind[k], abs(full));             // stones next to a place are known, those behind them are not
-        }
-#endif
-        if (share <= 0.0) continue;
         if (kind == W_ROUGH) {                 // moves the ground up and down, at every place differently: so it can hang over
-            WNoise3 n = w_noise3(l + L_MAIN, f.at, p, f.level);
+            WNoise3 n = b;
             float had = w_value(n.v);
 #ifdef WORLD_PICTURE
             if (w_away.x > 0.0) {
