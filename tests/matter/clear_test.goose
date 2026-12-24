@@ -84,6 +84,21 @@ fn numbers_right(m: const matter::Matter&) {
         assert(!matter::lets_light(r) && !matter::has_tag(r, "clear") && r.tags == m.recipes[id].tags);
         if name == "granite" { print("granite in red, as crystal, lets through 25 cm of it, violet to red: ", ruby);  print("  half see-through: ", milk); }
     }
+    // What is clear from the start can be set too: half, whole and not at all
+    for name in ["glass", "water", "ice"] {
+        let id, there = matter::find(m, name);
+        assert(there && matter::lets_light(m.recipes[id]));
+        var r = m.recipes[id];
+        r.color = [200, 30, 40, 255];
+        matter::see_through(r, 0.5);
+        assert(matter::lets_light(r) && abs(left(r, 0.25)[7] - 0.5) < 0.0001);
+        matter::see_through(r, 0.0);
+        assert(!matter::lets_light(r) && !matter::has_tag(r, "clear"));
+        matter::see_through(r, 1.0);
+        assert(matter::lets_light(r) && matter::has_tag(r, "clear") && abs(left(r, 0.25)[7] - 1.0) < 0.0001 && left(r, 0.25)[4] < 0.03);
+        assert(r.ior == m.recipes[id].ior && r.rest_density == m.recipes[id].rest_density);
+        print(name, " in red: half see-through, closed and crystal again");
+    }
 }
 fn main() {
     sun_right();
