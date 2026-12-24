@@ -271,16 +271,16 @@ branch `04bafd4`. Steps 8 to 10 are what landed 0.0.24.
    ```bash
    mv build/others/land/build build/others/land-build
    git worktree remove build/others/land
-   git fetch . $ME:$ME-land
    git worktree add build/others/land $ME-land
+   git -C build/others/land merge --ff-only $ME
    mv build/others/land-build build/others/land/build
    ```
-   → `HEAD is now at …`. If it says *missing but already registered*: `git worktree add -f …`. Never `git worktree prune`: the other chats' folders are in the same list
+   → `HEAD is now at …`, then `Fast-forward`. If it says *missing but already registered*: `git worktree add -f …`. Never `git worktree prune`: the other chats' folders are in the same list
 6. **The commit that I expect to land:** both must say the same. Write it down, it is `TESTED`:
    ```bash
    git rev-parse HEAD;  git -C build/others/land rev-parse HEAD;  git -C build/others/land status -sb
    ```
-   → twice the same commit, then one line, `## …-land`
+   → twice the same commit, then one line, `## …-land`. Two different ones: stop, the wrong state would be tested (it happened in the rehearsal of 24 December)
 7. Is the machine free, and is the new `land.py` there?
    ```bash
    grep -c only_made build/others/land/scripts/land.py;  uptime
