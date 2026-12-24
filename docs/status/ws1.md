@@ -2,15 +2,16 @@
 
 ## Handover (read this first)
 
-Last update: 2026-12-24 02:10 UTC. **Now, in this order:** the patches of WS2 and WS8 land; then the speed of the phone; then the list *Next* below.
+Last update: 2026-12-24 02:50 UTC. **State:** the first landing passed all 82 tests, but WS3 landed 0.0.19 in the meantime and had changed the same lines; joined, and landing again. Then the list *Next* below.
 
 - **Code of mods: my part is in, WS2's is not in the base yet.** `docs/status/ws2-for-ws1.patch` alone cannot build: it needs `native/mod/build.py`, `src/data` and `src/mods`, and the base has
   only empty folders there. So the build looks whether they are there (`MODS` in `scripts/program.py`, `has_data` in `src/app/app.goose`) and switches everything on by itself on the day WS2 lands.
   Tried in a joined copy of WS2's branch `cc882e4` and mine, built the normal way without any switch: `agonc` and `libagonmod.so` are made, and `tests/mods/whole_test.py` passes with 16 checks:
   code of mods runs in the real game. Landing WS2 needs the owner's yes, WS2 asked for it
 - **The hooks of WS8 are in** (`ws8-for-ws1.patch`): *Join*, *Play together*, the card at the door, short news, the way back into the own world
-- **The first start of 0.0.18 stood still for half a minute without a graphics chip**, and every device had to wait for the two largest shaders of the game, for a land that nobody sees yet
-  (`LAND = false`). Now the land's pages begin together with the picture that shows them: `docs/plans/ws1-speed.md` §3
+- **Speed, before and after, on the virtual Android 11:** a first start moves after 1.6 s instead of 24.0, a second one after 2.5 instead of 5.0. Every device waited for the two largest shaders of the game, for a land
+  that nobody sees yet (`LAND = false`). WS3 found the same and landed `world::warm`; both are joined. **The tick is as it was:** its arithmetic is near the floor of the law, and the virtual phone
+  shows the same file with 75 to 252 ms, as busy as the computer is. What is slow on a real phone, only its report can say: `docs/plans/ws1-speed.md` §3
 - **A tap could get lost** when a message at the top went away while the finger was down: the widgets of the stand-in were numbered by the cards before them. Now by the place of their card; `app/shell` tries it
 
 | Number (0.0.17, solver scene, 25,536 particles) | One tick | One picture | Where it was measured |
@@ -35,6 +36,7 @@ Last update: 2026-12-24 02:10 UTC. **Now, in this order:** the patches of WS2 an
   Android 16 with the whole test (same sources, built for a PC chip). Both PC packages were unpacked and played to the end of their check, Windows in Wine, which has no
   loudspeaker here: sound on Windows never ran. The loudspeaker took 83 and 353 ms to open on Android 11 and 1,032 ms on Android 16. No picture waits for it, but the first tick can be
   late. If the report of the real phone says more than about 100 ms there (line *Sound*), drop ticks that are too old, or open it when Agon starts
+- **Tests are compiled ahead** (`scripts/test.py`): still two run at once, a third one is compiled meanwhile. A landing took 21 minutes for 82 tests
 - **To know:** a virtual phone that is stopped with `kill -STOP` during a landing does not come back: `phone.py` gives it up, and the next script starts another one, Android 16
 - **0.0.13 is landed** (`0dcd6ed`, all 50 tests). **Exactly this APK** (sha256 `0eeafa9e…`) ran on the virtual Android 11: first start, the whole check with all nine sums right, and three times left
   in the first seconds of a first start, which Android notes as normal ends. On Android 16 the whole test passed (same sources, built for a PC chip). Both PC packages were unpacked and

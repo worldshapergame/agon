@@ -23,6 +23,8 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744633-20261224-0246-android11-first-start-moves-after-2-seconds.png`](4744633-20261224-0246-android11-first-start-moves-after-2-seconds.png): Virtual Android 11, trial build of the sources joined with 0.0.19: the start page of a first start. It moves after 1.6 s, with 0.0.18 after 24.0 s
+- [`4744633-20261224-0246-android11-join-opens-play-together.png`](4744633-20261224-0246-android11-join-opens-play-together.png): Virtual Android 11, trial build of the sources joined with 0.0.19: a tap on Join opens the page Play together
 - [`4744796-20261224-0003-android11-landed-apk-0017-check-done.png`](4744796-20261224-0003-android11-landed-apk-0017-check-done.png): Android 11, exactly the landed APK 0.0.17 (sha256 31a12f1a): Check this phone at its end, after a tap that ended 0.0.15 there
 - [`4744796-20261224-0003-android16-0017-check-done.png`](4744796-20261224-0003-android16-0017-check-done.png): Android 16, 0.0.17 built for a PC chip: Check this phone at its end, everything right, too slow in software; its report says that the loudspeaker is open
 - [`4744796-20261224-0003-linux-package-0017-worlds.png`](4744796-20261224-0003-linux-package-0017-worlds.png): The unpacked Linux package 0.0.17: the list of worlds after a second one was made

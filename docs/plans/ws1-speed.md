@@ -176,7 +176,26 @@ is a question to WS4 (see `docs/status/ws1.md`), not to an arrangement.
 land's pages up to date (`world::prepare_frame`): 69 MB of graphics memory (a texture of 288 x 288 x 288 and 21 MB of lists), ten passes in every picture, and the two largest shaders of
 the game, `world/bake.comp` and `world/blocks.comp`, before the first one. Now that begins together with the picture that shows it. The first start of a new version, window of 900 x 700, software graphics, with
 nothing kept from before: the start page stood after 7.1 to 8.9 s and then did not move for another 23 s, while the software driver translated these shaders; now it stands after 2.1 s and takes the first tap.
-When `LAND` becomes true the wait is back: then the shaders must be made beside the game, as it is with those of the scene (`gfx::is_ready`), see the request to WS3.
+WS3 landed `world::warm` for the same waste on the same day (0.0.19): it says when the land's shaders are ready. Both are joined, so the wait does not come back when `LAND` becomes true.
+
+Measured on the virtual Android 11 (arm64 APK, 2 cores, graphics in software), a start with nothing kept from before, and a second one:
+
+| | 0.0.18 | now |
+| --- | --- | --- |
+| First start: the page stands / it moves | 5.7 s / 24.0 s | 1.6 s / 1.6 s |
+| Second start: the page stands and moves | 5.0 s | 2.5 s |
+| Waited for the two shaders of the land, first / second start | 3,324 / 2,897 ms | 0 / 0 ms |
+| Pictures of the start page, half of them, three times five seconds | 96.2, 87.6, 84.1 ms | 88.4, 78.5, 83.0 ms |
+
+A picture is not quicker by more than the numbers jump anyway.
+
+**The tick did not change, and this virtual phone cannot show small steps any more.** *Check this phone* with 0.0.18, then the new one, then 0.0.18 again, milliseconds per tick in each of four seconds:
+75 to 109, 98 to 182, 183 to 252. The first and the last are the same file. A quarter of the processor's time went to other machines on the same computer then (`steal` in `vmstat`). So the 87.8 ms of 0.0.17 is one
+reading of a number that jumps between 75 and 250. All nine sums were right each time. A comparison that holds is the row *Ways to calculate it*, where all ways run from the same moment: with 0.0.17 the best way took 75.9 ms and the first arrangement 143.0.
+What is left to win in a tick is counted above: about 1.8 million instructions for a step, and the law asks for 1.5. More needs the law that is the same in the mirror, or a report of the real phone that shows another slow part.
+
+**The two shaders of the land are the largest by far.** Compiled for the Adreno 810 by Mesa: `world/blocks.comp` 86,469 instructions, `world/bake.comp` 91,448, both with all 48 registers and at most 4 waves at once. The largest one of the
+solver scene has 2,226, 24 and 8. Counted, not measured: how long the phone needs to make or run them, nobody knows yet.
 
 ## 4. How it is checked
 
