@@ -22,7 +22,9 @@ let LAND = true;
 export fn agon_boot() -> bool {
     if !host::init() || !gfx::init(false) { return false; }
     let wide, high = host::pixel_size();
-    if !mods::boot(all) || !ui::create(u) || (LAND && !render::create(r, wide, high)) { return false; }
+    if !mods::boot(all) || !ui::create(u) { return false; }
+    check::prepare(false);                                    // shaders are made one after the other: those behind the pages first, or the page Check this phone waits for all of the land's
+    if LAND && !render::create(r, wide, high) { return false; }
     audio::create(a); build::create(b); reload_all();
     var chip: u8[>..] = []; format(chip, gfx::device_info().name, "; "); gfx::driver(chip); app::chip(g, chip);
     wish = app::open(g);
