@@ -370,6 +370,31 @@ fn ::main() {
     net::leave(pair::h, pair::s);
     frames(5);
 
+    // Somebody types an address. A world that comes nearby meanwhile, or goes, must not take the keyboard away: the field stays the same one.
+    for there in 0..2 {
+        lg.page = false;  frames(3);
+        pair::g.found.clear();
+        let meadow = net::Nearby { mark: 100, address: net::Address { port: 7 }, name: "Meadow", host: "Kim", players: 1, most: 8, heard: pair::g.now };
+        if there == 1 { pair::g.found.push(meadow); }
+        lg.page = true;  frames(4);
+        must(sees(lg, "Join Meadow") == (there == 1), "opened anew");
+        tap(lg, eg, "Address of another world");
+        let field = ug.focus;
+        must(field != 0, "the field has the keyboard");
+        if there == 1 { pair::g.found.clear(); } else { pair::g.found.push(meadow); }
+        frames(4);
+        must(ug.focus == field, if there == 1 { "a world went away, and the keyboard is still there" } else { "a world came nearby, and the keyboard is still there" });
+        must(sees(lg, "Join Meadow"), "the new world can be seen, and one that was above the field stays");
+        pair::g.sheet.typed = "192.168.1.21";
+        frames(4);
+        must(ug.focus == field && sees(lg, "Join this address"), "what was typed can be joined");
+        pair::g.sheet.typed = "";
+    }
+    pair::g.found.clear();
+    lg.page = false;  frames(3);  lg.page = true;  frames(3);
+    must(!sees(lg, "Join Meadow"), "opened anew: only what is there now");
+    print("typing an address: a world comes and one goes, the field keeps the keyboard");
+
     // A slow picture: press and release in the same frame that opens the page. The tap must not press what lies at the same place.
     assert(net::host_open(pair::h, pair::s, false));
     lh.page = true;

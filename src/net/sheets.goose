@@ -19,6 +19,7 @@ struct Before { where: u8[..64] = "", world: u8[..48] = "", host: u8[..24] = "" 
 struct WorldRow { text: u8[..160] = "", where: u8[..64] = "", world: u8[..48] = "", near: bool = false }       // of the list of worlds; near: open in the same network now
 struct Sheet {
     before: Before[..8] = [], read: bool = false, went: u8[..64] = "", noted: bool = false,       // newest first, in net/before.txt; went: the address of the world on its way
+    top: WorldRow = WorldRow { .. }, touched: bool = false,                     // what stands above the field for an address (no text: no world), and whether a finger was on the page since it opened
     sure: bool = false,                                                         // one more tap undoes everything of this person
     silent: i32 = 0,                                                            // how often the player was told that the host is not heard
     typed: u8[..120] = "", begins: u8[..24] = "", person: i64 = -1, drawn: i64 = -9, closes: bool = false, goes: bool = false, waits: bool = false,       // person: whose page is open; drawn: at which `poll` it was drawn last, counted, because on a slow device a picture may take half a second; waits: this device is on its way into a world
@@ -250,9 +251,10 @@ fn frame(n: Net&, s: session::Session&, u: ui::Ui&) {                       // w
     let p .= n.sheet;
     let new = n.polls - p.drawn > 1;                                       // it was not there in the picture before
     p.drawn = n.polls;
-    if new { p.person = -1;  p.copied = false;  begin_address(n);  return; }                   // opened just now: the tap that did it must not also press what stands at the same place here
+    if new { p.person = -1;  p.copied = false;  p.touched = false;  begin_address(n);  return; }                   // opened just now: the tap that did it must not also press what stands at the same place here
     let sits = session::person(s, session::me(s)) != null;                  // before that the world still waits for something (a piece that was placed meanwhile), and nothing this player does counts
     if n.state == State.In && sits && p.waits { p.waits = false;  p.closes = true;  p.goes = true;  return; }     // the world is there: nothing should lie in front of it
+    if n.state != State.Off && n.state != State.Lost { p.touched = false; }      // another page: this one begins anew
     match n.state {
         Off => { outside(n, s, u); },
         Lost => { outside(n, s, u); },
@@ -286,6 +288,21 @@ fn list_worlds(n: Net&, u: ui::Ui&) {
         n.rows.push(WorldRow { text: t[..min(t.len, 160)], where: x.where, world: x.world });
     }
 }
+// `ui` knows a field by how many widgets stand above it. A world that came or went there while somebody typed an address took the keyboard away, and what was typed
+// went nowhere. So from the first touch on, what stands above the field stays, and a world that comes nearby later stands below it.
+fn keep_top(n: Net&) {
+    let top = n.sheet.top;
+    if top.text.len == 0 { return; }
+    var rest: WorldRow[>..] = [];
+    var now = top;                                                              // it may have gone meanwhile: then a tap on it says that nobody answers
+    for i in 0..n.rows.len {
+        let x = n.rows[i];
+        if x.near == top.near && x.where[..] == top.where[..] && x.world[..] == top.world[..] { now = x; } else { rest.push(x); }
+    }
+    n.rows.clear();
+    n.rows.push(now);
+    n.rows.append(rest);
+}
 // Nobody is here yet: open this world, or go into another one.
 fn outside(n: Net&, s: session::Session&, u: ui::Ui&) {
     let p .= n.sheet;
@@ -297,10 +314,12 @@ fn outside(n: Net&, s: session::Session&, u: ui::Ui&) {
     for i: i32 in 0..16 { if ui::taken(u, i) { held = true; } }
     if !held || n.rows.len == 0 { list_worlds(n, u); }                       // under a finger nothing moves: else a world that comes nearby takes the place of the one somebody taps
     // The first world nearby stands alone above the others, in the colour of the next step. What is typed comes before it, and without both it is the own world.
-    let one: i64 = if n.rows.len > 0 && n.rows[0].near { 1 } else { 0 };
+    if held { p.touched = true; }
+    if p.touched { keep_top(n); } else { p.top = if n.rows.len > 0 && n.rows[0].near { n.rows[0] } else { WorldRow { .. } }; }
+    let one: i64 = if p.top.text.len > 0 { 1 } else { 0 };
     let more = n.rows.len - one;
     let typed = whole_address(p);
-    let none = ui::tr(u, "No world nearby is open yet. Worlds in the same Wi-Fi show up here by themselves.");
+    let none = ui::tr(u, "Looking for open worlds in the same Wi-Fi. They show up here by themselves.");
     let tall = TITLE + (if wrong { lines_of(n.problem) + 4.0 } else { 0.0 }) + (if one > 0 { ROW } else { lines_of(none) + 4.0 }) + FIELD + (if typed.len > 0 { ROW } else { 0.0 }) + more * ROW + END;
     let stays = ui::card(u, if can { above_foot(tall) } else { stand(tall) }, ui::tr(u, "Play together"));
     if wrong { ui::label(u, ui::tr(u, n.problem)); }
