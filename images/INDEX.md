@@ -23,6 +23,7 @@ Rules:
 
 ## Pictures, newest first
 
+- [`4744493-20261224-0506-render-start-page-on-virtual-phone.png`](4744493-20261224-0506-render-start-page-on-virtual-phone.png): WS6: the start page on the virtual phone (Android 16), 17 s after the app was started, with stored shaders: the last world behind the buttons. The hills need WS2's data layer, which is not in the base yet.
 - [`4744496-20261224-0503-render-game-world-on-virtual-phone.png`](4744496-20261224-0503-render-game-world-on-virtual-phone.png): WS6: the world inside the game on the virtual phone (Android 16, 1080 x 2400), 20 s after tapping Start, second start of the phone's driver with stored shaders. The hills need WS2's data layer, which is not in the base yet.
 - [`4744501-20261224-0458-render-start-page-pc.png`](4744501-20261224-0458-render-start-page-pc.png): WS6: the start page of the PC program, 20 s after it appeared: the world of the player behind the buttons. In the first 6 to 10 s it is black. The hills need WS2's data layer, which is not in the base yet.
 - [`4744505-20261224-0454-render-game-second-world-pc.png`](4744505-20261224-0454-render-game-second-world-pc.png): WS6: another new world in the real game on the PC program, 800 x 450: the land was there 9 s after Start, with stored shaders. Drawn by the processor, without a graphics chip.

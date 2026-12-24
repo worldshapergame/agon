@@ -44,7 +44,7 @@ fn go(s: Slow&, to: f32, seconds: f32, takes: f32[2]) {
 }
 
 struct Eye {
-    nerves: Slow = Slow { at: -14.6096 + 3.4 }, pupil: Slow = Slow { at: 0.0 },     // powers of two; the day, until it has seen something
+    nerves: Slow = Slow { at: -14.6096 - 3.4 }, pupil: Slow = Slow { at: 3.4 },     // powers of two; used to a bright day, until it has seen something: both together are `wants`
     wants: f32 = -14.6096,
     quick: float2 = float2 { 0.0, 0.0 }, slow: float2 = float2 { 0.0, 0.0 },        // colour of the light it is used to: red and blue beside its brightness
     opens: bool = true,                                // it has not seen anything yet of what it looks at now
